@@ -724,6 +724,34 @@
    "sert": "packages, thirdparty/perl-mail-dkim: main source (MAIL_DKIM 1.20261116, perl-versions.def), upgraded by our patch 0109",
    "sha256": "ee8f96c4c724e4c5a1bfe23bdba1d92b9737f7c8f2511d38e83639f505684bdd",
    "epingle": "2026-11-30: published 2026-11-16; sha256 equal to the one in the CHECKSUMS of MBRADSHAW on CPAN, signed by the PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (subkey 4584D789E682F9F53B392F1837D079412CC9032E), and to the checksum_sha256 of MetaCPAN; 207519 bytes"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/R/RH/RHANDOM/Net-Server-2.014.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/R/RH/RHANDOM/Net-Server-2.014.tar.gz",
+   "sert": "packages, thirdparty/perl-net-server : source principale (Net-Server 2.014, perl-versions.def), montée par notre patch 0129",
+   "sha256": "3406b9ca5a662a0075eed47fb78de1316b601c94f62a0ee34a5544db9baa3720",
+   "epingle": "2026-12-18 : publiée le 2023-03-14 ; sha256 égal à celui du CHECKSUMS de RHANDOM sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 77576125A905F1BA, signature du 2024-01-09), et au checksum_sha256 de MetaCPAN ; 154783 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/R/RO/ROBM/Cache-FastMmap-1.67.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/R/RO/ROBM/Cache-FastMmap-1.67.tar.gz",
+   "sert": "packages, thirdparty/perl-cache-fastmmap : source principale (Cache-FastMmap 1.67, perl-versions.def), montée par notre patch 0130",
+   "sha256": "72956ceb2b14d1cd2731894cb875b2c4a23f8428054c47eab0cd53ead0805bea",
+   "epingle": "2026-12-18 : publiée le 2026-12-03 ; sha256 égal à celui du CHECKSUMS de ROBM sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 76533 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/A/AT/ATOOMIC/TimeDate-2.36.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/A/AT/ATOOMIC/TimeDate-2.36.tar.gz",
+   "sert": "packages, thirdparty/perl-timedate : source principale (TimeDate 2.36, perl-versions.def), montée par notre patch 0131",
+   "sha256": "e8ccf30d546da6ca52c92bb223775f0650c41b5202c1f141fdbff51ab6936c8d",
+   "epingle": "2026-12-18 : publiée le 2026-12-08 ; sha256 égal à celui du CHECKSUMS de ATOOMIC sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 84489 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/M/MB/MBRADSHAW/Mail-SPF-3.20261105.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/M/MB/MBRADSHAW/Mail-SPF-3.20261105.tar.gz",
+   "sert": "packages, thirdparty/perl-mail-spf : source principale (Mail-SPF 3.20261105, perl-versions.def), montée par notre patch 0132",
+   "sha256": "5f7bc11d3f866d755afae5ecb79ac77b1ec0be2a4a2357175be2a9135dcfe6fd",
+   "epingle": "2026-12-18 : publiée le 2026-11-05 ; sha256 égal à celui du CHECKSUMS de MBRADSHAW sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 107890 octets"
   }
  ]
 }

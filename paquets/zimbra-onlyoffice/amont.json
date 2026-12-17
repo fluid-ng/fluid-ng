@@ -4,7 +4,7 @@
   "publication": "2026-10-12",
   "url": "https://github.com/ONLYOFFICE/DocumentServer/releases/download/v10.0.0/onlyoffice-documentserver_amd64.deb",
   "sha256": "c841776e56f4987d38516f5718d7b87b89263436178a03a4bee29fd748a11c20",
-  "revision": "zcsng5",
+  "revision": "zcsng6",
   "mainteneur": "Eyona Fluid-NG <dev@fluid-ng.com>",
   "scripts_adaptes": {
     "documentserver-flush-cache": "287358871abd69c288e36fe9944aa60977f5b0dd74d1e54d612a1c5550d48d52",

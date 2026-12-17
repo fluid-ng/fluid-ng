@@ -1,0 +1,22 @@
+=================== libs de la 9211 (sha256 780f8ad135cb2513e7e5dd1ae5ab9feb688c3a62f1a3c22afd9e0e5fca79d082)
+Breaks lu dans le paquet : 
+ECHEC 1. bibliothèques seules sur le core-jar 10.1.21.1797284117-1.u22+zcsng1 : apt a installé (code 0) ; sortie : Preparing to unpack /t/libs-9211.deb ...|Unpacking zimbra-mbox-store-libs (10.1.21.1797284117-1.u22+zcsng1) ...|Setting up zimbra-mbox-store-libs (10.1.21.1797284117-1.u22+zcsng1) ...|
+ok   1b. le core-jar installé est resté en 10.1.21.1797284117-1.u22+zcsng1
+ok   2. bibliothèques et core-jar 10.1.21.1797591600-1.u22+zcsng1 dans une transaction : acceptées
+ok   3. core-jar 10.1.21.1797591600-1.u22+zcsng1 d'abord, puis les bibliothèques : acceptées
+1 échec(s)
+code 1
+=================== libs de la 9212 (sha256 562d435af0d17069336db0a2b0466d0d79f84a9320bc2afee4f68e2f587726b5)
+Breaks lu dans le paquet : zimbra-common-core-jar (<< 10.1.21.1797591600)
+ok   1. bibliothèques seules sur le core-jar 10.1.21.1797284117-1.u22+zcsng1 : refusées par apt --no-remove (code 100)
+     apt :   zimbra-common-core-jar
+ok   1b. le core-jar installé est resté en 10.1.21.1797284117-1.u22+zcsng1
+ok   2. bibliothèques et core-jar 10.1.21.1797591600-1.u22+zcsng1 dans une transaction : acceptées
+ok   3. core-jar 10.1.21.1797591600-1.u22+zcsng1 d'abord, puis les bibliothèques : acceptées
+0 échec(s)
+code 0
+
+== lu après coup (dpkg-deb -f), paquets de la construction 9212 ; le lanceur de cette sortie est lanceur-breaks.sh
+zimbra-common-core-jar de la 9212 : Version 10.1.21.1797591600-1.u22+zcsng1
+sha256 9f9a9baf9d46afa5fb1fb9218097e59b896c5ec3b93948fb8e45fe97db715341  zimbra-common-core-jar_10.1.21.1797591600-1.u22+zcsng1_amd64.deb
+zimbra-mbox-store-libs de la 9212 : Version 10.1.21.1797591600-1.u22+zcsng1 ; Breaks zimbra-common-core-jar (<< 10.1.21.1797591600)

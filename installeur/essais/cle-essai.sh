@@ -13,7 +13,7 @@
 # code 0 only without ÉCHEC.
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=$R/installeur/fluid-ng-installer
+INST=${INST:-$R/installeur/fluid-ng-installer}   # INST=<an older fluid-ng-installer>: the red run
 PROD=$R/outils/depot/zcs-ng-apt.asc; ESSAI=$R/outils/depot/essais/fluid-ng-apt-essai.asc
 OURS=32FDEA8E693E0A523394D8607E786603F8B66473
 SUB_PROD=DB994BDDFB9B10D7E85E5864124735B446ABC52D; SUB_ESSAI=4BEBF761F9869708A4ADBD3913F5FC8F0FA49B92
@@ -31,7 +31,8 @@ ok=0; ko=0
 check() { if "${@:2}"; then echo "ok $1"; ok=$((ok + 1)); else echo "ÉCHEC $1"; ko=$((ko + 1)); sed 's/^/      /' "$T/out" | tail -n 4; fi; }
 run() { # run <snippet>: the installer's functions loaded, state and log here; output in $T/out, code in RC
   ( . "$T/fonctions.sh"; STATE=$T/etat; LOG=$T/journal; ZIMBRA=$T/zimbra
-    OFFICE_APT_KEY=$T/office/zcs-ng-apt.asc OFFICE_APT_SOURCE=$T/office/zcs-ng.sources OFFICE_APT_PIN=$T/office/zcs-ng
+    OFFICE_APT_KEY=$T/office/fluid-ng-apt.asc OFFICE_APT_SOURCE=$T/office/fluid-ng.sources OFFICE_APT_PIN=$T/office/fluid-ng
+    OFFICE_APT_OLD="$T/office/zcs-ng.sources $T/office/zcs-ng $T/office/zcs-ng-apt.asc"
     set +e; eval "$1" ) > "$T/out" 2>&1
   RC=$?
 }
@@ -128,11 +129,12 @@ printf 'ROLE=office\nOFFICE_URL=https://office.essai.test/\nOFFICE_CLIENTS=10.9.
 run 'load_answers "$T/o2.conf"'; check "ROLE=office : une autre clé principale, refus" eval '[ "$RC" = 1 ] && has "has the primary key(s)"'
 
 # 2. Where the key is written. A fake zcsngConfigureApt: it copies the key it would write, $MYDIR/util/zcs-ng-apt.asc,
-#    and says which MYDIR it had. An archive whose util/ carries our key as delivered, and its own utilfunc.sh.
+#    and the one under the new name when there is one, and says which MYDIR it had. An archive whose util/
+#    carries our key as delivered, and its own utilfunc.sh.
 fake_util() { # fake_util <util dir>
   mkdir -p "$1"; install -m 644 "$PROD" "$1/zcs-ng-apt.asc"
   cat > "$1/utilfunc.sh" <<EOF
-zcsngConfigureApt() { cp "\$MYDIR/util/zcs-ng-apt.asc" "$T/posee.asc"; echo "\$MYDIR" > "$T/mydir"; echo "zcs-ng apt: /etc/apt/keyrings/zcs-ng-apt.asc written"; }
+zcsngConfigureApt() { cp "\$MYDIR/util/zcs-ng-apt.asc" "$T/posee.asc"; cp "\$MYDIR/util/fluid-ng-apt.asc" "$T/posee-neuf.asc" 2>/dev/null; echo "\$MYDIR" > "$T/mydir"; echo "zcs-ng apt: /etc/apt/keyrings/zcs-ng-apt.asc written"; }
 EOF
 }
 mkdir -p "$T/src/zcs-10.1.21_GA_95.UBUNTU24_64.20261109140000"; A=$T/src/zcs-10.1.21_GA_95.UBUNTU24_64.20261109140000
@@ -150,11 +152,47 @@ mkdir -p "$T/src2/zcs-sans"; printf '#!/bin/bash\n' > "$T/src2/zcs-sans/install.
 tar -C "$T/src2" -czf "$T/sans.tgz" zcs-sans
 run 'load_answers "$T/m.conf"; ARCHIVE=$T/sans.tgz; extract_archive installation'
 check "extract_archive : une archive sans util/zcs-ng-apt.asc, avec APT_KEY : refus" eval '[ "$RC" = 1 ] && has "nothing to replace"'
+# An archive of the GA 152 on: our key under both names in util/, both replaced.
+mkdir -p "$T/src3"; cp -a "$A" "$T/src3/"; install -m 644 "$PROD" "$T/src3/$(basename "$A")/util/fluid-ng-apt.asc"
+tar -C "$T/src3" -czf "$T/archive-152.tgz" "$(basename "$A")"
+run 'load_answers "$T/m.conf"; ARCHIVE=$T/archive-152.tgz; extract_archive installation
+  cmp "$ARCHIVE_DIR/util/fluid-ng-apt.asc" "$APT_KEY" && cmp "$ARCHIVE_DIR/util/zcs-ng-apt.asc" "$APT_KEY" && echo SUBSTITUEES; rm -rf "$WORK"'
+check "extract_archive : les deux noms de la clé dans util/, les deux remplacés par APT_KEY, dit" \
+  eval '[ "$RC" = 0 ] && has SUBSTITUEES && has "installation: util/fluid-ng-apt.asc and util/zcs-ng-apt.asc of the extracted archive replaced by APT_KEY, for install.sh"'
 
-rm -f "$T/posee.asc" "$T/mydir"
+# The archive as a folder (GA 150a, no ARCHIVE): MANIFEST.sha256 checks every file of the folder, the key included. APT_KEY must not
+# touch the folder; install.sh runs from a copy of the tree made of links, with the key files replaced (the final rehearsal of GA 154 hit the refusal).
+F=$T/dossier/fluid-ng-ga154-ubuntu22-amd64; mkdir -p "$F/packages"
+fake_util "$F/util"; install -m 644 "$PROD" "$F/util/fluid-ng-apt.asc"
+printf '#!/bin/bash\n. "$(dirname "$0")/util/utilfunc.sh"; MYDIR=$(cd "$(dirname "$0")" && pwd) zcsngConfigureApt\n' > "$F/install.sh"; chmod 755 "$F/install.sh"
+printf 'un paquet\n' > "$F/packages/zimbra-essai_1.0_amd64.deb"; printf '2447\n' > "$F/.BUILD_NUM"
+(cd "$F" && find . -type f ! -name MANIFEST.sha256 | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum > MANIFEST.sha256)
+FSHA=$(cd "$F" && sha256sum util/fluid-ng-apt.asc util/zcs-ng-apt.asc | sha256sum | cut -d' ' -f1)
+rm -f "$T/posee.asc" "$T/posee-neuf.asc" "$T/mydir"
+run 'load_answers "$T/m.conf"; INSTALLER_DIR=$F; FOLDER_MODE=1; extract_archive installation
+  [ "$ARCHIVE_DIR" != "$INSTALLER_DIR" ] && echo AUTRE_DOSSIER
+  cmp "$ARCHIVE_DIR/util/fluid-ng-apt.asc" "$APT_KEY" && cmp "$ARCHIVE_DIR/util/zcs-ng-apt.asc" "$APT_KEY" && echo CLES_SUBSTITUEES
+  [ -e "$ARCHIVE_DIR/packages/zimbra-essai_1.0_amd64.deb" ] && [ -x "$ARCHIVE_DIR/install.sh" ] && [ -e "$ARCHIVE_DIR/.BUILD_NUM" ] && echo LIENS_OK
+  "$ARCHIVE_DIR/install.sh"; cmp "$T/posee.asc" "$APT_KEY" && cmp "$T/posee-neuf.asc" "$APT_KEY" && echo INSTALLSH_VOIT_LA_CLE_DESSAI
+  rm -rf "$WORK"; [ -e "$F/packages/zimbra-essai_1.0_amd64.deb" ] && echo DOSSIER_INTACT'
+check "dossier + APT_KEY : accepté, install.sh part d'une copie de liens où les deux fichiers de clé sont ceux d'APT_KEY" \
+  eval '[ "$RC" = 0 ] && has AUTRE_DOSSIER && has CLES_SUBSTITUEES && has LIENS_OK && has INSTALLSH_VOIT_LA_CLE_DESSAI'
+check "dossier + APT_KEY : dit (le dossier, MANIFEST.sha256, APT_KEY, essais seulement) ; le dossier est resté intact après le retrait de WORK" \
+  eval 'has "the archive is the folder $F, checked by MANIFEST.sha256; install.sh runs from links to it, with util/fluid-ng-apt.asc and util/zcs-ng-apt.asc replaced by APT_KEY" && has "tests only, never in production" && has DOSSIER_INTACT'
+check "dossier + APT_KEY : la vérification du dossier par MANIFEST.sha256 passe toujours, aucun fichier du dossier n'a bougé" \
+  eval '(cd "$F" && sha256sum --check --quiet MANIFEST.sha256) && [ "$(cd "$F" && sha256sum util/fluid-ng-apt.asc util/zcs-ng-apt.asc | sha256sum | cut -d" " -f1)" = "$FSHA" ]'
+run 'load_answers "$T/s.conf"; INSTALLER_DIR=$F; FOLDER_MODE=1; extract_archive installation; [ "$ARCHIVE_DIR" = "$INSTALLER_DIR" ] && echo LE_DOSSIER_MEME'
+check "dossier sans APT_KEY : le dossier est l'archive, tel quel" eval '[ "$RC" = 0 ] && has LE_DOSSIER_MEME && has "the archive is the folder $F"'
+F2=$T/dossier2/fluid-ng-ga154-ubuntu22-amd64; mkdir -p "$F2/packages" "$F2/util"; printf '#!/bin/bash\n' > "$F2/install.sh"; chmod 755 "$F2/install.sh"
+run 'load_answers "$T/m.conf"; INSTALLER_DIR=$F2; FOLDER_MODE=1; extract_archive installation'
+check "dossier sans fichier de clé dans util/, avec APT_KEY : refus, rien à remplacer" eval '[ "$RC" = 1 ] && has "nothing to replace"'
+
+rm -f "$T/posee.asc" "$T/posee-neuf.asc" "$T/mydir"
 run 'load_answers "$T/m.conf"; apt_repository'
 check "apt_repository : zcsngConfigureApt pose APT_KEY, d'un répertoire à part, retiré ensuite" \
   eval '[ "$RC" = 0 ] && cmp -s "$T/posee.asc" "$K/essai.asc" && [ "$(cat "$T/mydir")" != "$T/zimbra/libexec/installer" ] && [ ! -e "$(cat "$T/mydir")" ]'
+check "apt_repository : APT_KEY sous les deux noms, util/fluid-ng-apt.asc compris (la fonction de la GA 152 le lit)" \
+  eval 'cmp -s "$T/posee-neuf.asc" "$K/essai.asc"'
 rm -f "$T/posee.asc" "$T/mydir"
 run 'load_answers "$T/s.conf"; apt_repository'
 check "apt_repository sans APT_KEY : la clé de zimbra-core, de son répertoire" \
@@ -180,10 +218,15 @@ printf '#!/bin/sh\necho " 500 http://127.0.0.1:8099 %s/main amd64 Packages"\n' "
 chmod 755 "$T/bin"/*
 printf 'ROLE=office\nOFFICE_URL=https://office.essai.test/\nOFFICE_CLIENTS=10.9.9.10\nFIREWALL=oui\nAPT_URI=http://127.0.0.1:8099\nAPT_KEY=%s\n' "$K/essai.asc" > "$T/o3.conf"
 run 'PATH=$T/bin:$PATH; load_answers "$T/o3.conf"; office_apt'
-check "office_apt avec APT_KEY : la clé d'essai écrite, dit" eval '[ "$RC" = 0 ] && cmp -s "$T/office/zcs-ng-apt.asc" "$K/essai.asc" && has "test key APT_KEY="'
+check "office_apt avec APT_KEY : la clé d'essai écrite, dit" eval '[ "$RC" = 0 ] && cmp -s "$T/office/fluid-ng-apt.asc" "$K/essai.asc" && has "test key APT_KEY="'
 rm -rf "$T/office"; sed -i '/^APT_KEY=/d' "$T/o3.conf"
+# The source, the pin and the key of before in place, as an office machine set up before has them: gone in
+# the same run, each said.
+mkdir -p "$T/office"; for f in zcs-ng.sources zcs-ng zcs-ng-apt.asc; do echo avant > "$T/office/$f"; done
 run 'PATH=$T/bin:$PATH; load_answers "$T/o3.conf"; office_apt'
-check "office_apt sans APT_KEY : la clé embarquée, celle de outils/depot/zcs-ng-apt.asc" eval '[ "$RC" = 0 ] && cmp -s "$T/office/zcs-ng-apt.asc" "$PROD"'
+check "office_apt sans APT_KEY : la clé embarquée, celle de outils/depot/zcs-ng-apt.asc" eval '[ "$RC" = 0 ] && cmp -s "$T/office/fluid-ng-apt.asc" "$PROD"'
+check "office_apt : la source, le pin et la clé d'avant retirés, dits" eval '[ ! -e "$T/office/zcs-ng.sources" ] && [ ! -e "$T/office/zcs-ng" ] \
+  && [ ! -e "$T/office/zcs-ng-apt.asc" ] && has "apt repository: $T/office/zcs-ng.sources removed" && has "apt repository: $T/office/zcs-ng-apt.asc removed"'
 
 # 5. check, without APT_KEY: the key the archive delivers, named by its fingerprints (delivered_key_say), for the
 #    administrator to compare with the published ones, and compared whole with the installer's (office_apt_key).
@@ -211,8 +254,13 @@ run 'load_answers "$T/s.conf"; ARCHIVE=$T/zimbra.tgz; delivered_key_say'
 check "check sans APT_KEY, la clé de Zimbra dans l'archive : ALERT sur la principale, sous-clés non comparées" \
   eval '[ "$RC" = 0 ] && has "ALERT apt repository: the delivered primary key is not ours, $OURS" && ! has "subkey(s)" && '"$ES"
 run 'load_answers "$T/s.conf"; ARCHIVE=$T/sans.tgz; delivered_key_say'
-check "check sans APT_KEY, une archive sans util/zcs-ng-apt.asc : ALERT" \
-  eval '[ "$RC" = 0 ] && has "ALERT apt repository: $T/sans.tgz has no readable util/zcs-ng-apt.asc" && '"$ES"
+check "check sans APT_KEY, une archive sans util/fluid-ng-apt.asc ni util/zcs-ng-apt.asc : ALERT" \
+  eval '[ "$RC" = 0 ] && has "ALERT apt repository: $T/sans.tgz has no readable util/fluid-ng-apt.asc nor util/zcs-ng-apt.asc" && '"$ES"
+# An archive of the GA 152 on, our key under its new name alone: read, and named.
+d=$T/src-neuf/zcs-neuf; mkdir -p "$d/util"; install -m 644 "$PROD" "$d/util/fluid-ng-apt.asc"; tar -C "$T/src-neuf" -czf "$T/neuf.tgz" zcs-neuf
+run 'load_answers "$T/s.conf"; ARCHIVE=$T/neuf.tgz; delivered_key_say'
+check "check sans APT_KEY, util/fluid-ng-apt.asc seule : lue, nommée, sans alerte" \
+  eval '[ "$RC" = 0 ] && has "apt repository: key delivered by the archive (util/fluid-ng-apt.asc): primary $OURS; subkeys $SUB_PROD" && ! has ALERT && '"$ES"
 run 'load_answers "$T/s.conf"; ARCHIVE=; delivered_key_say'
 check "check sans APT_KEY ni archive, serveur neuf : rien" eval '[ "$RC" = 0 ] && ! has "delivered" && ! has ALERT && '"$ES"
 mkdir -p "$T/installe/bin" "$T/installe/conf"; printf '#!/bin/sh\n' > "$T/installe/bin/zmcontrol"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Survey of the Ubuntu packages the third-party recipes need, against a build image.
 
-    python3 -I outils/paquets/releve.py --image zcsng-tiers:jammy-def --recettes <dir> [--rapport releve.json]
+    python3 -I outils/paquets/releve.py --image fluid-ng-tiers:jammy-def --recettes <dir> [--rapport releve.json]
 
 The recipes are those of build-order, read by chaine.order (the chain's own reading, never another). One container of
 <image>, without network, runs releve-conteneur.py over all of them: what each build installs ($(PKG_EXTRACT), from

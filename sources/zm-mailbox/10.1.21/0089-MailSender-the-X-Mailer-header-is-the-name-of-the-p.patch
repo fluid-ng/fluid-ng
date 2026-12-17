@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 21 Dec 2026 17:00:00 +0000
+Subject: [PATCH] MailSender: the X-Mailer header is the name of the product,
+ nothing else
+
+A message sent by Zimbra carries X-Mailer when zimbraSmtpSendAddMailer is TRUE
+(its default). The value is exactly "Fluid-NG", with no version and no client
+name, whatever the client (webmail of the front, Classic, SOAP). The attribute keeps its meaning:
+FALSE writes no header. MailSender is the only writer of this header; a message
+submitted over SMTP keeps the header its own client wrote.
+---
+ .../java/com/zimbra/cs/mailbox/MailSender.java    | 15 +++------------
+ 1 file changed, 3 insertions(+), 12 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/mailbox/MailSender.java b/store/src/java/com/zimbra/cs/mailbox/MailSender.java
+index a809d66cdb..c4d6835a9c 100644
+--- a/store/src/java/com/zimbra/cs/mailbox/MailSender.java
++++ b/store/src/java/com/zimbra/cs/mailbox/MailSender.java
+@@ -69,7 +69,6 @@ import com.zimbra.cs.account.DataSource;
+ import com.zimbra.cs.account.Domain;
+ import com.zimbra.cs.account.Identity;
+ import com.zimbra.cs.account.Provisioning;
+-import com.zimbra.cs.extension.ZimbraExtensionNotification;
+ import com.zimbra.cs.filter.RuleManager;
+ import com.zimbra.cs.mailbox.MailServiceException.NoSuchItemException;
+ import com.zimbra.cs.mailbox.Threader.ThreadIndex;
+@@ -85,7 +84,6 @@ import com.zimbra.cs.service.util.ItemId;
+ import com.zimbra.cs.service.util.SecretKey;
+ import com.zimbra.cs.util.AccountUtil;
+ import com.zimbra.cs.util.AccountUtil.AccountAddressMatcher;
+-import com.zimbra.cs.util.BuildInfo;
+ import com.zimbra.cs.util.JMSession;
+ 
+ public class MailSender {
+@@ -976,6 +974,7 @@ public class MailSender {
+     public static final String PRE_SEND_HEADER = "X-Zimbra-Presend";
+     public static final String X_ORIGINATING_IP = "X-Originating-IP";
+     private static final String X_MAILER = "X-Mailer";
++    static final String X_MAILER_VALUE = "Fluid-NG";
+     public static final String X_AUTHENTICATED_USER = "X-Authenticated-User";
+ 
+     public static String formatXOrigIpHeader(String origIp) {
+@@ -997,16 +996,8 @@ public class MailSender {
+ 
+         boolean addMailer = prov.getConfig().isSmtpSendAddMailer();
+         if (addMailer) {
+-            String ua = octxt != null ? octxt.getUserAgent() : null;
+-            String[] customXMailer = new String[] { null };
+-            ZimbraExtensionNotification.notifyExtension("com.zimbra.cs.mailbox.MailSender:X_MAILER", customXMailer, ua);
+-            String mailer;
+-            if (customXMailer[0] == null) {
+-                mailer = "Zimbra " + BuildInfo.VERSION + (ua == null ? "" : " (" + ua + ")");
+-            } else {
+-                mailer = customXMailer[0];
+-            }
+-            mm.addHeader(X_MAILER, mailer);
++            // The header names the product and nothing else: no version of the server, no name of the client.
++            mm.addHeader(X_MAILER, X_MAILER_VALUE);
+         }
+ 
+         if (prov.getConfig().isSmtpSendAddAuthenticatedUser()) {
+-- 
+2.43.0
+

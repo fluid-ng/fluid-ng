@@ -39,8 +39,9 @@ that table does not define, a transition package that ships a jar or a Go binary
 class, stops everything and nothing is written. The transition packages, which keep a module's former name while it
 is renamed, are in the SBOM as packages, listed apart in controle.json, and never read as modules.
 
-Writes into --sortie: composants.cdx.json (CycloneDX 1.6, the class in the property veille-cve:exposition),
-produit.json (veille-cve's "produit" inventory, schema 1: the same purl), SHA256SUMS of the two, and controle.json
+Writes into --sortie: composants.cdx.json (CycloneDX 1.6, the class in the property veille-cve:exposition, ours
+prefixed fluid-ng:, our packages as pkg:deb/fluid-ng/…, the product fluid-ng by default), produit.json
+(veille-cve's "produit" inventory, schema 1: the same purl), SHA256SUMS of the two, and controle.json
 (counts per class and family, what is unidentified, unknown or missing). Both are reproducible: the date is --date,
 the serial number is derived from the content. --publier copies the three files into
 <products>/<produit>/<version>/, through a temporary directory renamed at the end.
@@ -71,6 +72,8 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ORDER = ["entree", "sortie", "local", "construction", "donnees"]
 FAMILLES = ["tiers", "zimbra", "amont", "jar", "go", "js", "onlyoffice", "image", "paquet"]
+# The namespace of our properties, and of the purl of our packages (docs/sbom-produit.md, "Names").
+NS = "fluid-ng"
 # The families of the "paquets" table of composants.json (a package a recipe builds takes "tiers").
 TABLE_FAMILLES = ["module", "zimbra", "meta", "transition"]
 EXCLUS = [{"quoi": "les paquets Ubuntu installés (base du système et dépendances d'exécution)",
@@ -455,8 +458,8 @@ def build(args, table, inv):
                     ctl["recettes_livrees"].add(detail)
                 else:
                     exposition = detail["exposition"]
-                deb_purl = "pkg:deb/zcs-ng/%s@%s?arch=%s&distro=%s" % (
-                    name, urllib.parse.quote(version, safe=".-_+~"), arch, serie)
+                deb_purl = "pkg:deb/%s/%s@%s?arch=%s&distro=%s" % (
+                    NS, name, urllib.parse.quote(version, safe=".-_+~"), arch, serie)
                 C.add("paquet", deb_purl, name, version, exposition, serie=serie, sha256=sha,
                       recette=detail if kind == "tiers" else None)
                 if kind == "zimbra" and name == table["zimbra"]["version_de"]:
@@ -702,25 +705,26 @@ def cyclonedx(C, args, ctl):
         if c["sha256"]:
             x["hashes"] = [{"alg": "SHA-256", "content": h} for h in sorted(c["sha256"])]
         props = [{"name": "veille-cve:exposition", "value": c["exposition"]},
-                 {"name": "zcsng:famille", "value": c["famille"]}]
+                 {"name": NS + ":famille", "value": c["famille"]}]
         for k in ("recette", "identification", "limite"):
             if c.get(k):
-                props.append({"name": "zcsng:" + k, "value": c[k]})
+                props.append({"name": NS + ":" + k, "value": c[k]})
         for k in ("paquets", "series", "fichiers", "embarque_dans", "declare_par"):
             if c.get(k):
-                props.append({"name": "zcsng:" + k, "value": " ".join(sorted(c[k]))})
+                props.append({"name": NS + ":" + k, "value": " ".join(sorted(c[k]))})
         x["properties"] = props
         out.append(x)
     body = json.dumps(out, sort_keys=True, ensure_ascii=False).encode("utf-8")
-    serial = uuid.uuid5(uuid.NAMESPACE_URL, "zcs-ng-produit:%s:%s" % (args.version, hashlib.sha256(body).hexdigest()))
+    serial = uuid.uuid5(uuid.NAMESPACE_URL,
+                        "%s-produit:%s:%s" % (args.produit, args.version, hashlib.sha256(body).hexdigest()))
     return {
         "bomFormat": "CycloneDX", "specVersion": "1.6", "serialNumber": "urn:uuid:" + str(serial), "version": 1,
         "metadata": {
             "timestamp": args.date + "T00:00:00Z",
-            "component": {"type": "application", "bom-ref": "zcs-ng@" + args.version, "name": args.produit,
+            "component": {"type": "application", "bom-ref": args.produit + "@" + args.version, "name": args.produit,
                           "version": args.version},
-            "properties": [{"name": "zcsng:exclus", "value": "%s : %s" % (e["quoi"], e["pourquoi"])} for e in EXCLUS] +
-                          [{"name": "zcsng:series", "value": " ".join(s for s, _ in args.serie)}],
+            "properties": [{"name": NS + ":exclus", "value": "%s : %s" % (e["quoi"], e["pourquoi"])} for e in EXCLUS] +
+                          [{"name": NS + ":series", "value": " ".join(s for s, _ in args.serie)}],
         },
         "components": out,
     }
@@ -732,18 +736,18 @@ def produit(bom, args):
     for x in bom["components"]:
         p = {k["name"]: k["value"] for k in x["properties"]}
         c = {"purl": x["purl"], "nom": x["name"], "version": x["version"], "exposition": p["veille-cve:exposition"],
-             "famille": p["zcsng:famille"]}
+             "famille": p[NS + ":famille"]}
         if x.get("cpe"):
             c["cpe"] = x["cpe"]
-        if p.get("zcsng:paquets"):
-            c["paquets"] = p["zcsng:paquets"].split()
-        if p.get("zcsng:series"):
-            c["series"] = p["zcsng:series"].split()
+        if p.get(NS + ":paquets"):
+            c["paquets"] = p[NS + ":paquets"].split()
+        if p.get(NS + ":series"):
+            c["series"] = p[NS + ":series"].split()
         if x.get("hashes"):
             c["sha256"] = [h["content"] for h in x["hashes"]]
         comps.append(c)
-        if p.get("zcsng:limite"):
-            limites.append({"purl": x["purl"], "limite": p["zcsng:limite"]})
+        if p.get(NS + ":limite"):
+            limites.append({"purl": x["purl"], "limite": p[NS + ":limite"]})
     return {"schema": 1, "type": "produit", "produit": args.produit, "version": args.version,
             "collecte": args.date + "T00:00:00Z",
             "sbom": {"format": "CycloneDX", "version_spec": "1.6", "fichier": "composants.cdx.json"},
@@ -808,7 +812,7 @@ def publish(sortie, base, produit_, version):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--produit", default="zcs-ng")
+    ap.add_argument("--produit", default=NS)
     ap.add_argument("--version", required=True, help="the GA's number, as veille-cve's version_produit")
     ap.add_argument("--date", required=True, help="the GA's date, YYYY-MM-DD")
     ap.add_argument("--recettes", required=True, help="checkout of our Zimbra/packages series")

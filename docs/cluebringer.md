@@ -38,8 +38,9 @@ is still to be made.
   - zmconfigd adds `check_policy_service inet:localhost:10031` to `smtpd_sender_restrictions`,
     `smtpd_recipient_restrictions` and `smtpd_end_of_data_restrictions` of Postfix (`zmconfigd.cf`, section
     `cbpolicyd`). Without the service, these three lists query nothing.
-- cbpolicyd only listens on `localhost:10031`. The web interface files (`webui/`, in PHP) are shipped in
-  `/opt/zimbra/common/share/webui`, but no server serves them.
+- cbpolicyd only listens on `127.0.0.1:10031` (patch 0003 of zm-mta). The web interface files (`webui/`, in PHP) were
+  shipped in `/opt/zimbra/common/share/webui`, but no server served them: they are no longer shipped (patch 0128 of the
+  packages).
 
 ## Which modules run in the shipped configuration?
 
@@ -118,7 +119,7 @@ Each follows the policy that matches the sender, the recipient and the client ad
    limits would come from LDAP (per class of service), and it would answer on the same Postfix policy
    protocol. It would do no greylisting, no SPF, no HELO: Postfix and SpamAssassin do them. This is a separate project,
    still to be decided.
-5. **Also to be decided**: stop shipping `webui/` in the package. Nothing serves it, and it is PHP without an upstream.
+5. **Done (patch 0128 of the packages)**: `webui/` is not shipped in the package.
 
 If we prefer to replace nothing, points 1 to 3 are enough. cbpolicyd then remains a frozen component, to be turned on
 only knowingly.

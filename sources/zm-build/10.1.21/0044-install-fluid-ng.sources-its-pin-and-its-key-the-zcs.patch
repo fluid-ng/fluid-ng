@@ -1,0 +1,139 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 21 Dec 2026 05:24:14 +0000
+Subject: [PATCH] install: fluid-ng.sources, its pin and its key; the zcs-ng
+ ones go
+
+The source, the pin and the key of our repository under their new names,
+on the server:
+
+- fluidngConfigureApt writes sources.list.d/fluid-ng.sources,
+  preferences.d/fluid-ng and keyrings/fluid-ng-apt.asc, and removes
+  zcs-ng.sources, preferences.d/zcs-ng and keyrings/zcs-ng-apt.asc in the
+  same run, in both modes. apt refuses two Signed-By for one address
+  ("Conflicting values set for option Signed-By"), and then reads no
+  source at all: the old source goes before anything is written, so a
+  failure leaves no source of ours, never two. The old pin and key go once
+  the new ones are in place. A second run writes nothing.
+- The key is read from util/fluid-ng-apt.asc, or from util/zcs-ng-apt.asc
+  when only that one is there: an installer of before lays its test key
+  under that name alone.
+- The archive's util/ and zimbra-core carry our key under both names, from
+  the one file of zm-build: the installer of before reads the old one.
+
+The patches already published are not rewritten.
+---
+ instructions/bundling-scripts/zcs-bundle.sh  |  3 ++
+ instructions/bundling-scripts/zimbra-core.sh |  2 ++
+ rpmconf/Install/Util/utilfunc.sh             | 36 +++++++++++++++-----
+ 3 files changed, 33 insertions(+), 8 deletions(-)
+
+diff --git a/instructions/bundling-scripts/zcs-bundle.sh b/instructions/bundling-scripts/zcs-bundle.sh
+index 661c5e9df..f777feb89 100755
+--- a/instructions/bundling-scripts/zcs-bundle.sh
++++ b/instructions/bundling-scripts/zcs-bundle.sh
+@@ -42,6 +42,9 @@ cp -f ${repoDir}/zm-build/rpmconf/Install/Util/modules/getconfig.sh
+ cp -f ${repoDir}/zm-build/rpmconf/Install/Util/modules/packages.sh                      ${ZCS_REL}/util/modules
+ cp -f ${repoDir}/zm-build/rpmconf/Install/Util/modules/postinstall.sh                   ${ZCS_REL}/util/modules
+ cp -f ${repoDir}/zm-build/rpmconf/Install/Util/utilfunc.sh                              ${ZCS_REL}/util
++# fluid-ng: our key under its new name, which fluidngConfigureApt reads, and under the old one
++# too, which the installer of before reads.
++cp -f ${repoDir}/zm-build/rpmconf/Install/Util/zcs-ng-apt.asc                            ${ZCS_REL}/util/fluid-ng-apt.asc
+ cp -f ${repoDir}/zm-build/rpmconf/Install/Util/zcs-ng-apt.asc                            ${ZCS_REL}/util
+ cp -f ${repoDir}/zm-build/rpmconf/Install/Util/zimbra-apt.asc                            ${ZCS_REL}/util
+ cp -f ${repoDir}/zm-build/rpmconf/Install/install.sh                                    ${ZCS_REL}/
+diff --git a/instructions/bundling-scripts/zimbra-core.sh b/instructions/bundling-scripts/zimbra-core.sh
+index 0d8508244..1caeb7a47 100755
+--- a/instructions/bundling-scripts/zimbra-core.sh
++++ b/instructions/bundling-scripts/zimbra-core.sh
+@@ -236,6 +236,8 @@ main()
+    Copy ${repoDir}/zm-build/rpmconf/Install/Util/modules/packages.sh                                ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/modules/packages.sh
+    Copy ${repoDir}/zm-build/rpmconf/Install/Util/modules/postinstall.sh                             ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/modules/postinstall.sh
+    Copy ${repoDir}/zm-build/rpmconf/Install/Util/utilfunc.sh                                        ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/utilfunc.sh
++   # fluid-ng: our key under both names, as in the archive's util/.
++   Copy ${repoDir}/zm-build/rpmconf/Install/Util/zcs-ng-apt.asc                                      ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/fluid-ng-apt.asc
+    Copy ${repoDir}/zm-build/rpmconf/Install/Util/zcs-ng-apt.asc                                      ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/zcs-ng-apt.asc
+    Copy ${repoDir}/zm-build/rpmconf/Install/Util/zimbra-apt.asc                                      ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/zimbra-apt.asc
+    Copy ${repoDir}/zm-build/rpmconf/Install/install.sh                                              ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/install.sh
+diff --git a/rpmconf/Install/Util/utilfunc.sh b/rpmconf/Install/Util/utilfunc.sh
+index e49571fe7..4e89dddc1 100755
+--- a/rpmconf/Install/Util/utilfunc.sh
++++ b/rpmconf/Install/Util/utilfunc.sh
+@@ -2344,23 +2344,30 @@ configurePackageServer() {
+ # Nothing is written when it is already in place. zcs-ng-installer runs this function too, from
+ # /opt/zimbra/libexec/installer/util on an installed server. Returns 1, with a message, on any failure.
+ # fluid-ng (the renaming, #286): the function under its new name. FLUIDNG_APT and FLUIDNG_APT_URI are read first, then the
+-# ZCSNG_APT* of before; the mode « zcs-ng » is the old name of « fluid-ng ». The files keep their names (the source, the
+-# pin and the key of our repository), the pin names both generations of our packages. zcsngConfigureApt stays, for an
+-# installer of before the renaming that calls it.
++# ZCSNG_APT* of before; the mode « zcs-ng » is the old name of « fluid-ng ». The pin names both generations of our
++# packages. zcsngConfigureApt stays, for an installer of before the renaming that calls it.
++# fluid-ng: the files take the new name too, sources.list.d/fluid-ng.sources, preferences.d/fluid-ng
++# and keyrings/fluid-ng-apt.asc, and the ones of before (zcs-ng.sources, preferences.d/zcs-ng, keyrings/zcs-ng-apt.asc)
++# go in the same run, in both modes. Never two sources for one address: apt refuses two Signed-By for it (« Conflicting
++# values set for option Signed-By ») and then reads no source at all. So the old source goes first, before anything is
++# written: a failure further on leaves no source of ours, never two. The old pin and key go once the new ones are in
++# place. Our key is read from util/fluid-ng-apt.asc, or from util/zcs-ng-apt.asc when only that one is there: an
++# installer of before lays its test key (APT_KEY) under that name alone.
+ zcsngConfigureApt() { fluidngConfigureApt "$@"; }
+ fluidngConfigureApt() {
+-  local repo uri host comp key f tmp changed=0
++  local repo uri host comp key from f tmp changed=0
+   ZCSNG_APT=${FLUIDNG_APT:-${ZCSNG_APT:-fluid-ng}}
+   ZCSNG_APT_URI=${FLUIDNG_APT_URI:-${ZCSNG_APT_URI:-}}
+   [ "$ZCSNG_APT" != zcs-ng ] || ZCSNG_APT=fluid-ng
+-  local keydir=/etc/apt/keyrings src=/etc/apt/sources.list.d/zcs-ng.sources pin=/etc/apt/preferences.d/zcs-ng
++  local keydir=/etc/apt/keyrings src=/etc/apt/sources.list.d/fluid-ng.sources pin=/etc/apt/preferences.d/fluid-ng
++  local oldsrc=/etc/apt/sources.list.d/zcs-ng.sources oldpin=/etc/apt/preferences.d/zcs-ng oldkey=/etc/apt/keyrings/zcs-ng-apt.asc
+   case "$PLATFORM" in
+     UBUNTU22_64) repo="jammy" ;;
+     UBUNTU24_64) repo="noble" ;;
+     *) echo "ERROR: zcs-ng installs on Ubuntu 22.04 and 24.04 only, not on $PLATFORM"; return 1 ;;
+   esac
+   case "$ZCSNG_APT" in
+-    fluid-ng) uri=${ZCSNG_APT_URI:-https://apt.eyona.com}; comp=main; key=zcs-ng-apt.asc ;;
++    fluid-ng) uri=${ZCSNG_APT_URI:-https://apt.eyona.com}; comp=main; key=fluid-ng-apt.asc ;;
+     miroir-zimbra) uri=${ZCSNG_APT_URI:-https://miroir.eyona.com/apt-zimbra}; comp=zimbra; key=zimbra-apt.asc ;;
+     *) echo "ERROR: FLUIDNG_APT is fluid-ng or miroir-zimbra, not '$ZCSNG_APT'"; return 1 ;;
+   esac
+@@ -2369,7 +2376,9 @@ fluidngConfigureApt() {
+     echo "ERROR: ZCSNG_APT_URI is not an http(s) address: '$uri'"; return 1
+   fi
+   host=${uri#*://}; host=${host%%/*}; host=${host%%:*}
+-  if [ ! -s "$MYDIR/util/$key" ]; then
++  from=$MYDIR/util/$key
++  [ -s "$from" ] || [ "$key" != fluid-ng-apt.asc ] || from=$MYDIR/util/zcs-ng-apt.asc
++  if [ ! -s "$from" ]; then
+     echo "ERROR: $MYDIR/util/$key is missing"; return 1
+   fi
+ 
+@@ -2383,7 +2392,16 @@ fluidngConfigureApt() {
+     echo "fluid-ng apt: $1 written"
+     changed=1
+   }
+-  zcsngPut "$keydir/$key" 644 < "$MYDIR/util/$key" || return 1
++  # zcsngDrop <file>: <file> removed, if it is there.
++  zcsngDrop() {
++    if [ -e "$1" ] || [ -L "$1" ]; then
++      rm -f "$1" || return 1
++      echo "fluid-ng apt: $1 removed"
++      changed=1
++    fi
++  }
++  zcsngDrop "$oldsrc" || return 1
++  zcsngPut "$keydir/$key" 644 < "$from" || return 1
+   if [ "$ZCSNG_APT" = "fluid-ng" ]; then
+     zcsngPut "$src" 644 << EOF || return 1
+ # Written by the fluid-ng installer (fluidngConfigureApt). Do not edit: rerun it.
+@@ -2415,6 +2433,8 @@ EOF
+     # The pin is for our repository only: never give Zimbra's packages a priority over ours.
+     if [ -e "$pin" ]; then rm -f "$pin"; echo "fluid-ng apt: $pin removed"; changed=1; fi
+   fi
++  zcsngDrop "$oldpin" || return 1
++  zcsngDrop "$oldkey" || return 1
+   for f in /etc/apt/sources.list.d/zimbra.list /etc/apt/sources.list.d/zimbra.sources \
+            /etc/apt/sources.list.d/zimbra-onlyoffice.list /etc/apt/sources.list.d/zimbra-onlyoffice.sources; do
+     if grep -qs 'zimbra\.com' "$f"; then rm -f "$f"; echo "fluid-ng apt: $f removed"; changed=1; fi
+-- 
+2.43.0
+

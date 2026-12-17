@@ -1,10 +1,10 @@
 #!/bin/bash
 # Test of the parallel series of construire-archives.sh, on the machine that is to build in parallel: one tree,
-# one number, built twice, the series one after the other (ZCSNG_SERIES=sequentiel) then together
-# (ZCSNG_SERIES=parallele), and the archives of each series compared. As the user who owns /srv/travail, in a
+# one number, built twice, the series one after the other (FLUIDNG_SERIES=sequentiel) then together
+# (FLUIDNG_SERIES=parallele), and the archives of each series compared. As the user who owns /srv/travail, in a
 # screen of its own; one build at a time on the machine, so it waits for the other build screens first:
 #
-#   ZCSNG_IMAGE_ATTENDUE_NOBLE=<ID> ZCSNG_IMAGE_ATTENDUE_JAMMY=<ID> \
+#   FLUIDNG_IMAGE_ATTENDUE_NOBLE=<ID> FLUIDNG_IMAGE_ATTENDUE_JAMMY=<ID> \
 #     screen -S construction-paralleles bash <branche>/outils/conteneur/essais/paralleles-repro.sh <commit> <tar sha256> <number> [control]
 #
 # The two IDs (podman images): the images fluid-ng-build-noble and fluid-ng-build-jammy of the control's machine, copied
@@ -23,7 +23,7 @@
 #
 # Criteria: both builds whole (code 0, both .fin at 0) and in the mode asked; in parallel, both containers seen
 # running together; for each series, comparer-archives.py without a difference between the two builds. Memory, to set
-# ZCSNG_SERIES_SEUIL_GIO: per container, the most anonymous memory (anon of its cgroup's memory.stat), its
+# FLUIDNG_SERIES_SEUIL_GIO: per container, the most anonymous memory (anon of its cgroup's memory.stat), its
 # memory.peak (page cache included, so above the need) and the most RSS of its processes; for the machine, the
 # lowest MemAvailable.
 set -u
@@ -50,11 +50,13 @@ rm -f paralleles.fin
 [[ $NUM =~ ^[0-9]+$ ]] || fin "stop: number \"$NUM\" unreadable"
 [ -f "$NOUVEAU" ] && [ -f "$CMP" ] && [ -f "$ICI/comparer-deb.py" ] \
     || fin "stop: construire-archives.sh, comparer-archives.py or comparer-deb.py missing from the test tree"
-grep -q ZCSNG_SERIES "$NOUVEAU" || fin "stop: $NOUVEAU does not know ZCSNG_SERIES (not the branch tree)"
-grep -q ZCSNG_IMAGE_ATTENDUE_NOBLE "$NOUVEAU" || fin "stop: $NOUVEAU does not know ZCSNG_IMAGE_ATTENDUE_NOBLE (not the branch tree)"
-IN=${ZCSNG_IMAGE_ATTENDUE_NOBLE:-}; IJ=${ZCSNG_IMAGE_ATTENDUE_JAMMY:-}
+grep -q FLUIDNG_SERIES "$NOUVEAU" || fin "stop: $NOUVEAU does not know FLUIDNG_SERIES (not the branch tree)"
+grep -q FLUIDNG_IMAGE_ATTENDUE_NOBLE "$NOUVEAU" || fin "stop: $NOUVEAU does not know FLUIDNG_IMAGE_ATTENDUE_NOBLE (not the branch tree)"
+# The former names ZCSNG_IMAGE_ATTENDUE_<DIST>, read when the new ones are not set, until the next complete build.
+IN=${FLUIDNG_IMAGE_ATTENDUE_NOBLE:-${ZCSNG_IMAGE_ATTENDUE_NOBLE:-}}
+IJ=${FLUIDNG_IMAGE_ATTENDUE_JAMMY:-${ZCSNG_IMAGE_ATTENDUE_JAMMY:-}}
 [ -n "$IN" ] && [ -n "$IJ" ] \
-    || fin "stop: ZCSNG_IMAGE_ATTENDUE_NOBLE and ZCSNG_IMAGE_ATTENDUE_JAMMY expected, the IDs of the copied images (podman images)"
+    || fin "stop: FLUIDNG_IMAGE_ATTENDUE_NOBLE and FLUIDNG_IMAGE_ATTENDUE_JAMMY expected, the IDs of the copied images (podman images)"
 [ "$(sha256sum "fluid-ng-$CM.tar" 2> /dev/null | cut -d' ' -f1)" = "$TS" ] || fin "stop: fluid-ng-$CM.tar missing or of another hash than $TS"
 [ -d "$M/Zimbra/zm-build.git" ] || fin "stop: $M/Zimbra/zm-build.git missing"
 for c in python3 podman flock screen; do command -v "$c" > /dev/null || fin "stop: $c missing"; done
@@ -135,12 +137,12 @@ hm() { printf '%d h %02d' $(($1 / 3600)) $(($1 % 3600 / 60)); }
 
 # --- The two builds.
 declare -A DUREE=()
-build() { # build <seq|par> <ZCSNG_SERIES> <the mode line expected>
+build() { # build <seq|par> <FLUIDNG_SERIES> <the mode line expected>
     local d=$P/$1 t0 t1 rc nf jf
     sample "$P/memoire-$1.txt" & SAMPLER=$!
     t0=$(date +%s)
     echo "$1 : start $(date '+%F %T')" | note
-    ZCSNG_IMAGE_ATTENDUE_NOBLE=$IN ZCSNG_IMAGE_ATTENDUE_JAMMY=$IJ ZCSNG_MIROIR_GIT=$M ZCSNG_SERIES=$2 \
+    FLUIDNG_IMAGE_ATTENDUE_NOBLE=$IN FLUIDNG_IMAGE_ATTENDUE_JAMMY=$IJ FLUIDNG_MIROIR_GIT=$M FLUIDNG_SERIES=$2 \
         bash "$NOUVEAU" "$Z" "$d" "$NUM" noble jammy > "$P/$1.log" 2>&1
     rc=$?
     t1=$(date +%s)
@@ -155,7 +157,7 @@ build() { # build <seq|par> <ZCSNG_SERIES> <the mode line expected>
     } | note
     [ "$rc$nf$jf" = 000 ] \
         || fin "stop $1: code $rc, noble.fin=$nf, jammy.fin=$jf, \"$(tail -n 1 "$P/$1.log" | cut -c1-200)\" (logs $d/<series>/<series>-$NUM.log, $P/$1.log)"
-    [ "$(grep -cE '^(noble|jammy): image [0-9a-f]{64} \(fluid-ng-build-(noble|jammy), ZCSNG_IMAGE_ATTENDUE_(NOBLE|JAMMY)\), not rebuilt$' "$P/$1.log")" = 2 ] \
+    [ "$(grep -cE '^(noble|jammy): image [0-9a-f]{64} \(fluid-ng-build-(noble|jammy), FLUIDNG_IMAGE_ATTENDUE_(NOBLE|JAMMY)\), not rebuilt$' "$P/$1.log")" = 2 ] \
         || fin "stop $1: the two images are not said \"not rebuilt\" ($P/$1.log)"
     grep -q "^series: $3 " "$P/$1.log" || fin "stop $1: not in \"$3\" mode ($(grep -m 1 '^series' "$P/$1.log"))"
 }

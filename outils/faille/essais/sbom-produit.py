@@ -7,12 +7,14 @@ A series of recipes (one tiers recipe), three .deb per suite (the tiers one; a p
 jars of every kind; one of our modules with a Go binary and its own SBOM), Zimbra ivy.xml, a tree naming an image
 by digest; then an empty transition package, one that ships a jar, one that ships a Go binary, a family the
 table does not define, and a module rebuilt from the upstream .deb the first module's SBOM declares (linked to it;
-another upstream sum, or a tree of another version, refused). Each point prints OK or FAIL; the exit code is 0 only
-if all pass.
+another upstream sum, or a tree of another version, refused); last, the contract's names (product, properties, purl
+of our packages), and those of inventaire.py's SBOM. Each point prints OK or FAIL; the exit code is 0 only if all
+pass.
 """
 
 import gzip
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -221,7 +223,7 @@ def main():
             "pkg:maven/org.ivy/lib@3.1": "ivy.xml de Zimbra", "pkg:maven/org.example/vieux@2.0": "table jars : patched",
             "pkg:maven/org.inner/inner@4.0": "pom.properties", "pkg:generic/mystere@0.1": "non identifié",
             "pkg:maven/org.x/x@1": "pom.properties, le premier de plusieurs", "pkg:maven/org.y/y@2": "pom.properties, embarqué"}
-    got = {p: props.get(p, {}).get("zcsng:identification") for p in want}
+    got = {p: props.get(p, {}).get("fluid-ng:identification") for p in want}
     check("S4", "each jar by the right path: pom.properties, embedded, ivy.xml, table, in a .war, unidentified, "
           "shaded without a pom of its name",
           got == want, got)
@@ -253,7 +255,7 @@ def main():
           cj)
     check("S13", "the exclusions stated at the top of both files",
           prod["exclus"][0]["quoi"].startswith("les paquets Ubuntu") and
-          any(p["name"] == "zcsng:exclus" for p in bom["metadata"]["properties"]))
+          any(p["name"] == "fluid-ng:exclus" for p in bom["metadata"]["properties"]))
     sums = open(os.path.join(out, "SHA256SUMS")).read()
     check("S14", "SHA256SUMS lists both files", all(
         "%s  %s" % (hashlib.sha256(open(os.path.join(out, f), "rb").read()).hexdigest(), f) in sums
@@ -266,10 +268,11 @@ def main():
     pub = os.path.join(work, "produits")
     r1 = run(base + ["--sortie", out2, "--publier", pub], work)
     r2 = run(base + ["--sortie", out2, "--publier", pub], work)
-    dest = os.path.join(pub, "zcs-ng", "106")
-    check("S16", "publication, twice: produits/zcs-ng/106/ and its three files, nothing else",
-          r1.returncode == 0 and r2.returncode == 0 and sorted(os.listdir(dest)) == ["SHA256SUMS", "composants.cdx.json", "produit.json"]
-          and os.listdir(os.path.join(pub, "zcs-ng")) == ["106"])
+    dest = os.path.join(pub, "fluid-ng", "106")
+    check("S16", "publication, twice: produits/fluid-ng/106/ and its three files, nothing else",
+          r1.returncode == 0 and r2.returncode == 0 and os.path.isdir(dest) and
+          sorted(os.listdir(dest)) == ["SHA256SUMS", "composants.cdx.json", "produit.json"] and
+          os.listdir(os.path.join(pub, "fluid-ng")) == ["106"], os.listdir(pub) if os.path.isdir(pub) else pub)
     deb(os.path.join(work, "jammy", "zimbra-inconnu_1.0_amd64.deb"), "zimbra-inconnu", "1.0", [("x", b"x")])
     out3 = os.path.join(work, "sortie-refus")
     r = run(base + ["--sortie", out3], work)
@@ -376,6 +379,24 @@ def main():
                   "S28": "an amont.json of another version than the shipped package stops everything"}[n],
               r.returncode == 2 and mot in r.stderr and "zimbra-oo-essai" in r.stderr and not os.path.exists(o),
               r.stderr[-300:])
+    # The contract's names, in the first pass's files and in the SBOM of inventaire.py (the tiers inventory).
+    spec = importlib.util.spec_from_file_location("inventaire", os.path.join(os.path.dirname(HERE), "inventaire.py"))
+    inv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(inv)
+    tiers = inv.sbom([{"recette": "foo", "nom": "foo", "version": "1.2.3", "exposition": "sortie",
+                       "source": "https://example.test/foo-1.2.3.tar.gz"}], "106", "2026-11-16T00:00:00Z")
+    names = sorted({p["name"] for c in bom["components"] + tiers["components"] for p in c["properties"]} |
+                   {p["name"] for p in bom["metadata"]["properties"]})
+    debs = sorted(c["purl"] for c in prod["composants"] if c["famille"] == "paquet")
+    meta = bom["metadata"]["component"]
+    check("S29", "the contract's names are fluid-ng's: the product, its bom-ref, every property, the purl of each "
+          "of our packages, and the product and properties of the tiers inventory",
+          prod["produit"] == ctl["produit"] == meta["name"] == "fluid-ng" and meta["bom-ref"] == "fluid-ng@106" and
+          all(n.startswith(("veille-cve:", "fluid-ng:")) for n in names) and
+          debs and all(p.startswith("pkg:deb/fluid-ng/") for p in debs) and
+          tiers["metadata"]["component"]["name"] == "fluid-ng-tiers",
+          (prod["produit"], meta, [n for n in names if not n.startswith(("veille-cve:", "fluid-ng:"))],
+           [p for p in debs if not p.startswith("pkg:deb/fluid-ng/")][:2], tiers["metadata"]["component"]["name"]))
     print("%d OK, %d FAIL" % (results.count(True), results.count(False)))
     return 0 if all(results) else 1
 

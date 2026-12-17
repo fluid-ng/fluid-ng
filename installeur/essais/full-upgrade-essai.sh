@@ -615,17 +615,17 @@ echo failed > "$W/etat-unite"; mkdir -p "$W/scen"; echo refus > "$W/scen/reset-f
 check "R3 reset-failed refusé : une ALERT, la commande à la main" has "ALERT unit $U1: failed for systemd whereas its launch ended (code 0); systemctl reset-failed refused: run 'systemctl reset-failed $U1' by hand"
 
 # --- the guard « archive plus neuve que l'installeur »: at the terminal, before the route is chosen and before 0c (GA 136) ---
-monde; ln -sf "$T/archive.tgz" "$T/zcs-10.1.21_GA_2445.UBUNTU22_64.20261207140000.tgz"
-scen check - 0 "$A0"; fu 'snap-1\noui\n' TTY_ESSAI=1 ARCHIVE_FU_ESSAI="$T/zcs-10.1.21_GA_2445.UBUNTU22_64.20261207140000.tgz"
-check "G1 archive de la GA 2445, installeur écrit pour 2444 : refus au terminal, code 1" bash -c "[ $RC = 1 ]"
-check "G1 le message dit les deux GA et le geste" has "the Zimbra archive is of GA 2445; this installer knows archives only up to GA 2444. Take the installer tree of the target GA (the one in its kit), then rerun from that tree: installeur/fluid-ng-installer full-upgrade <the answers file>"
+monde; ln -sf "$T/archive.tgz" "$T/zcs-10.1.21_GA_2448.UBUNTU22_64.20261207140000.tgz"
+scen check - 0 "$A0"; fu 'snap-1\noui\n' TTY_ESSAI=1 ARCHIVE_FU_ESSAI="$T/zcs-10.1.21_GA_2448.UBUNTU22_64.20261207140000.tgz"
+check "G1 archive de la GA 2448, installeur écrit pour 2447 : refus au terminal, code 1" bash -c "[ $RC = 1 ]"
+check "G1 le message dit les deux GA et le geste" has "the Zimbra archive is of GA 2448; this installer knows archives only up to GA 2447. Take the installer tree of the target GA (the one in its kit), then rerun from that tree: installeur/fluid-ng-installer full-upgrade <the answers file>"
 check "G1 refus dit" has "ERROR: archive newer than the installer, see above. Nothing has been changed"
 check "G1 ni pas 0, ni question, ni unité" bash -c "! grep -qF 'step 0: readings' '$T/out' && ! grep -qF 'Type yes' '$T/out' && ! grep -qF 'Name of this snapshot' '$T/out' && [ ! -e '$W/systemd-run.args' ]"
-rm -f "$T/zcs-10.1.21_GA_2445.UBUNTU22_64.20261207140000.tgz"
-monde; ln -sf "$T/archive.tgz" "$T/zcs-10.1.21_GA_2444.UBUNTU22_64.20261207140000.tgz"
-scen check - 0 "$A0"; fu 'snap-1\nnon\n' TTY_ESSAI=1 ARCHIVE_FU_ESSAI="$T/zcs-10.1.21_GA_2444.UBUNTU22_64.20261207140000.tgz"
-check "G2 archive de la GA 2444 : la garde se tait, le pas 0 et 0c suivent" bash -c "! grep -qF 'newer than' '$T/out' && grep -qF 'step 0: readings' '$T/out' && grep -qF 'Type yes' '$T/out'"
-rm -f "$T/zcs-10.1.21_GA_2444.UBUNTU22_64.20261207140000.tgz"
+rm -f "$T/zcs-10.1.21_GA_2448.UBUNTU22_64.20261207140000.tgz"
+monde; ln -sf "$T/archive.tgz" "$T/zcs-10.1.21_GA_2447.UBUNTU22_64.20261207140000.tgz"
+scen check - 0 "$A0"; fu 'snap-1\nnon\n' TTY_ESSAI=1 ARCHIVE_FU_ESSAI="$T/zcs-10.1.21_GA_2447.UBUNTU22_64.20261207140000.tgz"
+check "G2 archive de la GA 2447 : la garde se tait, le pas 0 et 0c suivent" bash -c "! grep -qF 'newer than' '$T/out' && grep -qF 'step 0: readings' '$T/out' && grep -qF 'Type yes' '$T/out'"
+rm -f "$T/zcs-10.1.21_GA_2447.UBUNTU22_64.20261207140000.tgz"
 check "G3 la garde passe avant le choix de la route (sv_step0), pas après" bash -c 'awk "/^fu_terminal\\(\\)/ {f=1} f && /fu_archive_guard/ {a=NR} f && /sv_step0; then sv_confirm/ {b=NR} END {exit !(a && b && a < b)}" "$1"' _ "$INST"
 
 # --- An nft unit and its drop-in of nftables.service, written, rewritten when changed, removed with the unit ----

@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 12:00:00 +0100
+Subject: [PATCH] cbpolicyd: listens on 127.0.0.1
+
+The policy service binds the address 127.0.0.1 (cbpolicyd.conf.in, host=). Postfix keeps calling
+inet:localhost:10031 and reaches it whatever localhost resolves to.
+---
+ cbpolicyd.conf.in | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/cbpolicyd.conf.in b/cbpolicyd.conf.in
+index a7c8828..f659fda 100644
+--- a/cbpolicyd.conf.in
++++ b/cbpolicyd.conf.in
+@@ -106,7 +106,7 @@ log_detail=@@cbpolicyd_log_detail@@
+ #proto=tcp
+ 
+ # IP to listen on, * for all. Blank for unix sockets
+-host=localhost
++host=127.0.0.1
+ 
+ # Port to run on, in the case of a unix socket it would be the path
+ # eg. 10031

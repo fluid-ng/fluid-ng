@@ -1,0 +1,29 @@
+#!/bin/sh
+# fluid-ng-limites: post-installation. A first installation enables nothing: « fluid-ng-limites-config install »
+# starts cbpolicyd and wires Postfix (the installer does it once, at the first configure after a fresh install). An upgrade
+# of an active module replays install (the limits already written stay as they are: --defauts proposees touches no
+# policy); a module switched off by « remove » does not come back.
+set -e
+
+case "$1" in
+  configure)
+    # $2 is empty on a first installation. Active = status exits 0 (LDAP flag, Postfix lines and service answering);
+    # 3 = switched off, left as it is; anything else = partial state, said and not touched.
+    if [ -n "${2:-}" ]; then
+      rc=0
+      /usr/sbin/fluid-ng-limites-config status >/dev/null 2>&1 || rc=$?
+      case $rc in
+        0)
+          /usr/sbin/fluid-ng-limites-config install --defauts proposees \
+            || echo "fluid-ng-limites : mise à jour non appliquée, à relancer : fluid-ng-limites-config install" >&2
+          ;;
+        3) ;;
+        *)
+          echo "fluid-ng-limites : état partiel avant la mise à jour (status rend $rc), rien rejoué ; à lire : fluid-ng-limites-config status" >&2
+          ;;
+      esac
+    fi
+    ;;
+esac
+
+exit 0

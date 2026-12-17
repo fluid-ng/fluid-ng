@@ -3,10 +3,10 @@
 # (SHA-256 in amont.json), adapted as zcsplus did: /opt/zimbra paths, root owner (ZS-176, since zcsng4),
 # fonts generated again from scratch, no systemd restart (zmonlyofficectl manages the processes).
 
-# ZS-176: run by root (zmonlyofficeconfig), it runs binaries from the tree with
+# Run by root (zmonlyofficeconfig), it runs binaries from the tree with
 # LD_LIBRARY_PATH on server/FileConverter/bin: what it produces stays root's, readable by all
-# (umask 022). Giving it to zimbra, as zcsplus did for ds, would let zimbra
-# replace a library that root loads on the next run.
+# (umask 022). Nothing is given to zimbra or to the service's user;
+# the read access that docservice needs is given at the end of the script.
 [ "$(id -u)" -eq 0 ] || { echo "Root privileges required" >&2; exit 1; }
 umask 022
 
@@ -82,7 +82,7 @@ echo -n Generating js caches, please wait...
 
 echo Done
 
-# Upstream gives sdkjs, server/FileConverter/bin and fonts to its ds user here: removed (ZS-176).
+# Nothing is given to the service's user here.
 # What was just produced stays root's but must be readable by docservice (zimbra): the
 # theme images come out in 0600 despite the umask. Read for all, no write added.
 chmod -R a+rX "$DIR/sdkjs" "$DIR/server/FileConverter/bin" "$DIR/fonts"

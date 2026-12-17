@@ -158,8 +158,14 @@ def main():
         report("C2", "Valid-Until by the rule (%s)" % ("none" if args.valide_jours == 0 else
                                                        "%d days" % args.valide_jours), problems2)
 
-        problems4, ours, modules = [], 0, 0
+        problems4, ours, modules, kept_old, older_listed = [], 0, 0, 0, 0
         revision = assembler.our_revision()
+        # The previous publication's index, read first: a package already published with the very same bytes keeps its place (C3 : an older
+        # version stays in the index of a suite that only grows ; C4 : the +zcsng<m> of an earlier build, m < n, GA 152).
+        olds_pre = {}
+        if args.precedent:
+            for suite in published:
+                olds_pre[suite], _ = depot.current_index(os.path.abspath(args.precedent), suite, keyring)
         for suite, r in sorted(assemblies.items()):
             if suite not in published:
                 continue
@@ -173,6 +179,11 @@ def main():
             assembled = {(p["paquet"], p["version"], p["architecture"]): p for p in r["paquets"]}
             for key in sorted(set(index) | set(assembled)):
                 if key not in assembled:
+                    before_same = olds_pre.get(suite, {}).get(key)
+                    if before_same is not None and before_same[1] == index[key][1] and any(
+                            n == key[0] and a == key[2] for (n, _v, a) in assembled):
+                        older_listed += 1   # an older version of a package the assembly replaces, published before, same bytes
+                        continue
                     problems3.append("%s : %s %s %s published, absent from the assembly" % ((suite,) + key))
                 elif key not in index:
                     problems3.append("%s : %s %s %s assembled, not published" % ((suite,) + key))
@@ -189,11 +200,17 @@ def main():
                 else:
                     ours += 1
                     if not version.endswith("+zcsng%d" % revision):
+                        older = re.search(r"\+zcsng([0-9]+)$", version)
+                        before_same = olds_pre.get(suite, {}).get((name, version, arch))
+                        if older and int(older.group(1)) < revision and before_same is not None and before_same[1] == p["sha256"]:
+                            kept_old += 1   # assembler.py's narrow exception: same name, version, architecture and bytes already published
+                            continue
                         problems4.append("%s : %s %s without +zcsng%d" % (suite, name, version, revision))
         report("C3", "current index of each suite = its assembly, whole", problems3,
-               ", ".join("%s %d packages" % (s, len(i)) for s, i in sorted(published.items())))
-        report("C4", "revisions", problems4, "%d built by us in +zcsng%d, %d of paquets/ in -zcsng<m>"
-               % (ours, revision, modules))
+               ", ".join("%s %d packages" % (s, len(i)) for s, i in sorted(published.items()))
+               + ("; %d older versions of replaced packages, already published, same bytes" % older_listed if older_listed else ""))
+        report("C4", "revisions", problems4, "%d built by us in +zcsng%d (%d of them keep the +zcsng<m> of an earlier build: same bytes already "
+               "published), %d of paquets/ in -zcsng<m>" % (ours, revision, kept_old, modules))
 
         problems5, details5 = [], []
         for suite, index in sorted(published.items()):

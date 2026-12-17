@@ -53,7 +53,7 @@ component without a class, stops everything, and nothing is written.
 ## What it does not contain, and its limits
 
 - **Installed Ubuntu packages** (system base, runtime dependencies) are not in this SBOM:
-  the per-host inventory of veille-cve covers them, through dpkg. This is stated at the top of the SBOM (`zcsng:exclus`) and in
+  the per-host inventory of veille-cve covers them, through dpkg. This is stated at the top of the SBOM (`fluid-ng:exclus`) and in
   `produit.json` (`exclus`).
 - **OnlyOffice Document Server is an opaque component**: its internal dependencies are not inventoried, and
   we follow it through the vendor's advisories. This is stated in `produit.json` (`limites`). If veille-cve needs it, we
@@ -68,7 +68,8 @@ component without a class, stops everything, and nothing is written.
 `--sortie` receives, reproducibly (the date is `--date`, the serial number is derived from the content):
 
 - `composants.cdx.json`: CycloneDX 1.6. The class is the `veille-cve:exposition` property of each component, the
-  veille-cve convention; our properties are prefixed `zcsng:` (family, packages, series, identification);
+  veille-cve convention; our properties are prefixed `fluid-ng:` (family, packages, series, identification), and
+  our packages are `pkg:deb/fluid-ng/<name>@<version>?arch=…&distro=…`;
 - `produit.json`: the veille-cve inventory of type `produit` (schema 1), with exactly the same purls.
   `version` is the GA number, `collecte` its date. The optional fields (`cpe`, `famille`, `paquets`,
   `series`, `sha256`) are used for matching, in particular the CPE of `pkg:generic` entries;
@@ -76,6 +77,26 @@ component without a class, stops everything, and nothing is written.
 - `controle.json`: the counts by class and by family, the unidentified jars, the check of the package
   SBOMs, and the recipes of `composants.json` missing from the SBOM, each with its reason (`hors_ga`), or
   "AUCUNE : à expliquer".
+
+## The names, and those of the GAs up to 151
+
+The product is `fluid-ng` (`--produit`), our properties are prefixed `fluid-ng:`, our packages are
+`pkg:deb/fluid-ng/…`. The SBOMs of the GAs up to 151 included carry the former names: the product `zcs-ng`
+(published in `<directory>/zcs-ng/<version>/`, its sheets `CVE-…|zcs-ng/<purl>`), the properties `zcsng:*`, the
+packages `pkg:deb/zcs-ng/…`. So do the two other SBOMs of the forge: the `sbom.json` of the repository
+(`outils/depot/assembler.py`: `zcs-ng-depot-<suite>`, `zcs-ng:origine`, `pkg:deb/zcs-ng/…`) and the third-party
+inventory (`outils/faille/inventaire.py`: `zcs-ng-tiers`, `zcsng:recette`, `zcsng:exposition`). From the next
+GA on, they say `fluid-ng-depot-<suite>`, `fluid-ng:origine`, `fluid-ng-tiers`, `fluid-ng:recette` and
+`fluid-ng:exposition`.
+
+A reader of these SBOMs reads both: `zcs-ng` and `fluid-ng` are one product, whose versions follow one
+another, and `pkg:deb/zcs-ng/<p>@<v>` and `pkg:deb/fluid-ng/<p>@<v>` name the same package. Otherwise the first
+SBOM under the new names would neither close nor carry on the sheets opened under the old product. On
+2026-12-21 no reader depended on the old names: veille-cve (main at `2a9aadc`) read neither `pkg:deb/zcs-ng`
+nor the `zcsng:` properties.
+
+The tool writes the new names only, and does not remake the SBOM of a GA up to 151: `--produit zcs-ng` would
+mix the old product with the new properties and purls. The SBOMs of those GAs stay as they were published.
 
 ## Publication
 
@@ -91,7 +112,7 @@ the two raises the "inconsistent SBOM" alert on its side.
 In both directions, according to §12 of the veille-cve specification:
 
 - **veille-cve to CI**: one event per sheet, at each transition or worsening, by file or by
-  signed webhook (`X-Veille-Signature`). The sheet is `CVE-…|zcs-ng/<purl>`: the purl, because the same name comes back
+  signed webhook (`X-Veille-Signature`). The sheet is `CVE-…|fluid-ng/<purl>`: the purl, because the same name comes back
   from one family to another. `cible.version_produit` gives the GA;
 - **CI to veille-cve**: its state, attached to the sheet: `EN_CONTRE_MESURE`, `EN_CORRECTION`, `EN_ESSAI`
   (verdict `ok` or `ko`), `PRET_A_SIGNER` (the third gate: the human signature), `LIVREE` (with the
@@ -116,8 +137,11 @@ Offline, read-only, standard library. Packages in zstd go through `dpkg-deb`, th
 `outils/faille/essais/sbom-produit.py <empty directory>` runs the tool on dummy packages: a recipe, a
 package of the Zimbra archive carrying jars of each kind (`pom.properties` including an embedded one, `ivy.xml`, table, a
 Zimbra jar, an unknown jar, a `.war`), a module with a Go binary and its own SBOM, an image named by
-digest, and two faulty trees. 24 points, passing under Python 3.12.3 (zstd through the `zstd` command) on 2026-12-20; the first 21 also passed under
-Python 3.15, on 2026-11-19. Against the tool as it was before the last four, S7 and S18 to S21 fail; against the tool of the GA 150a, from before the family of transition packages, S22 to S24 fail (21 pass, 3 fail); each of the mutants found in
+digest, two faulty trees, a module rebuilt from an upstream `.deb`, and the names of the contract. 29 points, passing under
+Python 3.12.3 (zstd through the `zstd` command) on 2026-12-21; the first 21 also passed under
+Python 3.15, on 2026-11-19. Against the tool as it was before the last four, S7 and S18 to S21 fail; against the tool of the GA 150a, from before the family of transition packages, S22 to S24 fail (21 pass, 3 fail); against the
+tool of the GA 151, from before the names of the next GA, S4, S13, S16 and S29 fail (25 pass, 4 fail); each of the
+mutants found in
 review (the series of the `source.json` check, the label of the shaded jar, the header bound, the framing of the
 modinfo, the version that must be Go's, the length of the modinfo, the error of a varint running out of the binary) makes
 at least one fail:
@@ -135,13 +159,17 @@ at least one fail:
 | S12 | the `composants.json` recipes that are missing: from the series, or not shipped, with their reason |
 | S13, S14 | the exclusions stated at the top; `SHA256SUMS` correct |
 | S15 | two passes, same bytes |
-| S16 | `--publier` twice: `produits/zcs-ng/106/` and its three files, no leftovers |
+| S16 | `--publier` twice: `produits/fluid-ng/106/` and its three files, no leftovers |
 | S17 | an unknown package stops everything, and nothing is written |
 | S18 | a `source.json` third party that the package SBOM omits is taken from `source.json`, and reported for the only series where it is missing |
 | S20, S21 | a `source.json` of a different version than the package, or a third party that `tiers_modules` does not know, stops everything |
 | S22 | a transition package is in the SBOM as a package, in its class, listed apart in `controle.json`, neither unknown nor read as a module |
 | S23 | a transition package that carries a jar stops everything, and nothing is written |
 | S24 | a family that the table does not define stops everything, and nothing is written |
+| S25 | a transition package that carries a Go binary stops everything, and nothing is written |
+| S26 | a module rebuilt from the upstream `.deb` that another package's SBOM declares is linked to that component, in both series, and said in `controle.json` |
+| S27, S28 | an upstream checksum that no package SBOM declares, or an `amont.json` of another version than the shipped package, stops everything, and nothing is written |
+| S29 | the names of the contract: the product `fluid-ng` and its bom-ref, every property in `veille-cve:` or `fluid-ng:`, our packages in `pkg:deb/fluid-ng/`, and `fluid-ng-tiers` for the SBOM of `inventaire.py` |
 
 **Test bench, on a local rehearsal of the GA 106 publication (2026-11-16)**, which is not the GA: its
 assembly only carries part of it (125 packages per series), and five of our modules there are dummy packages. It

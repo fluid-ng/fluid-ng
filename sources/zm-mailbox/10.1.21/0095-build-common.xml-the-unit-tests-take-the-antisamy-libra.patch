@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 21 Dec 2026 21:00:03 +0000
+Subject: [PATCH] build-common.xml: the unit tests take the antisamy library
+ that is shipped
+
+The ivy class path resolves the public antisamy 1.5.8 (Maven Central), which is enough to compile. The package ships
+the Zimbra version of the library, antisamy-1.5.8z4.jar, built from the sources of the distribution (../antisamy).
+The unit tests run on the library that the package ships: the directory of the built library comes first in the test class
+path; when it is absent, the class path is the one of ivy. No dependency is added or raised.
+---
+ build-common.xml | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/build-common.xml b/build-common.xml
+index 4b0766df9c..0a334761a5 100644
+--- a/build-common.xml
++++ b/build-common.xml
+@@ -136,6 +136,10 @@
+ 
+     <!-- Classpath for running unit test, it needs classes from build dir -->
+     <path id="test.class.path">
++      <!-- The tests run on the library that is shipped: the antisamy of this distribution (antisamy-1.5.8z*.jar,
++           the version of Zimbra, built in ../antisamy) comes before the ivy class path, which resolves only the
++           public 1.5.8, enough to compile. Without that directory nothing changes. -->
++      <fileset dir="${zm-mailbox.basedir}/../antisamy/build/lib" includes="antisamy-*.jar" erroronmissingdir="false"/>
+       <path refid="class.path"/>
+       <pathelement location="${build.classes.dir}" />
+       <pathelement location="${test.classes.dir}" />
+-- 
+2.43.0
+

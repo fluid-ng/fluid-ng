@@ -1,0 +1,40 @@
+From 8bea6bb19ad86560fbfc45cad779158fbec3ff67 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 21 Dec 2026 21:00:02 +0000
+Subject: [PATCH] OwaspHtmlSanitizerTest: the multi-line data URL case expects
+ background-position only
+
+The style of that case has line breaks inside the quoted data URL. With the library release 20261110.1 the broken
+URL is dropped, reading the line break as the end of a bad string (CSS Syntax Level 3, 4.3.5), and the string that the
+closing quote of the URL opens swallows the semicolon after it: background-repeat, the declaration that follows, is
+lost with it and background-position:center remains. A browser reads the input differently (4.3.4: url( followed by
+a quote opens a function nothing closes) and drops the whole value; the image is gone either way. The expected value
+and a comment say so.
+---
+ .../com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java  | 8 +++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java b/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java
+index b4f36bc24b9..854e43b9160 100644
+--- a/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java
++++ b/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java
+@@ -75,7 +75,15 @@ public class OwaspHtmlSanitizerTest {
+         + "WAP457/97wejL8Ovcj5LuH/FEVEf7d+/etuVtN/OIknPPDGFlCoJlWx/lkf/78/mGP2zUhTzC0AAAAASUVORK5CYII=');\n"
+         + "    background-repeat: no-repeat; background-position: center;";
+ 
+-    private static final String defangedUrlWithInlinePNG = "background-repeat:no-repeat;background-position:center";
++    /*
++     * The input above has line breaks inside the quoted data URL. The library (release 20261107.1 and later) drops
++     * such a URL, reading the line break as the end of a bad string (CSS Syntax Level 3, 4.3.5); the closing quote of
++     * the URL then opens a string that runs to the next line break and swallows the semicolon after it, so the
++     * declaration that follows (background-repeat) is lost with it. A browser reads it differently: url( followed by a
++     * quote opens a function that nothing closes (4.3.4), so it drops everything up to the end of the value. Either
++     * way the image is gone and the remaining background properties have no visible effect.
++     */
++    private static final String defangedUrlWithInlinePNG = "background-position:center";
+     private static String htmlTemplateForUrlWithInlinePNG = "<table><tbody><tr><td style=\"%s\"></td></tr></tbody></table>";
+ 
+     /*
+-- 
+2.43.0
+

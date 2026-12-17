@@ -1,15 +1,20 @@
 #!/bin/bash
 # Bench of the series of construire-archives.sh: parallel and sequential, the memory threshold, a failed series,
 # signals during the builds and during the preparation, repeated distributions, the lock, the images expected
-# (ZCSNG_IMAGE_ATTENDUE_<DIST>). Nothing is built: a fake
-# podman and a fake preparer-sources.sh write what they do in a journal, with the time.
+# (FLUIDNG_IMAGE_ATTENDUE_<DIST>), the environment given to the containers and to the preparation, and the former
+# names of the settings (ZCSNG_SERIES and the others), read after the new ones. Nothing is built: a fake
+# podman and a fake preparer-sources.sh write what they do in a journal, with the time. The real preparer-sources.sh
+# is asked only for the address it clones from (a clone that fails).
 #
 #   bash outils/conteneur/essais/series-paralleles.sh
 #
 # Needs bash, flock (util-linux), python3 and coreutils: a container of the bench image does. One line per check,
 # "ok ..." or "FAIL ...", then "series-paralleles : N ok, M FAIL"; code 0 only without FAIL.
 set -u
-unset ZCSNG_SERIES ZCSNG_SERIES_SEUIL_GIO ZCSNG_MIROIR_GIT ZCSNG_IMAGE_ATTENDUE_NOBLE ZCSNG_IMAGE_ATTENDUE_JAMMY
+for v in ZCSNG_SERIES ZCSNG_SERIES_SEUIL_GIO ZCSNG_MIROIR_GIT ZCSNG_IMAGE_ATTENDUE_NOBLE ZCSNG_IMAGE_ATTENDUE_JAMMY \
+         ZCSNG_AMONT_GIT ZCSNG_GIT_ZIMBRA ZCSNG_GIT_KS ZCSNG_BUILD_NO; do
+    unset "$v" "FLUIDNG_${v#*_}"
+done
 SCRIPT=$(cd "$(dirname "$0")/.." && pwd)/construire-archives.sh
 [ -f "$SCRIPT" ] || { echo "FAIL $SCRIPT missing"; exit 1; }
 for c in flock python3; do command -v "$c" > /dev/null || { echo "FAIL $c missing"; exit 1; }; done
@@ -28,6 +33,7 @@ now() { date +%s.%N; }
 # A lock's descriptor seen here is a leak (by its target: under Rosetta, 7 to 10 are the translator's).
 ls -l /proc/$$/fd | grep -q '\.lock$' && echo "$(now) fuite prep-$d" >> "$BANC_ETAT/journal"
 echo "$(now) prep-debut $d" >> "$BANC_ETAT/journal"
+echo "$(now) prep-amont $d ${FLUIDNG_AMONT_GIT:-none} ${ZCSNG_AMONT_GIT:-none}" >> "$BANC_ETAT/journal"
 [ -e "$BANC_ETAT/echec-prep-$d" ] && { echo "$(now) prep-echec $d" >> "$BANC_ETAT/journal"; exit 1; }
 sleep "$(cat "$BANC_ETAT/prep-duree" 2> /dev/null || echo 0.1)"
 mkdir -p "$2"
@@ -57,6 +63,9 @@ case $1 in
         # The image: the argument just before the command (bash).
         img=""; prev=""; for a in "$@"; do [ "$a" = bash ] && { img=$prev; break; }; prev=$a; done
         echo "$(now) run-image $d $img" >> "$BANC_ETAT/journal"
+        # The environment given to the container: every value after -e.
+        e=""; prev=""; for a in "$@"; do [ "$prev" = -e ] && e="$e $a"; prev=$a; done
+        echo "$(now) run-env $d$e" >> "$BANC_ETAT/journal"
         # creation-<dist>: the seconds before the container exists (podman stop finds nothing until then)
         echo "$(now) run-lance $d" >> "$BANC_ETAT/journal"
         sleep "$(cat "$BANC_ETAT/creation-$d" 2> /dev/null || echo 0)"
@@ -131,6 +140,12 @@ before() { # before <event> <dist> <event> <dist>: the first happened before the
 }
 none() { ! grep -qE "$1" "$J"; }
 image_of() { awk -v d="$1" '$2 == "run-image" && $3 == d { print $4; exit }' "$J"; }
+env_of() { # env_of <dist>: the NAME=value given by -e to its container, sorted, on one line
+    awk -v d="$1" '$2 == "run-env" && $3 == d { for (i = 4; i <= NF; i++) print $i; exit }' "$J" \
+        | LC_ALL=C sort | tr '\n' ' '
+}
+# amont_of <dist>: what its preparation got, FLUIDNG_AMONT_GIT then ZCSNG_AMONT_GIT ("none" when unset)
+amont_of() { awk -v d="$1" '$2 == "prep-amont" && $3 == d { print $4, $5; exit }' "$J"; }
 fin_is() { [ "$(cat "$W/$1.fin" 2> /dev/null)" = "$2" ]; }
 out_has() { grep -qF -- "$1" "$B/out"; }
 err_has() { grep -qF -- "$1" "$B/err"; }
@@ -149,10 +164,10 @@ lt() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
 
 # 1. Parallel: both containers run together; preparations and image builds one after the other, before them.
 reset duree-noble=1.5 duree-jammy=1.5
-run ZCSNG_SERIES=parallele -- noble jammy
+run FLUIDNG_SERIES=parallele -- noble jammy
 check "parallel: code 0" [ "$RC" = 0 ]
 check "parallel: noble.fin 0, jammy.fin 0" eval 'fin_is noble 0 && fin_is jammy 0'
-check "parallel: mode line" out_has "series: in parallel (ZCSNG_SERIES=parallele)"
+check "parallel: mode line" out_has "series: in parallel (FLUIDNG_SERIES=parallele)"
 check "parallel: the two containers run together" \
     eval 'before run-debut jammy run-fin noble && before run-debut noble run-fin jammy'
 check "parallel: preparation and image of noble before the preparation of jammy" \
@@ -163,26 +178,26 @@ check "parallel: outputs copied in order, then the codes" \
 check "parallel: <dist>.sortie written" eval 'grep -q "FIN rc=0" "$W/noble.sortie" && grep -q "FIN rc=0" "$W/jammy.sortie"'
 check "parallel: no lock descriptor in podman nor in the preparation" none ' fuite '
 check "parallel: locks free at the end" eval 'lock_free noble && lock_free jammy'
-check "parallel, without ZCSNG_IMAGE_ATTENDUE: both images built, none inspected, the container on the tag" \
+check "parallel, without FLUIDNG_IMAGE_ATTENDUE: both images built, none inspected, the container on the tag" \
     eval 'ev build-fin noble > /dev/null && ev build-fin jammy > /dev/null && none " inspect " \
           && [ "$(image_of noble)" = fluid-ng-build-noble ] && [ "$(image_of jammy)" = fluid-ng-build-jammy ]'
 
 # 2. Sequential, forced: one container after the other, in the order of the existing script.
 reset duree-noble=0.5 duree-jammy=0.5
-run ZCSNG_SERIES=sequentiel ZCSNG_SERIES_SEUIL_GIO=0 -- noble jammy
+run FLUIDNG_SERIES=sequentiel FLUIDNG_SERIES_SEUIL_GIO=0 -- noble jammy
 check "sequential: code 0" [ "$RC" = 0 ]
-check "sequential: mode line" out_has "series: one after the other (ZCSNG_SERIES=sequentiel)"
+check "sequential: mode line" out_has "series: one after the other (FLUIDNG_SERIES=sequentiel)"
 check "sequential: jammy prepared after noble ends" before run-fin noble prep-debut jammy
 check "sequential: outputs in order" \
     in_order "container output noble" "noble: rc=0" "container output jammy" "jammy: rc=0"
 
 # 3. The memory threshold, and the values refused.
 reset duree-noble=0.3 duree-jammy=0.3
-run ZCSNG_SERIES_SEUIL_GIO=0 -- noble jammy
+run FLUIDNG_SERIES_SEUIL_GIO=0 -- noble jammy
 check "threshold 0: in parallel, MemTotal read" \
     eval 'out_has "series: in parallel (MemTotal " && out_has " GiB, threshold 0 GiB)" && before run-debut jammy run-fin noble'
 reset duree-noble=0.3 duree-jammy=0.3
-run ZCSNG_SERIES_SEUIL_GIO=100000 -- noble jammy
+run FLUIDNG_SERIES_SEUIL_GIO=100000 -- noble jammy
 check "threshold 100000: one after the other" \
     eval 'out_has "below the threshold of 100000 GiB)" && before run-fin noble run-debut jammy'
 mem=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
@@ -190,32 +205,32 @@ if [ "$mem" -lt $((24 * 1048576)) ]; then
     reset; run -- noble jammy
     check "default threshold: 24 GiB" out_has "below the threshold of 24 GiB)"
 fi
-reset; run ZCSNG_SERIES=parallele -- noble
+reset; run FLUIDNG_SERIES=parallele -- noble
 UNE="series: one after the other (a single distribution)"
 check "a single distribution: no parallel" eval '[ "$RC" = 0 ] && out_has "$UNE"'
-reset; run ZCSNG_SERIES=ensemble -- noble jammy
-check "ZCSNG_SERIES=ensemble: code 2, nothing started" eval '[ "$RC" = 2 ] && [ ! -s "$J" ] && err_has "ZCSNG_SERIES"'
-reset; run ZCSNG_SERIES_SEUIL_GIO=4x -- noble jammy
-check "ZCSNG_SERIES_SEUIL_GIO=4x: code 2, nothing started" eval '[ "$RC" = 2 ] && [ ! -s "$J" ]'
+reset; run FLUIDNG_SERIES=ensemble -- noble jammy
+check "FLUIDNG_SERIES=ensemble: code 2, nothing started" eval '[ "$RC" = 2 ] && [ ! -s "$J" ] && err_has "FLUIDNG_SERIES"'
+reset; run FLUIDNG_SERIES_SEUIL_GIO=4x -- noble jammy
+check "FLUIDNG_SERIES_SEUIL_GIO=4x: code 2, nothing started" eval '[ "$RC" = 2 ] && [ ! -s "$J" ]'
 
 # 4. A failed series: the other one goes to its end, both codes are kept, the script says 1.
 reset duree-noble=1.5 duree-jammy=0.2 code-jammy=3
-run ZCSNG_SERIES=parallele -- noble jammy
+run FLUIDNG_SERIES=parallele -- noble jammy
 check "jammy fails (parallel): code 1" [ "$RC" = 1 ]
 check "jammy fails (parallel): noble.fin 0, jammy.fin 3" eval 'fin_is noble 0 && fin_is jammy 3'
 check "jammy fails (parallel): noble goes to the end, nothing is stopped" \
     eval 'ev run-fin noble > /dev/null && none " (stop|run-arret) "'
 check "jammy fails (parallel): failure named" err_has "jammy: failed"
 reset duree-noble=0.2 duree-jammy=0.2 code-noble=4
-run ZCSNG_SERIES=sequentiel -- noble jammy
+run FLUIDNG_SERIES=sequentiel -- noble jammy
 check "noble fails (sequential): jammy is built anyway, code 1" \
     eval '[ "$RC" = 1 ] && fin_is noble 4 && fin_is jammy 0'
 reset echec-prep-noble=1 duree-jammy=0.2
-run ZCSNG_SERIES=parallele -- noble jammy
+run FLUIDNG_SERIES=parallele -- noble jammy
 check "noble preparation fails: noble.fin 1, no noble container, jammy built, code 1" \
     eval '[ "$RC" = 1 ] && fin_is noble 1 && fin_is jammy 0 && ! ev run-debut noble > /dev/null'
 reset echec-build-jammy=1 duree-noble=0.2
-run ZCSNG_SERIES=parallele -- noble jammy
+run FLUIDNG_SERIES=parallele -- noble jammy
 check "jammy image fails: jammy.fin 1, no jammy container, noble built, code 1" \
     eval '[ "$RC" = 1 ] && fin_is jammy 1 && fin_is noble 0 && ! ev run-debut jammy > /dev/null'
 
@@ -226,7 +241,7 @@ check "jammy image fails: jammy.fin 1, no jammy container, noble built, code 1" 
 for s in TERM:main:143 INT:groupe:130 HUP:main:129; do
     sig=${s%%:*}; to=${s#*:}; to=${to%%:*}; code=${s##*:}
     reset duree-noble=30 duree-jammy=30
-    start_bg ZCSNG_SERIES=parallele -- noble jammy
+    start_bg FLUIDNG_SERIES=parallele -- noble jammy
     if until_seen run-debut noble && until_seen run-debut jammy; then
         if [ "$to" = groupe ]; then kill -"$sig" -- -"$PID"; else kill -"$sig" "$PID"; fi
         wait_bg
@@ -247,7 +262,7 @@ done
 # 5b. TERM while the containers are still being created: the first podman stop finds nothing, the next ones
 #     stop them once they exist.
 reset duree-noble=30 duree-jammy=30 creation-noble=2 creation-jammy=2
-start_bg ZCSNG_SERIES=parallele -- noble jammy
+start_bg FLUIDNG_SERIES=parallele -- noble jammy
 if until_seen run-lance noble && until_seen run-lance jammy; then
     kill -TERM "$PID"; wait_bg
     check "TERM during creation: code 143, in ${T} s" eval '[ "$RC" = 143 ] && lt "$T" 10'
@@ -264,7 +279,7 @@ fi
 for s in TERM:main:143 INT:groupe:130; do
     sig=${s%%:*}; to=${s#*:}; to=${to%%:*}; code=${s##*:}
     reset prep-duree=4
-    start_bg ZCSNG_SERIES=parallele -- noble jammy
+    start_bg FLUIDNG_SERIES=parallele -- noble jammy
     if until_seen prep-debut noble; then
         if [ "$to" = groupe ]; then kill -"$sig" -- -"$PID"; else kill -"$sig" "$PID"; fi
         wait_bg
@@ -289,7 +304,7 @@ check "noble focal: code 2, nothing done" eval '[ "$RC" = 2 ] && [ ! -s "$J" ] &
 reset
 flock -o "$B/verrous/fluid-ng-build-noble.lock" sleep 30 & holder=$!
 for i in $(seq 1 50); do lock_free noble || break; sleep 0.1; done
-run ZCSNG_SERIES=parallele -- jammy noble
+run FLUIDNG_SERIES=parallele -- jammy noble
 check "noble lock held: code 2, nothing done" \
     eval '[ "$RC" = 2 ] && [ ! -s "$J" ] && [ ! -e "$W" ] && err_has "a noble build is already running"'
 kill "$holder" 2> /dev/null; wait "$holder" 2> /dev/null
@@ -302,7 +317,7 @@ check "lock released: noble builds" eval '[ "$RC" = 0 ] && fin_is noble 0'
 NI=cee2687556d6a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a
 JI=d81f1d6cc3cc0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796
 reset image-noble=$NI image-jammy=$JI duree-noble=0.5 duree-jammy=0.5
-run ZCSNG_SERIES=parallele ZCSNG_IMAGE_ATTENDUE_NOBLE=cee2687556d6 ZCSNG_IMAGE_ATTENDUE_JAMMY=sha256:$JI -- noble jammy
+run FLUIDNG_SERIES=parallele FLUIDNG_IMAGE_ATTENDUE_NOBLE=cee2687556d6 FLUIDNG_IMAGE_ATTENDUE_JAMMY=sha256:$JI -- noble jammy
 check "images expected (short ID, full sha256:): code 0, noble.fin 0, jammy.fin 0" \
     eval '[ "$RC" = 0 ] && fin_is noble 0 && fin_is jammy 0'
 check "images expected: none built, both inspected before the first preparation" \
@@ -310,37 +325,37 @@ check "images expected: none built, both inspected before the first preparation"
 check "images expected: each container on the full checked ID, not on the tag" \
     eval '[ "$(image_of noble)" = "$NI" ] && [ "$(image_of jammy)" = "$JI" ]'
 check "images expected: each one said not rebuilt" \
-    eval 'out_has "noble: image $NI (fluid-ng-build-noble, ZCSNG_IMAGE_ATTENDUE_NOBLE), not rebuilt" \
-          && out_has "jammy: image $JI (fluid-ng-build-jammy, ZCSNG_IMAGE_ATTENDUE_JAMMY), not rebuilt"'
+    eval 'out_has "noble: image $NI (fluid-ng-build-noble, FLUIDNG_IMAGE_ATTENDUE_NOBLE), not rebuilt" \
+          && out_has "jammy: image $JI (fluid-ng-build-jammy, FLUIDNG_IMAGE_ATTENDUE_JAMMY), not rebuilt"'
 check "images expected: preparations done, still in order" before prep-fin noble prep-debut jammy
 reset image-noble=$NI image-jammy=$JI duree-noble=0.2 duree-jammy=0.2
-run ZCSNG_SERIES=sequentiel ZCSNG_IMAGE_ATTENDUE_NOBLE=$NI -- noble jammy
+run FLUIDNG_SERIES=sequentiel FLUIDNG_IMAGE_ATTENDUE_NOBLE=$NI -- noble jammy
 check "noble expected alone (sequential): noble neither built nor on the tag, jammy built and on the tag, code 0" \
     eval '[ "$RC" = 0 ] && ! ev build-debut noble > /dev/null && ev build-fin jammy > /dev/null \
           && [ "$(image_of noble)" = "$NI" ] && [ "$(image_of jammy)" = fluid-ng-build-jammy ] && ! ev inspect jammy > /dev/null'
 reset image-noble=$NI image-jammy=$JI
-run ZCSNG_SERIES=sequentiel ZCSNG_IMAGE_ATTENDUE_NOBLE=$NI ZCSNG_IMAGE_ATTENDUE_JAMMY=d81f1d6cc3cd -- noble jammy
+run FLUIDNG_SERIES=sequentiel FLUIDNG_IMAGE_ATTENDUE_NOBLE=$NI FLUIDNG_IMAGE_ATTENDUE_JAMMY=d81f1d6cc3cd -- noble jammy
 check "jammy of another ID: code 2, no preparation, image or container, no .fin" \
     eval '[ "$RC" = 2 ] && none " (prep-debut|build-debut|run-lance) " && [ ! -e "$W/noble.fin" ] && [ ! -e "$W/jammy.fin" ]'
 check "jammy of another ID: both IDs named" \
-    err_has "ZCSNG_IMAGE_ATTENDUE_JAMMY=d81f1d6cc3cd: fluid-ng-build-jammy is the image \"$JI\"; nothing is built"
+    err_has "FLUIDNG_IMAGE_ATTENDUE_JAMMY=d81f1d6cc3cd: fluid-ng-build-jammy is the image \"$JI\"; nothing is built"
 reset image-jammy=$JI
-run ZCSNG_IMAGE_ATTENDUE_NOBLE=$NI -- noble jammy
+run FLUIDNG_IMAGE_ATTENDUE_NOBLE=$NI -- noble jammy
 check "noble expected but absent: code 2, nothing built, the absence named" \
     eval '[ "$RC" = 2 ] && none " (prep-debut|build-debut|run-lance) " \
-          && err_has "ZCSNG_IMAGE_ATTENDUE_NOBLE=$NI: no image fluid-ng-build-noble; nothing is built"'
+          && err_has "FLUIDNG_IMAGE_ATTENDUE_NOBLE=$NI: no image fluid-ng-build-noble; nothing is built"'
 for v in cee268 CEE2687556D6 cee2687556d6x "cee2687556d6 x" "sha256:"; do
     reset image-noble=$NI
-    run ZCSNG_IMAGE_ATTENDUE_NOBLE="$v" -- noble
-    check "ZCSNG_IMAGE_ATTENDUE_NOBLE='$v': code 2, podman not even asked" \
-        eval '[ "$RC" = 2 ] && [ ! -s "$J" ] && err_has "ZCSNG_IMAGE_ATTENDUE_NOBLE: image ID expected"'
+    run FLUIDNG_IMAGE_ATTENDUE_NOBLE="$v" -- noble
+    check "FLUIDNG_IMAGE_ATTENDUE_NOBLE='$v': code 2, podman not even asked" \
+        eval '[ "$RC" = 2 ] && [ ! -s "$J" ] && err_has "FLUIDNG_IMAGE_ATTENDUE_NOBLE: image ID expected"'
 done
 reset image-noble=$NI duree-noble=0.2
-run ZCSNG_IMAGE_ATTENDUE_JAMMY=pas-un-id -- noble
-check "ZCSNG_IMAGE_ATTENDUE_JAMMY with jammy not asked: no effect, noble built on the tag" \
+run FLUIDNG_IMAGE_ATTENDUE_JAMMY=pas-un-id -- noble
+check "FLUIDNG_IMAGE_ATTENDUE_JAMMY with jammy not asked: no effect, noble built on the tag" \
     eval '[ "$RC" = 0 ] && ev build-fin noble > /dev/null && [ "$(image_of noble)" = fluid-ng-build-noble ]'
 reset image-noble=$NI image-jammy=$JI duree-noble=30 duree-jammy=30
-start_bg ZCSNG_SERIES=parallele ZCSNG_IMAGE_ATTENDUE_NOBLE=$NI ZCSNG_IMAGE_ATTENDUE_JAMMY=$JI -- noble jammy
+start_bg FLUIDNG_SERIES=parallele FLUIDNG_IMAGE_ATTENDUE_NOBLE=$NI FLUIDNG_IMAGE_ATTENDUE_JAMMY=$JI -- noble jammy
 if until_seen run-debut noble && until_seen run-debut jammy; then
     kill -TERM "$PID"; wait_bg
     check "images expected, TERM: code 143, both containers stopped by name" \
@@ -349,6 +364,71 @@ else
     echo "FAIL images expected, TERM: the two containers did not start"; ko=$((ko + 1))
     kill -KILL -- -"$PID" 2> /dev/null; wait "$PID" 2> /dev/null
 fi
+
+# 10. The former names (ZCSNG_SERIES and the others): read when the new one is not set, with a notice on stderr;
+#     the new one wins. The container and the preparation get the new names only; ZCSNG_PKG_SUFFIX stays, the Zimbra
+#     patches read it.
+SANS="FLUIDNG_BUILD_NO=95 ZCSNG_PKG_SUFFIX=+zcsng1 "
+reset duree-noble=0.2
+run -- noble
+check "environment: the container gets FLUIDNG_BUILD_NO and ZCSNG_PKG_SUFFIX, the preparation no upstream" \
+    eval '[ "$RC" = 0 ] && [ "$(env_of noble)" = "$SANS" ] && [ "$(amont_of noble)" = "none none" ]'
+check "no former name set: no notice" eval '! err_has "former name"'
+reset duree-noble=0.2 duree-jammy=0.2
+run ZCSNG_SERIES=sequentiel -- noble jammy
+check "ZCSNG_SERIES alone: read as FLUIDNG_SERIES, said on stderr" \
+    eval '[ "$RC" = 0 ] && out_has "series: one after the other (FLUIDNG_SERIES=sequentiel)" \
+          && err_has "ZCSNG_SERIES: former name, read as FLUIDNG_SERIES"'
+reset duree-noble=0.2 duree-jammy=0.2
+run FLUIDNG_SERIES=parallele ZCSNG_SERIES=sequentiel -- noble jammy
+check "FLUIDNG_SERIES and ZCSNG_SERIES: the new one wins, no notice" \
+    eval '[ "$RC" = 0 ] && out_has "series: in parallel (FLUIDNG_SERIES=parallele)" && ! err_has "former name"'
+reset; run ZCSNG_SERIES=ensemble -- noble jammy
+check "ZCSNG_SERIES=ensemble: refused as the new name would be, code 2, nothing started" \
+    eval '[ "$RC" = 2 ] && [ ! -s "$J" ] && err_has "FLUIDNG_SERIES: \"parallele\" or \"sequentiel\" expected"'
+reset duree-noble=0.2 duree-jammy=0.2
+run ZCSNG_SERIES_SEUIL_GIO=100000 -- noble jammy
+check "ZCSNG_SERIES_SEUIL_GIO alone: read" \
+    eval 'out_has "below the threshold of 100000 GiB)" \
+          && err_has "ZCSNG_SERIES_SEUIL_GIO: former name, read as FLUIDNG_SERIES_SEUIL_GIO"'
+reset image-noble=$NI duree-noble=0.2
+run ZCSNG_IMAGE_ATTENDUE_NOBLE=$NI -- noble
+check "ZCSNG_IMAGE_ATTENDUE_NOBLE alone: the image checked, not rebuilt, named under the new name" \
+    eval '[ "$RC" = 0 ] && none " build-debut " && [ "$(image_of noble)" = "$NI" ] \
+          && out_has "noble: image $NI (fluid-ng-build-noble, FLUIDNG_IMAGE_ATTENDUE_NOBLE), not rebuilt" \
+          && err_has "ZCSNG_IMAGE_ATTENDUE_NOBLE: former name, read as FLUIDNG_IMAGE_ATTENDUE_NOBLE"'
+reset image-jammy=$JI duree-jammy=0.2
+run FLUIDNG_IMAGE_ATTENDUE_JAMMY=$JI ZCSNG_IMAGE_ATTENDUE_JAMMY=d81f1d6cc3cd -- jammy
+check "FLUIDNG_ and ZCSNG_IMAGE_ATTENDUE_JAMMY: the new one wins" \
+    eval '[ "$RC" = 0 ] && [ "$(image_of jammy)" = "$JI" ]'
+mkdir -p "$B/miroir/Zimbra/zm-build.git"
+MIR=$(cd "$B/miroir" && pwd)
+AVEC="FLUIDNG_BUILD_NO=95 FLUIDNG_GIT_KS=/home/build/miroir/kohlschutter FLUIDNG_GIT_ZIMBRA=/home/build/miroir/Zimbra"
+AVEC="$AVEC ZCSNG_PKG_SUFFIX=+zcsng1 "
+for var in FLUIDNG_MIROIR_GIT ZCSNG_MIROIR_GIT; do
+    reset duree-noble=0.2
+    run "$var=$B/miroir" -- noble
+    check "$var: the container gets FLUIDNG_GIT_ZIMBRA and FLUIDNG_GIT_KS, the preparation FLUIDNG_AMONT_GIT" \
+        eval '[ "$RC" = 0 ] && [ "$(env_of noble)" = "$AVEC" ] && [ "$(amont_of noble)" = "$MIR/Zimbra none" ]'
+done
+check "ZCSNG_MIROIR_GIT: said on stderr" err_has "ZCSNG_MIROIR_GIT: former name, read as FLUIDNG_MIROIR_GIT"
+# The real preparer-sources.sh, for the address it clones from only: a tree with one repository, nothing at the
+# address, so the clone fails and names it. git may clone local paths only (GIT_ALLOW_PROTOCOL=file): a name that the
+# script would not read sends it to its default address on the network, which then fails at once, without a request.
+PREP=$(cd "$(dirname "$0")/.." && pwd)/preparer-sources.sh
+T=$B/arbre-prep; mkdir -p "$T/sources/zm-essai/10.1.21"
+echo 10.1.21 > "$T/sources/zm-essai/10.1.21/base"; echo 0 > "$T/sources/zm-essai/10.1.21/arbre"
+prep() { rm -rf "${B:?}/w-prep"; env GIT_ALLOW_PROTOCOL=file "$@" bash "$PREP" "$T" "$B/w-prep" 2>&1; }
+o=$(prep FLUIDNG_AMONT_GIT="$B/neuf")
+check "preparer-sources.sh: FLUIDNG_AMONT_GIT read" \
+    eval '[[ $o == *"zm-essai: clone of $B/neuf/zm-essai.git failed"* ]]'
+o=$(prep ZCSNG_AMONT_GIT="$B/ancien")
+check "preparer-sources.sh: ZCSNG_AMONT_GIT alone read, said" \
+    eval '[[ $o == *"zm-essai: clone of $B/ancien/zm-essai.git failed"* ]] \
+          && [[ $o == *"ZCSNG_AMONT_GIT: former name, read as FLUIDNG_AMONT_GIT"* ]]'
+o=$(prep FLUIDNG_AMONT_GIT="$B/neuf" ZCSNG_AMONT_GIT="$B/ancien")
+check "preparer-sources.sh: both names, the new one wins" \
+    eval '[[ $o == *"zm-essai: clone of $B/neuf/zm-essai.git failed"* ]] && [[ $o != *"former name"* ]]'
 
 echo "series-paralleles : $ok ok, $ko FAIL"
 [ "$ko" = 0 ]

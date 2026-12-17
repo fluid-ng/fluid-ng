@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 06:00:00 +0100
+Subject: [PATCH] perl-mail-spf: upgrade to 3.20261105
+
+Mail-SPF 3.20261105 (2026-11-05), published by MBRADSHAW (the URL moves to the maintainer's
+author directory, and the tarball name has no "v"). cbpolicyd loads Mail::SPF for its CheckSPF module,
+and SpamAssassin (zimbra-perl-mail-spamassassin) depends on the package too.
+
+The source is built with Makefile.PL (ExtUtils::MakeMaker): the recipe installs no Module::Build.
+The manual pages go where INSTALLSITEMAN3DIR puts them, so the recipe moves none; the pages of the
+two programs it does not ship (spfd, spfquery) are not packaged. The runtime prerequisites are Error,
+Net::DNS, NetAddr::IP and URI::Escape (>= 1.13), with core modules; Net::DNS::Resolver::Programmable
+is a test prerequisite and stays a dependency of the package, as before.
+---
+ perl-versions.def                                         | 2 +-
+ thirdparty/perl-mail-spf/Makefile                         | 8 ++++----
+ .../perl-mail-spf/zimbra-perl-mail-spf/debian/changelog   | 6 ++++++
+ .../perl-mail-spf/zimbra-perl-mail-spf/debian/rules       | 4 +---
+ .../zimbra-perl-mail-spf/rpm/SPECS/mail-spf.spec          | 6 ++----
+ 5 files changed, 14 insertions(+), 12 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 200ded13..cc7e1df7 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -62,7 +62,7 @@ LWP_MEDIATYPES			:= 6.02
+ LWP_PROTOCOL_HTTPS		:= 6.10
+ MAIL_DKIM			:= 1.20261116
+ MAIL_SPAMASSASSIN		:= 4.0.1
+-MAIL_SPF			:= 2.9.0
++MAIL_SPF			:= 3.20261105
+ MAILTOOLS			:= 2.14
+ MATH_BIGINT			:= 1.999708
+ MIME_BASE32			:= 1.303
+diff --git a/thirdparty/perl-mail-spf/Makefile b/thirdparty/perl-mail-spf/Makefile
+index d2192508..66537bcb 100644
+--- a/thirdparty/perl-mail-spf/Makefile
++++ b/thirdparty/perl-mail-spf/Makefile
+@@ -13,9 +13,9 @@ pvers := $(MAIL_SPF)
+ pname := Mail-SPF
+ pname_lc := mail-spf
+ 
+-pfile := $(pname)-v$(pvers).tar.gz
++pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/J/JM/JMEHNLE/mail-spf/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/M/MB/MBRADSHAW/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+@@ -33,11 +33,11 @@ $(psrc_file):
+ 
+ pkgadd:
+ 	$(PKG_EXTRACT) zimbra-perl-base zimbra-perl-error zimbra-perl-net-dns \
+-	zimbra-perl-netaddr-ip zimbra-perl-net-dns-resolver-programmable $(module-build)
++	zimbra-perl-netaddr-ip zimbra-perl-net-dns-resolver-programmable
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+-	$(PKG_PURGE) zimbra-base $(module-build-purge)
++	$(PKG_PURGE) zimbra-base
+ 
+ setup:
+ 	$(generic-setup)
+diff --git a/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/debian/changelog b/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/debian/changelog
+index 7c71debe..47e02fec 100644
+--- a/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/debian/changelog
++++ b/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded Mail-SPF to 3.20261105
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 18 Dec 2026 14:30:00 +0100
++
+ zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+diff --git a/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/debian/rules b/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/debian/rules
+index 0408394c..9a0334f9 100644
+--- a/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/debian/rules
++++ b/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/debian/rules
+@@ -22,7 +22,5 @@ override_dh_auto_install:
+ 	dh_auto_install
+ 	rm -rf $(CURDIR)/debian/$(shell dh_listpackages)/OZCL/perl5/$(PERL_ARCHNAME)
+ 	rm -rf $(CURDIR)/debian/$(shell dh_listpackages)/usr/sbin
++	rm -rf $(CURDIR)/debian/$(shell dh_listpackages)/OZCS/man/man1
+ 	rm -rf $(CURDIR)/debian/$(shell dh_listpackages)/OZCB
+-	mkdir -p $(CURDIR)/debian/$(shell dh_listpackages)/OZCS/man/man3
+-	mv $(CURDIR)/debian/$(shell dh_listpackages)/OZC/man/man3/* $(CURDIR)/debian/$(shell dh_listpackages)/OZCS/man/man3
+-	rm -rf $(CURDIR)/debian/$(shell dh_listpackages)/OZC/man
+diff --git a/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/rpm/SPECS/mail-spf.spec b/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/rpm/SPECS/mail-spf.spec
+index 4f8b6017..adee3c16 100644
+--- a/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/rpm/SPECS/mail-spf.spec
++++ b/thirdparty/perl-mail-spf/zimbra-perl-mail-spf/rpm/SPECS/mail-spf.spec
+@@ -23,7 +23,7 @@ for other developers of SPF implementations.
+ %define debug_package %{nil}
+ 
+ %prep
+-%setup -n MODNAME-v%{version}
++%setup -n MODNAME-%{version}
+ 
+ %build
+ perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
+@@ -42,9 +42,7 @@ make install DESTDIR=${RPM_BUILD_ROOT}
+ rm -rf %{buildroot}OZCL/perl5/%{perl_archname}
+ rm -rf %{buildroot}OZCB
+ rm -rf %{buildroot}/usr/sbin
+-mkdir -p %{buildroot}OZCS/man/man3
+-mv %{buildroot}/OZC/man/man3/* %{buildroot}OZCS/man/man3
+-rm -rf %{buildroot}/OZC/man
++rm -rf %{buildroot}OZCS/man/man1
+ 
+ %files
+ %defattr(-,root,root)
+-- 
+2.43.0
+

@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 06:00:00 +0100
+Subject: [PATCH] zmconfigd: the restriction class of the policy service is set
+ with the service
+
+With cbpolicyd enabled, smtpd_restriction_classes names the class
+fluidng_policy_sasl and its definition comes from zm-mta's zmconfigd directory.
+Without cbpolicyd, zmconfigd leaves smtpd_restriction_classes as it is.
+---
+ conf/zmconfigd.cf | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/conf/zmconfigd.cf b/conf/zmconfigd.cf
+index cefbcdbe..8af412eb 100644
+--- a/conf/zmconfigd.cf
++++ b/conf/zmconfigd.cf
+@@ -484,6 +484,8 @@ SECTION cbpolicyd
+ 	VAR zimbraCBPolicydTimeoutIdle
+ 	VAR zimbraCBPolicydTimeoutBusy
+ 	if SERVICE cbpolicyd
++		POSTCONF smtpd_restriction_classes fluidng_policy_sasl
++		POSTCONF fluidng_policy_sasl FILE zmconfigd/fluidng_policy_sasl.cf
+ 		POSTCONF smtpd_end_of_data_restrictions FILE zmconfigd/smtpd_end_of_data_restrictions.cf
+ 	fi
+ 	RESTART cbpolicyd mta

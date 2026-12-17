@@ -436,14 +436,14 @@ def purl(c):
 def sbom(comps, serial_seed, timestamp):
     return {
         "bomFormat": "CycloneDX", "specVersion": "1.5",
-        "serialNumber": "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "zcs-ng-tiers:" + serial_seed)),
+        "serialNumber": "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, "fluid-ng-tiers:" + serial_seed)),
         "version": 1,
         "metadata": {"timestamp": timestamp,
-                     "component": {"type": "application", "name": "zcs-ng-tiers", "version": serial_seed}},
+                     "component": {"type": "application", "name": "fluid-ng-tiers", "version": serial_seed}},
         "components": [{
             "type": "library", "bom-ref": purl(c), "name": c["nom"], "version": c["version"], "purl": purl(c),
-            "properties": [{"name": "zcsng:recette", "value": c["recette"]},
-                           {"name": "zcsng:exposition", "value": c["exposition"]}],
+            "properties": [{"name": "fluid-ng:recette", "value": c["recette"]},
+                           {"name": "fluid-ng:exposition", "value": c["exposition"]}],
         } for c in comps],
     }
 

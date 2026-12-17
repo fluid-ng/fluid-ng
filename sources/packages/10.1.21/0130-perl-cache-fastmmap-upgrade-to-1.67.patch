@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 06:00:00 +0100
+Subject: [PATCH] perl-cache-fastmmap: upgrade to 1.67
+
+Cache-FastMmap 1.67 (2026-12-03), for cbpolicyd (PolicyD's awitpt keeps its
+groups and policies in a Cache::FastMmap shared by its processes). The options
+awitpt uses (raw_values, unlink_on_exit, init_file, expire_time) are read by
+1.67. The share file keeps its format. t/2.t and t/23.t load Test::Deep, a test
+tool that the chain image does not have: they are left out of dh_auto_test by a
+list named in debian/rules (as for URI, 0094); the other 25 test files run.
+---
+ perl-versions.def                                           | 2 +-
+ .../zimbra-perl-cache-fastmmap/debian/changelog             | 6 ++++++
+ .../zimbra-perl-cache-fastmmap/debian/rules                 | 4 +++-
+ 3 files changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index fdd31767..1ae0ffd2 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -1,7 +1,7 @@
+ ARCHIVE_ZIP			:= 1.68
+ BERKELEYDB			:= 0.55
+ BIT_VECTOR			:= 7.4
+-CACHE_FASTMMAP			:= 1.43
++CACHE_FASTMMAP			:= 1.67
+ CANARY_STABILITY		:= 2006
+ CARP_CLAN			:= 6.08
+ CLASS_INSPECTOR			:= 1.28
+diff --git a/thirdparty/perl-cache-fastmmap/zimbra-perl-cache-fastmmap/debian/changelog b/thirdparty/perl-cache-fastmmap/zimbra-perl-cache-fastmmap/debian/changelog
+index 7c71debe..61bfd323 100644
+--- a/thirdparty/perl-cache-fastmmap/zimbra-perl-cache-fastmmap/debian/changelog
++++ b/thirdparty/perl-cache-fastmmap/zimbra-perl-cache-fastmmap/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded Cache-FastMmap to 1.67
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 18 Dec 2026 13:20:00 +0100
++
+ zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+diff --git a/thirdparty/perl-cache-fastmmap/zimbra-perl-cache-fastmmap/debian/rules b/thirdparty/perl-cache-fastmmap/zimbra-perl-cache-fastmmap/debian/rules
+index bf575081..02c17437 100644
+--- a/thirdparty/perl-cache-fastmmap/zimbra-perl-cache-fastmmap/debian/rules
++++ b/thirdparty/perl-cache-fastmmap/zimbra-perl-cache-fastmmap/debian/rules
+@@ -12,8 +12,10 @@ override_dh_auto_configure:
+ override_dh_perl:
+ 	dh_perl OZCL/perl5
+ 
++# Left out of the tests: t/2.t and t/23.t load Test::Deep, a test tool that the chain image does not have. The other 25 test files run.
++TESTS_SKIPPED := t/2.t t/23.t
+ override_dh_auto_test:
+-	PERL5LIB=OZCL/perl5 dh_auto_test
++	PERL5LIB=OZCL/perl5 dh_auto_test -- TEST_FILES="$(filter-out $(TESTS_SKIPPED),$(sort $(wildcard t/*.t)))"
+ 
+ # remove .packlist and perllocal.pod
+ #  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
+-- 
+2.43.0
+

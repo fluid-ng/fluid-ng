@@ -1,13 +1,16 @@
 #!/bin/bash
-# Bench of the GA label series: zm-build 0019, zm-mailbox 0034, zm-zcs 0001, zm-web-client 0003. The five packages
-# versioned by epoch must not carry the GA label any more; zimbra-core installs it in /opt/zimbra/.zcsng-version and
-# BuildInfo and the web client take it from there. Offline, in the build image, as root:
+# Bench of the GA label series: zm-build 0019 and 0042, zm-mailbox 0034 and 0088, zm-zcs 0001, zm-web-client 0003. The
+# five packages versioned by epoch must not carry the GA label any more; zimbra-core installs it in
+# /opt/zimbra/.fluidng-version, and under its former name in .zcsng-version; BuildInfo takes it from there, the first
+# name first (lecture-version.sh plays the two names), and the web client from GetInfo. Offline, in the build image,
+# as root:
 #
 #   container run --rm --arch amd64 --rosetta -u root --tmpfs /banc -v "$S:$S" fluid-ng-build:noble-amd64 \
 #       bash etiquette-ga.sh <src> <debs>
 #
 # <src>  the bare repositories that preparer-sources.sh leaves in <workspace>/src: zm-build, zm-mailbox, zm-zcs and
-#        zm-web-client, branch fluid-ng/10.1.21. Its tip is the series; the commit before it is the control.
+#        zm-web-client, branch fluid-ng/10.1.21. Its tip is the series. The control of each repository is the commit
+#        before its label patch, found on the branch by the patch's subject: the series goes on after it.
 # <debs> a directory with the zimbra-common-core-jar and zimbra-common-core-libs packages of any GA: their
 #        zimbracommon.jar (LC, ByteUtil), libraries and zimbrastore.jar (the BuildInfo of that GA, for the upgrade).
 # [<keep>] optional: a directory where the outputs and logs of the ant steps are copied at the end.
@@ -36,19 +39,35 @@ printf '[safe]\n\tdirectory = *\n[user]\n\tname = banc\n\temail = banc@localhost
 export GIT_CONFIG_GLOBAL=$B/gitconfig
 H=$B/home; mkdir -p "$H/.zcs-deps" && cp /usr/share/java/ant-contrib.jar "$H/.zcs-deps/ant-contrib-1.0b1.jar"
 
-# The two trees: essai = the series, temoin = the commit before our patch (the base for zm-zcs).
+# The subject of the label patch of each repository, as git am leaves it.
+declare -A LABEL=(
+    [zm-build]="bundling: install the GA number in /opt/zimbra/.zcsng-version"
+    [zm-mailbox]="BuildInfo: take the GA number from .zcsng-version, not from the jar"
+    [zm-zcs]="ant-global: Implementation-Version without the GA number"
+    [zm-web-client]="CLIENT_VERSION: take the GA number from the server, not from the build"
+)
+# The two trees: essai = the tip of the series, temoin = the commit before the label patch (the base for zm-zcs).
 for v in temoin essai; do
     for r in zm-build zm-mailbox zm-zcs zm-web-client; do
         git clone -q "$SRC/$r.git" "$B/$v/$r" 2>/dev/null || fin "stop: clone of $SRC/$r.git"
-        ref=fluid-ng/10.1.21; [ $v = temoin ] && ref=fluid-ng/10.1.21~1
-        git -C "$B/$v/$r" checkout -q "origin/$ref" 2>/dev/null || git -C "$B/$v/$r" checkout -q "$ref" || fin "stop: $r $ref"
+        tip=origin/fluid-ng/10.1.21
+        git -C "$B/$v/$r" rev-parse -q --verify "$tip" > /dev/null || tip=fluid-ng/10.1.21
+        ref=$tip
+        if [ $v = temoin ]; then
+            c=$(git -C "$B/$v/$r" log --format='%H%x09%s' "$tip" | awk -F'\t' -v s="${LABEL[$r]}" '$2 == s { print $1 }')
+            [ "$(printf '%s' "$c" | grep -c .)" = 1 ] || fin "stop: $r: not one commit \"${LABEL[$r]}\" on $tip"
+            ref=$c~1
+        fi
+        git -C "$B/$v/$r" checkout -q "$ref" || fin "stop: $r $ref"
     done
     # As build.pl writes them before any ant build (GetBuildInfo): ant-global.xml reads its version from there.
     mkdir -p "$B/$v/zm-build/RE"
     echo 10 > "$B/$v/zm-build/RE/MAJOR"; echo 1 > "$B/$v/zm-build/RE/MINOR"; echo 21_GA > "$B/$v/zm-build/RE/MICRO"
 done
 for r in zm-build zm-mailbox zm-zcs zm-web-client; do
-    echo "$r : $(git -C "$B/essai/$r" diff --stat HEAD~1 | tail -1)"
+    c=$(git -C "$B/temoin/$r" rev-parse HEAD)
+    echo "$r: control $(git -C "$B/temoin/$r" log -1 --format='%h %s'); series $(git -C "$B/essai/$r" log -1 --format='%h')," \
+        "$(git -C "$B/essai/$r" rev-list --count "$c..HEAD") commits after the control"
 done
 
 # The properties build.pl gives every ant build (Build in build.pl), for GA number $1.
@@ -135,29 +154,37 @@ check "ZmSettings.js: CLIENT_VERSION and BUILD_VERSION are 10.1.21" \
     bash -c "grep -q 'defaultValue:\"10.1.21\"' '$O/essai-99/ZmSettings.js' && grep -q 'ZmSettings.BUILD_VERSION = \"10.1.21\";' '$O/essai-99/ZmSettings.js'"
 check "ZmSettings.js: no more @buildVersion@" bash -c "! grep -q '@buildVersion@' '$O/essai-99/ZmSettings.js'"
 
-echo "-- 3. zimbra-core: the .zcsng-version file (zm-build 0019)"
+echo "-- 3. zimbra-core: the .fluidng-version and .zcsng-version files (zm-build 0019, 0042)"
 Z=$B/essai/zm-build/instructions/bundling-scripts/zimbra-core.sh
-# The block of 0019, run as zimbra-core.sh runs it, without set -e: from the zcsngVersion line to the fi that
-# follows "cannot write".
-awk '/^   zcsngVersion=/ { on = 1 } on { print } on && /cannot write/ { w = 1 } w && /^   fi$/ { exit }' "$Z" > "$B/bloc-0019.sh"
-check "0019 block found in zimbra-core.sh (12 lines)" test "$(wc -l < "$B/bloc-0019.sh")" -eq 12
-core() {  # <releaseNo> <releaseCandidate> <buildNo> [sans-dossier]: the block in a fresh package tree, its status
+# The block of 0019 and 0042, run as zimbra-core.sh runs it, without set -e: from the zcsngVersion line to the fi that
+# follows "cannot write opt/zimbra/.fluidng-version".
+awk '/^   zcsngVersion=/ { on = 1 } on { print } on && /cannot write opt\/zimbra\/\.fluidng-version/ { w = 1 }
+     w && /^   fi$/ { exit }' "$Z" > "$B/bloc-core.sh"
+check "0019 and 0042 block found in zimbra-core.sh (20 lines)" test "$(wc -l < "$B/bloc-core.sh")" -eq 20
+core() {  # <releaseNo> <releaseCandidate> <buildNo> [sans-dossier|dossier-fluidng]: the block in a fresh package tree
     rm -rf "$B/pkg"; mkdir -p "$B/pkg/zm-build/corebuild"
     [ "${4:-}" = sans-dossier ] || mkdir -p "$B/pkg/zm-build/corebuild/opt/zimbra"
+    # A directory in place of the new file: printf cannot write it.
+    if [ "${4:-}" = dossier-fluidng ]; then mkdir "$B/pkg/zm-build/corebuild/opt/zimbra/.fluidng-version"; fi
     (umask 077; releaseNo=$1 releaseCandidate=$2 buildNo=$3 repoDir=$B/pkg currentPackage=corebuild \
-        bash -c "$(cat "$B/bloc-0019.sh")")
+        bash -c "$(cat "$B/bloc-core.sh")")
 }
 core 10.1.21 GA 100 > /dev/null 2>&1; rc=$?
-F=$B/pkg/zm-build/corebuild/opt/zimbra/.zcsng-version
 check "10.1.21 GA 100: the block succeeds" test $rc -eq 0
-check "the file holds exactly \"10.1.21_GA_100\\n\"" bash -c "[ \"\$(od -An -c '$F' | tr -s ' ')\" = ' 1 0 . 1 . 2 1 _ G A _ 1 0 0 \\n' ]"
-check "the file is 644 despite a umask 077" test "$(stat -c %a "$F")" = 644
+for f in .fluidng-version .zcsng-version; do
+    F=$B/pkg/zm-build/corebuild/opt/zimbra/$f
+    check "$f holds exactly \"10.1.21_GA_100\\n\"" \
+        bash -c "[ \"\$(od -An -c '$F' | tr -s ' ')\" = ' 1 0 . 1 . 2 1 _ G A _ 1 0 0 \\n' ]"
+    check "$f is 644 despite a umask 077" test "$(stat -c %a "$F")" = 644
+done
 # The package as CreateDebianPackage builds it: dpkg-deb --root-owner-group, no conffiles.
 P=$B/pkg/zm-build/corebuild; mkdir -p "$P/DEBIAN"
 printf 'Package: zimbra-core\nVersion: 10.1.21.GA.100.UBUNTU24.64+zcsng1\nArchitecture: amd64\nMaintainer: banc\nDescription: bench\n' > "$P/DEBIAN/control"
 dpkg-deb --root-owner-group -b "$P" "$B/core.deb" > /dev/null 2>&1
-check "in the .deb: -rw-r--r-- root/root ./opt/zimbra/.zcsng-version" \
-    bash -c "dpkg-deb -c '$B/core.deb' | grep -E '^-rw-r--r-- root/root .* \./opt/zimbra/\.zcsng-version$'"
+for f in fluidng-version zcsng-version; do
+    check "in the .deb: -rw-r--r-- root/root ./opt/zimbra/.$f" \
+        bash -c "dpkg-deb -c '$B/core.deb' | grep -E '^-rw-r--r-- root/root .* \./opt/zimbra/\.$f$'"
+done
 check "in the .deb: no conffiles" bash -c "! dpkg-deb -I '$B/core.deb' conffiles"
 for bad in "10.1.21 BETA 100" "10.1.21 GA ''" "10.1 GA 100" "10.1.21 GA 10a"; do
     eval "core $bad" > /dev/null 2>&1; rc=$?
@@ -165,6 +192,9 @@ for bad in "10.1.21 BETA 100" "10.1.21 GA ''" "10.1 GA 100" "10.1.21 GA 10a"; do
 done
 core 10.1.21 GA 100 sans-dossier > "$B/core.out" 2>&1; rc=$?
 check "zimbra-core.sh stops if the file cannot be written" bash -c "[ $rc -ne 0 ] && grep -q 'cannot write' '$B/core.out'"
+core 10.1.21 GA 100 dossier-fluidng > "$B/core.out" 2>&1; rc=$?
+check "zimbra-core.sh stops if .fluidng-version cannot be written" \
+    bash -c "[ $rc -ne 0 ] && grep -q 'cannot write opt/zimbra/.fluidng-version' '$B/core.out'"
 
 echo "-- 4. BuildInfo at run time (real LC, real ByteUtil: the jars of $(basename "$DEBS"))"
 J=$B/jars; mkdir -p "$J"
@@ -196,7 +226,8 @@ mkdir -p "$B/cls-ancien"
 javac -nowarn -source 8 -target 8 -cp "$L/zimbrastore.jar" -d "$B/cls-ancien" "$B/drv/com/zimbra/cs/util/EssaiBuildInfo.java" > /dev/null 2>&1
 chmod -R a+rX "$B"
 mkdir -p /opt/zimbra; echo UBUNTU24_64 > /opt/zimbra/.platform
-V=/opt/zimbra/.zcsng-version
+# The name BuildInfo reads first; the former one, A, is absent unless a case says otherwise.
+V=/opt/zimbra/.fluidng-version; A=/opt/zimbra/.zcsng-version
 run() {  # <classes dir> [user]: the driver in a new JVM, stdout+stderr in $B/run.out
     local cp="$1:$L/zimbrastore.jar:$L/zimbracommon.jar:$L/*"
     if [ -n "${2:-}" ]; then setpriv --reuid="$2" --regid="$2" --clear-groups java -cp "$cp" com.zimbra.cs.util.EssaiBuildInfo
@@ -213,7 +244,9 @@ cas() {  # <name> <expected VERSION> <expected BUILDNUM> <stderr: vide (empty)|m
     then pass "$1: VERSION=$2 BUILDNUM=${3:-(empty)}, stderr $4"
     else fail "$1: VERSION=$(val VERSION) BUILDNUM=$(val BUILDNUM) GetVersionInfo=$(val GetVersionInfo); stderr: $(head -c 200 "$B/run.err")"; fi
 }
-rm -f "$V"; run "$B/cls"; cas "series, no file" 10.1.21 "" vide
+rm -f "$V" "$A"; run "$B/cls"; cas "series, no file" 10.1.21 "" vide
+printf '10.1.21_GA_99\n' > "$A"; run "$B/cls"; cas "series, .zcsng-version alone (the fallback)" 10.1.21_GA_99 99 vide
+rm -f "$A"
 printf '10.1.21_GA_100\n' > "$V"; run "$B/cls"; cas "series, file 10.1.21_GA_100" 10.1.21_GA_100 100 vide
 check "FULL_VERSION starts with 10.1.21_GA_100 and ends with FOSS" bash -c "grep -qx 'FULL_VERSION=10.1.21_GA_100 20261111213443 [0-9-]* FOSS' '$B/run.out'"
 f100=$(val FULL_VERSION)
@@ -233,7 +266,7 @@ check "BuildInfo.main runs (Version and Full Version lines)" bash -c "java -cp '
 echo "-- 5. The upgrade window: old jar and new file, new jar and no file yet"
 old=$(unzip -p "$L/zimbrastore.jar" META-INF/MANIFEST.MF | tr -d '\r' | sed -n 's/^Implementation-Version: //p')
 printf '10.1.21_GA_100\n' > "$V"; run "$B/cls-ancien"; cas "old zimbrastore.jar ($old), new file" "$old" "${old##*_}" vide
-rm -f "$V"; run "$B/cls"; cas "new jar, file not yet in place" 10.1.21 "" vide
+rm -f "$V" "$A"; run "$B/cls"; cas "new jar, files not yet in place" 10.1.21 "" vide
 
 echo "-- 6. Web client: CLIENT_VERSION taken from GetInfo (ZmSettings._getClientVersion, by jjs)"
 W=$O/essai-99/ZmSettings.js

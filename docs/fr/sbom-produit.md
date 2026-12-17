@@ -53,7 +53,7 @@ composant sans classe, arrête tout, et rien n'est écrit.
 ## Ce qu'il ne contient pas, et ses limites
 
 - **Les paquets Ubuntu installés** (base du système, dépendances d'exécution) ne sont pas dans ce SBOM :
-  l'inventaire par hôte de veille-cve les couvre, par dpkg. C'est dit en tête du SBOM (`zcsng:exclus`) et dans
+  l'inventaire par hôte de veille-cve les couvre, par dpkg. C'est dit en tête du SBOM (`fluid-ng:exclus`) et dans
   `produit.json` (`exclus`).
 - **OnlyOffice Document Server est un composant opaque** : ses dépendances internes ne sont pas inventoriées, et
   on le suit par les avis de l'éditeur. C'est dit dans `produit.json` (`limites`). Si veille-cve en a besoin, on
@@ -68,7 +68,8 @@ composant sans classe, arrête tout, et rien n'est écrit.
 `--sortie` reçoit, de façon reproductible (la date est `--date`, le numéro de série est tiré du contenu) :
 
 - `composants.cdx.json` : CycloneDX 1.6. La classe est la propriété `veille-cve:exposition` de chaque composant, la
-  convention de veille-cve ; nos propriétés sont préfixées `zcsng:` (famille, paquets, séries, identification) ;
+  convention de veille-cve ; nos propriétés sont préfixées `fluid-ng:` (famille, paquets, séries, identification),
+  et nos paquets sont `pkg:deb/fluid-ng/<nom>@<version>?arch=…&distro=…` ;
 - `produit.json` : l'inventaire de type `produit` de veille-cve (schéma 1), avec exactement les mêmes purl.
   `version` est le numéro de la GA, `collecte` sa date. Les champs facultatifs (`cpe`, `famille`, `paquets`,
   `series`, `sha256`) servent au rapprochement, en particulier le CPE des `pkg:generic` ;
@@ -76,6 +77,26 @@ composant sans classe, arrête tout, et rien n'est écrit.
 - `controle.json` : les comptes par classe et par famille, les jars non identifiés, le contrôle des SBOM des
   paquets, et les recettes de `composants.json` absentes du SBOM, chacune avec sa raison (`hors_ga`), ou
   « AUCUNE : à expliquer ».
+
+## Les noms, et ceux des GA jusqu'à la 151
+
+Le produit est `fluid-ng` (`--produit`), nos propriétés sont préfixées `fluid-ng:`, nos paquets sont
+`pkg:deb/fluid-ng/…`. Les SBOM des GA jusqu'à la 151 comprise portent les anciens noms : le produit `zcs-ng`
+(publié dans `<répertoire>/zcs-ng/<version>/`, ses fiches `CVE-…|zcs-ng/<purl>`), les propriétés `zcsng:*`, les
+paquets `pkg:deb/zcs-ng/…`. Les deux autres SBOM de la forge aussi : le `sbom.json` du dépôt
+(`outils/depot/assembler.py` : `zcs-ng-depot-<série>`, `zcs-ng:origine`, `pkg:deb/zcs-ng/…`) et l'inventaire des
+tiers (`outils/faille/inventaire.py` : `zcs-ng-tiers`, `zcsng:recette`, `zcsng:exposition`). À partir de la GA
+suivante, ils disent `fluid-ng-depot-<série>`, `fluid-ng:origine`, `fluid-ng-tiers`, `fluid-ng:recette` et
+`fluid-ng:exposition`.
+
+Un lecteur de ces SBOM lit les deux : `zcs-ng` et `fluid-ng` sont un seul produit, dont les versions se suivent,
+et `pkg:deb/zcs-ng/<p>@<v>` et `pkg:deb/fluid-ng/<p>@<v>` nomment le même paquet. Sinon, le premier SBOM sous les
+noms neufs ne clorait ni ne suivrait les fiches ouvertes sous l'ancien produit. Le 2026-12-21, aucun lecteur ne
+dépendait des anciens noms : veille-cve (main à `2a9aadc`) ne lisait ni `pkg:deb/zcs-ng` ni les propriétés
+`zcsng:`.
+
+L'outil n'écrit que les noms neufs, et ne refait pas le SBOM d'une GA jusqu'à la 151 : `--produit zcs-ng` mêlerait
+l'ancien produit aux propriétés et aux purl neufs. Les SBOM de ces GA restent tels qu'ils ont été publiés.
 
 ## La publication
 
@@ -91,7 +112,7 @@ les deux lève chez lui l'alerte « SBOM incohérent ».
 Dans les deux sens, selon le §12 de la spécification de veille-cve :
 
 - **veille-cve vers la CI** : un événement par fiche, à chaque transition ou aggravation, par fichier ou par
-  webhook signé (`X-Veille-Signature`). La fiche est `CVE-…|zcs-ng/<purl>` : le purl, parce qu'un même nom revient
+  webhook signé (`X-Veille-Signature`). La fiche est `CVE-…|fluid-ng/<purl>` : le purl, parce qu'un même nom revient
   d'une famille à l'autre. `cible.version_produit` dit la GA ;
 - **la CI vers veille-cve** : son état, rattaché à la fiche : `EN_CONTRE_MESURE`, `EN_CORRECTION`, `EN_ESSAI`
   (verdict `ok` ou `ko`), `PRET_A_SIGNER` (la troisième porte : la signature humaine), `LIVREE` (avec la
@@ -116,8 +137,11 @@ Hors ligne, en lecture seule, bibliothèque standard. Les paquets en zstd passen
 `outils/faille/essais/sbom-produit.py <répertoire vide>` joue l'outil sur des paquets factices : une recette, un
 paquet de l'archive Zimbra porteur de jars de chaque sorte (`pom.properties` dont un embarqué, `ivy.xml`, table, un
 jar de Zimbra, un jar inconnu, un `.war`), un module avec un binaire Go et son propre SBOM, une image nommée par
-empreinte, et deux arbres fautifs. 24 points, conformes sous Python 3.12.3 (zstd par la commande `zstd`) le 2026-12-20 ; les 21
-premiers l'étaient aussi sous Python 3.15, le 2026-11-19. Contre l'outil d'avant ces quatre derniers, S7 et S18 à S21 échouent ; contre l'outil de la GA 150a, d'avant la famille des paquets de transition, S22 à S24 échouent (21 passent, 3 échouent) ; chacun des mutants relevés en
+empreinte, deux arbres fautifs, un module refait depuis un `.deb` amont, et les noms du contrat. 29 points, conformes
+sous Python 3.12.3 (zstd par la commande `zstd`) le 2026-12-21 ; les 21
+premiers l'étaient aussi sous Python 3.15, le 2026-11-19. Contre l'outil d'avant ces quatre derniers, S7 et S18 à S21 échouent ; contre l'outil de la GA 150a, d'avant la famille des paquets de transition, S22 à S24 échouent (21 passent, 3 échouent) ;
+contre l'outil de la GA 151, d'avant les noms de la GA suivante, S4, S13, S16 et S29 échouent (25 passent,
+4 échouent) ; chacun des mutants relevés en
 relecture (la série du contrôle de `source.json`, le libellé du jar ombré, la borne de l'en-tête, l'encadrement du
 modinfo, la version qui doit être de Go, la longueur du modinfo, l'erreur d'un varint qui sort du binaire) en fait
 échouer au moins un :
@@ -135,13 +159,17 @@ modinfo, la version qui doit être de Go, la longueur du modinfo, l'erreur d'un 
 | S12 | les recettes de `composants.json` absentes : de la série, ou non livrées, avec leur raison |
 | S13, S14 | les exclus dits en tête ; `SHA256SUMS` juste |
 | S15 | deux passes, mêmes octets |
-| S16 | `--publier` deux fois : `produits/zcs-ng/106/` et ses trois fichiers, sans reste |
+| S16 | `--publier` deux fois : `produits/fluid-ng/106/` et ses trois fichiers, sans reste |
 | S17 | un paquet inconnu arrête tout, et rien n'est écrit |
 | S18 | un tiers de `source.json` que le SBOM du paquet tait est pris de `source.json`, et dit pour la seule série où il manque |
 | S20, S21 | un `source.json` d'une autre version que le paquet, ou un tiers que `tiers_modules` ne connaît pas, arrête tout |
 | S22 | un paquet de transition est dans le SBOM comme paquet, à sa classe, listé à part dans `controle.json`, ni inconnu ni lu comme un module |
 | S23 | un paquet de transition qui porte un jar arrête tout, et rien n'est écrit |
 | S24 | une famille que la table ne définit pas arrête tout, et rien n'est écrit |
+| S25 | un paquet de transition qui porte un binaire Go arrête tout, et rien n'est écrit |
+| S26 | un module refait depuis le `.deb` amont que déclare le SBOM d'un autre paquet est lié à ce composant, dans les deux séries, et c'est dit dans `controle.json` |
+| S27, S28 | une empreinte amont qu'aucun SBOM de paquet ne déclare, ou un `amont.json` d'une autre version que le paquet livré, arrête tout, et rien n'est écrit |
+| S29 | les noms du contrat : le produit `fluid-ng` et son bom-ref, chaque propriété en `veille-cve:` ou `fluid-ng:`, nos paquets en `pkg:deb/fluid-ng/`, et `fluid-ng-tiers` pour le SBOM d'`inventaire.py` |
 
 **Banc, sur une répétition locale de la publication de la GA 106 (2026-11-16)**, qui n'est pas la GA : son
 assemblage n'en porte qu'une partie (125 paquets par série), et cinq de nos modules y sont des paquets factices. Il

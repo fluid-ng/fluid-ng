@@ -26,8 +26,9 @@ cd "$BASE"
 free=$(df --output=avail -BG "$BASE" | tail -1 | tr -dc 0-9)
 [ "${free:-0}" -ge 9 ] || { echo "space: ${free:-?} G free, 9 expected" | tee repro.fin; exit 1; }
 
-construire() {  # $1 = output directory
-  ZCSNG_MIROIR_GIT="${ZCSNG_MIROIR_GIT:-$BASE/miroir-git}" \
+construire() {  # $1 = output directory; the mirror under both names: the tree may be from before the renaming
+  local m=${FLUIDNG_MIROIR_GIT:-${ZCSNG_MIROIR_GIT:-$BASE/miroir-git}}
+  FLUIDNG_MIROIR_GIT=$m ZCSNG_MIROIR_GIT=$m \
     bash "$ARBRE/outils/conteneur/construire-archives.sh" "$ARBRE" "$1" "$GA" noble
 }
 

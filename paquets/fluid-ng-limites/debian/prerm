@@ -1,0 +1,19 @@
+#!/bin/sh
+# fluid-ng-limites: before removal. An upgrade switches nothing off: postinst replays the last install.
+set -e
+
+case "$1" in
+  remove)
+    # Postfix is unwired and the service stopped, so that no mail waits for a policy that is gone.
+    # Nothing to do if the module is not on (status 3).
+    rc=0
+    /usr/sbin/fluid-ng-limites-config status >/dev/null 2>&1 || rc=$?
+    if [ "$rc" -ne 3 ]; then
+      /usr/sbin/fluid-ng-limites-config remove || {
+        echo "fluid-ng-limites : le retrait du module a échoué. Ce qui peut rester allumé : l'appel de cbpolicyd par Postfix (état 451 si le service s'arrête) et le service lui-même. Le paquet, donc la commande, est retiré ensuite : pour revenir, en tant que zimbra, zmprov -l ms \$(zmhostname) -zimbraServiceEnabled cbpolicyd, puis /opt/zimbra/libexec/configrewrite mta et zmmtactl reload, et enfin zmcbpolicydctl stop. La base et les politiques ne sont pas touchées." >&2
+      }
+    fi
+    ;;
+esac
+
+exit 0

@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 21 Dec 2026 21:00:04 +0000
+Subject: [PATCH] MailSender: a sending-limit refusal has its own error code
+
+A recipient refused by the SMTP server with the text of a sending limit
+("Account sending limit reached", "Domain sending limit reached": the policy
+service the server runs for its limits) is reported with the code
+mail.SEND_ABORTED_SENDING_LIMIT. Any other refusal keeps its code. In partial
+mode (isSendPartial) the branch is not touched: a sending limit gives
+mail.SEND_PARTIAL_ADDRESS_FAILURE, since some recipients have gone.
+---
+ .../com/zimbra/cs/mailbox/MailSender.java     |  4 ++++
+ .../cs/mailbox/MailServiceException.java      | 22 +++++++++++++++++++
+ 2 files changed, 26 insertions(+)
+
+diff --git a/store/src/java/com/zimbra/cs/mailbox/MailSender.java b/store/src/java/com/zimbra/cs/mailbox/MailSender.java
+index a809d66cdb..4dc055b743 100644
+--- a/store/src/java/com/zimbra/cs/mailbox/MailSender.java
++++ b/store/src/java/com/zimbra/cs/mailbox/MailSender.java
+@@ -814,8 +814,12 @@ public class MailSender {
+ 
+                 if (isSendPartial())
+                     throw MailServiceException.SEND_PARTIAL_ADDRESS_FAILURE(msg.toString(), sfe, invalidAddrs, validUnsentAddrs);
++                else if (MailServiceException.isSendingLimit(sfe))
++                    throw MailServiceException.SEND_ABORTED_SENDING_LIMIT(msg.toString(), sfe, invalidAddrs, validUnsentAddrs);
+                 else
+                     throw MailServiceException.SEND_ABORTED_ADDRESS_FAILURE(msg.toString(), sfe, invalidAddrs, validUnsentAddrs);
++            } else if (MailServiceException.isSendingLimit(sfe)) {
++                throw MailServiceException.SEND_ABORTED_SENDING_LIMIT("SMTP server reported: " + sfe.getMessage(), sfe, invalidAddrs, validUnsentAddrs);
+             } else {
+                 throw MailServiceException.SEND_FAILURE("SMTP server reported: " + sfe.getMessage(), sfe, invalidAddrs, validUnsentAddrs);
+             }
+diff --git a/store/src/java/com/zimbra/cs/mailbox/MailServiceException.java b/store/src/java/com/zimbra/cs/mailbox/MailServiceException.java
+index 2511745f15..75410d0b5c 100644
+--- a/store/src/java/com/zimbra/cs/mailbox/MailServiceException.java
++++ b/store/src/java/com/zimbra/cs/mailbox/MailServiceException.java
+@@ -95,6 +95,7 @@ public class MailServiceException extends ServiceException {
+     public static final String CANNOT_CANCEL_INSTANCE_OF_EXCEPTION = "mail.CANNOT_CANCEL_INSTANCE_OF_EXCEPTION";
+     public static final String INVITE_OUT_OF_DATE = "mail.INVITE_OUT_OF_DATE";
+     public static final String SEND_ABORTED_ADDRESS_FAILURE = "mail.SEND_ABORTED_ADDRESS_FAILURE";
++    public static final String SEND_ABORTED_SENDING_LIMIT = "mail.SEND_ABORTED_SENDING_LIMIT";
+     public static final String SEND_PARTIAL_ADDRESS_FAILURE = "mail.SEND_PARTIAL_ADDRESS_FAILURE";
+     public static final String SEND_FAILURE = "mail.SEND_FAILURE";
+     public static final String TOO_MANY_QUERY_TERMS_EXPANDED = "mail.TOO_MANY_QUERY_TERMS_EXPANDED";
+@@ -558,6 +559,27 @@ public class MailServiceException extends ServiceException {
+         return internal_SEND_FAILURE(SEND_ABORTED_ADDRESS_FAILURE, msg, e, invalid, unsent);
+     }
+ 
++    /** The SMTP server refused the message because the sender went over a sending limit (it is not a bad address). */
++    public static MailServiceException SEND_ABORTED_SENDING_LIMIT(String msg, Exception e, Address[] invalid, Address[] unsent) {
++        return internal_SEND_FAILURE(SEND_ABORTED_SENDING_LIMIT, msg, e, invalid, unsent);
++    }
++
++    /**
++     * True when the SMTP refusal in this exception, or in one it chains, is the sending-limit text of the server's
++     * policy service ("... sending limit reached", written by the sending-limits module and the console).
++     */
++    public static boolean isSendingLimit(Throwable t) {
++        for (int depth = 0; t != null && depth < 10; depth++) {
++            String m = t.getMessage();
++            if (m != null && m.toLowerCase(java.util.Locale.ROOT).contains("sending limit reached")) {
++                return true;
++            }
++            Throwable next = t instanceof javax.mail.MessagingException ? ((javax.mail.MessagingException) t).getNextException() : null;
++            t = next != null ? next : t.getCause();
++        }
++        return false;
++    }
++
+     public static MailServiceException SEND_PARTIAL_ADDRESS_FAILURE(String msg, Exception e, Address[] invalid, Address[] unsent) {
+         return internal_SEND_FAILURE(SEND_PARTIAL_ADDRESS_FAILURE, msg, e, invalid, unsent);
+     }
+-- 
+2.43.0
+

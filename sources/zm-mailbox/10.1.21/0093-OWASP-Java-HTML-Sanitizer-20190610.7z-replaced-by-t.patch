@@ -1,0 +1,75 @@
+From 906842aa823ca23b04a4845304ab1571bb7b4d5b Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 21 Dec 2026 21:00:01 +0000
+Subject: [PATCH] OWASP Java HTML Sanitizer: 20190610.7z replaced by the
+ upstream release 20261110.1
+
+The HTML sanitizer library of the mail filter moves from the 20190610.7z build to the upstream release
+20261110.1, resolved from Maven Central like the other dependencies of store/ivy.xml. The upstream renderer
+(HtmlStreamRenderer) replaces the one the 20190610.7z build carried. Its error handler keeps the two modes of
+zimbra_strict_unclosed_comment_tag: true (the default), an error on text that cannot be written safely inside a
+raw text element stops the sanitizer; false, that text is left out and the rest of the message is kept. The
+list in zimbra_skip_tags_with_unclosed_cdata is not read: the relaxed mode leaves the text out for every
+raw text element.
+---
+ store/ivy.xml                                     |  2 +-
+ .../zimbra/cs/html/owasp/OwaspHtmlSanitizer.java  | 15 ++++++++++-----
+ 2 files changed, 11 insertions(+), 6 deletions(-)
+
+diff --git a/store/ivy.xml b/store/ivy.xml
+index c07083bcb9b..a6107f76a79 100644
+--- a/store/ivy.xml
++++ b/store/ivy.xml
+@@ -48,7 +48,7 @@
+   <dependency org="com.101tec" name="zkclient" rev="0.1.0"/>
+   <dependency org="xerces" name="xercesImpl" rev="2.9.1-patch-01"/>
+   <dependency org="net.sourceforge.nekohtml" name="nekohtml" rev="1.9.13.1z"/>
+-  <dependency org="com.googlecode.owasp-java-html-sanitizer" name="owasp-java-html-sanitizer" rev="20190610.7z"/>
++  <dependency org="com.googlecode.owasp-java-html-sanitizer" name="owasp-java-html-sanitizer" rev="20261110.1"/>
+   <dependency org="org.ehcache" name="ehcache" rev="3.1.2"/>
+   <dependency org="ant-1.7.0-ziputil-patched" name="ant-1.7.0-ziputil-patched" rev="1.0"/>
+   <dependency org="org.eclipse.jetty" name="jetty-continuation" rev="${jetty.version}"/>
+diff --git a/store/src/java/com/zimbra/cs/html/owasp/OwaspHtmlSanitizer.java b/store/src/java/com/zimbra/cs/html/owasp/OwaspHtmlSanitizer.java
+index 67c182c2056..d34d807f748 100644
+--- a/store/src/java/com/zimbra/cs/html/owasp/OwaspHtmlSanitizer.java
++++ b/store/src/java/com/zimbra/cs/html/owasp/OwaspHtmlSanitizer.java
+@@ -26,7 +26,7 @@ import java.util.concurrent.Callable;
+ import org.owasp.html.Handler;
+ import org.owasp.html.HtmlSanitizer;
+ import org.owasp.html.HtmlSanitizer.Policy;
+-import org.owasp.html.ExtensibleHtmlStreamRenderer;
++import org.owasp.html.HtmlStreamRenderer;
+ import org.owasp.html.PolicyFactory;
+ 
+ import com.zimbra.common.localconfig.LC;
+@@ -74,18 +74,23 @@ public class OwaspHtmlSanitizer implements Callable<String> {
+         // create the builder into which the sanitized email will be written
+         final StringBuilder htmlBuilder = new StringBuilder(html.length());
+ 
+-        boolean zimbraStrictUnclosedCommentTag = LC.zimbra_strict_unclosed_comment_tag.booleanValue();
+-        Set<String> zimbraSkipTagsWithUnclosedCdata = getSkipTagsUnclosedCdata();
++        final boolean zimbraStrictUnclosedCommentTag = LC.zimbra_strict_unclosed_comment_tag.booleanValue();
+         // create the renderer that will write the sanitized HTML to the builder
+-        final ExtensibleHtmlStreamRenderer renderer = ExtensibleHtmlStreamRenderer.create(htmlBuilder,
++        final HtmlStreamRenderer renderer = HtmlStreamRenderer.create(htmlBuilder,
+                 Handler.PROPAGATE,
+                 // log errors resulting from exceptionally bizarre inputs
+                 new Handler<String>() {
+ 
+             public void handle(final String x) {
++                // zimbra_strict_unclosed_comment_tag false: text that cannot be written safely inside a raw text
++                // element (an unclosed comment in a style, for instance) is left out and the rest is kept; true (the
++                // default): the error stops the sanitizer, as for any other bad HTML
++                if (!zimbraStrictUnclosedCommentTag && x.startsWith("Invalid CDATA text content")) {
++                    return;
++                }
+                 throw new AssertionError(x);
+             }
+-        }, zimbraStrictUnclosedCommentTag, zimbraSkipTagsWithUnclosedCdata);
++        });
+         // create a thread-specific policy
+         instantiatePolicy();
+         final Policy policy = POLICY_DEFINITION.apply(new StyleTagReceiver(renderer));
+-- 
+2.43.0
+

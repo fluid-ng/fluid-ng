@@ -3,7 +3,7 @@
 # then a test of the package on each supported Ubuntu.
 #
 # Usage: paquets/fluid-ng-2fa/ci.sh <maldua clone> <jars: zcs .tgz archive or directory> <output directory>
-# LANCER replaces the container command (by default, Apple container under Rosetta).
+# LANCER replaces the container command (by default, podman on the forge; never the workstation, rule of 07-12).
 # HORS_LIGNE=1 skips the watch, the only online step.
 set -euo pipefail
 CLONE=$(cd "${1:?usage: ci.sh <maldua clone> <jars> <output>}" && pwd)
@@ -11,7 +11,7 @@ JARS=${2:?usage: ci.sh <maldua clone> <jars> <output>}
 SORTIE=${3:?usage: ci.sh <maldua clone> <jars> <output>}
 ICI=$(cd "$(dirname "$0")" && pwd)
 CONTENEURS=$ICI/../../outils/conteneur
-LANCER_ESSAI=${LANCER_ESSAI:-container run --rm --user 0:0 --arch amd64 --rosetta --memory 2g}
+LANCER_ESSAI=${LANCER_ESSAI:-podman run --rm --user 0:0 --memory 2g}
 
 # Watch: a tag at Maldua newer than the one in source.json, or ours moved. The jar links no
 # dependency: the classpath is zimbra 10.1.21's, present on the server.

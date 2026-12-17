@@ -141,7 +141,7 @@ version visée, tiers compris. S'y ajoute un épinglage qui fait passer notre or
 version inférieure. `fluid-ng-installer` l'écrit (fonction `apt_repository`) :
 
 ```
-# /etc/apt/preferences.d/zcs-ng
+# /etc/apt/preferences.d/fluid-ng
 Package: zimbra-* fluid-ng-*
 Pin: origin apt.eyona.com
 Pin-Priority: 1001
@@ -244,9 +244,9 @@ leurs questions. Les étapes 2 à 8 disent ce que fait chaque commande, par l'un
    - il vérifie que chaque module à poser a un candidat dans notre dépôt ;
    - il dit, pour chaque répertoire des documents de zcsplus, ce qu'`upgrade` en copiera dans le volume avant de
      l'effacer, et refuse ce que la copie ne peut pas régler (« Les documents de zcsplus », plus bas) ;
-   - il dit en ALERTE les `zimbra-*` qu'aucune source ne porte, hors de ce que la route retire. Ils sont gardés
+   - il dit en ALERT les `zimbra-*` qu'aucune source ne porte, hors de ce que la route retire. Ils sont gardés
      tels quels ;
-   - il refuse Zextras posé hors d'un paquet, et dit en ALERTE les jars de `lib/ext` qu'aucun paquet ne possède,
+   - il refuse Zextras posé hors d'un paquet, et dit en ALERT les jars de `lib/ext` qu'aucun paquet ne possède,
      ainsi qu'un `zimbra-extension-*` que la route ne retire pas (« Zextras et les jars sans paquet », plus bas) ;
    - avant tout changement, juste après les vérifications, il fait confirmer le retrait des modules de zcsplus, s'il
      y en a (`ZCSPLUS_ADDONS`, « Les modules de zcsplus ») : une réponse négative arrête, rien changé, et les zimlets
@@ -257,7 +257,7 @@ leurs questions. Les étapes 2 à 8 disent ce que fait chaque commande, par l'un
      « y » ou « yes » pour retirer ; une réponse inconnue est reposée, trois fois au plus), et refuse sans terminal.
      Sans zimlet sans paquet, rien n'est demandé. Le choix va dans l'état (`ORPHAN_ZIMLETS_CHOICE`), avec la liste
      montrée (`ORPHAN_ZIMLETS_LIST`), la seule à laquelle il s'applique. S'il ne lit aucun zimlet dans l'annuaire,
-     il le dit en ALERTE, et `upgrade` ne retirera aucun zimlet sans paquet, quel que soit `ORPHAN_ZIMLETS` ;
+     il le dit en ALERT, et `upgrade` ne retirera aucun zimlet sans paquet, quel que soit `ORPHAN_ZIMLETS` ;
    - puis, comme toujours : fermeture, relevé, sauvegardes, `zimbra.service` sautée au démarrage jusqu'à
      `install.sh`, arrêt de Zimbra.
 
@@ -289,7 +289,7 @@ leurs questions. Les étapes 2 à 8 disent ce que fait chaque commande, par l'un
       échec, avant tout retrait. Dans la même fenêtre de slapd, une fois les services ôtés, `zimbraDocumentServerHost`
       est vidé là où il est posé (global, serveur), sans quoi `/service/home` répondrait 400 à toute lecture une fois
       `zimbra-onlyoffice` parti : relu vide, sinon c'est un échec, avant tout retrait ; sa valeur d'avant reste dans
-      l'état (`REMOVED_ATTRS`), jamais remise, et `check`, `status` et `configure` disent une ALERTE s'il est reposé
+      l'état (`REMOVED_ATTRS`), jamais remise, et `check`, `status` et `configure` disent une ALERT s'il est reposé
       sans `zimbra-onlyoffice`. Tout échec de cette étape laisse `echec-retrait`, `install.sh` pas lancé. Relancer
       `upgrade` la rejoue : les paquets déjà partis sont sautés, et rien n'est remis dans l'annuaire. Sinon,
       l'instantané. Si l'annuaire a déjà changé alors que `zimbra-onlyoffice` reste installé, le message le dit, avec
@@ -320,10 +320,10 @@ leurs questions. Les étapes 2 à 8 disent ce que fait chaque commande, par l'un
       - `zimbraModernWebClientDisabled=TRUE` en global, et sur chaque domaine qui le met à `FALSE` ;
       - `zmzimletctl undeploy` des zimlets restés déployés dont la route a retiré le paquet (16 au tour 1). Les
         zimlets sans paquet de la liste de `prepare-upgrade` suivent son choix : retirés avec `remove`, gardés
-        et dits avec `keep`. Un autre, trouvé sans paquet après `install.sh`, est gardé et dit en ALERTE, hors du
+        et dits avec `keep`. Un autre, trouvé sans paquet après `install.sh`, est gardé et dit en ALERT, hors du
         choix fait. Rejoué, le nettoyage relit l'annuaire et ne retrouve rien à retirer ;
       - les zimlets relus : `zmprov fc zimlet` si un zimlet a été retiré, puis `zmzimletctl -l listZimlets`. Un
-        `com_zextras_*` sans paquet, ou un zimlet que la route retire, encore déployé, est une ALERTE. Les zimlets
+        `com_zextras_*` sans paquet, ou un zimlet que la route retire, encore déployé, est une ALERT. Les zimlets
         que nomment les classes de service (`zimbraZimletAvailableZimlets`) sans être déployés sont dits, par leur
         nom et le nombre de classes ; la route ne change pas les classes ;
       - les répertoires vides de `lib/ext` sont retirés ; les fichiers de `lib/ext-common` qu'aucun paquet ne possède
@@ -348,7 +348,7 @@ leurs questions. Les étapes 2 à 8 disent ce que fait chaque commande, par l'un
       - les modules de zcsplus retirés sont redits dans les contrôles de fin, leurs données restées sur disque ;
         les `zcsplus-*` restés en « rc » aussi, avec ce qu'en ferait `dpkg --purge` (« Les modules de zcsplus ») ;
       - les jars de `lib/ext` qu'aucun paquet ne possède, ceux que les scripts d'un module retiré ont pu laisser, sont
-        redits en ALERTE dans les contrôles de fin : mailboxd de la v1 vient de les charger. La route ne les retire
+        redits en ALERT dans les contrôles de fin : mailboxd de la v1 vient de les charger. La route ne les retire
         pas (« Zextras et les jars sans paquet ») ;
 
       Les entrées vont à `zmprov` par leur `zimbraId` : aucun nom de compte ni de domaine n'est écrit ni affiché ;
@@ -356,17 +356,17 @@ leurs questions. Les étapes 2 à 8 disent ce que fait chaque commande, par l'un
       installation, le second facteur exigé de chaque administrateur et le verrouillage sur ses seuls codes
       ([installeur.md](installeur.md), « Second facteur des administrateurs »), avec `fluid-ng-2fa` seulement : posé et
       chargé à l'étape 3, il est en place avant ce redémarrage. Sans lui (aucun compte enrôlé, et absent de
-      `MODULES`), rien n'est imposé, et `check`, `configure` et `status` le disent en ALERTE, sans refus :
-      « ALERTE administrateurs : second facteur non imposé, fluid-ng-2fa absent (sans lui, personne ne peut en enrôler
+      `MODULES`), rien n'est imposé, et `check`, `configure` et `status` le disent en ALERT, sans refus :
+      « ALERT administrateurs : second facteur non imposé, fluid-ng-2fa absent (sans lui, personne ne peut en enrôler
       un) ». Avant `upgrade`, quand des comptes sont enrôlés sous l'extension Network, `check` et `status` complètent
-      l'ALERTE : `upgrade` pose `fluid-ng-2fa` juste après `install.sh`, et `configure` l'impose alors
+      l'ALERT : `upgrade` pose `fluid-ng-2fa` juste après `install.sh`, et `configure` l'impose alors
       ([installeur.md](installeur.md), même section). Un administrateur sans second facteur enrôlé l'enrôle à sa
       prochaine connexion, par le webmail ;
       `OPEN_CONSOLE` reste à `no` d'ici là (« Enrôler, puis ouvrir »). Puis le contrôle de la double authentification,
       le relevé comparé à celui d'avant, `status`.
 7. **MariaDB, seconde partie**, puis **essais** (§ 7), depuis `ADMIN_NETWORKS`.
 8. **`reopen`**, ou retour à l'instantané. Le relais de `zimbra-onlyoffice`, arrêté par `prepare-upgrade`, est
-   parti avec son paquet : `reopen` le dit, sans ALERTE, tant qu'aucune unité de ce nom n'est revenue. Abandonner
+   parti avec son paquet : `reopen` le dit, sans ALERT, tant qu'aucune unité de ce nom n'est revenue. Abandonner
    par `reopen` avant `upgrade` remet d'abord apt comme avant `prepare-upgrade`, puis redémarre zcsplus tel quel,
    avec sa propre double authentification et son OnlyOffice (§ 8).
 
@@ -458,12 +458,12 @@ de `lib/ext/zextras`, ou à un zimlet `com_zextras_*` déployé dont aucun paque
 `zimlets-network`). apt n'a rien à retirer : `prepare-upgrade` refuse, sur la route comme sur une mise à jour simple.
 Le message dit de le retirer avant, Zimbra en marche, après un instantané, par l'outil qui l'a posé. Cet outil n'est
 pas lu ici, et rien n'est promis de ses données. Tout autre jar de `lib/ext` qu'aucun paquet ne possède est une
-ALERTE, pas un refus : mailboxd de la v1 le chargerait. Les répertoires `fluid-ng-*` en sont exclus, puisque le lien
+ALERT, pas un refus : mailboxd de la v1 le chargerait. Les répertoires `fluid-ng-*` en sont exclus, puisque le lien
 posé par `fluid-ng-2fa-config` n'a pas de paquet. `prepare-upgrade` le dit, et les contrôles de fin d'`upgrade` le
 redisent : un module retiré laisse ce que ses scripts ont posé hors de son paquet. Un
 `zm-ssdb-ephemeral-store-*.jar` de `com_zimbra_ssdb_ephemeral_store` est dit par `prepare-upgrade` sur une ligne
-d'information, sans ALERTE : `zimbra-core` le remplace à la mise à jour. Encore là à la fin d'`upgrade`, il serait
-une ALERTE comme les autres. Un `zimbra-extension-*` que ni la route ni l'archive ne prend est dit en ALERTE lui
+d'information, sans ALERT : `zimbra-core` le remplace à la mise à jour. Encore là à la fin d'`upgrade`, il serait
+une ALERT comme les autres. Un `zimbra-extension-*` que ni la route ni l'archive ne prend est dit en ALERT lui
 aussi : il reste installé, avec son extension.
 
 **Les lectures.** Chacune entre ici dans un commit à part, avec le paquet, la version, ce que font son `prerm` et son
@@ -515,7 +515,7 @@ refusée ; le sortir du nom avant (`/opt/zimbra/orig-store-briefcase`, par exemp
   octets (`cmp`), est effacé, jamais le fichier même du volume (le même inode) ; puis les répertoires vides, puis
   `store-briefcase` lui-même. Une ligne par fichier dans le journal (« effacé », « gardé »). Les contrôles de fin
   disent le nombre de fichiers, ceux copiés par ce passage, ceux effacés, et le répertoire parti. Un fichier gardé
-  laisse `store-briefcase` en place, dit en ALERTE avec le compte. Relancer `upgrade` reprend un effacement
+  laisse `store-briefcase` en place, dit en ALERT avec le compte. Relancer `upgrade` reprend un effacement
   interrompu. L'effacement ne se défait pas : le retour arrière est l'instantané à froid (§ 8).
 
 Hors de la route, `prepare-upgrade` et `upgrade` disent seulement un `store-briefcase*` resté, avec son nombre de
@@ -569,7 +569,7 @@ Sur la copie d'abord, puis à chaque migration réelle avant de rouvrir.
 - **Suites de Fluid-NG** : `essais/serveur.py` (tous les groupes), `essais/exterieur.py` depuis une autre machine, puis
   `serveur.py --marqueurs`. Puis `zmfixperms -extended`, et le groupe `securite` de nouveau. F12 se connecte au
   webmail comme un navigateur, avec un compte de la classe de service par défaut : une classe restée sur `modern`
-  s'y voit (`/modern/`, 404). Toutes les classes restées sur `modern` sont comptées, en ALERTE. AV1 à AV3 sont
+  s'y voit (`/modern/`, 404). Toutes les classes restées sur `modern` sont comptées, en ALERT. AV1 à AV3 sont
   sautés, chacun selon ce qu'il demande, quand le `zimbraServiceEnabled` du serveur n'a pas `amavis`, `antivirus` ou
   `antispam`, même si les paquets sont installés : c'est sa configuration, pas un défaut de la migration
   ([fabrication.md](fabrication.md), « Les essais »).
@@ -595,11 +595,12 @@ dans les sources.
 - Avant `upgrade`, aucun paquet de zcsplus n'est retiré : `reopen` abandonne. Il remet d'abord apt comme avant
   `prepare-upgrade`, depuis `systeme.tgz` du passage, dont seul `etc/apt` est extrait, dans un répertoire à part,
   jamais sur `/`. Il retire ce que `prepare-upgrade` a posé et que `systeme.tgz` n'a pas
-  (`sources.list.d/zcs-ng.sources`, `preferences.d/zcs-ng`, la clé `keyrings/zcs-ng-apt.asc` ou `zimbra-apt.asc`,
+  (`sources.list.d/fluid-ng.sources`, `preferences.d/fluid-ng`, la clé `keyrings/fluid-ng-apt.asc` ou
+  `zimbra-apt.asc`, les trois premiers aussi sous leurs noms `zcs-ng` d'avant la GA 152,
   `preferences.d/00-fluid-ng-above`), remet chaque fichier d'avant absent ou différent (la source et la clé de
   zcsplus, les sources et la clé de Zimbra que `zcsngConfigureApt` avait retirées), relit les listes
   (`apt-update-abandon.log`), puis vérifie : chaque fichier d'avant à sa place, aucun en plus. Une ligne dit ce qui
-  est remis et retiré ; un écart, une ALERTE qui dit quoi faire à la main. Zimbra démarre dans tous les cas, et
+  est remis et retiré ; un écart, une ALERT qui dit quoi faire à la main. Zimbra démarre dans tous les cas, et
   zcsplus repart tel quel. Un `reopen` qui échoue ensuite (services arrêtés) garde l'état : le suivant rejoue la
   remise sans rien défaire ; après un retour à l'instantané,
   c'est encore `reopen` qui la fait, l'instantané ayant l'apt de `prepare-upgrade`. Laissés en place, notre source

@@ -1,9 +1,10 @@
 #!/bin/bash
 # Bench of construire-zcs.sh before build.pl: the guard against a SOURCE_DATE_EPOCH in the future, computed from the
 # prepared branches or set from outside, and, read in the script, the build.pl call (the fixed build host name, a
-# --git-overrides for every repository of sources/). Nothing is built: fake prepared branches under
-# /home/build/w/src, and a junixsocket mirror that does not exist, so a run that passes the guard stops at the
-# junixsocket check (code 2, "junixsocket : "), before build.pl.
+# --git-overrides for every repository of sources/, the settings under their new names FLUIDNG_*), and the former
+# names of the settings (ZCSNG_GIT_ZIMBRA, ZCSNG_GIT_KS, ZCSNG_BUILD_NO), read after the new ones. Nothing is built:
+# fake prepared branches under /home/build/w/src, and a junixsocket mirror that does not exist, so a run that passes
+# the guard stops at the junixsocket check (code 2, "junixsocket : "), before build.pl.
 #
 #   bash outils/conteneur/essais/garde-sde.sh
 #
@@ -11,7 +12,7 @@
 # writes links in ~ and the git configuration of the user. The bench refuses to run if /home/build/w exists. One line
 # per check, "ok ..." or "FAIL ...", then "garde-sde : N ok, M FAIL"; code 0 only without FAIL.
 set -u
-unset SOURCE_DATE_EPOCH ZCSNG_GIT_ZIMBRA
+unset SOURCE_DATE_EPOCH FLUIDNG_GIT_ZIMBRA ZCSNG_GIT_ZIMBRA FLUIDNG_GIT_KS ZCSNG_GIT_KS FLUIDNG_BUILD_NO ZCSNG_BUILD_NO
 SCRIPT=$(cd "$(dirname "$0")/.." && pwd)/construire-zcs.sh
 FLUIDNG=$(cd "$(dirname "$0")/../../.." && pwd)
 [ -f "$SCRIPT" ] || { echo "FAIL $SCRIPT missing"; exit 1; }
@@ -32,10 +33,13 @@ branch() {
     GIT_AUTHOR_DATE="@$2 +0000" GIT_COMMITTER_DATE="@$2 +0000" git -C "$SRC/$1.git" \
         -c user.name=zcs-ng -c user.email=zcs-ng@localhost commit -q --allow-empty -m "$3" || exit 1
 }
-# Runs the script; OUT, its output (both streams), RC, its code.
-run() {
-    OUT=$(env ZCSNG_PKG_SUFFIX=+zcsng1 ZCSNG_GIT_KS=/home/build/w/absent "$@" bash "$SCRIPT" banc 2>&1); RC=$?
+# Runs the script; OUT, its output (both streams), RC, its code. run_env: without a junixsocket mirror of its own.
+# git may reach local paths only (GIT_ALLOW_PROTOCOL=file): a mirror name that the script would not read sends it to
+# its default address on the network, which then fails at once, without a request.
+run_env() {
+    OUT=$(env GIT_ALLOW_PROTOCOL=file ZCSNG_PKG_SUFFIX=+zcsng1 "$@" bash "$SCRIPT" banc 2>&1); RC=$?
 }
+run() { run_env FLUIDNG_GIT_KS=/home/build/w/absent "$@"; }
 has() { printf '%s\n' "$OUT" | grep -qF -- "$1"; }
 passed_guard() { [ "$RC" = 2 ] && has "junixsocket : " && ! has "is in the future"; }
 stopped_by_guard() { [ "$RC" = 2 ] && has "is in the future" && ! has "junixsocket : "; }
@@ -114,6 +118,42 @@ else
     diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | sed 's/^/    remote /'
     diff <(printf '%s\n' "$want") <(printf '%s\n' "$br") | sed 's/^/    branch /'
 fi
+
+# 8d. zm-web-client 0027 reads the archive number in ZCSNG_BUILD_NO (the name the patches of the series keep): the script gives it from
+# FLUIDNG_BUILD_NO, with the same default as --build-no (the first build of archive 2447 stopped on "ZCSNG_BUILD_NO absent").
+if grep -qxF 'export ZCSNG_BUILD_NO=${FLUIDNG_BUILD_NO:-1}' "$SCRIPT"; then
+    pass "8d ZCSNG_BUILD_NO is exported from FLUIDNG_BUILD_NO, as --build-no is given"
+else
+    fail "8d ZCSNG_BUILD_NO is not exported from FLUIDNG_BUILD_NO"
+fi
+# 8c. The build.pl call reads the settings under their new names, and none under its former one.
+if printf '%s\n' "$call" | grep -qF -- '--build-no=${FLUIDNG_BUILD_NO:-1} ' \
+    && printf '%s\n' "$call" | grep -qF -- 'gh-zm.url-prefix="$FLUIDNG_GIT_ZIMBRA" ' \
+    && printf '%s\n' "$call" | grep -qF -- 'gh-ks.url-prefix="$FLUIDNG_GIT_KS" ' \
+    && ! printf '%s\n' "$call" | grep -qE 'ZCSNG_GIT_ZIMBRA|ZCSNG_GIT_KS|ZCSNG_BUILD_NO'; then
+    pass "8c build.pl: --build-no, gh-zm and gh-ks from FLUIDNG_BUILD_NO, FLUIDNG_GIT_ZIMBRA and FLUIDNG_GIT_KS"
+else
+    fail "8c build.pl: --build-no, gh-zm or gh-ks not from the new names"
+    printf '%s\n' "$call" | grep -E -- '--build-no=|url-prefix=' | sed 's/^/    /'
+fi
+
+# 9. The former names, read when the new one is not set, with a notice before build.pl; the new one wins.
+run
+passed_guard && has "junixsocket : /home/build/w/absent/junixsocket.git " && ! has "former name" \
+    && pass "9a FLUIDNG_GIT_KS read, no notice" || { fail "9a FLUIDNG_GIT_KS: rc=$RC"; show; }
+run_env ZCSNG_GIT_KS=/home/build/w/ancien
+passed_guard && has "junixsocket : /home/build/w/ancien/junixsocket.git " \
+    && has "ZCSNG_GIT_KS: former name, read as FLUIDNG_GIT_KS" \
+    && pass "9b ZCSNG_GIT_KS alone: read, said" || { fail "9b ZCSNG_GIT_KS alone: rc=$RC"; show; }
+run_env FLUIDNG_GIT_KS=/home/build/w/neuf ZCSNG_GIT_KS=/home/build/w/ancien
+passed_guard && has "junixsocket : /home/build/w/neuf/junixsocket.git " && ! has "ancien" && ! has "former name" \
+    && pass "9c FLUIDNG_GIT_KS and ZCSNG_GIT_KS: the new one wins" || { fail "9c both: rc=$RC"; show; }
+run ZCSNG_GIT_ZIMBRA=/home/build/w/zimbra ZCSNG_BUILD_NO=7
+passed_guard && has "ZCSNG_GIT_ZIMBRA: former name, read as FLUIDNG_GIT_ZIMBRA" \
+    && has "ZCSNG_BUILD_NO: former name, read as FLUIDNG_BUILD_NO" \
+    && pass "9d ZCSNG_GIT_ZIMBRA and ZCSNG_BUILD_NO alone: read, said" || { fail "9d: rc=$RC"; show; }
+run FLUIDNG_GIT_ZIMBRA=/home/build/w/z2 ZCSNG_GIT_ZIMBRA=/home/build/w/zimbra FLUIDNG_BUILD_NO=8 ZCSNG_BUILD_NO=7
+passed_guard && ! has "former name" && pass "9e both names set: no notice" || { fail "9e: rc=$RC"; show; }
 
 echo "garde-sde : $ok ok, $ko FAIL"
 [ "$ko" = 0 ]

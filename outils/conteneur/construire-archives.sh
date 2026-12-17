@@ -9,11 +9,11 @@
 # stays owned by that user.
 #
 # Series. A build takes most of the memory of an 8-12 GB machine: there, the distributions are
-# built one after the other. With two distributions and MemTotal at or above ZCSNG_SERIES_SEUIL_GIO
+# built one after the other. With two distributions and MemTotal at or above FLUIDNG_SERIES_SEUIL_GIO
 # (GiB, 24 by default, set on the peak measured by essais/paralleles-repro.sh: both containers together
 # reached a memory.peak of 10.0 GiB, the machine 8.3 GiB in use), the two
 # containers run together. The preparations and the image builds still go one after the other, before
-# both containers start; then the script waits for both. ZCSNG_SERIES=parallele or sequentiel forces
+# both containers start; then the script waits for both. FLUIDNG_SERIES=parallele or sequentiel forces
 # the mode. The two builds share nothing they write: each has its workspace (sources, caches, BUILDS),
 # its container fluid-ng-build-<dist>, its log and its <dist>.fin.
 #
@@ -27,7 +27,7 @@
 # 128+n: stopped by signal n.
 #
 # Images. By default each distribution builds its image (podman build -t fluid-ng-build-<dist>), as it
-# always did. With ZCSNG_IMAGE_ATTENDUE_NOBLE or ZCSNG_IMAGE_ATTENDUE_JAMMY set to an image ID (12 to 64
+# always did. With FLUIDNG_IMAGE_ATTENDUE_NOBLE or FLUIDNG_IMAGE_ATTENDUE_JAMMY set to an image ID (12 to 64
 # hex digits, "sha256:" allowed), that distribution builds none: the image tagged fluid-ng-build-<dist>
 # must already be there with that ID, checked for every distribution before anything starts, and its
 # container runs on that ID, not on the tag. An image copied by podman save and load keeps its ID but
@@ -45,13 +45,26 @@
 # to the script alone (kill <pid>) would leave the builds running, and so would a Ctrl-C during a
 # preparation or an image build: a non-interactive bash starts its background jobs with SIGINT ignored.
 #
-# ZCSNG_MIROIR_GIT: our git mirror of the Zimbra organisation as a local directory (it holds
+# FLUIDNG_MIROIR_GIT: our git mirror of the Zimbra organisation as a local directory (it holds
 # Zimbra/<repo>.git, outils/miroir/git.py). preparer-sources.sh then clones from it, and build.pl takes
 # every Zimbra repository there, mounted read-only in the container. Without it, both go to
 # https://miroir.eyona.com/git/Zimbra: fine for a few clones, not for a whole build. In "dumb" HTTP each
 # loose object is one request, and a whole build from one address looks like a crawl to the site's
 # protection (2026-11-07: the address was banned).
+#
+# Former names. These settings were named ZCSNG_SERIES, ZCSNG_SERIES_SEUIL_GIO, ZCSNG_MIROIR_GIT and
+# ZCSNG_IMAGE_ATTENDUE_<DIST> before the renaming: the former name is read when the new one is not set, with a notice
+# on stderr, until the next complete build. The container and preparer-sources.sh get the new names only, and
+# ZCSNG_PKG_SUFFIX, which the Zimbra patches read.
 set -uo pipefail
+for ancien in ZCSNG_SERIES ZCSNG_SERIES_SEUIL_GIO ZCSNG_MIROIR_GIT \
+              ZCSNG_IMAGE_ATTENDUE_NOBLE ZCSNG_IMAGE_ATTENDUE_JAMMY; do
+    neuf=FLUIDNG_${ancien#*_}
+    if [ -z "${!neuf:-}" ] && [ -n "${!ancien:-}" ]; then
+        printf -v "$neuf" '%s' "${!ancien}"
+        echo "$ancien: former name, read as $neuf" >&2
+    fi
+done
 [ $# -ge 3 ] || { echo "usage: construire-archives.sh <fluid-ng checkout> <work dir> <build no> [noble|jammy]..." >&2; exit 2; }
 FLUIDNG=$(cd "$1" && pwd) || exit 2; DIR=$2; NO=$3; shift 3
 [ $# -gt 0 ] || set -- noble jammy
@@ -70,19 +83,19 @@ C="$FLUIDNG/outils/conteneur"
 REV=$(cat "$FLUIDNG/sources/revision-zcsng" 2>/dev/null) || REV=
 [[ $REV =~ ^[0-9]+$ ]] || { echo "sources/revision-zcsng: integer expected" >&2; exit 2; }
 
-# The mode, from ZCSNG_SERIES or the memory.
-case ${ZCSNG_SERIES:-} in
+# The mode, from FLUIDNG_SERIES or the memory.
+case ${FLUIDNG_SERIES:-} in
     ''|parallele|sequentiel) ;;
-    *) echo "ZCSNG_SERIES: \"parallele\" or \"sequentiel\" expected, not \"$ZCSNG_SERIES\"" >&2; exit 2 ;;
+    *) echo "FLUIDNG_SERIES: \"parallele\" or \"sequentiel\" expected, not \"$FLUIDNG_SERIES\"" >&2; exit 2 ;;
 esac
-SEUIL=${ZCSNG_SERIES_SEUIL_GIO:-24}
-[[ $SEUIL =~ ^[0-9]+$ ]] || { echo "ZCSNG_SERIES_SEUIL_GIO: integer expected (GiB)" >&2; exit 2; }
+SEUIL=${FLUIDNG_SERIES_SEUIL_GIO:-24}
+[[ $SEUIL =~ ^[0-9]+$ ]] || { echo "FLUIDNG_SERIES_SEUIL_GIO: integer expected (GiB)" >&2; exit 2; }
 mem=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null); [[ ${mem:-} =~ ^[0-9]+$ ]] || mem=0
 gio=$(awk -v k="$mem" 'BEGIN { printf "%.1f", k / 1048576 }')
 if [ ${#DISTS[@]} -lt 2 ]; then
     PAR=0; mode="a single distribution"
-elif [ -n "${ZCSNG_SERIES:-}" ]; then
-    [ "$ZCSNG_SERIES" = parallele ] && PAR=1 || PAR=0; mode="ZCSNG_SERIES=$ZCSNG_SERIES"
+elif [ -n "${FLUIDNG_SERIES:-}" ]; then
+    [ "$FLUIDNG_SERIES" = parallele ] && PAR=1 || PAR=0; mode="FLUIDNG_SERIES=$FLUIDNG_SERIES"
 elif [ "$mem" -ge $((SEUIL * 1048576)) ]; then
     PAR=1; mode="MemTotal $gio GiB, threshold $SEUIL GiB"
 else
@@ -90,15 +103,15 @@ else
 fi
 
 miroir=()
-if [ -n "${ZCSNG_MIROIR_GIT:-}" ]; then
-    M=$(cd "$ZCSNG_MIROIR_GIT" && pwd) || exit 2
+if [ -n "${FLUIDNG_MIROIR_GIT:-}" ]; then
+    M=$(cd "$FLUIDNG_MIROIR_GIT" && pwd) || exit 2
     [ -d "$M/Zimbra/zm-build.git" ] || { echo "$M/Zimbra/zm-build.git missing: not a Zimbra mirror" >&2; exit 2; }
-    export ZCSNG_AMONT_GIT="$M/Zimbra"
+    export FLUIDNG_AMONT_GIT="$M/Zimbra"
     # junixsocket (kohlschutter) comes from the mirror like the Zimbra repositories; preparer-sources.sh
     # does not touch it (not patched, cloned by build.pl), only construire-zcs.sh needs it, via gh-ks.
     miroir=(-v "$M:/home/build/miroir:ro" \
-            -e ZCSNG_GIT_ZIMBRA=/home/build/miroir/Zimbra \
-            -e ZCSNG_GIT_KS=/home/build/miroir/kohlschutter)
+            -e FLUIDNG_GIT_ZIMBRA=/home/build/miroir/Zimbra \
+            -e FLUIDNG_GIT_KS=/home/build/miroir/kohlschutter)
 fi
 
 # The locks: descriptor 8 for noble, 9 for jammy, held until the script ends. Every command started
@@ -116,14 +129,14 @@ done
 OUT=$(mkdir -p "$DIR" && cd "$DIR" && pwd) || exit 2
 for dist in "${DISTS[@]}"; do rm -f "$OUT/$dist.fin" "$OUT/$dist.sortie"; done
 
-# The images expected (ZCSNG_IMAGE_ATTENDUE_<DIST>): all checked here, before any preparation. IMAGE is
+# The images expected (FLUIDNG_IMAGE_ATTENDUE_<DIST>): all checked here, before any preparation. IMAGE is
 # what the container runs on: the tag, or the ID checked; ATTENDUE, the distributions that build no image.
 declare -A IMAGE=() ATTENDUE=()
 for dist in "${DISTS[@]}"; do
     IMAGE[$dist]=fluid-ng-build-$dist
     case $dist in
-        noble) var=ZCSNG_IMAGE_ATTENDUE_NOBLE ;;
-        jammy) var=ZCSNG_IMAGE_ATTENDUE_JAMMY ;;
+        noble) var=FLUIDNG_IMAGE_ATTENDUE_NOBLE ;;
+        jammy) var=FLUIDNG_IMAGE_ATTENDUE_JAMMY ;;
     esac
     [ -n "${!var:-}" ] || continue
     want=${!var#sha256:}
@@ -195,7 +208,7 @@ start() { # start <dist>: its container, in the background; the code goes to <di
     # container running.
     ( podman run --rm --init --replace --name "fluid-ng-build-$dist" \
           --userns=keep-id:uid=1001,gid=1001 --network host \
-          -e ZCSNG_BUILD_NO="$NO" -e ZCSNG_PKG_SUFFIX="+zcsng$REV" -v "$OUT/$dist:/home/build/w" ${miroir[@]+"${miroir[@]}"} "${IMAGE[$dist]}" \
+          -e FLUIDNG_BUILD_NO="$NO" -e ZCSNG_PKG_SUFFIX="+zcsng$REV" -v "$OUT/$dist:/home/build/w" ${miroir[@]+"${miroir[@]}"} "${IMAGE[$dist]}" \
           bash /home/build/w/construire-zcs.sh "$dist-$NO" > "$OUT/$dist.sortie" 2>&1 8>&- 9>&-
       echo $? > "$OUT/$dist.fin" ) &
     RUN[$dist]=$!

@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 06:00:00 +0100
+Subject: [PATCH] ServerConfig.load: the services are those of the last answer
+
+The services of a server are those of the last answer of zmprov gs
+(zimbraServiceEnabled). The dictionary is built apart from the answer and
+given to the object once, complete, because load() runs in a thread and
+getServices() is read by others without a lock. An answer without
+zimbraServiceEnabled, a failed read and an empty read leave the services as
+they are.
+---
+ jylibs/serverconfig.py | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/jylibs/serverconfig.py b/jylibs/serverconfig.py
+index 1a2054f..cb65d38 100644
+--- a/jylibs/serverconfig.py
++++ b/jylibs/serverconfig.py
+@@ -74,12 +74,16 @@ class ServerConfig(config.Config):
+ 			self["zimbraMtaMyNetworksPerLine"] = '\n'.join([''.join((val,'')) for val in self["zimbraMtaMyNetworks"].split()])
+ 
+ 		if self["zimbraServiceEnabled"] is not None:
++			# The services of this answer, built apart and given once, complete: load() runs in a thread and
++			# getServices() is read by others without a lock. An answer without zimbraServiceEnabled leaves them as they are.
++			services = {}
+ 			for v in self["zimbraServiceEnabled"].split():
+-				self.serviceconfig[v] = "zimbraServiceEnabled"
++				services[v] = "zimbraServiceEnabled"
+ 				if (v == "mailbox"):
+-					self.serviceconfig["mailboxd"] = "zimbraServiceEnabled"
++					services["mailboxd"] = "zimbraServiceEnabled"
+ 				elif (v == "mta"):
+-					self.serviceconfig["sasl"] = "zimbraServiceEnabled"
++					services["sasl"] = "zimbraServiceEnabled"
++			self.serviceconfig = services
+ 
+ 		if self["zimbraMtaRestriction"] is not None:
+ 			# Remove all the reject_rbl_client lines from MTA restriction and put the values in RBLs
+-- 
+2.43.0
+

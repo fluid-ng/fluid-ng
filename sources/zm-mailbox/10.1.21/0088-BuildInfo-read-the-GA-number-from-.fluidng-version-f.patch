@@ -1,0 +1,96 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 21 Dec 2026 03:04:28 +0000
+Subject: [PATCH] BuildInfo: read the GA number from .fluidng-version first
+
+zimbra-core installs the GA number under two names, the same line in
+both: .fluidng-version, the name after the renaming, and .zcsng-version,
+the name from before it.
+
+BuildInfo now reads .fluidng-version first. It reads .zcsng-version
+only when the first gives no version: missing, unreadable, or not
+<major>.<minor>.<micro>_GA_<n> for the jar's version. Each file is
+judged by the same rule as before, and still once, in the static
+initializer.
+
+GetVersionInfo, GetInfo and all that show BuildInfo.VERSION, the web
+client's CLIENT_VERSION among them, take the number from the new name.
+A zimbra-core that installs only .zcsng-version still gives it.
+---
+ store/build.xml                               |  4 +--
+ .../java/com/zimbra/cs/util/BuildInfo.java    | 26 +++++++++++++------
+ 2 files changed, 20 insertions(+), 10 deletions(-)
+
+diff --git a/store/build.xml b/store/build.xml
+index ea8b59bc89..e9bfe0d7e4 100644
+--- a/store/build.xml
++++ b/store/build.xml
+@@ -109,8 +109,8 @@
+   <target name="generate-buildinfo" depends="build-init,set-dev-version">
+     <mkdir dir="${build.dir}/buildinfo/com/zimbra/cs/util"/>
+     <!-- No GA number in the jar: VERSION is <major>.<minor>.<micro> and BUILDNUM is empty, so that the same
+-         sources give the same bytes from one GA to the next. BuildInfo takes both from the .zcsng-version
+-         file that zimbra-core installs. -->
++         sources give the same bytes from one GA to the next. BuildInfo takes both from the .fluidng-version
++         file that zimbra-core installs, or else from .zcsng-version, its name before the renaming. -->
+     <echo file="${build.dir}/buildinfo/com/zimbra/cs/util/BuildInfoGenerated.java">
+             package com.zimbra.cs.util;
+ 
+diff --git a/store/src/java/com/zimbra/cs/util/BuildInfo.java b/store/src/java/com/zimbra/cs/util/BuildInfo.java
+index 55e7fda470..a6c0569004 100644
+--- a/store/src/java/com/zimbra/cs/util/BuildInfo.java
++++ b/store/src/java/com/zimbra/cs/util/BuildInfo.java
+@@ -34,8 +34,13 @@ public final class BuildInfo {
+     public static final String TYPE_NETWORK = "NETWORK";
+     public static final String TYPE_FOSS = "FOSS";
+ 
+-    /** Installed by zimbra-core next to .platform: one line, e.g. {@code 10.1.21_GA_99}. */
+-    static final String INSTALLED_VERSION_FILE = ".zcsng-version";
++    /** Installed by zimbra-core next to .platform: one line, e.g. {@code 10.1.21_GA_99}. Read first. */
++    static final String INSTALLED_VERSION_FILE = ".fluidng-version";
++    /**
++     * The same line under its name from before the renaming, which zimbra-core still installs beside the first:
++     * read only when INSTALLED_VERSION_FILE gives no version.
++     */
++    static final String FORMER_INSTALLED_VERSION_FILE = ".zcsng-version";
+     private static final int INSTALLED_VERSION_MAX_BYTES = 64;
+ 
+     public static final String TYPE;     /* whether this is a FOSS or NETWORK installation */
+@@ -78,8 +83,8 @@ public final class BuildInfo {
+ 
+         // The jar carries no GA number, so that a package built from the same sources has the same bytes
+         // from one GA to the next. zimbra-core, whose version changes with each GA, installs the number in
+-        // INSTALLED_VERSION_FILE; it is read once, here. The jar's values stay when the file is missing,
+-        // unreadable or not of the form <major>.<minor>.<micro>_GA_<n> for this jar's version.
++        // INSTALLED_VERSION_FILE, and under its former name in FORMER_INSTALLED_VERSION_FILE; they are read once,
++        // here. The jar's values stay when neither file holds <major>.<minor>.<micro>_GA_<n> for this jar's version.
+         String installed = getInstalledVersion(majorversion + "." + minorversion + "." + microversion);
+         if (installed != null) {
+             version = installed;
+@@ -105,14 +110,19 @@ public final class BuildInfo {
+     }
+ 
+     /**
+-     * Returns the version in {@code <zimbra_home>/.zcsng-version} if it is {@code <jarVersion>_GA_<n>}, alone on
+-     * its line, otherwise {@code null}. Never throws: a missing or bad file only means the jar's values are kept.
++     * Returns the version in {@code <zimbra_home>/.fluidng-version}, or else in {@code <zimbra_home>/.zcsng-version}:
++     * the first that is {@code <jarVersion>_GA_<n>}, alone on its line; otherwise {@code null}. Never throws: missing
++     * or bad files only mean the jar's values are kept.
+      */
+     static String getInstalledVersion(String jarVersion) {
+         try {
+-            return parseInstalledVersion(new File(LC.zimbra_home.value(), INSTALLED_VERSION_FILE), jarVersion);
++            File home = new File(LC.zimbra_home.value());
++            String installed = parseInstalledVersion(new File(home, INSTALLED_VERSION_FILE), jarVersion);
++            return installed != null ? installed
++                    : parseInstalledVersion(new File(home, FORMER_INSTALLED_VERSION_FILE), jarVersion);
+         } catch (RuntimeException | LinkageError e) {
+-            System.err.println("Ignoring " + INSTALLED_VERSION_FILE + ": " + e);
++            System.err.println("Ignoring " + INSTALLED_VERSION_FILE + " and " + FORMER_INSTALLED_VERSION_FILE
++                    + ": " + e);
+             return null;
+         }
+     }
+-- 
+2.43.0
+

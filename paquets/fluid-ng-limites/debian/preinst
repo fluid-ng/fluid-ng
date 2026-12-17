@@ -1,0 +1,4 @@
+#!/bin/sh
+# fluid-ng-limites: before unpacking. Nothing to prepare: a new module, no former name to migrate.
+set -e
+exit 0

@@ -53,6 +53,7 @@ PATH=$B:\$PATH
 fu_stamp() { local n; n=\$(( \$(cat $T/horloge 2>/dev/null || echo 0) + 1 )); echo \$n > $T/horloge; printf '20261128-%06d\n' \$n; }
 if [ -n "\${TTY_ESSAI:-}" ]; then fu_tty() { true; }; fi
 [ -z "\${PREFIXE_ESSAI:-}" ] || { MODULE_PREFIX=\$PREFIXE_ESSAI; module_names_refresh; }
+SPELL_SVC_FILE=$T/spell.conf
 ANSWERS_SUMS=\$(answers_sums)
 EOF
 
@@ -136,7 +137,9 @@ echo "NEEDRESTART_SUSPEND=${NEEDRESTART_SUSPEND:-} $*" >> "$W/apt-appels"
 postinst() {
     local p
     for p; do
-        [ "$(awk -F'\t' -v p="$p" '$1 == p { print $2 }' "$W/dpkg")" = "ii " ] && [ -e "$ESSAI_T/nginx.d/$p.443.conf" ] \
+        # The spell checker has no route in nginx: its file of settings is the test.
+        [ "$(awk -F'\t' -v p="$p" '$1 == p { print $2 }' "$W/dpkg")" = "ii " ] \
+            && { [ -e "$ESSAI_T/nginx.d/$p.443.conf" ] || { [[ $p == *-spell ]] && [ -e "$ESSAI_T/spell.conf" ]; }; } \
             && [ -x "$ESSAI_T/sbin/$p-config" ] || continue
         ESSAI_POSTINST=1 "$ESSAI_T/sbin/$p-config" install || true
     done
@@ -261,7 +264,7 @@ if [ -s "$W/lent/$m" ]; then n=$(cat "$W/lent/$m"); [ "$n" -le 0 ] || { echo $((
 exit 0
 EOF
 chmod 700 "$T/sbin/module-config"
-for m in zcs-ng-front zcs-ng-admin zcs-ng-eas zcs-ng-gateway fluid-ng-front fluid-ng-admin fluid-ng-gateway; do ln -s module-config "$T/sbin/$m-config"; done
+for m in zcs-ng-front zcs-ng-admin zcs-ng-eas zcs-ng-gateway zcs-ng-spell fluid-ng-front fluid-ng-admin fluid-ng-gateway fluid-ng-spell; do ln -s module-config "$T/sbin/$m-config"; done
 cat > "$FAUX" <<'EOF'
 #!/bin/bash
 echo "$1" >> "$ESSAI_T/w/appels"
@@ -583,7 +586,7 @@ t() { complete "archive missing: $T/absente.tgz" && rcis 1 && has "ERROR: archiv
 check "C7c archive absente : route complète, que son pas 0 refuse aussitôt, sans instantané demandé" t
 monde; echo 0000 > "$T/archive.sum"; echo ok > "$W/scen/check"
 fu "oui\n"
-t() { complete "archive: ARCHIVE_SHA256 missing, or checksum differs" && rcis 1 \
+t() { complete "archive: checksum differs from ARCHIVE_SHA256" && rcis 1 \
     && has "ERROR: archive: checksum differs from ARCHIVE_SHA256. Nothing has been changed" && lacks "snapshot"; }
 check "C7d archive d'une autre empreinte : route complète, que son pas 0 refuse aussitôt, sans instantané demandé" t
 sha256sum "$T/archive.tgz" | cut -d' ' -f1 > "$T/archive.sum"
@@ -849,6 +852,72 @@ t() {
         && grep -qxF fluid-ng-gateway.service "$W/actifs"
 }
 check "W2 retour : S4 arrête les quatre unités, le socket d'administration ne tourne plus et ne repart pas ; l'état remis, les trois unités de la 0.2.2 relancées, le lien de l'ancien nom intact" t
+unset PREFIXE_ESSAI MODULES_ESSAI
+
+# --- the spell checker: in the closed list, with no route in nginx, its file of settings its « route » ----------
+# No state, no unit stopped, no route in nginx: it is in place when its file of settings is there (the test of its own
+# postinst, which replays its install on an update), and healthy when its status says so. SP: the world's modules.
+SP="zcs-ng-front zcs-ng-admin zcs-ng-eas zcs-ng-gateway zcs-ng-2fa zcs-ng-spell"
+monde_correcteur() {
+    monde
+    installe zcs-ng-spell 0.1.0-zcsng1; depot zcs-ng-spell 0.1.0-zcsng1; depot zcs-ng-front 0.4.3-zcsng1
+    echo "conf" > "$T/spell.conf"
+    cfg_write MODULES_ESSAI="$SP"
+}
+export MODULES_ESSAI="$SP"
+monde_correcteur; depot zcs-ng-spell 0.1.1-zcsng1; world > "$T/monde.avant"
+fu "oui\n"
+d=$(last)
+t() {
+    rcis 0 && has "services route: only services change (zcs-ng-spell); Zimbra does not stop" && lacks "full route:" \
+        && has "  zcs-ng-spell: 0.1.0-zcsng1 -> 0.1.1-zcsng1" && has "S2: install replayed in configure's order: zcs-ng-spell" \
+        && has "S3: services healthy at their new version" && ver zcs-ng-spell 0.1.1-zcsng1 && ver zcs-ng-front 0.4.3-zcsng1 \
+        && [ "$(wc -l < "$d/services")" = 1 ] && [ ! -e "$d/etat-avant/zcs-ng-spell" ] && [ ! -e "$S/services-en-cours" ] \
+        && ! grep -q stop "$W/systemctl-appels" 2>/dev/null && nozimbra && [ "$(cat "$d/rc")" = 0 ]
+}
+check "P1 le correcteur seul en retard, en marche : route services, son paquet monte, rien arrêté, Zimbra non plus, install rejoué" t
+t() { [ "$(cat "$T/lib/zcs-ng-eas/etat")" = a ] && [ ! -e "$T/lib/zcs-ng-eas/nouveau" ] && ! grep -q 'zcs-ng-eas-config\|zcs-ng-front-config' "$W/config-appels"; }
+cp "$W/config-appels" "$T/out"
+check "P2 le correcteur ne fait rien rejouer de plus : ni le webmail ni EAS (avant lui dans l'ordre, rien de changé)" t
+monde_correcteur; depot zcs-ng-spell 0.1.1-zcsng1; depot zcs-ng-front 0.4.4-zcsng1
+fu "oui\n"
+d=$(last)
+t() {
+    rcis 0 && part "services route: only services change (" && part "zcs-ng-spell" && part "zcs-ng-front" \
+        && has "S2: install replayed in configure's order: zcs-ng-front zcs-ng-eas zcs-ng-spell" \
+        && ver zcs-ng-spell 0.1.1-zcsng1 && ver zcs-ng-front 0.4.4-zcsng1 && [ "$(wc -l < "$d/services")" = 2 ] && nozimbra
+}
+check "P3 le correcteur avec le webmail : un plan de deux, les installs rejoués dans l'ordre de configure, le correcteur après le webmail" t
+monde_correcteur; depot zcs-ng-spell 0.1.1-zcsng1; rm -f "$T/spell.conf"; world > "$T/monde.avant"
+fu "oui\n"
+check "P4 le correcteur en retard mais coupé (fichier de réglages absent) : refus, comme un autre service" refused "zcs-ng-spell is not in place and healthy (its file of settings $T/spell.conf, '$T/sbin/zcs-ng-spell-config status'); '$T/sbin/zcs-ng-spell-config status' says the fault, '$T/sbin/zcs-ng-spell-config install' repairs it; then '$FUC'"
+monde_correcteur; depot zcs-ng-spell 0.1.1-zcsng1; : > "$W/malade/zcs-ng-spell"; world > "$T/monde.avant"
+fu "oui\n"
+check "P5 le correcteur en retard, en défaut (status non nul) : refus" refused "zcs-ng-spell is not in place and healthy"
+monde_correcteur; depot zcs-ng-spell 0.1.1-zcsng1; echo "zcs-ng-spell 0.1.1-zcsng1" > "$W/casse"
+fu "oui\n"
+t() { rcis 1 && part "S2 or S3: failing after" && has "S4: return done, services healthy at their version from before" && ver zcs-ng-spell 0.1.0-zcsng1; }
+check "P6 le correcteur monté en défaut : le retour le remet à sa version d'avant, sain" t
+unset MODULES_ESSAI
+# Its empty package of transition (zcs-ng-spell beside fluid-ng-spell) goes up with it, as the others'.
+SPF="fluid-ng-front fluid-ng-admin fluid-ng-spell"
+export PREFIXE_ESSAI=fluid-ng MODULES_ESSAI="$SPF"
+monde_fluide
+depot fluid-ng-front 0.5.0-fluidng1; depot fluid-ng-admin 0.9.0-fluidng1; depot zcs-ng-front 0.5.0-zcsng1; depot zcs-ng-admin 0.9.0-zcsng1
+installe fluid-ng-spell 0.1.0-fluidng1; installe zcs-ng-spell 0.1.0-zcsng1
+depot fluid-ng-spell 0.2.0-fluidng1; depot zcs-ng-spell 0.2.0-zcsng1
+echo "zcs-ng-spell fluid-ng-spell" >> "$W/vides"; echo "conf" > "$T/spell.conf"
+cfg_write MODULES_ESSAI="$SPF" PREFIXE_ESSAI=fluid-ng
+fu "oui\n"
+d=$(last)
+t() {
+    rcis 0 && part "services route: only services change (" && lacks "full route:" \
+        && has "  fluid-ng-spell: 0.1.0-fluidng1 -> 0.2.0-fluidng1" && has "  zcs-ng-spell: 0.1.0-zcsng1 -> 0.2.0-zcsng1" \
+        && has "S2: install replayed in configure's order: fluid-ng-spell" \
+        && ver fluid-ng-spell 0.2.0-fluidng1 && ver zcs-ng-spell 0.2.0-zcsng1 && [ "$(wc -l < "$d/services")" = 2 ] \
+        && ! grep -q '^zcs-ng-spell-config' "$W/config-appels" && nozimbra
+}
+check "P7 sous les noms fluid-ng : le vide zcs-ng-spell monte avec fluid-ng-spell, sans install ni santé à lui" t
 unset PREFIXE_ESSAI MODULES_ESSAI
 
 echo "services-essai : $ok ok, $ko ÉCHEC"

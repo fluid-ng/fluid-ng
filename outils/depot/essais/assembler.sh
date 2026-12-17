@@ -12,6 +12,7 @@ A=$Z/outils/depot/assembler.py; D=$Z/outils/depot/depot.py
 MOTEUR=${MOTEUR:-$(command -v container > /dev/null && echo container || echo podman)}
 IMAGE_JAMMY=${IMAGE_JAMMY:-fluid-ng-build:jammy-amd64}
 T=$(mktemp -d "$W/essai.XXXX"); P=$T/pools
+REV=$(tr -d ' \n' < "$Z/sources/revision-zcsng")   # the n of this build: the fake third-party packages carry it
 echec=0
 attendu() { # attendu <label> <code> <pattern> -- command…
   local label=$1 want=$2 pattern=$3; shift 4
@@ -21,9 +22,9 @@ attendu() { # attendu <label> <code> <pattern> -- command…
 }
 mkdir -p "$P"
 if [ "$MOTEUR" = container ]; then
-  container run --rm --arch amd64 --rosetta --network none --volume "$E:/w/scripts:ro" --volume "$P:/w/out" "$IMAGE_JAMMY" /w/scripts/pools.sh
+  container run --rm --arch amd64 --rosetta --network none --env N="$REV" --volume "$E:/w/scripts:ro" --volume "$P:/w/out" "$IMAGE_JAMMY" /w/scripts/pools.sh
 else
-  podman run --rm --network none --userns=keep-id:uid=1001,gid=1001 --volume "$E:/w/scripts:ro" --volume "$P:/w/out" "$IMAGE_JAMMY" /w/scripts/pools.sh
+  podman run --rm --network none --env N="$REV" --userns=keep-id:uid=1001,gid=1001 --volume "$E:/w/scripts:ro" --volume "$P:/w/out" "$IMAGE_JAMMY" /w/scripts/pools.sh
 fi > /dev/null 2>&1 || { echo "fake pools: failure"; exit 1; }
 python3 -I "$Z/paquets/fluid-ng-archive-keyring/construire.py" "$T/trousseau" > /dev/null || { echo "keyring: failure"; exit 1; }
 KR=$T/trousseau/fluid-ng-archive-keyring_2026.11.08-fluidng1_all.deb
@@ -48,6 +49,13 @@ assert sorted(p["paquet"] for p in r["paquets"] if len(p["origines"]) > 1) == ["
 n=$(ls "$T/jammy"/*.deb | wc -l | tr -d ' ')
 [ "$n" = "$J" ] && [ ! -e "$T/jammy/fluid-ng-exclu_1.0-zcsng1_amd64.deb" ] && echo "ok    $J .deb written, fluid-ng-exclu absent" \
   || { echo "FAIL $n .deb written, or fluid-ng-exclu present"; echec=1; }
+# sbom.json, as the product SBOM's contract names it (docs/sbom-produit.md): purl, property, product.
+attendu "jammy: sbom.json under fluid-ng's names" 0 "^fluid-ng-depot-jammy $J$" -- python3 -I -c 'import json, sys
+b = json.load(open(sys.argv[1]))
+c = b["components"]
+assert all(x["purl"].startswith("pkg:deb/fluid-ng/") for x in c), [x["purl"] for x in c][:2]
+assert {p["name"] for x in c for p in x["properties"]} == {"fluid-ng:origine"}, c[0]["properties"]
+print(b["metadata"]["component"]["name"], len(c))' "$T/jammy/sbom.json"
 attendu "jammy: dependencies of the -components reported" 0 "zimbra-core-components" -- \
   python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["dependances_non_satisfaites"])' "$T/jammy/assemblage.json"
 attendu "--exiger-dependances: code 1" 1 "unmet zimbra-\* dependencies" -- \
@@ -70,16 +78,16 @@ attendu "depot.py publier --essai accepts the $J" 0 "dry run: nothing is written
   python3 -I "$D" publier "$T/depot-essai" jammy "$T/jammy" --gnupghome "$T" --essai
 # Against what is already published (--publie): a pool with the zimbra-openssl of c/, same name and version as a/'s,
 # other bytes, as a trial GA built apart met the repository (2026-11-09); then a/'s own bytes, a republication.
-OSSL=zimbra-openssl_3.5.1-1zimbra8.8b1.22.04+zcsng1_amd64.deb
+OSSL=zimbra-openssl_3.5.1-1zimbra8.8b1.22.04+zcsng${REV}_amd64.deb
 for d in publie-autre publie-meme; do mkdir -p "$T/$d/pool/jammy/z/zimbra-openssl"; done
 cp "$P/c/$OSSL" "$T/publie-autre/pool/jammy/z/zimbra-openssl/"; cp "$P/a/$OSSL" "$T/publie-meme/pool/jammy/z/zimbra-openssl/"
 HA=$(shasum -a 256 "$P/a/$OSSL" | cut -d' ' -f1); HC=$(shasum -a 256 "$P/c/$OSSL" | cut -d' ' -f1)
 attendu "--publie: same name and version in the pool, other bytes: refusal, both checksums" 1 \
-  "ALREADY PUBLISHED +zimbra-openssl 3\.5\.1-1zimbra8\.8b1\.22\.04\+zcsng1 amd64: in the pool of $T/publie-autre, sha256 $HC; here \(pool:.*\), sha256 $HA" -- \
+  "ALREADY PUBLISHED +zimbra-openssl 3\.5\.1-1zimbra8\.8b1\.22\.04\+zcsng${REV} amd64: in the pool of $T/publie-autre, sha256 $HC; here \(pool:.*\), sha256 $HA" -- \
   python3 -I "$A" "$T/publie-1" jammy --pool "$P/a" --publie "$T/publie-autre" --tolerer-refus
 [ ! -e "$T/publie-1" ] && echo "ok    … nothing is written" || { echo "FAIL output written despite the refusal"; echec=1; }
 attendu "--publie: the same bytes, a republication: it passes, and says so" 0 \
-  "already published +zimbra-openssl 3\.5\.1-1zimbra8\.8b1\.22\.04\+zcsng1 amd64, same bytes \($T/publie-meme\)" -- \
+  "already published +zimbra-openssl 3\.5\.1-1zimbra8\.8b1\.22\.04\+zcsng${REV} amd64, same bytes \($T/publie-meme\)" -- \
   python3 -I "$A" "$T/publie-2" jammy --pool "$P/a" --publie "$T/publie-meme" --tolerer-refus
 attendu "… noted in assemblage.json, the package written" 0 "^zimbra-openssl$" -- python3 -I -c 'import json, os, sys
 r = json.load(open(os.path.join(sys.argv[1], "assemblage.json")))

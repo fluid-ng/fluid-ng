@@ -60,6 +60,16 @@ state_dir "${1:-}" "${2:-}"
 # units, the settings' directory). Settled at the start, and again by module_generation after the packages moved (the
 # renaming's apt step, then configure in the same process).
 MODULE_NAMES="front admin 2fa eas gateway spell convert office office-ds"
+# The sending limits: a module of the renaming's generation only, so it is not in MODULE_NAMES (that list is the names of
+# before the renaming and their empty packages of transition). The command install of a server where the package is not yet
+# there leaves a mark (LIMITES_NEW, limites_mark). The first configure after it, the command configure (limites_begin sets
+# LIMITES_ON), switches the module on with the active defaults once its package is installed (limites_first_on), without
+# naming it in MODULES: the answers, and so their sums, stay as written. Any configure ends the mark (limites_consume), the
+# one of an upgrade included, which never uses it. Without the mark, an existing server, configure never switches the module
+# on: one that status reports as inactive is left as it is (limites_off).
+LIMITES_MODULE=fluid-ng-limites
+LIMITES_NEW=$STATE/limites-neuve
+LIMITES_ON=
 module_generation() {
     local m
     MODULE_PREFIX=zcs-ng
@@ -91,6 +101,74 @@ norm_modules() {
     done
     echo "$out"
 }
+# The mark of a fresh install: left by install when the package of the limits is not there, which is the case of a server just
+# installed (it depends on zimbra-mta). Never fatal.
+limites_mark() {
+    ! pkg_installed "$LIMITES_MODULE" || return 0
+    { install -d -m 700 "$STATE" && : > "$LIMITES_NEW"; } 2> /dev/null \
+        || say "ALERT limits: $LIMITES_NEW not written; the sending limits will not be switched on by configure ($LIMITES_MODULE-config install does it)"
+    return 0
+}
+# The first configure after a fresh install has dealt with the module, there or not: the mark goes. Never fatal.
+limites_consume() { rm -f "$LIMITES_NEW" 2> /dev/null; return 0; }
+# The command configure after a fresh install: LIMITES_ON, for limites_args, limites_off and limites_first_on. The commands
+# upgrade and install never set it.
+limites_begin() { [ ! -e "$LIMITES_NEW" ] || LIMITES_ON=1; return 0; }
+limites_install() { ( umask 022; "/usr/sbin/$LIMITES_MODULE-config" install "$@" ) > /dev/null; }
+# After the modules of MODULES: the first configure of a fresh install switches the module on if its package is there and
+# MODULES does not name it (named, the loop above did it). A refusal that changes nothing (code 3, a prerequisite missing, or
+# code 6, classes of the administrator in smtpd_restriction_classes) is an ALERT: the server is not stopped.
+limites_first_on() {
+    local rc=0
+    [ "${LIMITES_ON:-}" = 1 ] || return 0
+    [[ " $MODULES " != *" $LIMITES_MODULE "* ]] || return 0
+    pkg_installed "$LIMITES_MODULE" || return 0
+    limites_install --defauts actives || rc=$?
+    case $rc in
+        0) say "module $LIMITES_MODULE: installed, the default limits are active" ;;
+        3|6) say "ALERT module $LIMITES_MODULE: not switched on, nothing changed (a prerequisite is missing, or smtpd_restriction_classes holds classes of the administrator); $LIMITES_MODULE-config install says which" ;;
+        *) fail "module $LIMITES_MODULE: install failed" ;;
+    esac
+}
+# True for the sending limits module that is switched off (its status exits 3) when there is no mark: configure never switches it on.
+limites_off() {
+    [ "$1" = "$LIMITES_MODULE" ] && [ "${LIMITES_ON:-}" != 1 ] || return 1
+    limites_status; [ $? = 3 ]
+}
+limites_status() { "/usr/sbin/$LIMITES_MODULE-config" status >/dev/null 2>&1; }
+# cbpolicyd on, and smtpd_restriction_classes naming something else than the class the limits module writes. When the
+# archive's zmconfigd.cf writes that class (the wiring of cbpolicyd through zmconfigd), zmconfigd writes the parameter whole at
+# the next configrewrite: the classes of the administrator are lost, and a table that returns one then gives 451 4.3.5. That
+# archive is refused (limites_classes_alert returns 1). With an archive that does not, the classes are safe today and the
+# server is only told, for the GA that will (an ALERT, 0).
+limites_cbpolicyd_on() { as_zimbra "zmprov -l gs $HOSTNAME zimbraServiceEnabled" 2>/dev/null | grep -q '^zimbraServiceEnabled: cbpolicyd$'; }
+limites_classes() { as_zimbra "postconf -h smtpd_restriction_classes" 2>/dev/null; }
+# Does the archive's zmconfigd.cf (the package that owns it here, read in the archive's) name the class of the limits module?
+limites_archive_class() {
+    local f="$ZIMBRA/conf/zmconfigd.cf" p d c
+    p=$(dpkg-query -S "$f" 2>/dev/null | head -n 1 | cut -d: -f1)
+    [ -n "$p" ] || return 1
+    d=$(find "$ARCHIVE_DIR/packages" -maxdepth 1 -name "$p[-_][0-9]*.deb" 2>/dev/null | head -n 1)
+    [ -n "$d" ] || return 1
+    # The file is read whole, then searched: a grep -q that leaves the pipe early would give tar a SIGPIPE, which pipefail turns into « no ».
+    c=$(dpkg-deb --fsys-tarfile "$d" 2>/dev/null | tar -xOf - "./${f#/}" 2>/dev/null) || return 1
+    grep -q fluidng_policy_sasl <<<"$c"
+}
+limites_classes_alert() {
+    local cl other
+    limites_cbpolicyd_on || return 0
+    cl=$(limites_classes) || return 0
+    other=$(tr ', ' '\n\n' <<<"$cl" | grep -v '^$' | grep -vxF fluidng_policy_sasl | paste -sd' ' -)
+    [ -n "$other" ] || return 0
+    if limites_archive_class; then
+        say "smtpd_restriction_classes names $other and cbpolicyd is on: this archive's zmconfigd writes that parameter whole, those classes would be lost at the next configrewrite, and a table that returns one would give 451 4.3.5. Move their rules out of it, then upgrade again"
+        return 1
+    fi
+    say "ALERT postfix: cbpolicyd is on and smtpd_restriction_classes names $other; a later archive will write that parameter whole through zmconfigd and replace them. Move their rules out of it before then"
+}
+# The sending limits' install for a module that MODULES names: active defaults at the first configure after a fresh install,
+# the policies already there kept otherwise.
+limites_args() { if [ "${LIMITES_ON:-}" = 1 ]; then MODULE_ARGS=(--defauts actives); else MODULE_ARGS=(--defauts proposees); fi; }
 # The names derived from MODULE_PREFIX, assigned again by module_names_refresh when the generation changes within a process (the
 # renaming's packages are in, apt_step done): the module constants, the webmail's route, the settings' file of the spell
 # checker, the services' list. MODULES goes through norm_modules too.
@@ -101,7 +179,7 @@ module_names_refresh() {
     OFFICE_RELAY_UNIT=$MODULE_PREFIX-office-ds-relais.service; OFFICE_DS_UNIT=$MODULE_PREFIX-office-ds.service
     SPELL_MODULE=$MODULE_PREFIX-spell; FRONT=$MODULE_PREFIX-front; FRONT_ROUTE=$NGINX_D/$MODULE_PREFIX-front.https.conf
     SPELL_SVC_FILE=/etc/$MODULE_PREFIX-spell/$MODULE_PREFIX-spell.conf
-    SERVICES="$MODULE_PREFIX-front $MODULE_PREFIX-admin $MODULE_PREFIX-eas $MODULE_PREFIX-gateway"
+    SERVICES="$MODULE_PREFIX-front $MODULE_PREFIX-admin $MODULE_PREFIX-eas $MODULE_PREFIX-gateway $MODULE_PREFIX-spell"
     MODULES=$(norm_modules ${MODULES:-})
 }
 # module_generation again, the proxy's directory, then the names: what the renaming's step calls once the packages are in
@@ -259,8 +337,9 @@ APT_CONF="etc/apt/sources.list etc/apt/sources.list.d etc/apt/preferences.d etc/
 # apt_repository) writes our source, our repository's pin and its key, zcs-ng-apt.asc, or zimbra-apt.asc with
 # APT_REPOSITORY=miroir-zimbra; above_pin writes ABOVE_PIN. zcsngConfigureApt also removes Zimbra's own sources and
 # trusted.gpg.d/zimbra.gpg, and zcsplus_apt_aside moves zcsplus's source and key: systeme.tgz has them. The abandon of
-# the route of zcsplus undoes both (zcsplus_apt_back).
-APT_OURS="/etc/apt/sources.list.d/zcs-ng.sources /etc/apt/preferences.d/zcs-ng /etc/apt/keyrings/zcs-ng-apt.asc /etc/apt/keyrings/zimbra-apt.asc $ABOVE_PIN $ABOVE_PIN_OLD"
+# the route of zcsplus undoes both (zcsplus_apt_back). Our source, pin and key under their names since the GA 152
+# (fluid-ng.sources, preferences.d/fluid-ng, fluid-ng-apt.asc) and under the ones of before.
+APT_OURS="/etc/apt/sources.list.d/fluid-ng.sources /etc/apt/preferences.d/fluid-ng /etc/apt/keyrings/fluid-ng-apt.asc /etc/apt/sources.list.d/zcs-ng.sources /etc/apt/preferences.d/zcs-ng /etc/apt/keyrings/zcs-ng-apt.asc /etc/apt/keyrings/zimbra-apt.asc $ABOVE_PIN $ABOVE_PIN_OLD"
 UPG_STATE=$UPG/etat
 TFA=/usr/sbin/$MODULE_PREFIX-2fa-config
 MAINT_RULES=/etc/fluid-ng/maintenance.nft
@@ -486,10 +565,22 @@ archive_problem() {
     [ "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "$ARCHIVE_SHA256" ] || echo "archive: checksum differs from ARCHIVE_SHA256"
     return 0
 }
-# The key the archive delivers, on the standard output.
+# The key the archive delivers, on the standard output, and its name in ARCHIVE_KEY: util/fluid-ng-apt.asc since the
+# GA 152, else util/zcs-ng-apt.asc, an archive of before. Code 1 without either. A tar archive is read
+# through once per name tried.
+ARCHIVE_KEY=util/fluid-ng-apt.asc
 archive_key_cat() {
-    if [ -n "$FOLDER_MODE" ]; then cat "$INSTALLER_DIR/util/zcs-ng-apt.asc"
-    else tar -xzf "$ARCHIVE" -O --wildcards '*/util/zcs-ng-apt.asc'; fi
+    local k
+    for k in util/fluid-ng-apt.asc util/zcs-ng-apt.asc; do
+        ARCHIVE_KEY=$k
+        if [ -n "$FOLDER_MODE" ]; then
+            [ ! -f "$INSTALLER_DIR/$k" ] || { cat "$INSTALLER_DIR/$k"; return; }
+        else
+            tar -xzf "$ARCHIVE" -O --wildcards "*/$k" 2>/dev/null && return 0
+        fi
+    done
+    ARCHIVE_KEY=util/fluid-ng-apt.asc
+    return 1
 }
 # Where the archive is, for a message.
 archive_where() { if [ -n "$FOLDER_MODE" ]; then echo "$INSTALLER_DIR"; else echo "${ARCHIVE:-ARCHIVE not set}"; fi; }
@@ -724,7 +815,8 @@ EOF
 apt_key_say() {
     [ -z "${APT_KEY:-}" ] || say "apt repository: test key APT_KEY=$APT_KEY (primary $APT_KEY_PRIMARY; subkeys ${APT_KEY_SUBKEYS:-none}) instead of the delivered key: tests only, never in production"
 }
-# check, without APT_KEY: the key the archive delivers, util/zcs-ng-apt.asc, which install.sh writes for apt
+# check, without APT_KEY: the key the archive delivers, util/fluid-ng-apt.asc (util/zcs-ng-apt.asc in an archive of
+# before the GA 152, archive_key_cat), which install.sh writes for apt
 # (zcsngConfigureApt), by its primary key and subkeys, for the administrator to compare with the published
 # fingerprints before anything is engaged (docs/installeur.md, 'Apt repository'). Read from ARCHIVE as given: check
 # verifies its digest on a new server, prepare-upgrade on an upgrade. Said, never refused. Compared whole with the
@@ -741,18 +833,18 @@ delivered_key_say() {
     local t fprs ref primaries subkeys more less
     t=$(mktemp) || { say "apt repository: delivered key not read (mktemp)"; return 0; }
     if ! archive_key_cat > "$t" 2>/dev/null || [ ! -s "$t" ]; then
-        rm -f "$t"; say "ALERT apt repository: $(archive_where) has no readable util/zcs-ng-apt.asc, the key install.sh would set"
+        rm -f "$t"; say "ALERT apt repository: $(archive_where) has no readable util/fluid-ng-apt.asc nor util/zcs-ng-apt.asc, the key install.sh would set"
         return 0
     fi
     if ! fprs=$(apt_key_fingerprints "$t" 2>&1); then
-        rm -f "$t"; say "ALERT apt repository: the archive's util/zcs-ng-apt.asc is unreadable: $fprs"
+        rm -f "$t"; say "ALERT apt repository: the archive's $ARCHIVE_KEY is unreadable: $fprs"
         return 0
     fi
     office_apt_key > "$t" && ref=$(apt_key_fingerprints "$t" 2>&1) || ref=""
     rm -f "$t"
     primaries=$(sed -n 's/^P //p' <<<"$fprs" | paste -sd' ' -)
     subkeys=$(sed -n 's/^S //p' <<<"$fprs" | paste -sd' ' -)
-    say "apt repository: key delivered by the archive (util/zcs-ng-apt.asc): primary ${primaries:-none}; subkeys ${subkeys:-none}"
+    say "apt repository: key delivered by the archive ($ARCHIVE_KEY): primary ${primaries:-none}; subkeys ${subkeys:-none}"
     if [ "$primaries" != "$APT_KEY_PRIMARY" ]; then
         say "ALERT apt repository: the delivered primary key is not ours, $APT_KEY_PRIMARY: check ARCHIVE before going further"
         return 0
@@ -1645,7 +1737,7 @@ zimbra_unit_line() {
 apt_repository() {
     [ "$APT_REPOSITORY" = no ] && { say "apt repository: left as it is (APT_REPOSITORY=no)"; return 0; }
     local installer=${1:-$ZIMBRA/libexec/installer}
-    local util=$installer/util platform out rc mydir=$installer keys=""
+    local util=$installer/util platform out rc mydir=$installer keys="" f
     # The archive of the renaming names its function fluidngConfigureApt; the ones before, zcsngConfigureApt.
     local cfg=zcsngConfigureApt
     grep -qs '^fluidngConfigureApt()' "$util/utilfunc.sh" && cfg=fluidngConfigureApt
@@ -1658,9 +1750,22 @@ apt_repository() {
     platform=$(host_platform)
     [ -n "$platform" ] || fail "apt repository: system not supported"
     install -d -m 700 "$STATE"
-    # The function reads the key from $MYDIR/util and nothing else from there: with APT_KEY, that directory holds it.
+    # A function of before the GA 152 writes our source, pin and key under their old names, and does not know the new
+    # ones: left in place by a later function (a prepare-upgrade stopped after it), they would make two
+    # sources for one address, which apt refuses, and then it reads none. They go first; that function writes the old.
+    if ! grep -qs 'fluid-ng\.sources' "$util/utilfunc.sh"; then
+        for f in /etc/apt/sources.list.d/fluid-ng.sources /etc/apt/preferences.d/fluid-ng /etc/apt/keyrings/fluid-ng-apt.asc; do
+            [ -e "$f" ] || [ -L "$f" ] || continue
+            rm -f "$f" || fail "apt repository: $f not removed"
+            say "apt repository: $f removed, the function of this zimbra-core writes the names of before"
+        done
+    fi
+    # The function reads the key from $MYDIR/util and nothing else from there: with APT_KEY, that directory holds it,
+    # under both names: util/fluid-ng-apt.asc, which the function reads since the GA 152, and
+    # util/zcs-ng-apt.asc, which the ones of before read.
     if [ -n "${APT_KEY:-}" ]; then
-        keys=$(mktemp -d) && install -d -m 755 "$keys/util" && install -m 644 "$APT_KEY" "$keys/util/zcs-ng-apt.asc" \
+        keys=$(mktemp -d) && install -d -m 755 "$keys/util" && install -m 644 "$APT_KEY" "$keys/util/fluid-ng-apt.asc" \
+            && install -m 644 "$APT_KEY" "$keys/util/zcs-ng-apt.asc" \
             || fail "apt repository: APT_KEY $APT_KEY not copied for zcsngConfigureApt"
         mydir=$keys
         apt_key_say
@@ -1969,9 +2074,27 @@ extract_archive() {
     if [ -n "$FOLDER_MODE" ]; then
         # Nothing to extract: the folder of the installer is the archive. WORK stays empty (removed as usual), and the
         # folder is never removed.
-        [ -z "${APT_KEY:-}" ] || { rm -rf "$WORK"; fail "APT_KEY replaces a file of an archive given by ARCHIVE (tests): not of the folder, which MANIFEST.sha256 checks"; }
-        ARCHIVE_DIR=$INSTALLER_DIR
-        say "$1: the archive is the folder $ARCHIVE_DIR"
+        if [ -z "${APT_KEY:-}" ]; then
+            ARCHIVE_DIR=$INSTALLER_DIR
+            say "$1: the archive is the folder $ARCHIVE_DIR"
+            return 0
+        fi
+        # APT_KEY (tests only) with the folder: MANIFEST.sha256 checks every file of the folder, the key included, so the
+        # folder is not touched. install.sh runs from a copy of its tree under WORK, made of links to the folder's files
+        # but the key's, which are the test key's: the check of the folder stays whole, and install.sh finds the test key
+        # next to it, as with ARCHIVE (tests). WORK is removed as usual: only links go, never the folder's files.
+        local k done="" copy
+        copy=$WORK/$(basename "$INSTALLER_DIR")
+        cp -rs "$INSTALLER_DIR" "$WORK/" || { rm -rf "$WORK"; fail "APT_KEY: the links to the archive folder could not be made"; }
+        for k in util/fluid-ng-apt.asc util/zcs-ng-apt.asc; do
+            [ -e "$copy/$k" ] || continue
+            rm -f "$copy/$k" && install -m 644 "$APT_KEY" "$copy/$k" || { rm -rf "$WORK"; fail "APT_KEY: $APT_KEY not copied next to install.sh"; }
+            done="$done${done:+ and }$k"
+        done
+        [ -n "$done" ] || { rm -rf "$WORK"; fail "APT_KEY: the archive folder has no util/fluid-ng-apt.asc nor util/zcs-ng-apt.asc, nothing to replace"; }
+        ARCHIVE_DIR=$copy
+        say "$1: the archive is the folder $INSTALLER_DIR, checked by MANIFEST.sha256; install.sh runs from links to it, with $done replaced by APT_KEY"
+        apt_key_say
         return 0
     fi
     say "$1: extracting $(basename "$ARCHIVE")"
@@ -1980,11 +2103,17 @@ extract_archive() {
     ARCHIVE_DIR=$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -1)
     [ -n "$ARCHIVE_DIR" ] && [ -x "$ARCHIVE_DIR/install.sh" ] || { rm -rf "$WORK"; fail "install.sh is missing from the archive"; }
     # install.sh writes the key it finds next to it (zcsngConfigureApt): with APT_KEY, the extracted copy carries that
-    # one. The archive itself, checked by its SHA-256, is not touched.
+    # one, under each name the archive has (util/fluid-ng-apt.asc since the GA 152, util/zcs-ng-apt.asc
+    # before and beside it). The archive itself, checked by its SHA-256, is not touched.
     if [ -n "${APT_KEY:-}" ]; then
-        [ -f "$ARCHIVE_DIR/util/zcs-ng-apt.asc" ] || { rm -rf "$WORK"; fail "APT_KEY: the archive has no util/zcs-ng-apt.asc, nothing to replace"; }
-        install -m 644 "$APT_KEY" "$ARCHIVE_DIR/util/zcs-ng-apt.asc" || { rm -rf "$WORK"; fail "APT_KEY: $APT_KEY not copied into the extracted archive"; }
-        say "$1: util/zcs-ng-apt.asc of the extracted archive replaced by APT_KEY, for install.sh"
+        local k done=""
+        for k in util/fluid-ng-apt.asc util/zcs-ng-apt.asc; do
+            [ -f "$ARCHIVE_DIR/$k" ] || continue
+            install -m 644 "$APT_KEY" "$ARCHIVE_DIR/$k" || { rm -rf "$WORK"; fail "APT_KEY: $APT_KEY not copied into the extracted archive"; }
+            done="$done${done:+ and }$k"
+        done
+        [ -n "$done" ] || { rm -rf "$WORK"; fail "APT_KEY: the archive has no util/fluid-ng-apt.asc nor util/zcs-ng-apt.asc, nothing to replace"; }
+        say "$1: $done of the extracted archive replaced by APT_KEY, for install.sh"
         apt_key_say
     fi
 }
@@ -2488,6 +2617,57 @@ kex_settings() {
     done
     [ $reload_mta = 0 ] || as_zimbra 'zmmtactl reload' >/dev/null 2>&1 \
         || say "ALERT TLS: zmmtactl reload failed; Postfix reads main.cf at its next reload"
+}
+
+# --- The address of the user, not sent to the recipients ----------------------------------------------------------
+# Zimbra writes « X-Originating-IP: [<address of the connection>] » into every message it sends: the address of the user
+# reaches each recipient. zimbraSmtpSendAddOriginatingIP (global only, default TRUE, no restart; the administration console
+# shows it as a check box of the global settings) set to FALSE writes no such header; the address stays in the logs. It is
+# set here once, at configure, under a mark of the same family as the TLS settings' (fluidng_kex_origip_done, a key of zimbra's
+# local configuration): the attribute is set only while it still has Zimbra's value (TRUE); an administrator who puts it
+# back to TRUE afterwards is not overruled, as the mark is laid whatever the value was. An attribute that cannot be read is
+# left, said, and looked at again at the next configure. (The X-Mailer header is not an attribute's affair: it is
+# « Fluid-NG », by the MailSender of zm-mailbox, patch 0089.)
+# The attribute is written straight into LDAP (zmprov -l), which mailboxd does not see: it keeps the value it read, and keeps
+# sending the address, until its cache of the configuration is flushed (seen on a real server of GA 153: 53 minutes later,
+# « zmprov -l gcf » said FALSE, « zmprov gcf » TRUE, and the header was still written). So after the setting configure flushes the
+# local server's cache (« zmprov fc config », through mailboxd, as zimbra) and reads the value as mailboxd reads it
+# (« zmprov gcf », without -l): the mark is laid only when that view says FALSE, or when mailboxd is not running (it reads LDAP at
+# its start). Otherwise the next configure looks at it again, and the way out is said.
+origip_in_mailboxd() {
+    local attr=$1 seen
+    if ! as_zimbra "zmprov fc config" > /dev/null 2>&1; then
+        if ! as_zimbra "zmmailboxdctl status" > /dev/null 2>&1; then
+            say "setting: mailboxd is not running, it reads $attr at its start"
+            return 0
+        fi
+        say "ALERT originating IP: the cache of the configuration was not flushed while mailboxd runs; $attr is set in LDAP and mailboxd may still send the address; run « zmprov fc config » as zimbra, the next configure will look at it again"
+        return 1
+    fi
+    seen=$(as_zimbra "zmprov gcf $attr" 2>/dev/null | sed -n "s/^$attr: //p" | head -n 1)
+    if [ "$seen" != FALSE ]; then
+        say "ALERT originating IP: mailboxd reads $attr as « ${seen:-nothing} » after the flush of its cache; the next configure will look at it again"
+        return 1
+    fi
+    say "setting: mailboxd reads $attr FALSE"
+}
+smtp_origip_setting() {
+    local attr=zimbraSmtpSendAddOriginatingIP cur
+    [ -z "$(kex_mark_get origip)" ] || return 0
+    if ! cur=$(as_zimbra "zmprov -l gcf $attr" 2>/dev/null | sed -n "s/^$attr: //p" | head -n 1; [ "${PIPESTATUS[0]}" = 0 ]); then
+        say "ALERT originating IP: $attr unreadable; left as it is, the next configure will look at it again"
+        return 0
+    fi
+    if [ "$cur" = TRUE ]; then
+        set_attr cf "" "$attr" FALSE || true
+        origip_in_mailboxd "$attr" || return 0
+    elif [ "$cur" = FALSE ]; then
+        say "setting: $attr already up to date"
+        origip_in_mailboxd "$attr" || return 0
+    else
+        say "setting: $attr kept as it is: its value is not the one Zimbra sets"
+    fi
+    kex_mark_set origip "$attr"
 }
 
 # --- The spell service of Zimbra, left in the directory --------------------------------------------------
@@ -3236,6 +3416,7 @@ configure() {
     fi
 
     kex_settings
+    smtp_origip_setting
     install -d -m 755 -o root -g root "${NGINX_D%/*}" "$NGINX_D"
     # Peers whose X-Forwarded-For the proxy believes (map in the fluid-ng web template: exact
     # addresses, the last one of their header is the client). Always this host itself, as
@@ -3290,15 +3471,31 @@ configure() {
     ! office_wanted || office_ca_mode
     # The route services replays these installs for its modules, in this order and the same way (sv_replay): a change
     # here goes there too.
+    local mrc
     for m in $(modules_in_order); do
         [ -x "/usr/sbin/$m-config" ] || fail "module $m: /usr/sbin/$m-config missing"
+        # The sending limits module that status reports as inactive stays so (limites_off): nothing here switches it on, but
+        # the first configure after a fresh install.
+        if limites_off "$m"; then
+            say "module $m: switched off, left as it is ($m-config install --defauts actives switches it on)"
+            continue
+        fi
         office_args "$m"
         # Default umask for the module: its route must stay readable by nginx (zimbra). fluid-ng-convert leaves
         # mailboxd as it is: the restart below loads its extension, or convert_extension's when there is none.
         ( umask 022; [ "$m" != "$CONVERT_MODULE" ] || export FLUID_NG_CONVERT_SANS_RELANCE=1 ZCS_NG_CONVERT_SANS_RELANCE=1
-          "/usr/sbin/$m-config" install "${MODULE_ARGS[@]}" ) >/dev/null || fail "module $m: install failed"
+          "/usr/sbin/$m-config" install "${MODULE_ARGS[@]}" ) >/dev/null; mrc=$?
+        if [ $mrc != 0 ]; then
+            # Named by default after a fresh install: a server without what it needs (no MTA here, say) is told, not stopped.
+            if [ "$m" = "$LIMITES_MODULE" ] && { [ $mrc = 3 ] || [ $mrc = 6 ]; }; then
+                say "ALERT module $m: not switched on, nothing changed (a prerequisite is missing, or smtpd_restriction_classes holds classes of the administrator); $m-config install says which"
+                continue
+            fi
+            fail "module $m: install failed"
+        fi
         say "module $m: installed"
     done
+    limites_first_on
     spell_service_drop
     ! front_login || restart_mailbox=1
     [ $restart_mailbox = 0 ] || mailboxd_restart
@@ -3441,9 +3638,12 @@ module_expected() { # module_expected <module>
 # status' line for a module of MODULES, said and never a fault. Its config is run only when it is there; absent and
 # expected (module_expected), that is said instead.
 module_status() { # module_status <module>
-    local m=$1 c="/usr/sbin/$1-config" why
+    local m=$1 c="/usr/sbin/$1-config" why rc
     if [ -x "$c" ]; then
-        "$c" status >/dev/null && say "module $m: running" || say "module $m: faulty"
+        "$c" status >/dev/null; rc=$?
+        if [ $rc = 0 ]; then say "module $m: running"
+        elif [ "$m" = "$LIMITES_MODULE" ] && [ $rc = 3 ]; then say "module $m: switched off ($m-config install switches it on)"
+        else say "module $m: faulty"; fi
     elif why=$(module_expected "$m"); then
         say "module $m: package missing; $why"
     else
@@ -3489,6 +3689,8 @@ status() {
         office_module "$m" && continue
         module_status "$m"
     done
+    # Switched on by the first configure of a fresh install without being in MODULES: said all the same.
+    [[ " $MODULES " == *" $LIMITES_MODULE "* ]] || ! pkg_installed "$LIMITES_MODULE" || module_status "$LIMITES_MODULE"
     ! office_wanted || office_status || bad="$bad office"
     front_login_status
     spell_service_status
@@ -3862,6 +4064,7 @@ office_args() {
     local port dial
     MODULE_ARGS=()
     case $1 in
+        "$LIMITES_MODULE") limites_args ;;
         "$OFFICE_DS_MODULE") MODULE_ARGS=(--jwt "$OFFICE_JWT") ;;
         "$OFFICE_MODULE")
             port=$(server_attr zimbraMailSSLProxyPort); port=${port:-443}
@@ -3924,9 +4127,12 @@ office_status() {
 # --- The office machine (ROLE=office, docs/installeur.md, 'The office machine') ---
 # Its apt source and pin: the fields zcsngConfigureApt writes on a mail server (zm-build 0005), at the same paths. The
 # office machine has no Zimbra archive to carry that function, nor its copy of our key: the key is below.
-OFFICE_APT_KEY=/etc/apt/keyrings/zcs-ng-apt.asc
-OFFICE_APT_SOURCE=/etc/apt/sources.list.d/zcs-ng.sources
-OFFICE_APT_PIN=/etc/apt/preferences.d/zcs-ng
+OFFICE_APT_KEY=/etc/apt/keyrings/fluid-ng-apt.asc
+OFFICE_APT_SOURCE=/etc/apt/sources.list.d/fluid-ng.sources
+OFFICE_APT_PIN=/etc/apt/preferences.d/fluid-ng
+# The same under their names of before the GA 152, removed in the same run: the source first, as
+# zcsngConfigureApt does (never two sources for one address), the pin and the key once the new ones are written.
+OFFICE_APT_OLD="/etc/apt/sources.list.d/zcs-ng.sources /etc/apt/preferences.d/zcs-ng /etc/apt/keyrings/zcs-ng-apt.asc"
 # Our repository's public key, outils/depot/zcs-ng-apt.asc as it is (installeur/essais/office.sh checks they are the
 # same). A new key goes here too, as into zm-build's copy.
 office_apt_key() {
@@ -3960,12 +4166,18 @@ office_put() {
         rm -f "$t"; return 1
     fi
 }
+# office_drop <file>: <file> removed when it is there; then sets the caller's changed.
+office_drop() {
+    [ -e "$1" ] || [ -L "$1" ] || return 0
+    rm -f "$1" || fail "apt repository: $1 not removed"
+    say "apt repository: $1 removed"; changed=1
+}
 office_apt_in_use() { local p; p=$(LC_ALL=C apt-cache policy 2>/dev/null); [[ $p == *" $APT_URI $1/main "* ]]; }
 # office_apt [update]: the source, the pin and the key; apt-get update when one changed, or apt does not use the source
 # yet, or with « update » (upgrade). A failed signature only warns in apt-get update: its messages on our address are
 # read too, as zcsngConfigureApt does.
 office_apt() {
-    local suite host changed=0 out rc line
+    local suite host changed=0 out rc line f
     install -d -m 700 "$STATE"
     if [ "$APT_REPOSITORY" = no ]; then
         if [ "${1:-}" = update ]; then
@@ -3976,6 +4188,8 @@ office_apt() {
     fi
     suite=$(. /etc/os-release && echo "$VERSION_CODENAME")
     host=${APT_URI#*://}; host=${host%%/*}; host=${host%%:*}
+    # The source of before first: never two sources for one address.
+    for f in $OFFICE_APT_OLD; do case $f in *.sources) office_drop "$f" ;; esac; done
     if [ -n "${APT_KEY:-}" ]; then
         office_put "$OFFICE_APT_KEY" < "$APT_KEY" || fail "apt repository: $OFFICE_APT_KEY not written"
         apt_key_say
@@ -3998,6 +4212,7 @@ Package: zimbra-* zcs-ng-* fluid-ng-*
 Pin: origin $host
 Pin-Priority: 1001
 EOF
+    for f in $OFFICE_APT_OLD; do office_drop "$f"; done
     if [ $changed = 1 ] || [ "${1:-}" = update ] || ! office_apt_in_use "$suite"; then
         out=$(LC_ALL=C apt-get update 2>&1); rc=$?
         printf '%s\n' "$out" >> "$STATE/apt.log"
@@ -4407,7 +4622,7 @@ prepare_release_upgrade() {
 # number is raised with each GA (the kit's archive; faire-kit compares them); it is read here, in the function, and not
 # in a variable of the script: configure's generation (CONFIGURE_GENS) does not move with it.
 archive_newer_than_installer() {
-    local newest=2444
+    local newest=2447
     [ "${1:-0}" -gt "$newest" ] || return 1
     say "the Zimbra archive is of GA $1; this installer knows archives only up to GA $newest. Take the installer tree of the target GA (the one in its kit), then rerun from that tree: installeur/fluid-ng-installer full-upgrade <the answers file>"
 }
@@ -5500,9 +5715,10 @@ upgrade_checks() {
     for p in $(grep -E '^(zcs-ng|fluid-ng)-' <<<"$all"); do
         # The empty package of transition (zcs-ng-<module>, with its fluid-ng-<module> installed) is not a module of its own.
         [[ $p != zcs-ng-* ]] || ! grep -qxF "fluid-ng-${p#zcs-ng-}" <<<"$all" || continue
-        [ "$p" != "$TFA_MODULE" ] && [ "$p" != "${TFA_MODULE/#fluid-ng-/zcs-ng-}" ] && [ -x "/usr/sbin/$p-config" ] || continue
+        [ "$p" != "$TFA_MODULE" ] && [ "$p" != "${TFA_MODULE/#fluid-ng-/zcs-ng-}" ] && [ "$p" != "$LIMITES_MODULE" ] && [ -x "/usr/sbin/$p-config" ] || continue
         [[ " $MODULES " == *" $(norm_modules "$p") "* ]] || say "ALERT module $p installed outside MODULES: configure will not recheck it after the upgrade"
     done
+    limites_classes_alert || ok=0
     # An archive without zimbra-spell: install.sh purges it, with httpd and PHP (zm-build 0010). The server keeps a
     # spell checker only through fluid-ng-spell; it is not lost without a word.
     if grep -qx zimbra-spell <<<"$all" && [ -z "$(find "$ARCHIVE_DIR/packages" -maxdepth 1 -name 'zimbra-spell[-_][0-9]*.deb')" ] \
@@ -7991,7 +8207,7 @@ upgrade() {
 
     UPG_PHASE=configure
     [ "$(state_get ZCSPLUS)" != yes ] || zcsplus_cleanup "$d"
-    configure && configure_gen_write
+    configure && limites_consume && configure_gen_write
     CHECKS+=("configure: settings, firewall, routes and modules in place")
 
     UPG_PHASE=2fa
@@ -8612,9 +8828,10 @@ fu_report() {
 # When a GA changes only our separate services, full-upgrade updates them without stopping Zimbra: no window, no
 # snapshot, access left open. Step 0 decides it alone; anything else is the route complète, as before.
 
-# The closed list. Nothing mailboxd loads (fluid-ng-2fa, fluid-ng-office), nor fluid-ng-convert, fluid-ng-spell,
-# fluid-ng-office-ds: a module enters it by a lot of its own.
-SERVICES="$MODULE_PREFIX-front $MODULE_PREFIX-admin $MODULE_PREFIX-eas $MODULE_PREFIX-gateway"
+# The closed list. Nothing mailboxd loads (fluid-ng-2fa, fluid-ng-office), nor fluid-ng-convert, fluid-ng-office-ds: a
+# module enters it by a lot of its own. The spell checker is in: it has no state to copy, its package replays its
+# own install on an update, and no update of it stops Zimbra.
+SERVICES="$MODULE_PREFIX-front $MODULE_PREFIX-admin $MODULE_PREFIX-eas $MODULE_PREFIX-gateway $MODULE_PREFIX-spell"
 # The trace of a launch of the route between its steps S1 and S5, « DIR=<launch> ». Not in etat: it blocks neither
 # install nor configure.
 SV_TRACE=$STATE/services-en-cours
@@ -8641,6 +8858,9 @@ CONFIGURE_GENS='
 1 16f6c06ae1ac35580366a07a49894eaafadb821a1661fdc8effda1a91ed6cc83
 2 47f431d75e1834c5209694ec975f0d13440fcf7bb7602d4ccc122c6db153a931
 3 9c2f048f6a47e38c4f5177892d8f903dc5f076cb2bb82b98db1bfa7fee820ae6
+4 44812a30f1292b12a9cc512edf097f887d427d4b12d191143fa8f2b6f0aac720
+5 aafdb6bc4a396a341e3c763290a453fef8927d4b37d604515b9dc465afda9900
+6 f81ac219e2d12b024d758fb9d582124ea851c558addda7cc191fb2265ebe14e3
 '
 configure_gen() { local g s last=""; while read -r g s; do [ -z "$g" ] || last=$g; done <<<"$CONFIGURE_GENS"; echo "$last"; }
 
@@ -8667,7 +8887,7 @@ configure_gen_write() {
     rm -f "$CONFIGURE_GEN_FILE.n"
     say "ALERT configure-gen: $CONFIGURE_GEN_FILE not written; the services route of full-upgrade will ask for a configure"
 }
-# Condition 3: configure-gen gives this installer's generation, and the answers as read now. Prints why not, and 1.
+# Condition 4: configure-gen gives this installer's generation, and the answers as read now. Prints why not, and 1.
 configure_gen_same() {
     local g keys
     [ -r "$CONFIGURE_GEN_FILE" ] || { echo "configure has not run since the installer records it ($CONFIGURE_GEN_FILE missing)"; return 1; }
@@ -8681,8 +8901,15 @@ configure_gen_same() {
 
 sv_cfg() { echo "$SV_SBIN/$1-config"; }
 sv_healthy() { local c; c=$(sv_cfg "$1"); [ -x "$c" ] && "$c" status >/dev/null 2>&1; }
-# Its route in nginx.d, which its postinst reads to replay install on an update.
-sv_route_ok() { compgen -G "$NGINX_D/$1.*.conf" >/dev/null; }
+# Its route in nginx.d, which its postinst reads to replay install on an update. The spell checker has none (it listens
+# on the loopback): its own test, the one of its postinst, is its file of settings, which « remove » takes away.
+sv_route_ok() {
+    if [ "$1" = "$MODULE_PREFIX-spell" ]; then [ -f "$SPELL_SVC_FILE" ]; else compgen -G "$NGINX_D/$1.*.conf" >/dev/null; fi
+}
+# What sv_route_ok reads, for the messages.
+sv_route_text() {
+    if [ "$1" = "$MODULE_PREFIX-spell" ]; then echo "its file of settings $SPELL_SVC_FILE"; else echo "its route in $NGINX_D"; fi
+}
 # The units S1 stops before a module's state is copied, sockets with them, so that no connection starts the service
 # again; nothing for a module without state.
 sv_units() {
@@ -8710,7 +8937,7 @@ sv_names() { sv_plan "$1" | cut -d' ' -f1 | paste -sd' ' -; }
 # Its state (sockets and services): the units of the plan that S1 stopped, « module unit… » a line.
 sv_stopped() { cat "$1/arretes" 2>/dev/null; }
 
-# Condition 2: the archive is ARCHIVE, checked by its sum, and changes nothing: each of its packages that dpkg knows is
+# Condition 3: the archive is ARCHIVE, checked by its sum, and changes nothing: each of its packages that dpkg knows is
 # installed at the archive's version, zimbra-core among them. Read from its packages alone, in a directory of SV_TMP,
 # removed after. 0; 1 and why, when it changes something; 2 and why, when it cannot be read.
 sv_archive_same() {
@@ -8917,7 +9144,7 @@ sv_decide() {
         read -r i c src <<<"$(apt_inst "$res" "$p")"
         if [ -z "$c" ]; then SV_WHY="the apt simulation does not upgrade $p, see $FU_DIR/services.simulation"; SV_TODO="read it"; return 2; fi
         if ! sv_vide "$p" && { ! sv_route_ok "$p" || ! sv_healthy "$p"; }; then
-            SV_WHY="$p is not in place and healthy (its route in $NGINX_D, '$(sv_cfg "$p") status')"
+            SV_WHY="$p is not in place and healthy ($(sv_route_text "$p"), '$(sv_cfg "$p") status')"
             SV_TODO="'$(sv_cfg "$p") status' says the fault, '$(sv_cfg "$p") install' repairs it; then '$(fu_cmd)'"; return 2
         fi
         if ! deb=$(sv_cache_deb "$p"); then
@@ -8932,7 +9159,7 @@ sv_decide() {
     for m in $(sv_replay_list "$FU_DIR"); do
         [[ " $names " != *" $m "* ]] || continue
         if ! sv_healthy "$m"; then
-            SV_WHY="$m is not in place and healthy (its route in $NGINX_D, '$(sv_cfg "$m") status')"
+            SV_WHY="$m is not in place and healthy ($(sv_route_text "$m"), '$(sv_cfg "$m") status')"
             SV_TODO="'$(sv_cfg "$m") status' says the fault, '$(sv_cfg "$m") install' repairs it; then '$(fu_cmd)'"; return 2
         fi
     done
@@ -9170,6 +9397,8 @@ sv_unit() {
         # The empty packages of transition go here too, once the services are healthy: a GA that changes services only
         # takes this route, never upgrade. A refusal or a failure is an ALERT; nothing is put back for it.
         transition_remove "$FU_DIR"; say "S3: ${CHECKS[-1]}"
+        # The mark of a fresh install ends with the first route that runs, this one included: it never switches the module on.
+        limites_consume
     fi
 
     say ""; say "== S5: report, $(date '+%F %T')"
@@ -9229,6 +9458,424 @@ init_answers() {
     say "init: $f written (HOSTNAME=$host, DOMAIN=$dom, FIREWALL=$fw${nets:+, ADMIN_NETWORKS=$nets})"
     if [ "$f" = "$DEFAULT_ANSWERS" ]; then say "next: $(readlink -f "$0") check"; else say "next: $(readlink -f "$0") check $f"; fi
 }
+# Screens: fluid-ng-installer without an argument, in a terminal, asks its questions on whiptail screens, writes
+# the answers file, then runs the usual commands as children (install, the modules from apt, configure, status). The
+# screens add nothing the commands do not do: the answers file stays the reference, and the expert settings stay in it,
+# untouched. With an argument, or without a terminal, nothing here runs. The texts are English here; the French is in
+# fluid-ng-installer.fr, beside this file, read as data (no sourcing) and checked against MANIFEST.sha256.
+# Internal, for the essays: FLUIDNG_INSTALLER_TUI_FILE (the answers file), FLUIDNG_INSTALLER_TUI_CMD (the program the
+# children run), FLUIDNG_INSTALLER_TUI_ANY_TREE and FLUIDNG_INSTALLER_TUI_ANY_USER (a tree that is no archive folder, a
+# user other than root), FLUIDNG_INSTALLER_LANG (en or fr).
+# The settings of the screens are set by a function that configure does not reach (tui_main calls it first): a label changed
+# after the GA is no line of configure's sum, so it does not make a generation.
+tui_init() {
+    TUI_OFFERED="front admin 2fa gateway eas spell convert"
+    declare -gA TUI_EN=(
+    [backtitle]="Fluid-NG installer"
+    [back]="Back"
+    [quit]="Quit"
+    [next]="Next"
+    [install]="Install"
+    [retry]="Retry"
+    [yes]="Yes"
+    [no]="No"
+    [need_root]="The screens run as root: sudo ./fluid-ng-installer"
+    [need_whiptail]="The screens need whiptail: apt-get install whiptail. Without it, follow the steps of docs/installation.md."
+    [need_term]="The screens need a terminal of at least 80 columns and 24 lines, with a known TERM. Enlarge the window, then run the installer again."
+    [need_folder]="The screens are for the archive folder: run ./fluid-ng-installer from the folder of the extracted archive."
+    [installed]="Zimbra is already installed on this server. The screens are for a first installation. Commands: configure, status, full-upgrade (docs/installeur.md)."
+    [running]="An installation is already running on this server (the installer's lock is held). Its progress is in %s."
+    [t_file]="Answers file"
+    [file_exists]="The answers file %s exists already.\n\nResume with its values, or start again? Starting again keeps a copy of the old file."
+    [file_resume]="Resume"
+    [file_again]="Start again"
+    [file_bad]="The answers file %s is refused:\n\n%s\n\nIt stays as it is until you install, then a copy is kept; the screens start again."
+    [t_check]="Check of the machine"
+    [check_ok]="The check passed. Press Enter to go on."
+    [check_ko]="The check refused. What it says is above.\n\nFix it by hand (the page docs/installation.md says how for the host name), then retry."
+    [t_name]="Name of the server"
+    [ask_host]="Full name of this server, as other machines reach it (for example mail.example.org):"
+    [ask_domain]="Mail domain. The administrator is admin@ followed by it:"
+    [bad_host]="%s is not a full host name (mail.example.org)."
+    [bad_domain]="%s is not a domain name (example.org)."
+    [warn_resolve]="%s does not resolve to an address this server carries. The check will refuse it: fix it in the hosts file (an address and the name, on one line, instead of the 127.0.1.1 line) or in the DNS."
+    [warn_loopback]="The hosts file maps %s to 127.0.1.1: the installer refuses that line. Replace it by the address of this server followed by the name."
+    [t_modules]="Modules"
+    [ask_modules]="Space to tick, Enter to go on:"
+    [m_front]="Webmail, at /ng/"
+    [m_admin]="Administration console, port 9071"
+    [m_2fa]="Two-factor authentication"
+    [m_gateway]="MCP gateway for AI tools, read only"
+    [m_eas]="ActiveSync for phones"
+    [m_spell]="Spell checker of the classic webmail"
+    [m_convert]="Attachment preview and search"
+    [dep_admin]="The console needs the two-factor module: tick it, or untick the console."
+    [dep_gateway]="The MCP gateway needs the two-factor module: tick it, or untick the gateway."
+    [t_fw]="Firewall"
+    [ask_fw]="This installer can close Zimbra's internal ports to the network:"
+    [fw_yes]="Yes: this installer closes them (the safe choice)"
+    [fw_no]="No firewall here"
+    [fw_ext]="Another firewall in front of this server does it"
+    [dep_fw]="The console and the MCP gateway refuse the answer No: choose Yes or the other firewall, or untick them."
+    [ask_nets]="Networks that may reach the administration consoles: addresses or ranges, separated by spaces. The address you are connected from is proposed. Empty: the consoles answer only on the server itself."
+    [bad_net]="%s is neither an address nor a range."
+    [nets_empty]="Empty: the consoles answer only on the server itself. Keep it empty?"
+    [t_sum]="Summary"
+    [sum_text]="Name: %s\nMail domain: %s (administrator admin@%s)\nModules: %s\nFirewall: %s\nConsoles reachable from: %s\n\nThe installation takes 25 to 30 minutes. The answers go to %s."
+    [none]="none"
+    [server_only]="this server only"
+    [t_run]="Installation"
+    [step_install]="Installing Zimbra"
+    [step_modules]="Installing the modules"
+    [step_configure]="Setting up"
+    [step_status]="Checking"
+    [run_note]="Do not close this window. If the connection drops, the installation goes on: run the installer again to follow it."
+    [done_text]="Installed.\n\nWebmail: https://%s/ng/\nConsole: https://%s:9071/ngadmin/\nThe administrator's password is in %s (it is not shown).\n\nSet up the second factor of the administrator right away, in the webmail. The browser will warn about the certificate the server signed itself: check the address, then accept the exception."
+    [fail_text]="The installation stopped (code %s). The last lines:\n\n%s\n\nThe whole log: %s. Run %s again, without an argument: it takes up where it stopped, and what is done is left as it is."
+    [not_written]="The answers file %s could not be written or is refused:\n\n%s"
+    [resume_modules]="Zimbra is installed, but the modules of the answers file are not: the first installation was cut. Install them and set up now?"
+    [quit_ask]="Quit the screens? Nothing has been changed."
+    )
+    declare -gA TUI_FR=()
+    TUI_L=en
+    TUI_TMP=
+    TUI_LOGF=
+}
+tui_t() { local s=${TUI_EN[$1]:-$1}; [ "$TUI_L" != fr ] || s=${TUI_FR[$1]:-$s}; shift; printf -- "$s" "$@"; }
+tui_lang() {
+    local l=${FLUIDNG_INSTALLER_LANG:-}
+    if [ -n "$l" ]; then case $l in fr*) TUI_L=fr ;; *) TUI_L=en ;; esac; return; fi
+    l=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}
+    case $l in fr*) case $l in *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) TUI_L=fr ;; esac ;; esac
+}
+# The French texts: key|text lines, read as data. In an archive folder, only if the file is the one MANIFEST.sha256 lists.
+tui_load_fr() {
+    local f=$INSTALLER_DIR/fluid-ng-installer.fr line k
+    [ "$TUI_L" = fr ] && [ -r "$f" ] || { TUI_L=en; return 0; }
+    if [ -f "$INSTALLER_DIR/MANIFEST.sha256" ]; then
+        (cd "$INSTALLER_DIR" && grep -F "  fluid-ng-installer.fr" MANIFEST.sha256 | sha256sum --check --status) || { TUI_L=en; return 0; }
+    elif [ -z "${FLUIDNG_INSTALLER_TUI_ANY_TREE:-}" ]; then
+        TUI_L=en; return 0
+    fi
+    while IFS= read -r line; do
+        case $line in ""|"#"*) continue ;; esac
+        k=${line%%|*}
+        [ "$k" != "$line" ] && TUI_FR[$k]=${line#*|}
+    done < "$f"
+}
+tui_w() { whiptail --backtitle "$(tui_t backtitle)" "$@"; }
+tui_msg() { tui_w --title "$1" --msgbox "$2" 0 0; }
+# tui_yes <title> <text> <yes label> <no label>: code 0 for the first button.
+tui_yes() { tui_w --title "$1" --yes-button "$3" --no-button "$4" --yesno "$2" 0 0; }
+# tui_in <title> <text> <default>: the answer on the standard output, the code of the button.
+tui_in() { tui_w --title "$1" --ok-button "$(tui_t next)" --cancel-button "$(tui_t back)" --inputbox "$2" 0 72 "$3" 3>&1 1>&2 2>&3; }
+tui_ssh_addr() {
+    local a=""
+    if [ -n "${SSH_CONNECTION:-}" ]; then a=${SSH_CONNECTION%% *}
+    else a=$(who -m 2> /dev/null | sed -n 's/.*(\([^)]*\)).*/\1/p'); fi
+    [[ $a =~ ^[0-9A-Fa-f.:]+$ ]] && [[ $a == *.* || $a == *:* ]] && printf '%s' "$a"
+    return 0
+}
+tui_valid_name() { [[ $1 =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]]; }
+tui_get() { sed -n "s/^[[:space:]]*$1=//p" "$2" 2> /dev/null | tail -n 1 | sed 's/[[:space:]]*#.*//' | tr -d '"'; }
+# tui_setkey <file> <KEY> <value>: the last active line of the key (the one load_answers keeps) takes the value, an indented one too; else the value goes under the commented
+# line of the example, else at the end; the value - removes the active line. Every other line stays as it is.
+tui_setkey() {
+    local f=$1 k=$2 v=$3 tmp
+    tmp=$(mktemp "$f.XXXXXX") || return 1
+    awk -v k="$k" -v v="$v" '
+        NR == FNR { if ($0 ~ "^[[:space:]]*" k "=") last = FNR; next }
+        {
+            if ($0 ~ "^[[:space:]]*" k "=") {
+                if (v == "-") next
+                if (FNR == last) { print k "=" v; done = 1 } else print
+                next
+            }
+            print
+            if (!last && !done && v != "-" && $0 ~ "^#" k "=") { print k "=" v; done = 1 }
+        }
+        END { if (!last && !done && v != "-") print k "=" v }' "$f" "$f" > "$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$f" || { rm -f "$tmp"; return 1; }
+}
+# The answers file read by the installer's own reader, in a subshell: a refusal (fail) exits before the marker is said.
+# The code of load_answers is not the verdict: it ends on whatever test came last.
+tui_load_ok() {
+    ( load_answers "$1"; echo "@@loaded" ) > "$TUI_TMP/reread" 2>&1
+    grep -q '^@@loaded$' "$TUI_TMP/reread"
+}
+tui_has_key() { grep -qE "^[[:space:]]*#?$2=" "$1" 2> /dev/null; }
+tui_defaults() {
+    local h m t
+    TUI_HOST=$(hostname -f 2> /dev/null)
+    case $TUI_HOST in *.*) ;; *) TUI_HOST="" ;; esac
+    case $TUI_HOST in localhost*|*.localdomain) TUI_HOST="" ;; esac
+    TUI_DOM=""; [ -z "$TUI_HOST" ] || TUI_DOM=${TUI_HOST#*.}
+    TUI_MODS="front admin 2fa"; TUI_EXTRA=""; TUI_PFX=fluid-ng
+    TUI_FW=yes; TUI_NETS=$(tui_ssh_addr)
+    if [ -f "$TUI_FILE" ] && [ -z "${TUI_FRESH:-}" ]; then
+        h=$(tui_get HOSTNAME "$TUI_FILE"); [ -z "$h" ] || TUI_HOST=$h
+        h=$(tui_get DOMAIN "$TUI_FILE"); [ -z "$h" ] || TUI_DOM=$h
+        h=$(tui_get FIREWALL "$TUI_FILE")
+        case $h in yes|oui) TUI_FW=yes ;; no|non) TUI_FW=no ;; external|externe) TUI_FW=external ;; esac
+        TUI_NETS=$(tui_get ADMIN_NETWORKS "$TUI_FILE")
+        if grep -qE '^MODULES=' "$TUI_FILE"; then
+            TUI_MODS=""
+            for m in $(tui_get MODULES "$TUI_FILE"); do
+                case $m in zcs-ng-*) t=${m#zcs-ng-} ;; fluid-ng-*) t=${m#fluid-ng-} ;; *) t=$m ;;
+                esac
+                if [[ " $TUI_OFFERED " == *" $t "* ]] && [ "$t" != "$m" ]; then TUI_MODS="$TUI_MODS $t"; else TUI_EXTRA="$TUI_EXTRA $m"; fi
+            done
+        fi
+    fi
+    TUI_MODS=${TUI_MODS# }; TUI_EXTRA=${TUI_EXTRA# }
+}
+# --- the screens: each returns 0 to go on, 1 to go back, 2 to quit
+tui_screen_file() {
+    local out
+    [ -f "$TUI_FILE" ] || return 0
+    if ! tui_load_ok "$TUI_FILE"; then
+        out=$(tail -n 4 "$TUI_TMP/reread" | cut -c1-70)
+        tui_msg "$(tui_t t_file)" "$(tui_t file_bad "$TUI_FILE" "$out")"
+        TUI_FRESH=1; tui_defaults
+        return 0
+    fi
+    if tui_yes "$(tui_t t_file)" "$(tui_t file_exists "$TUI_FILE")" "$(tui_t file_resume)" "$(tui_t file_again)"; then
+        TUI_FRESH=""
+    else
+        TUI_FRESH=1
+    fi
+    tui_defaults
+    return 0
+}
+tui_screen_check() {
+    local d=$TUI_TMP/chk rc out k v
+    install -d -m 700 "$d"
+    : > "$d/answers"
+    # every key of the answers file goes to the check, as the check reads it (the administrator's apt source, IP, MIN_RAM_MB, ARCHIVE...),
+    # except MODULES (the install step takes it out too: their packages are not there yet) and all of them when the file is
+    # to be started again (tui_write will drop it); the name, the domain and the firewall get a default only when there is none
+    if [ -z "${TUI_FRESH:-}" ]; then
+        for k in $ANSWER_KEYS; do
+            [ "$k" != MODULES ] || continue
+            v=$(tui_get "$k" "$TUI_FILE"); [ -z "$v" ] || echo "$k=$v" >> "$d/answers"
+        done
+    fi
+    grep -q '^HOSTNAME=' "$d/answers" || echo "HOSTNAME=${TUI_HOST:-$(hostname -f 2> /dev/null)}" >> "$d/answers"
+    grep -q '^DOMAIN=' "$d/answers" || echo "DOMAIN=${TUI_DOM:-example.org}" >> "$d/answers"
+    grep -q '^FIREWALL=' "$d/answers" || echo "FIREWALL=yes" >> "$d/answers"
+    "$TUI_RUN" check "$d/answers" > "$d/out" 2>&1 < /dev/null; rc=$?
+    [ -s "$d/out" ] || echo "(no output)" > "$d/out"
+    tui_w --title "$(tui_t t_check)" --textbox "$d/out" 22 78
+    if [ "$rc" = 0 ]; then return 0; fi
+    if tui_yes "$(tui_t t_check)" "$(tui_t check_ko)" "$(tui_t retry)" "$(tui_t quit)"; then TUI_AGAIN=1; return 3; fi
+    return 2
+}
+tui_screen_name() {
+    local h d r
+    while :; do
+        h=$(tui_in "$(tui_t t_name)" "$(tui_t ask_host)" "$TUI_HOST"); r=$?
+        [ "$r" = 0 ] || return 1
+        tui_valid_name "$h" || { tui_msg "$(tui_t t_name)" "$(tui_t bad_host "$h")"; TUI_HOST=$h; continue; }
+        TUI_HOST=$h
+        [ -n "$TUI_DOM" ] && [[ $TUI_DOM == *.* ]] || TUI_DOM=${h#*.}
+        d=$(tui_in "$(tui_t t_name)" "$(tui_t ask_domain)" "$TUI_DOM"); r=$?
+        [ "$r" = 0 ] || continue
+        tui_valid_name "$d" || { tui_msg "$(tui_t t_name)" "$(tui_t bad_domain "$d")"; TUI_DOM=$d; continue; }
+        TUI_DOM=$d
+        break
+    done
+    if grep -qE "^127\.0\.1\.1[[:space:]]+(.*[[:space:]])?${TUI_HOST//./\\.}([[:space:]]|\$)" "${FLUIDNG_INSTALLER_TUI_HOSTS:-/etc/hosts}" 2> /dev/null; then
+        tui_msg "$(tui_t t_name)" "$(tui_t warn_loopback "$TUI_HOST")"
+    elif [ -z "$(getent hosts "$TUI_HOST" 2> /dev/null)" ]; then
+        tui_msg "$(tui_t t_name)" "$(tui_t warn_resolve "$TUI_HOST")"
+    fi
+    return 0
+}
+tui_screen_modules() {
+    local m on out r args=() sel
+    while :; do
+        args=()
+        for m in $TUI_OFFERED; do
+            on=OFF; [[ " $TUI_MODS " == *" $m "* ]] && on=ON
+            args+=("$TUI_PFX-$m" "$(tui_t "m_$m")" "$on")
+        done
+        out=$(tui_w --title "$(tui_t t_modules)" --separate-output --ok-button "$(tui_t next)" --cancel-button "$(tui_t back)" \
+            --checklist "$(tui_t ask_modules)" 0 76 8 "${args[@]}" 3>&1 1>&2 2>&3); r=$?
+        [ "$r" = 0 ] || return 1
+        sel=""
+        for m in $out; do sel="$sel ${m#"$TUI_PFX"-}"; done
+        sel=${sel# }
+        if [[ " $sel " == *" admin "* && " $sel " != *" 2fa "* ]]; then tui_msg "$(tui_t t_modules)" "$(tui_t dep_admin)"; TUI_MODS=$sel; continue; fi
+        if [[ " $sel " == *" gateway "* && " $sel " != *" 2fa "* ]]; then tui_msg "$(tui_t t_modules)" "$(tui_t dep_gateway)"; TUI_MODS=$sel; continue; fi
+        TUI_MODS=$sel
+        return 0
+    done
+}
+tui_screen_fw() {
+    local out r n a ok
+    while :; do
+        out=$(tui_w --title "$(tui_t t_fw)" --ok-button "$(tui_t next)" --cancel-button "$(tui_t back)" \
+            --radiolist "$(tui_t ask_fw)" 0 76 3 \
+            yes "$(tui_t fw_yes)" "$([ "$TUI_FW" = yes ] && echo ON || echo OFF)" \
+            no "$(tui_t fw_no)" "$([ "$TUI_FW" = no ] && echo ON || echo OFF)" \
+            external "$(tui_t fw_ext)" "$([ "$TUI_FW" = external ] && echo ON || echo OFF)" 3>&1 1>&2 2>&3); r=$?
+        [ "$r" = 0 ] || return 1
+        TUI_FW=$out
+        if [ "$TUI_FW" = no ] && [[ " $TUI_MODS " == *" admin "* || " $TUI_MODS " == *" gateway "* ]]; then tui_msg "$(tui_t t_fw)" "$(tui_t dep_fw)"; continue; fi
+        break
+    done
+    while :; do
+        n=$(tui_in "$(tui_t t_fw)" "$(tui_t ask_nets)" "$TUI_NETS"); r=$?
+        [ "$r" = 0 ] || return 1
+        n=$(echo $n)
+        ok=1
+        for a in $n; do [[ $a =~ ^[0-9A-Fa-f.:]+(/[0-9]{1,3})?$ ]] || { tui_msg "$(tui_t t_fw)" "$(tui_t bad_net "$a")"; ok=0; break; }; done
+        TUI_NETS=$n
+        [ "$ok" = 1 ] || continue
+        if [ -z "$n" ] && ! tui_yes "$(tui_t t_fw)" "$(tui_t nets_empty)" "$(tui_t yes)" "$(tui_t back)"; then continue; fi
+        return 0
+    done
+}
+tui_mods_names() { local m out=""; for m in $TUI_MODS; do out="$out $TUI_PFX-$m"; done; echo "${out# }"; }
+tui_screen_summary() {
+    tui_yes "$(tui_t t_sum)" "$(tui_t sum_text "$TUI_HOST" "$TUI_DOM" "$TUI_DOM" "$(tui_mods_names | sed 's/^$/none/')" "$TUI_FW" "${TUI_NETS:-$(tui_t server_only)}" "$TUI_FILE")" "$(tui_t install)" "$(tui_t back)" && return 0
+    return 1
+}
+# The answers file, written from the screens. Without the modules at first (check refuses a module whose package is not
+# there yet, and the apt repository is set by install): the route of the Ansible role.
+tui_write() {
+    local f=$TUI_FILE w=$TUI_TMP/answers.new m spell=no conv=no added=0 k
+    if [ -f "$f" ] && [ -z "${TUI_FRESH:-}" ]; then
+        cp -p "$f" "$w" || return 1
+    else
+        (umask 077; printf '# Written by fluid-ng-installer (the screens) on %s UTC. Every other key keeps its default:\n# the whole list, with what each does, is in fluid-ng.conf.example.\n' "$(date -u '+%F %T')" > "$w") || return 1
+    fi
+    for k in HOSTNAME DOMAIN FIREWALL ADMIN_NETWORKS MODULES SPELL CONVERT; do tui_has_key "$w" "$k" || added=1; done
+    [ "$added" = 0 ] || printf '# Added by fluid-ng-installer on %s UTC, answers given on the screens:\n' "$(date -u '+%F %T')" >> "$w"
+    [[ " $TUI_MODS " == *" spell "* ]] && spell=yes
+    [[ " $TUI_MODS " == *" convert "* ]] && conv=yes
+    tui_setkey "$w" HOSTNAME "$TUI_HOST" && tui_setkey "$w" DOMAIN "$TUI_DOM" && tui_setkey "$w" FIREWALL "$TUI_FW" || return 1
+    tui_setkey "$w" ADMIN_NETWORKS "${TUI_NETS:--}" || return 1
+    if [ "$spell" = no ]; then tui_setkey "$w" SPELL no; else tui_has_key "$w" SPELL && tui_setkey "$w" SPELL yes; fi
+    if [ "$conv" = no ]; then tui_setkey "$w" CONVERT no; else tui_has_key "$w" CONVERT && tui_setkey "$w" CONVERT yes; fi
+    m="$(tui_mods_names)${TUI_EXTRA:+ $TUI_EXTRA}"
+    tui_setkey "$w" MODULES "${m:--}" || return 1
+    tui_load_ok "$w" || return 1
+    if [ -f "$f" ]; then cp -p "$f" "$f.before-$(date -u +%Y%m%d-%H%M%S)" || return 1; fi
+    cp "$w" "$f.new" && chmod 600 "$f.new" && mv -f "$f.new" "$f"
+}
+# The file for install: the answers without MODULES (check refuses a module whose package is not there yet, and the apt
+# repository is set by install). The route of the Ansible role: install, the modules from apt, then configure with all.
+tui_file_a() { grep -v '^MODULES=' "$TUI_FILE" > "$TUI_TMP/answers-install" && chmod 600 "$TUI_TMP/answers-install"; }
+# One child at a time, in the background, with the output in a log; the gauge follows the log, by time. Code of the child.
+tui_child() { # tui_child <label> <estimated seconds> <command...>
+    local label=$1 est=$2 pid t0=$SECONDS pct rc; shift 2
+    ( trap '' HUP; exec "$@" ) >> "$TUI_LOGF" 2>&1 < /dev/null &
+    pid=$!
+    {
+        while kill -0 "$pid" 2> /dev/null; do
+            pct=$(( (SECONDS - t0) * 100 / est )); [ "$pct" -le 99 ] || pct=99
+            printf 'XXX\n%s\n%s\n%s\n\n%s\nXXX\n' "$pct" "$label" "$(tail -n 1 "$TUI_LOGF" 2> /dev/null | cut -c1-70)" "$(tui_t run_note | tr '\n' ' ')"
+            sleep 1
+        done
+    } | tui_w --title "$(tui_t t_run)" --gauge "$label\n\n$(tui_t run_note)" 13 76 0
+    wait "$pid"; rc=$?
+    return $rc
+}
+tui_modules_step() { # install the packages of the modules, then configure and status; the code of the last child
+    local rc names
+    names=$(tui_mods_names)
+    if [ -n "$names" ]; then
+        # shellcheck disable=SC2086
+        if [ -n "${FLUIDNG_INSTALLER_TUI_CMD:-}" ]; then
+            tui_child "$(tui_t step_modules)" 240 "$TUI_RUN" apt-modules $names; rc=$?
+        else
+            tui_child "$(tui_t step_modules)" 240 bash -c 'apt-get -q update && NEEDRESTART_SUSPEND=1 DEBIAN_FRONTEND=noninteractive apt-get -q -y -o DPkg::Lock::Timeout=600 --no-install-recommends install "$@"' apt $names; rc=$?
+        fi
+        [ "$rc" = 0 ] || return "$rc"
+    fi
+    tui_child "$(tui_t step_configure)" 360 "$TUI_RUN" configure "$TUI_FILE" || return $?
+    tui_child "$(tui_t step_status)" 60 "$TUI_RUN" status "$TUI_FILE"
+}
+tui_end() { # tui_end <code>
+    if [ "$1" = 0 ]; then
+        tui_msg "$(tui_t t_run)" "$(tui_t done_text "$TUI_HOST" "$TUI_HOST" "$STATE/admin-password")"
+    else
+        tui_msg "$(tui_t t_run)" "$(tui_t fail_text "$1" "$(tail -n 12 "$TUI_LOGF" | cut -c1-70)" "$LOG" "$TUI_SELF")"
+    fi
+    TUI_RC=$1
+    return 4
+}
+tui_screen_run() {
+    local rc
+    TUI_LOGF=$TUI_TMP/run.log
+    : > "$TUI_LOGF"
+    tui_write && tui_file_a || { tui_msg "$(tui_t t_run)" "$(tui_t not_written "$TUI_FILE" "$(tail -n 4 "$TUI_TMP/reread" 2> /dev/null | cut -c1-70)")"; return 1; }
+    tui_child "$(tui_t step_install)" 1800 "$TUI_RUN" install "$TUI_TMP/answers-install"; rc=$?
+    [ "$rc" != 0 ] || { tui_modules_step; rc=$?; }
+    tui_end "$rc"
+}
+# Zimbra is installed and the answers file names modules that are not: the first installation was cut after install.
+tui_modules_missing() {
+    local m
+    [ -f "$TUI_FILE" ] || return 1
+    for m in $(tui_get MODULES "$TUI_FILE"); do
+        dpkg-query -W -f='${db:Status-Abbrev}' "$m" 2> /dev/null | grep -q '^ii' || return 0
+    done
+    return 1
+}
+tui_main() {
+    local s=0 r
+    TUI_SELF=$(readlink -f "$0"); TUI_RUN=${FLUIDNG_INSTALLER_TUI_CMD:-$TUI_SELF}
+    TUI_FILE=${FLUIDNG_INSTALLER_TUI_FILE:-$DEFAULT_ANSWERS}
+    tui_init; tui_lang; tui_load_fr
+    [ -n "${FLUIDNG_INSTALLER_TUI_ANY_USER:-}" ] || [ "$(id -u)" = 0 ] || { tui_t need_root >&2; echo >&2; exit 1; }
+    touch "$LOG" && chmod 600 "$LOG"
+    command -v whiptail > /dev/null || { tui_t need_whiptail >&2; echo >&2; exit 2; }
+    case ${TERM:-} in ""|dumb|unknown) tui_t need_term >&2; echo >&2; exit 2 ;; esac
+    local sz; sz=$(stty size 2> /dev/null) || sz="0 0"
+    [ "${sz% *}" -ge 24 ] && [ "${sz#* }" -ge 80 ] || { tui_t need_term >&2; echo >&2; exit 2; }
+    if [ -z "${FLUIDNG_INSTALLER_TUI_ANY_TREE:-}" ] && [ ! -f "$INSTALLER_DIR/MANIFEST.sha256" ]; then tui_t need_folder >&2; echo >&2; exit 2; fi
+    if installed; then
+        if tui_modules_missing && [ "${FLUIDNG_INSTALLER_TUI_NO_RESUME:-}" != 1 ]; then
+            TUI_TMP=$(mktemp -d "${TMPDIR:-/var/tmp}/fluid-ng-screens.XXXXXX") || exit 1
+            trap 'rm -rf -- "${TUI_TMP:?}"' EXIT
+            TUI_LOGF=$TUI_TMP/run.log; : > "$TUI_LOGF"
+            TUI_PFX=fluid-ng; TUI_MODS=""; TUI_EXTRA=""; tui_defaults
+            if tui_yes "$(tui_t t_run)" "$(tui_t resume_modules)" "$(tui_t install)" "$(tui_t quit)"; then
+                tui_modules_step; tui_end $?; exit "$TUI_RC"
+            fi
+            exit 0
+        fi
+        tui_t installed >&2; echo >&2; exit 0
+    fi
+    install -d -m 700 "$STATE" 2> /dev/null
+    if [ -e "$STATE/verrou" ] && ! flock -n "$STATE/verrou" true; then tui_t running "$LOG" >&2; echo >&2; exit 0; fi
+    TUI_TMP=$(mktemp -d "${TMPDIR:-/var/tmp}/fluid-ng-screens.XXXXXX") || exit 1
+    trap 'rm -rf -- "${TUI_TMP:?}"' EXIT
+    trap 'exit 130' INT TERM
+    tui_defaults
+    s=0
+    while :; do
+        case $s in
+            0) tui_screen_file; r=$? ;;
+            1) tui_screen_check; r=$? ;;
+            2) tui_screen_name; r=$? ;;
+            3) tui_screen_modules; r=$? ;;
+            4) tui_screen_fw; r=$? ;;
+            5) tui_screen_summary; r=$? ;;
+            6) tui_screen_run; r=$? ;;
+        esac
+        case $r in
+            0) s=$((s + 1)) ;;
+            1) if [ "$s" -le 2 ]; then tui_yes "$(tui_t backtitle)" "$(tui_t quit_ask)" "$(tui_t yes)" "$(tui_t no)" && exit 0; else s=$((s - 1)); fi ;;
+            2) exit 0 ;;
+            3) ;;
+            4) exit "${TUI_RC:-0}" ;;
+        esac
+    done
+}
+# Without an argument, in a terminal: the screens. Anywhere else, the usage below, as before.
+if [ $# -eq 0 ] && [ -t 0 ] && [ -t 1 ]; then tui_main; fi
 cmd=${1:-}; conf=${2:-}
 [ "$cmd" != init ] || { init_answers "$conf"; exit 0; }
 # full-upgrade takes one option before the answers file: --lu, --suivre, or --unite (its own unit). It runs as root,
@@ -9287,8 +9934,8 @@ state_writable && { state_migrate || fail "state: $UPG_STATE could not be rewrit
 state_translation_check
 case $cmd in
     check)     check ;;
-    install)   no_upgrade_window && check && install_zimbra && configure && configure_gen_write && install_done && BILAN_FIN=1 status ;;
-    configure) no_upgrade_window && configure && configure_gen_write && status ;;
+    install)   no_upgrade_window && check && install_zimbra && configure && configure_gen_write && install_done && limites_mark && BILAN_FIN=1 status ;;
+    configure) no_upgrade_window && limites_begin && configure && limites_consume && configure_gen_write && status ;;
     status)    status ;;
     prepare-release-upgrade) prepare_release_upgrade ;;
     prepare-upgrade) prepare_upgrade ;;

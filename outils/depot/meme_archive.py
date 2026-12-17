@@ -21,13 +21,16 @@ GA = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+\.GA\.([0-9]+)\.")
 
 
 def archive_number(index):
-    """The GA number of zimbra-core in the index; None when absent or unreadable."""
+    """The GA number of zimbra-core in the index: the highest, the index of a suite that only grows keeping the older ones; None when
+    absent or when a version is unreadable."""
     numbers = set()
     for (name, version, _arch) in index:
         if name == "zimbra-core":
             m = GA.match(version)
             numbers.add(m.group(1) if m else None)
-    return numbers.pop() if len(numbers) == 1 else None
+    if not numbers or None in numbers:
+        return None
+    return str(max(int(n) for n in numbers))
 
 
 def allowed(name, services):

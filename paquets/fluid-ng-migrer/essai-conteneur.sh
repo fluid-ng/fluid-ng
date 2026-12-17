@@ -8,8 +8,8 @@
 # whole, the migrer's memory stays (the way back reads it). The script's own test, essai-migrer.sh, needs a
 # throwaway machine with systemd.
 #
-# Usage (workstation, Apple container "container"):
-#   container run --rm --user 0:0 --arch amd64 --rosetta --memory 2g \
+# Usage (on the forge; nothing runs on the workstation):
+#   podman run --rm --user 0:0 --memory 2g \
 #     --volume "$PWD/paquets/fluid-ng-migrer:/home/essai" --volume "<.deb directory>:/home/deb" \
 #     <Ubuntu image> /home/essai/essai-conteneur.sh /home/deb/fluid-ng-migrer_<version>_all.deb
 # Last line: "essai-conteneur: OK" or "essai-conteneur: FAIL".

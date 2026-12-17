@@ -77,5 +77,27 @@ for call in (lambda: assembler.dpkg_compare("1.0 x", "lt", "2.0"),
     else:
         sys.exit("passed without a refusal")
 print("ok")' "$Z/outils/depot" "$T/Packages-mal-forme"
+# versions-archive.py, the guard before a GA (docs/fabrication.md, step 0d): the whole archive against the previous one.
+V=$Z/outils/depot/versions-archive.py
+archive zcs-10.1.21_GA_2445.UBUNTU22_64.avant.tgz zimbra-common-mbox-db "10.1.21.1797822268-1.u22+zcsng2"
+archive zcs-10.1.21_GA_2446.UBUNTU22_64.rouge.tgz zimbra-common-mbox-db "10.1.21.1797284117-1.u22+zcsng3"
+archive zcs-10.1.21_GA_2446.UBUNTU22_64.vert.tgz zimbra-common-mbox-db "10.1.21.1797872402-1.u22+zcsng3" zimbra-neuf "1.0-1.u22+zcsng3"
+attendu "guard of the versions, red: a higher +zcsng<n> under a lower date is a downgrade, both versions said" 1 \
+  "BELOW PREVIOUS zimbra-common-mbox-db 10\.1\.21\.1797284117-1\.u22\+zcsng3 < previous GA 10\.1\.21\.1797822268-1\.u22\+zcsng2" -- \
+  python3 -I "$V" jammy "$T/zcs-10.1.21_GA_2446.UBUNTU22_64.rouge.tgz" "$T/zcs-10.1.21_GA_2445.UBUNTU22_64.avant.tgz"
+attendu "guard of the versions, green: all above, the new package is said" 0 "new: zimbra-neuf" -- \
+  python3 -I "$V" jammy "$T/zcs-10.1.21_GA_2446.UBUNTU22_64.vert.tgz" "$T/zcs-10.1.21_GA_2445.UBUNTU22_64.avant.tgz"
+attendu "guard of the versions: the previous archive has a package that the new one lacks, said, no refusal" 0 "absent from the new archive: zimbra-dnscache" -- \
+  python3 -I "$V" jammy "$IMPORT" "$P113"
+attendu "guard of the versions: archive of the other series: code 2" 2 "not of the jammy suite" -- \
+  python3 -I "$V" jammy "$IMPORT" "$T/zcs-10.1.21_GA_113.UBUNTU24_64.essai.tgz"
+head -c 300 "$IMPORT" > "$T/zcs-10.1.21_GA_243.UBUNTU22_64.coupee.tgz"
+attendu "guard of the versions: a truncated archive is a refusal of code 2, not a Python trace" 2 "^versions-archive: " -- \
+  python3 -I "$V" jammy "$T/zcs-10.1.21_GA_243.UBUNTU22_64.coupee.tgz" "$P113"
+attendu "guard of the versions: the refusal names the archive that is at fault (the new one)" 2 "^versions-archive: new archive zcs-10\\.1\\.21_GA_113\\.UBUNTU24_64" -- \
+  python3 -I "$V" jammy "$T/zcs-10.1.21_GA_113.UBUNTU24_64.essai.tgz" "$P113"
+attendu "guard of the versions: … and the previous one" 2 "^versions-archive: previous archive zcs-10\\.1\\.21_GA_113\\.UBUNTU24_64" -- \
+  python3 -I "$V" jammy "$IMPORT" "$T/zcs-10.1.21_GA_113.UBUNTU24_64.essai.tgz"
+attendu "guard of the versions: a missing argument: code 2" 2 "Usage" -- python3 -I "$V" jammy "$IMPORT"
 [ "$echec" = 0 ] && echo "RESULT: pass ($T)" || echo "RESULT: fail ($T)"
 exit "$echec"

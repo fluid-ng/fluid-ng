@@ -106,7 +106,7 @@ S=$T/src/zcs-10.1.21_GA_2444.UBUNTU24_64.20261214213517; mkdir -p "$S/packages" 
 printf '#!/bin/sh\n' > "$S/install.sh"; chmod 775 "$S/install.sh"; echo x > "$S/packages/zimbra-core_1.deb"; chmod 664 "$S/packages/zimbra-core_1.deb"; echo K > "$S/util/zcs-ng-apt.asc"
 tar czf "$T/src.tgz" -C "$T/src" zcs-10.1.21_GA_2444.UBUNTU24_64.20261214213517
 mkdir -p "$T/inst/installeur" "$T/inst/outils/conteneur" "$T/inst/outils/mariadb" "$T/out" "$T/opt"
-cp "$R/outils/conteneur/reemballer.py" "$T/inst/outils/conteneur/"; cp "$INST" "$T/inst/installeur/fluid-ng-installer"; : > "$T/inst/installeur/fluid-ng.conf.example"
+cp "$R/outils/conteneur/reemballer.py" "$T/inst/outils/conteneur/"; cp "$INST" "$T/inst/installeur/fluid-ng-installer"; cp "$INST.fr" "$T/inst/installeur/fluid-ng-installer.fr"; : > "$T/inst/installeur/fluid-ng.conf.example"
 cp "$R/outils/mariadb/migration-11.4.sh" "$R/outils/mariadb/mdb-commun.sh" "$T/inst/outils/mariadb/"
 if SOURCE_DATE_EPOCH=1797591600 python3 -I "$T/inst/outils/conteneur/reemballer.py" "$T/src.tgz" fluid-ng-ga150a-ubuntu24-amd64 "$T/out" "$T/inst" > /dev/null 2>&1; then
     tar xzf "$T/out/fluid-ng-ga150a-ubuntu24-amd64.tgz" -C "$T/opt"

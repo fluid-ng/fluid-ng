@@ -4,7 +4,7 @@
 # Build (once, with network):
 #   container build --arch amd64 -f outils/paquets/Containerfile.tiers \
 #     --build-arg BASE=docker.io/library/ubuntu@sha256:0a9887931b0e38af2e3487ed39e29436b0535c4f3f52e57745baaf79d1898956 \
-#     --build-arg SUITE=jammy --build-arg INSTANTANE=20261101T000000Z -t zcsng-tiers:jammy-20261101 outils/paquets
+#     --build-arg SUITE=jammy --build-arg INSTANTANE=20261101T000000Z -t fluid-ng-tiers:jammy-20261101 outils/paquets
 # Pinned bases: jammy-20260930 sha256:0a988793…, noble-20260930.1 sha256:68ee2200… (see outils/conteneur/).
 ARG BASE
 FROM ${BASE}
@@ -70,10 +70,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && apt-get install -y --no-install-recommends $OUTILLAGE \
  && apt-get install -y --no-install-recommends $(for p in $DEPENDANCES $EN_COURS $EXECUTION; do \
       c=$(apt-cache policy "$p" 2>/dev/null | awk '/Candidate:/ {print $2}'); [ -n "$c" ] && [ "$c" != "(none)" ] && echo "$p"; done) \
- && dpkg-query -W -f '${Package} ${Version}\n' > /etc/zcsng-tiers.paquets \
+ && dpkg-query -W -f '${Package} ${Version}\n' > /etc/fluid-ng-tiers.paquets \
  && rm -rf /var/lib/apt/lists/* \
  && useradd -m -u 2000 -U -s /bin/bash build \
  && echo 'build ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/build \
- && echo "$SUITE $INSTANTANE" > /etc/zcsng-tiers.instantane
+ && echo "$SUITE $INSTANTANE" > /etc/fluid-ng-tiers.instantane
 USER build
 WORKDIR /home/build

@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 21 Dec 2026 21:00:00 +0000
+Subject: [PATCH] zimbra-common-mbox-conf: localconfig.xml is not replaced on
+ an upgrade
+
+The package delivers the skeleton of the upstream (69 bytes) as
+/opt/zimbra/conf/localconfig.xml.production, not as /opt/zimbra/conf/localconfig.xml. Its preinst
+sets the machine's localconfig.xml aside (dpkg removes a file the new version does not list), its postinst puts
+it back, or creates it from the skeleton on a first installation. An existing file is never replaced.
+---
+ pkg-builder.pl                                  |  6 +++++-
+ store-conf/pkg/zimbra-common-mbox-conf.postinst | 16 ++++++++++++++++
+ store-conf/pkg/zimbra-common-mbox-conf.preinst  | 13 +++++++++++++
+ 3 files changed, 34 insertions(+), 1 deletion(-)
+ create mode 100644 store-conf/pkg/zimbra-common-mbox-conf.postinst
+ create mode 100644 store-conf/pkg/zimbra-common-mbox-conf.preinst
+
+diff --git a/pkg-builder.pl b/pkg-builder.pl
+index b0bf2ca6db..19759d6bb8 100755
+--- a/pkg-builder.pl
++++ b/pkg-builder.pl
+@@ -129,6 +129,8 @@ my %PKG_GRAPH = (
+       other_deps => ["zimbra-core-components"],
+       replaces   => ["zimbra-core"],
+       file_list  => ['/opt/zimbra/*'],
++      pre_install_script  => "store-conf/pkg/zimbra-common-mbox-conf.preinst",
++      post_install_script => "store-conf/pkg/zimbra-common-mbox-conf.postinst",
+       stage_fun  => sub { &stage_zimbra_common_mbox_conf(@_); },
+    },
+ 
+@@ -237,7 +239,7 @@ sub stage_zimbra_common_mbox_conf()
+    cpy_file( "milter-conf/conf/milter.log4j.properties",    "$stage_base_dir/opt/zimbra/conf/milter.log4j.properties" );
+    cpy_file( "milter-conf/conf/mta_milter_options.in",      "$stage_base_dir/opt/zimbra/conf/mta_milter_options.in" );
+    cpy_file( "store-conf/conf/datasource.xml",              "$stage_base_dir/opt/zimbra/conf/datasource.xml" );
+-   cpy_file( "store-conf/conf/localconfig.xml.production",  "$stage_base_dir/opt/zimbra/conf/localconfig.xml" );
++   cpy_file( "store-conf/conf/localconfig.xml.production",  "$stage_base_dir/opt/zimbra/conf/localconfig.xml.production" );
+    cpy_file( "store-conf/conf/log4j.properties.production", "$stage_base_dir/opt/zimbra/conf/log4j.properties.in" );
+    cpy_file( "store-conf/conf/stats.conf.in",               "$stage_base_dir/opt/zimbra/conf/stats.conf.in" );
+    cpy_file( "store/conf/unbound.conf.in",                  "$stage_base_dir/opt/zimbra/conf/unbound.conf.in" );
+@@ -540,6 +542,8 @@ sub make_package($)
+       }
+    }
+ 
++   push( @cmd, "--pkg-pre-install-script=$pkg_info->{pre_install_script}" )   if ( $pkg_info->{pre_install_script} );
++   push( @cmd, "--pkg-post-install-script=$pkg_info->{post_install_script}" ) if ( $pkg_info->{post_install_script} );
+    push( @cmd, @{ [ map { "--pkg-replaces=$_"; } @{ $pkg_info->{replaces} } ] } )                                                              if ( $pkg_info->{replaces} );
+    push( @cmd, @{ [ map { "--pkg-depends=$_"; } @{ $pkg_info->{other_deps} } ] } )                                                             if ( $pkg_info->{other_deps} );
+    push( @cmd, @{ [ map { "--pkg-depends=$_ (>= $PKG_GRAPH{$_}->{version})"; } @{ $pkg_info->{soft_deps} } ] } )                               if ( $pkg_info->{soft_deps} );
+diff --git a/store-conf/pkg/zimbra-common-mbox-conf.postinst b/store-conf/pkg/zimbra-common-mbox-conf.postinst
+new file mode 100644
+index 0000000000..0000000000
+--- /dev/null
++++ b/store-conf/pkg/zimbra-common-mbox-conf.postinst
+@@ -0,0 +1,16 @@
++# The machine's localconfig.xml set aside by the preinst comes back; on a first installation, where there is
++# none, it is created from the package's localconfig.xml.production. An existing file is never replaced: if
++# there is one when the postinst runs, the copy of the preinst is only dropped (a .dpkg-keep left by an earlier
++# interrupted run must not overwrite the current file).
++L=/opt/zimbra/conf/localconfig.xml
++if [ "$1" = configure ]; then
++   if [ -e "$L.dpkg-keep" ] || [ -L "$L.dpkg-keep" ]; then
++      if [ -e "$L" ] || [ -L "$L" ]; then
++         rm -f "$L.dpkg-keep"
++      else
++         mv -f "$L.dpkg-keep" "$L"
++      fi
++   elif [ ! -e "$L" ] && [ ! -L "$L" ] && [ -f "$L.production" ]; then
++      cp -p "$L.production" "$L"
++   fi
++fi
+diff --git a/store-conf/pkg/zimbra-common-mbox-conf.preinst b/store-conf/pkg/zimbra-common-mbox-conf.preinst
+new file mode 100644
+index 0000000000..0000000000
+--- /dev/null
++++ b/store-conf/pkg/zimbra-common-mbox-conf.preinst
+@@ -0,0 +1,13 @@
++# localconfig.xml is no longer a file of this package: up to the previous versions dpkg owned it and
++# removes it, on an upgrade, once the new version does not list it. The machine's copy (its real
++# configuration) is set aside here, in the same directory, and put back by the postinst. cp -a keeps the
++# owner, the mode and a symbolic link as it is.
++L=/opt/zimbra/conf/localconfig.xml
++case "$1" in
++   install|upgrade)
++      if [ -e "$L" ] || [ -L "$L" ]; then
++         rm -f "$L.dpkg-keep"
++         cp -a "$L" "$L.dpkg-keep"
++      fi
++      ;;
++esac

@@ -1,0 +1,412 @@
+#!/bin/bash -p
+# fluid-ng-limites-config install|remove|status: the contract between the sending-limits module and the Fluid-NG
+# installer. Without interaction, rerunnable. The module is Zimbra's cbpolicyd (quotas only), switched on
+# and off in one gesture.
+#
+#   install [--defauts actives|proposees]   starts cbpolicyd, waits for its answer, THEN wires Postfix to it
+#   remove                                  unwires Postfix, verifies it, THEN stops cbpolicyd; the database stays
+#   status                                  one line per point
+#
+# --defauts: the default limits (300 recipients per hour and 1000 per day per account, 10000 per day per domain).
+#   proposees (default): written, disabled, next to the policies already there (a server where cbpolicyd already ran)
+#   actives: written enabled; if already written disabled, enabled
+#
+# Exit codes:
+#   0  done, or (status) module active and healthy
+#   1  failure, or (status) partial state; remove: Postfix not cleaned (cbpolicyd left running), or cbpolicyd not stopped
+#   2  usage, or value refused
+#   3  prerequisite missing, or (status) module inactive
+#   4  install: Postfix refuses or the reload failed; LDAP, Postfix and the service put back as they were
+#   5  install: cbpolicyd does not answer; the state of before put back
+#   6  install: smtpd_restriction_classes holds classes of the administrator; nothing is changed
+#
+# The order. A policy service that Postfix calls and that does not answer puts the mail in 451 4.3.5 unless a default
+# action is set. So the service starts and answers first, at every address Postfix will try for its name (localhost may
+# be ::1 first), and only then the lists are rewritten and Postfix is reloaded. On a server that never had the service
+# the LDAP flag comes before the start: zmconfigd writes cbpolicyd.conf only with the flag set
+# (seen on a server); the control script then starts the service. The rewrite of the cbpolicyd section also writes the end-of-message list and the class (a class without a default action:
+# 451 4.3.5 while the service is mute), and every smtpd reads main.cf when it starts: for the seconds between the rewrite and the answer of the
+# service, a server that never had the service can give a few 451 to authenticated mail, within the same section of zmconfigd. The way out is the reverse: Postfix first, the service last.
+#
+# configure replays install at every pass: a server where the flag is already set and Postfix already wired must come out
+# of it unchanged (seen on a server, with the flag already present).
+# Everything marked "TO VERIFY ON VM" is a hypothesis taken from the sources and the 01-12 essay: the first VM line
+# checks it.
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+unset TMPDIR BASH_ENV ENV CDPATH
+umask 022
+
+ZM=/opt/zimbra
+DB=$ZM/data/cbpolicyd/db/cbpolicyd.sqlitedb
+STATE=/var/lib/fluid-ng-limites
+RUN=/run/fluid-ng-limites
+LOCK=/run/fluid-ng-limites-config.lock
+TIMEOUT_ZM=60
+TIMEOUT_RELOAD=300
+WAIT_SERVICE=30
+# Default limits (section 5 of the framing)
+LIM_ACCOUNT_HOUR=300
+LIM_ACCOUNT_DAY=1000
+LIM_DOMAIN_DAY=10000
+# What the console shows and the module owns: everything it writes starts with this
+PFX=fluid-ng
+GROUP=$PFX-boites
+
+say()  { echo "fluid-ng-limites: $*"; }
+err()  { echo "fluid-ng-limites: $*" >&2; }
+
+need_root() { [ "$(id -u)" -eq 0 ] || { err "must be run as root"; exit 2; }; }
+
+# Everything that goes through zimbra goes by this: its profile runs, it can block, and it must not inherit root's terminal.
+# The lock stays here (descriptor 9 closed): a process left by this profile would hold it forever.
+as_zimbra() { timeout -k 5 "$TIMEOUT_ZM" su - zimbra -c "$1" </dev/null 9>&-; }
+
+HOST=
+host() { [ -n "$HOST" ] || HOST=$(as_zimbra "$ZM/bin/zmhostname" 2>/dev/null | head -n 1); echo "$HOST"; }
+
+ldap_on() { as_zimbra "$ZM/bin/zmprov -l gs $(host) zimbraServiceEnabled" 2>/dev/null | grep -q '^zimbraServiceEnabled: cbpolicyd$'; }
+
+# Number of calls to cbpolicyd in the sender, recipient and end-of-message lists (sender and end-of-message lists only: 2)
+pf_lines() {
+  as_zimbra "postconf -h smtpd_sender_restrictions smtpd_recipient_restrictions smtpd_end_of_data_restrictions" 2>/dev/null \
+    | grep -c 'check_policy_service.*:10031'
+}
+
+# zmconfigd writes the class of the policy service and the lists that name it through zmpostconf, which refuses what it does not
+# accept: exit code 2, a line in syslog, main.cf unchanged, and zmconfigd goes on. So the result is read in Postfix itself.
+class_wired() {
+  local eom cls def
+  eom=$(pf_value smtpd_end_of_data_restrictions); cls=$(pf_value smtpd_restriction_classes); def=$(pf_value fluidng_policy_sasl)
+  tr ', ' '\n\n' <<<"$eom" | grep -qxF static:fluidng_policy_sasl || return 1
+  tr ', ' '\n\n' <<<"$cls" | grep -qxF fluidng_policy_sasl || return 1
+  [ -n "$def" ]
+}
+pf_value() { as_zimbra "postconf -h $1" 2>/dev/null | head -n 1; }
+
+# Where Postfix calls cbpolicyd: the host name it uses, in its own configuration (seen on a server: inet:localhost:10031 in the group in braces of the sender list)
+policy_target() {
+  local t
+  t=$(as_zimbra "postconf -h smtpd_sender_restrictions" 2>/dev/null | grep -o 'inet:[^, ]*:10031' | head -n 1)
+  echo "${t:-inet:localhost:10031}"
+}
+
+# One probe, one address: a policy request that no quota counts (state CONNECT, TO VERIFY ON VM: quotas_tracking unchanged).
+# Answers if a line "action=" comes back.
+probe_one() {
+  local addr=$1 port=$2 r
+  r=$(timeout -k 1 5 bash -c 'exec 3<>"/dev/tcp/$1/$2" || exit 1
+    printf "request=smtpd_access_policy\nprotocol_state=CONNECT\nprotocol_name=SMTP\nclient_address=127.0.0.1\n\n" >&3
+    IFS= read -r -t 4 l <&3; echo "$l"' _ "$addr" "$port" 2>/dev/null)
+  case "$r" in action=*) return 0 ;; esac
+  return 1
+}
+
+# Keeps the addresses of the families Postfix uses (inet_protocols): a host without IPv6 where localhost also gives ::1
+# must not be refused for an address Postfix never tries.
+families() {
+  case "$(pf_value inet_protocols)" in
+    ipv4) grep -v ':' ;;
+    ipv6) grep ':' ;;
+    *)    cat ;;
+  esac
+}
+
+# The service answers at EVERY address that the name Postfix uses resolves to. One address silent = silent for Postfix
+# part of the time, and the service must not be wired.
+service_answers() {
+  local tgt host port a n=0
+  tgt=$(policy_target); tgt=${tgt#inet:}; port=${tgt##*:}; host=${tgt%:*}
+  while read -r a; do
+    [ -n "$a" ] || continue
+    n=$((n + 1))
+    probe_one "$a" "$port" || { say "no answer at $a:$port (name $host)"; return 1; }
+  done < <(getent ahosts "$host" 2>/dev/null | awk '{print $1}' | sort -u | families)
+  [ "$n" -gt 0 ] || { say "the name $host does not resolve"; return 1; }
+  return 0
+}
+
+service_running() { as_zimbra "$ZM/bin/zmcbpolicydctl status" 2>/dev/null | grep -q 'is running'; }
+
+wait_service() {
+  local t=0
+  while [ "$t" -lt "$WAIT_SERVICE" ]; do
+    service_answers >/dev/null 2>&1 && return 0
+    sleep 1; t=$((t + 1))
+  done
+  service_answers
+}
+
+# The reload of Postfix with its new lists. Seen on a server: configrewrite cbpolicyd mta (about 20 s) rewrites the lists and the class, then zmmtactl reload (about 85 s).
+# On a server of this kind the rewrite takes about 20 s and the reload about 85 s: the delay of the other calls (60 s) is too short for them.
+# The end-of-message list and the class of the policy service belong to the cbpolicyd section of zmconfigd, the others to the mta one:
+# both are rewritten (the mta section alone leaves the end-of-message list as it was).
+rewrite_and_reload() {
+  TIMEOUT_ZM=$TIMEOUT_RELOAD as_zimbra "$ZM/libexec/configrewrite cbpolicyd mta" >/dev/null 2>&1 || return 1
+  TIMEOUT_ZM=$TIMEOUT_RELOAD as_zimbra "$ZM/bin/zmmtactl reload" >/dev/null 2>&1
+}
+
+# Working directory of this command: root and zimbra only (zimbra writes the saved copy of the database there)
+ensure_run() { install -d -m 0770 -o root -g zimbra "$RUN"; }
+
+# Run SQL on the database as zimbra (the file and its journals belong to it). SQL in a file, never as an argument.
+sql_run() {
+  ensure_run; local f; f=$(mktemp "$RUN/sql.XXXXXX") || return 1
+  cat > "$f"; chmod 0644 "$f"
+  as_zimbra "sqlite3 -bail $DB '.read $f'" >/dev/null 2>&1; local r=$?
+  rm -f "$f"; return $r
+}
+sql_read() { as_zimbra "sqlite3 -batch -noheader $DB \"$1\"" 2>/dev/null; }
+
+# Networks of the trust list, one per line, IPv6 without brackets (cbpolicyd's group syntax)
+mynetworks() {
+  pf_value mynetworks | tr ', ' '\n\n' | sed 's/[][]//g' | awk 'NF'
+}
+
+# The default policies, idempotent: nothing already there is changed, except Disabled to 0 under "actives".
+# $1 = actives|proposees
+apply_defaults() {
+  local mode=$1 off=1 n
+  [ "$mode" = actives ] && off=0
+  {
+    echo "BEGIN TRANSACTION;"
+    echo "INSERT INTO policy_groups (Name, Comment) SELECT '$GROUP', 'Fluid-NG: mailbox servers (the networks of mynetworks)' WHERE NOT EXISTS (SELECT 1 FROM policy_groups WHERE Name='$GROUP');"
+    while read -r n; do
+      [ -n "$n" ] || continue
+      case "$n" in *[!0-9a-fA-F:./]*) continue ;; esac   # a network, nothing else, goes into SQL
+      echo "INSERT INTO policy_group_members (PolicyGroupID, Member) SELECT ID, '$n' FROM policy_groups WHERE Name='$GROUP' AND NOT EXISTS (SELECT 1 FROM policy_group_members m WHERE m.PolicyGroupID=policy_groups.ID AND m.Member='$n');"
+    done < <(mynetworks)
+    # policy name | priority | description | members' Source
+    policy() { # name priority description source
+      echo "INSERT INTO policies (Name, Priority, Description, Disabled) SELECT '$1', $2, '$3', $off WHERE NOT EXISTS (SELECT 1 FROM policies WHERE Name='$1');"
+      echo "INSERT INTO policy_members (PolicyID, Source, Destination) SELECT ID, '$4', 'any' FROM policies WHERE Name='$1' AND NOT EXISTS (SELECT 1 FROM policy_members m WHERE m.PolicyID=policies.ID);"
+    }
+    # quota policy name period track text limit
+    quota() {
+      echo "INSERT INTO quotas (PolicyID, Name, Track, Period, Verdict, Data) SELECT ID, '$1', '$4', $3, 'DEFER', '$5' FROM policies WHERE Name='$2' AND NOT EXISTS (SELECT 1 FROM quotas WHERE Name='$1');"
+      echo "INSERT INTO quotas_limits (QuotasID, Type, CounterLimit) SELECT ID, 'MessageCount', $6 FROM quotas WHERE Name='$1' AND NOT EXISTS (SELECT 1 FROM quotas_limits l WHERE l.QuotasID=quotas.ID);"
+    }
+    # The domain: all the paths, one ceiling (priority 50 passes first). The accounts: two paths, two counters, the same limit
+    # (SMTP by login; the webmail and ActiveSync by sender, with R3 one per recipient).
+    policy "$PFX-domaines" 50 'Fluid-NG: ceiling per domain' '$*'
+    echo "INSERT INTO policy_members (PolicyID, Source, Destination) SELECT ID, '\$-,%$GROUP', 'any' FROM policies WHERE Name='$PFX-domaines' AND NOT EXISTS (SELECT 1 FROM policy_members m WHERE m.PolicyID=policies.ID AND m.Source='\$-,%$GROUP');"
+    quota "$PFX-domaine-jour" "$PFX-domaines" 86400 'Sender:@domain' 'Domain sending limit reached' "$LIM_DOMAIN_DAY"
+    policy "$PFX-comptes-smtp" 70 'Fluid-NG: limit per account, authenticated SMTP' '$*'
+    quota "$PFX-compte-smtp-heure" "$PFX-comptes-smtp" 3600 'SASLUsername' 'Account sending limit reached' "$LIM_ACCOUNT_HOUR"
+    quota "$PFX-compte-smtp-jour" "$PFX-comptes-smtp" 86400 'SASLUsername' 'Account sending limit reached' "$LIM_ACCOUNT_DAY"
+    policy "$PFX-comptes-boites" 70 'Fluid-NG: limit per account, webmail and ActiveSync' "\$-,%$GROUP"
+    quota "$PFX-compte-boites-heure" "$PFX-comptes-boites" 3600 'Sender:user@domain' 'Account sending limit reached' "$LIM_ACCOUNT_HOUR"
+    quota "$PFX-compte-boites-jour" "$PFX-comptes-boites" 86400 'Sender:user@domain' 'Account sending limit reached' "$LIM_ACCOUNT_DAY"
+    [ "$mode" = actives ] && echo "UPDATE policies SET Disabled=0 WHERE Name IN ('$PFX-domaines','$PFX-comptes-smtp','$PFX-comptes-boites');"
+    echo "COMMIT;"
+  } | sql_run
+}
+
+# Takes back what a failed install changed in the defaults. Nothing of ours before: its rows go (by name, never else).
+# Rows of ours before: the Disabled flags go back as they were ($1 = lines "name|flag" read before), and a policy of ours
+# that was not among them is removed with its rows. The saved copy of the
+# database (before-install.sqlitedb) is not read back: a running service holds the file; it is the operator's safety copy.
+undo_defaults() {
+  local before=$1 l f keep=
+  if [ -z "$before" ]; then remove_defaults; return; fi
+  while IFS='|' read -r l f; do
+    case "$f" in 0|1) ;; *) continue ;; esac
+    case "$l" in *[!0-9A-Za-z_-]*) continue ;; esac
+    keep="$keep${keep:+,}'$l'"
+  done <<< "$before"
+  {
+    # a policy of ours that was not there before (a later version adds one) goes, with its rows
+    local w="Name LIKE '$PFX-%' AND Name NOT IN ($keep)"
+    echo "DELETE FROM quotas_limits WHERE QuotasID IN (SELECT ID FROM quotas WHERE PolicyID IN (SELECT ID FROM policies WHERE $w));"
+    echo "DELETE FROM quotas WHERE PolicyID IN (SELECT ID FROM policies WHERE $w);"
+    echo "DELETE FROM policy_members WHERE PolicyID IN (SELECT ID FROM policies WHERE $w);"
+    echo "DELETE FROM policies WHERE $w;"
+    while IFS='|' read -r l f; do
+      case "$f" in 0|1) ;; *) continue ;; esac
+      case "$l" in *[!0-9A-Za-z_-]*) continue ;; esac
+      echo "UPDATE policies SET Disabled=$f WHERE Name='$l';"
+    done <<< "$before"
+  } | sql_run_tx
+}
+sql_run_tx() { { echo "BEGIN TRANSACTION;"; cat; echo "COMMIT;"; } | sql_run; }
+
+remove_defaults() {
+  sql_run <<EOF
+BEGIN TRANSACTION;
+DELETE FROM quotas_limits WHERE QuotasID IN (SELECT ID FROM quotas WHERE Name LIKE '$PFX-%');
+DELETE FROM quotas WHERE Name LIKE '$PFX-%';
+DELETE FROM policy_members WHERE PolicyID IN (SELECT ID FROM policies WHERE Name LIKE '$PFX-%');
+DELETE FROM policies WHERE Name LIKE '$PFX-%';
+DELETE FROM policy_group_members WHERE PolicyGroupID IN (SELECT ID FROM policy_groups WHERE Name='$GROUP');
+DELETE FROM policy_groups WHERE Name='$GROUP';
+COMMIT;
+EOF
+}
+
+# A new server has no database yet (zmconfigd makes it when it enables the service, which we do last). Zimbra's own tool
+# makes it, as zimbra; then we verify that the tables we write to are there. seen on a server: /opt/zimbra/libexec/zmcbpolicydinit makes the database in an empty directory; the name and place of the tool
+# (zmcbpolicydinit, libexec or bin) and that a new server really has no database before the first start.
+create_base() {
+  local t
+  for t in "$ZM/libexec/zmcbpolicydinit" "$ZM/bin/zmcbpolicydinit"; do
+    [ -x "$t" ] && { as_zimbra "$t" >/dev/null 2>&1; break; }
+  done
+  [ -e "$DB" ] && [ "$(sql_read "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('policies','policy_members','policy_groups','policy_group_members','quotas','quotas_limits')")" = 6 ]
+}
+
+n_policies() { sql_read "SELECT count(*) FROM policies WHERE Disabled=0"; }
+n_defaults() { sql_read "SELECT count(*) FROM policies WHERE Name LIKE '$PFX-%'"; }
+# A group member without a value is not a network or a domain: install removes them, status reports them.
+n_empty_members() { sql_read "SELECT count(*) FROM policy_group_members WHERE Member IS NULL OR trim(Member)=''"; }
+# An install that fails later does not put the empty members back: the copy saved before the install (before-install.sqlitedb) keeps them.
+clean_groups() { echo "DELETE FROM policy_group_members WHERE Member IS NULL OR trim(Member)='';" | sql_run; }
+n_defaults_on() { sql_read "SELECT count(*) FROM policies WHERE Name LIKE '$PFX-%' AND Disabled=0"; }
+
+cmd_status() {
+  local rc=0 l p ldap=no run=no def d1 d2 delay em
+  ldap_on && ldap=yes
+  l=$(pf_lines); service_answers >/dev/null 2>&1 && run=yes
+  delay=$(pf_value smtpd_delay_reject)
+  echo "ldap     : $([ $ldap = yes ] && echo enabled || echo not enabled)"
+  echo "postfix  : $l line(s) call cbpolicyd"
+  if [ "${l:-0}" -gt 0 ]; then
+    if class_wired; then echo "class    : fluidng_policy_sasl is defined and named"; else echo "class    : missing"; echo "CLASS    : the lists call cbpolicyd but the class of the policy service is not in Postfix's configuration" >&2; rc=1; fi
+  fi
+  echo "service  : $([ $run = yes ] && echo 'answers at every address' || echo 'does not answer')"
+  if [ -r "$DB" ] || [ -e "$DB" ]; then
+    d1=$(n_defaults); d2=$(n_defaults_on)
+    echo "database : $(n_policies) enabled policy(ies); Fluid-NG defaults: ${d1:-0} written, ${d2:-0} enabled"
+  else
+    echo "database : missing"
+  fi
+  echo "delay    : smtpd_delay_reject = ${delay:-unset}"
+  if [ -e "$DB" ]; then
+    em=$(n_empty_members); em=${em:-0}
+    echo "groups   : $em member(s) without a value"
+    if [ "$em" -gt 0 ]; then echo "GROUPS   : $em group member(s) without a value; run \"fluid-ng-limites-config install\"" >&2; rc=1; fi
+  fi
+  if [ "$ldap" = no ] && [ "${l:-0}" -eq 0 ]; then
+    [ "$run" = no ] && return 3     # inactive
+    return 1                        # running but not wired: partial
+  fi
+  # Silent service: Postfix calls it and nobody answers. This is the state that put the mail in 451.
+  if [ "${l:-0}" -gt 0 ] && [ "$run" = no ]; then
+    echo "SILENT   : Postfix calls cbpolicyd and it does not answer: the mail is deferred (451 4.3.5); run \"fluid-ng-limites-config remove\"" >&2
+    return 1
+  fi
+  [ "$ldap" = yes ] && [ "${l:-0}" -gt 0 ] && [ "$run" = yes ] || rc=1
+  return $rc
+}
+
+cmd_install() {
+  local cl e mode=proposees ldap_before=0 run_before=0 backup= defaults_before=0 installed_before=0 flags_before=
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --defauts) [ $# -ge 2 ] || { err "usage: install [--defauts actives|proposees]"; return 2; }
+        case "$2" in actives|proposees) mode=$2 ;; *) err "--defauts: actives or proposees"; return 2 ;; esac; shift 2 ;;
+      *) err "usage: install [--defauts actives|proposees]"; return 2 ;;
+    esac
+  done
+  # 1. prerequisites (before any change)
+  command -v sqlite3 >/dev/null 2>&1 || { err "sqlite3 missing"; return 3; }
+  [ -x "$ZM/bin/zmprov" ] && [ -x "$ZM/bin/zmcbpolicydctl" ] || { err "Zimbra's cbpolicyd is not installed here"; return 3; }
+  as_zimbra "$ZM/bin/zmprov -l gs $(host) zimbraServiceInstalled" 2>/dev/null | grep -q '^zimbraServiceInstalled: mta$' \
+    || { err "no MTA on this server"; return 3; }
+  [ "$(pf_value smtpd_delay_reject)" = yes ] || { err "smtpd_delay_reject is not yes: the counting by recipient needs it"; return 3; }
+  # The class of the policy service is written by zmconfigd with the service: it replaces smtpd_restriction_classes. Classes of
+  # the administrator are not overwritten: the install stops, before any change, and says what to do.
+  cl=$(pf_value smtpd_restriction_classes)
+  case "$cl" in
+    ""|fluidng_policy_sasl) ;;
+    *) err "smtpd_restriction_classes holds classes of the administrator ($cl); the module writes this parameter: remove them or move their rules, then install again"; return 6 ;;
+  esac
+  # the database comes last of the prerequisites: a server that fails the others gets none
+  if [ ! -e "$DB" ]; then create_base || { err "cbpolicyd's database is missing ($DB) and cannot be created"; return 3; }; fi
+  ldap_on && ldap_before=1
+  as_zimbra "$ZM/bin/zmprov -l gs $(host) zimbraServiceInstalled" 2>/dev/null | grep -q '^zimbraServiceInstalled: cbpolicyd$' && installed_before=1
+  service_running && run_before=1
+  # 2. the database, saved; the defaults added
+  mkdir -p "$STATE"; chmod 0750 "$STATE"
+  backup=$STATE/before-install.sqlitedb
+  ensure_run; rm -f "$RUN/before.sqlitedb" "$backup"
+  as_zimbra "sqlite3 $DB \".backup '$RUN/before.sqlitedb'\"" >/dev/null 2>&1 || { err "cannot save the database"; return 1; }
+  install -m 0600 -o root -g root "$RUN/before.sqlitedb" "$backup"; rm -f "$RUN/before.sqlitedb"
+  defaults_before=$(n_defaults); defaults_before=${defaults_before:-0}
+  flags_before=$(sql_read "SELECT Name || '|' || Disabled FROM policies WHERE Name LIKE '$PFX-%'")
+  apply_defaults "$mode" || { err "the default limits were not written; database as before"; return 1; }
+  say "default limits: $mode"
+  e=$(n_empty_members); e=${e:-0}
+  if [ "$e" -gt 0 ]; then
+    clean_groups || { err "the empty group members were not removed; the default limits stay as written"; return 1; }
+    say "group members without a value removed: $e"
+  fi
+  # 3. the service, started and answering BEFORE Postfix is reloaded.
+  # Seen on a server: zmconfigd writes cbpolicyd.conf only once LDAP lists the service as installed and enabled (the control
+  # script alone fails on a server that never had it: no configuration file). So the flags come first, then the cbpolicyd section alone is
+  # rewritten (it writes the file, it does not start the service), the control script starts it, and we wait for the answer. Postfix is reloaded after.
+  undo_flags() {
+    [ "$ldap_before" -eq 1 ] || as_zimbra "$ZM/bin/zmprov -l ms $(host) -zimbraServiceEnabled cbpolicyd" >/dev/null 2>&1
+    [ "$installed_before" -eq 1 ] || as_zimbra "$ZM/bin/zmprov -l ms $(host) -zimbraServiceInstalled cbpolicyd" >/dev/null 2>&1
+  }
+  as_zimbra "$ZM/bin/zmprov -l ms $(host) +zimbraServiceInstalled cbpolicyd +zimbraServiceEnabled cbpolicyd" >/dev/null 2>&1 \
+    || { err "LDAP refuses the flag"; undo_flags; undo_defaults "$flags_before"; return 4; }
+  # a server where the service already runs (replay): no second restart of it, only the wait.
+  # Seen on a server: the section rewrite writes the file but does not start the service (zmconfigd: "All restarts completed in 0.00 sec");
+  # the monitor starts it at its own pace, later than our wait. So the start is explicit, now that the file is there.
+  start_after_rewrite() {
+    TIMEOUT_ZM=$TIMEOUT_RELOAD as_zimbra "$ZM/libexec/configrewrite cbpolicyd" >/dev/null 2>&1 || return 1
+    service_running || as_zimbra "$ZM/bin/zmcbpolicydctl start" >/dev/null 2>&1
+    return 0
+  }
+  if { [ "$run_before" -eq 1 ] || start_after_rewrite; } && wait_service; then
+    :
+  else
+    err "cbpolicyd does not answer: Postfix is not wired; state of before put back"
+    undo_flags
+    # the rewrite wrote the lists and the class to main.cf and the smtpd born since have read them: write them back AND reload, then stop the service
+    rewrite_and_reload
+    [ "$run_before" -eq 1 ] || as_zimbra "$ZM/bin/zmcbpolicydctl stop" >/dev/null 2>&1
+    undo_defaults "$flags_before"
+    return 5
+  fi
+  # 4. only then: rewrite of the lists, reload
+  # Postfix now has the real target: the service must answer there too (the probe before the wiring used the fallback name).
+  # The rewrite of the lists does not restart the service (zmconfigd: "All restarts completed in 0.00 sec"); the answer is still waited for, not asked once.
+  if ! rewrite_and_reload || [ "$(pf_lines)" -lt 1 ] || ! class_wired || ! wait_service; then
+    err "Postfix refuses, the reload failed, the class of the policy service is not in Postfix's configuration, or the service does not answer at its real target: LDAP, Postfix and the service put back"
+    undo_flags
+    rewrite_and_reload
+    [ "$run_before" -eq 1 ] || as_zimbra "$ZM/bin/zmcbpolicydctl stop" >/dev/null 2>&1
+    undo_defaults "$flags_before"
+    return 4
+  fi
+  say "on: $(pf_lines) Postfix list(s) call cbpolicyd"
+  return 0
+}
+
+cmd_remove() {
+  local rc=0
+  # Postfix first (R1: zmconfigd forgets the service at its next pass; without R1 the lines stay and this stops here)
+  if ldap_on; then
+    as_zimbra "$ZM/bin/zmprov -l ms $(host) -zimbraServiceEnabled cbpolicyd" >/dev/null 2>&1 || { err "LDAP refuses"; return 1; }
+  fi
+  rewrite_and_reload || { err "the reload failed; cbpolicyd left running"; return 1; }
+  if [ "$(pf_lines)" -ne 0 ]; then
+    err "Postfix still calls cbpolicyd ($(pf_lines) line(s)): cbpolicyd left running, the mail passes and the limit holds"
+    return 1
+  fi
+  # then the service
+  as_zimbra "$ZM/bin/zmcbpolicydctl stop" >/dev/null 2>&1
+  if service_running || service_answers >/dev/null 2>&1; then err "cbpolicyd did not stop"; return 1; fi
+  say "off: no Postfix line, service stopped; the database, the policies and the counters are kept"
+  return $rc
+}
+
+need_root
+exec 9>"$LOCK" && flock -w 60 9 || { err "another run holds the lock"; exit 1; }
+case "${1:-}" in
+  install) shift; cmd_install "$@"; exit $? ;;
+  remove)  shift; [ $# -eq 0 ] || { err "usage: remove"; exit 2; }; cmd_remove; exit $? ;;
+  status)  shift; [ $# -eq 0 ] || { err "usage: status"; exit 2; }; cmd_status; exit $? ;;
+  *) err "usage: fluid-ng-limites-config install [--defauts actives|proposees] | remove | status"; exit 2 ;;
+esac

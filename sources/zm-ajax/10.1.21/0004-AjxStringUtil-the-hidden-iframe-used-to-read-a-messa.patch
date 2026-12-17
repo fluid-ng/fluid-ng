@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 14 Dec 2026 21:35:17 +0000
+Subject: [PATCH] AjxStringUtil: the hidden iframe used to read a message is
+ sandboxed
+
+The iframe that _writeToTestIframeDoc creates only serves to build a DOM from the
+HTML of a message and to read it back from the parent window. It now carries
+sandbox="allow-same-origin": the parent can still write to the document and read it,
+while no script, plugin or form submission runs inside the frame.
+---
+ WebRoot/js/ajax/util/AjxStringUtil.js | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/WebRoot/js/ajax/util/AjxStringUtil.js b/WebRoot/js/ajax/util/AjxStringUtil.js
+index a09f8096..532ef86e 100644
+--- a/WebRoot/js/ajax/util/AjxStringUtil.js
++++ b/WebRoot/js/ajax/util/AjxStringUtil.js
+@@ -1744,6 +1744,11 @@ function(html) {
+ 		
+ 		// position offscreen rather than set display:none so we can get metrics if needed; no perf difference seen
+ 		iframe.setAttribute('aria-hidden', true);
++
++		// The document is only read from the parent window, so it needs the same origin and nothing else:
++		// no script and no plugin runs in it.
++		iframe.setAttribute('sandbox', 'allow-same-origin');
++
+ 		document.body.appendChild(iframe);
+ 		Dwt.setPosition(iframe, Dwt.ABSOLUTE_STYLE);
+ 		Dwt.setLocation(iframe, Dwt.LOC_NOWHERE, Dwt.LOC_NOWHERE);
+-- 
+2.43.0
+

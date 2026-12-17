@@ -37,6 +37,9 @@ stops everything, both SHA-256 said; a new content needs a new version. The same
 listed (depot.py publier then skips them). Without it, depot.py publier refuses the same, but only at publication:
 a trial GA built apart (2026-11-09) had packages of pkg-build.pl under the versions the repository published,
 with other bytes, and the VM saw them as downgrades.
+One narrow exception to the +zcsng<n> rule: a package keeps the n of an earlier build only if its name, version,
+architecture and sha256 are those of an entry already in the pool of a --publie repository (Debian's rule: same version,
+same bytes; other bytes, a new version). It is said ("keeps its +zcsng<n>") and listed in assemblage.json (garde_son_n).
 --precedente takes the archive of the previous GA, of the same suite. A kept package whose name it has must not be
 below it, as dpkg --compare-versions says: apt would not upgrade it, and the installer's full-upgrade refuses the
 whole archive. On 2026-12-04, zimbra-timezone-data took the upstream date of a patch, 4.0.0.1793337383, below the
@@ -448,9 +451,9 @@ def sbom(suite, kept, now):
     components = []
     for (name, version, arch), k in sorted(kept.items()):
         c = {"type": "application", "name": name, "version": version,
-             "purl": "pkg:deb/zcs-ng/%s@%s?arch=%s&distro=%s" % (name, version, arch, suite),
+             "purl": "pkg:deb/fluid-ng/%s@%s?arch=%s&distro=%s" % (name, version, arch, suite),
              "hashes": [{"alg": "SHA-256", "content": k["sha256"]}],
-             "properties": [{"name": "zcs-ng:origine", "value": o} for o in k["origines"]]}
+             "properties": [{"name": "fluid-ng:origine", "value": o} for o in k["origines"]]}
         for src in k["sources"]:
             side = src + ".sbom.json"
             if os.path.isfile(side):
@@ -463,8 +466,20 @@ def sbom(suite, kept, now):
                 break
         components.append(c)
     return {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
-            "metadata": {"timestamp": now, "component": {"type": "application", "name": "zcs-ng-depot-" + suite}},
+            "metadata": {"timestamp": now, "component": {"type": "application", "name": "fluid-ng-depot-" + suite}},
             "components": components}
+
+
+def keeps_old_revision(repos, suite, key, sha):
+    """The narrow exception to check_revision: a package keeps the +zcsng<n> it had only if its name, version, architecture AND
+    sha256 are those of an entry already in the pool of a published repository (--publie). Debian's rule: same version, same
+    bytes; other bytes, a new version. Everything else carries the n of this build."""
+    name, version, arch = key
+    for repo in repos:
+        path = os.path.join(repo, "pool", suite, name[0], name, "%s_%s_%s.deb" % (name, version, arch))
+        if os.path.isfile(path) and depot.sha256_file(path) == sha:
+            return os.path.abspath(repo)
+    return None
 
 
 def published_against(repos, suite, kept):
@@ -549,13 +564,14 @@ def dpkg_compare(a, op, b):
     return rc == 0
 
 
-def below_previous(archive, suite, staging, kept):
-    """Each kept package against the package of the same name in the previous GA's archive, same suite:
-    (record of that archive for assemblage.json, the kept packages below it)."""
+def archive_versions(archive, suite, staging, label="--precedente"):
+    """The highest version of each package name under zcs-*/packages/ of a GA's archive, of the given suite:
+    (the archive's file name, {name: version}). A refusal for an archive of another suite, a member that is not a
+    plain .deb, a package without Package or Version, or an archive without any package."""
     base = os.path.basename(archive)
     m = re.search(r"(UBUNTU\d\d_64)", base)
     if not m or RELEASE_OF_ARCHIVE.get(m.group(1)) != suite:
-        raise depot.Refus("--precedente %s: not of the %s suite" % (base, suite))
+        raise depot.Refus("%s %s: not of the %s suite" % (label, base, suite))
     target = os.path.join(staging, "precedente")
     os.makedirs(target)
     theirs = {}
@@ -564,7 +580,7 @@ def below_previous(archive, suite, staging, kept):
             parts = member.name.split("/")
             if len(parts) == 3 and parts[0].startswith("zcs-") and parts[1] == "packages" and parts[2].endswith(".deb"):
                 if not member.isfile() or not DEB_NAME.match(parts[2]):
-                    raise depot.Refus("--precedente %s: refused member %r" % (base, member.name))
+                    raise depot.Refus("%s %s: refused member %r" % (label, base, member.name))
                 path = os.path.join(target, parts[2])
                 with t.extractfile(member) as src, open(path, "wb") as dst:
                     shutil.copyfileobj(src, dst, 1 << 20)
@@ -572,11 +588,18 @@ def below_previous(archive, suite, staging, kept):
                 os.remove(path)
                 name, version = depot.field(fields, "Package"), depot.field(fields, "Version")
                 if not name or not version:
-                    raise depot.Refus("--precedente %s: %s without Package or Version" % (base, parts[2]))
+                    raise depot.Refus("%s %s: %s without Package or Version" % (label, base, parts[2]))
                 if name not in theirs or dpkg_compare(version, "gt", theirs[name]):
                     theirs[name] = version
     if not theirs:
-        raise depot.Refus("--precedente %s: no package under zcs-*/packages/" % base)
+        raise depot.Refus("%s %s: no package under zcs-*/packages/" % (label, base))
+    return base, theirs
+
+
+def below_previous(archive, suite, staging, kept):
+    """Each kept package against the package of the same name in the previous GA's archive, same suite:
+    (record of that archive for assemblage.json, the kept packages below it)."""
+    _base, theirs = archive_versions(archive, suite, staging)
     ours = {name for name, _version, _arch in kept}
     below = []
     for (name, version, arch), _k in sorted(kept.items()):
@@ -630,6 +653,7 @@ def main():
     excluded_rules = dict(EXCLUDED, **{n: "excluded on request (--exclure)" for n in args.exclure})
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
     kept, refused, excluded, conflicts, per_origin, controls = {}, [], [], [], {}, {}
+    keeps_n = []
     try:
         revision = our_revision()
         offered, inputs = candidates(args, staging)
@@ -647,7 +671,17 @@ def main():
                     count["exclus"] += 1
                     continue
                 key = depot.check_package(fields, args.suite, base)
-                check_revision(key[1], origin, revision, base)
+                try:
+                    check_revision(key[1], origin, revision, base)
+                except depot.Refus:
+                    # A package of an earlier build keeps its +zcsng<m> (m < n) if the very same bytes are already published.
+                    # Never a package of paquets/ (its own -zcsng<m>), nor a version without +zcsng<m>, nor an m above n.
+                    older = re.search(r"\+zcsng([0-9]+)$", key[1])
+                    repo_pub = (keeps_old_revision(args.publie, args.suite, key, depot.sha256_file(path))
+                                if not origin.startswith("paquets:") and older and int(older.group(1)) < revision else None)
+                    if repo_pub is None:
+                        raise
+                    keeps_n.append({"paquet": key[0], "version": key[1], "architecture": key[2], "depot": repo_pub})
             except depot.Refus as e:
                 refused.append({"fichier": base, "origine": origin, "raison": str(e)})
                 count["refusés"] += 1
@@ -689,6 +723,9 @@ def main():
             return 1
         for r in republished:
             print("already published %s %s %s, same bytes (%s)" % (r["paquet"], r["version"], r["architecture"], r["depot"]))
+        if keeps_n:
+            print("keeps its +zcsng<n>   %d package(s), same name, version, architecture and bytes as in %s"
+                  % (len(keeps_n), ", ".join(sorted({r["depot"] for r in keeps_n}))))
 
         below = below_zimbra(args.zimbra, kept) if args.zimbra else []
         for b in below:
@@ -734,7 +771,7 @@ def main():
             print("DEPENDENCY       %s → %s: nothing in the set satisfies it" % (m["paquet"], m["depend"]))
         report = {"suite": args.suite, "date": now, "revision_zcsng": revision, "entrees": inputs, "par_origine": per_origin,
                   "dependances_non_satisfaites": missing,
-                  "depots_publies": [os.path.abspath(r) for r in args.publie], "deja_publies_identiques": republished,
+                  "depots_publies": [os.path.abspath(r) for r in args.publie], "deja_publies_identiques": republished, "garde_son_n": keeps_n,
                   "ga_precedente": previous,
                   "retenus": len(kept), "refuses": refused, "exclus": excluded,
                   "regles_d_exclusion": excluded_rules, "debogage_garde": args.garder_dbg,

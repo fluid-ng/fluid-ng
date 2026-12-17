@@ -6,7 +6,7 @@
 # 1. On each of the two machines, in a screen of its own (one build at a time on a machine, so it waits for the
 #    other build screens first):
 #
-#   ZCSNG_IMAGE_ATTENDUE_NOBLE=<ID> ZCSNG_IMAGE_ATTENDUE_JAMMY=<ID> \
+#   FLUIDNG_IMAGE_ATTENDUE_NOBLE=<ID> FLUIDNG_IMAGE_ATTENDUE_JAMMY=<ID> \
 #     screen -S construction-machines bash <branch>/outils/conteneur/essais/machines-repro.sh construire <commit> <sha256 of the tar> <no>
 #
 #    The same commit, tar, number and images on both machines. The two IDs (podman images): the images
@@ -71,9 +71,11 @@ construire() {
     cd "$T" || exit 1
     rm -f "$F"
     : > "$R"
-    local IN=${ZCSNG_IMAGE_ATTENDUE_NOBLE:-} IJ=${ZCSNG_IMAGE_ATTENDUE_JAMMY:-}
+    # The former names ZCSNG_IMAGE_ATTENDUE_<DIST>, read when the new ones are not set, until the next complete build.
+    local IN=${FLUIDNG_IMAGE_ATTENDUE_NOBLE:-${ZCSNG_IMAGE_ATTENDUE_NOBLE:-}}
+    local IJ=${FLUIDNG_IMAGE_ATTENDUE_JAMMY:-${ZCSNG_IMAGE_ATTENDUE_JAMMY:-}}
     [ -n "$IN" ] && [ -n "$IJ" ] \
-        || fin "stop: ZCSNG_IMAGE_ATTENDUE_NOBLE and ZCSNG_IMAGE_ATTENDUE_JAMMY expected, the IDs of the copied images (podman images)"
+        || fin "stop: FLUIDNG_IMAGE_ATTENDUE_NOBLE and FLUIDNG_IMAGE_ATTENDUE_JAMMY expected, the IDs of the copied images (podman images)"
     for c in podman flock screen git sha256sum tar; do command -v "$c" > /dev/null || fin "stop: $c missing"; done
     [ "$(sha256sum "fluid-ng-$CM.tar" 2> /dev/null | cut -d' ' -f1)" = "$TS" ] || fin "stop: fluid-ng-$CM.tar missing or with a checksum other than $TS"
     [ -n "$(machine_names)" ] || fin "stop: no readable machine name (hostname)"
@@ -141,6 +143,9 @@ construire() {
     local t0 t1 rc nf jf
     t0=$(date +%s)
     echo "build: start $(date '+%F %T') ($t0)" | note
+    # Under both names: the commit built may be from before the renaming, when construire-archives.sh read
+    # ZCSNG_IMAGE_ATTENDUE_<DIST> and ZCSNG_MIROIR_GIT.
+    FLUIDNG_IMAGE_ATTENDUE_NOBLE=$IN FLUIDNG_IMAGE_ATTENDUE_JAMMY=$IJ FLUIDNG_MIROIR_GIT=$M \
     ZCSNG_IMAGE_ATTENDUE_NOBLE=$IN ZCSNG_IMAGE_ATTENDUE_JAMMY=$IJ ZCSNG_MIROIR_GIT=$M \
         bash "$CA" "$Z" "$P/construction" "$NUM" noble jammy > "$P/construction.log" 2>&1
     rc=$?
@@ -153,7 +158,7 @@ construire() {
     } | note
     [ "$rc$nf$jf" = 000 ] \
         || fin "stop, build: code $rc, noble.fin=$nf, jammy.fin=$jf, \"$(tail -n 1 "$P/construction.log" | cut -c1-200)\" (logs $P/construction/<series>/<series>-$NUM.log)"
-    [ "$(grep -cE '^(noble|jammy): image [0-9a-f]{64} \(fluid-ng-build-(noble|jammy), ZCSNG_IMAGE_ATTENDUE_(NOBLE|JAMMY)\), not rebuilt$' "$P/construction.log")" = 2 ] \
+    [ "$(grep -cE '^(noble|jammy): image [0-9a-f]{64} \(fluid-ng-build-(noble|jammy), (FLUIDNG_IMAGE_ATTENDUE|ZCSNG_IMAGE_ATTENDUE)_(NOBLE|JAMMY)\), not rebuilt$' "$P/construction.log")" = 2 ] \
         || fin "stop, build: the two images are not reported as \"not rebuilt\" ($P/construction.log)"
 
     # --- The result: everything is collected first, then any problem stops the proof (the result stays to read).

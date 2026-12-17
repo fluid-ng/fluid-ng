@@ -3,8 +3,8 @@
 # installation by dpkg, ownership of the tree (ZS-176), the whole tree read by zimbra, then
 # docservice started as zimbra until /healthcheck answers.
 #
-# Usage (workstation, Apple container "container"; any Ubuntu 24.04 amd64 image):
-#   container run --rm --user 0:0 --arch amd64 --rosetta --memory 4g \
+# Usage (on the forge; nothing runs on the workstation; any Ubuntu 24.04 amd64 image):
+#   podman run --rm --user 0:0 --memory 4g \
 #     --volume "$PWD/paquets/zimbra-onlyoffice:/home/essai" --volume "<.deb directory>:/home/deb" \
 #     <image> /home/essai/essai-conteneur.sh /home/deb/zimbra-onlyoffice_<version>_amd64.deb
 #

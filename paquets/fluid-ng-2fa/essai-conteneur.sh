@@ -6,8 +6,8 @@
 # curl one answers like mailboxd to the probe. python3 comes from the Ubuntu archive (network): status reads the
 # core's jar with it.
 #
-# Usage (workstation, Apple "container"):
-#   container run --rm --user 0:0 --arch amd64 --rosetta --memory 2g \
+# Usage (on the forge; nothing runs on the workstation):
+#   podman run --rm --user 0:0 --memory 2g \
 #     --volume "$PWD/paquets/fluid-ng-2fa:/home/essai" --volume "<directory of the .deb>:/home/deb" \
 #     <Ubuntu image> /home/essai/essai-conteneur.sh /home/deb/fluid-ng-2fa_<version>_all.deb
 set -u

@@ -71,7 +71,7 @@ for repo in zm-ajax zm-admin-ajax zm-web-client zm-admin-console; do
     git -C "$T/git/$repo" -c advice.detachedHead=false checkout -q "$base" 2> /dev/null || stop "$repo: base-commit $base missing from $src"
     git -C "$T/git/$repo" switch -q -C "fluid-ng/10.1.21" || stop "$repo: cannot create branch fluid-ng/10.1.21"
     git -C "$T/git/$repo" -c user.name=zcs-ng -c user.email=zcs-ng@localhost \
-        am -q --whitespace=nowarn --committer-date-is-author-date "$d"/*.patch || stop "$repo: git am failed"
+        am -q --keep-cr --whitespace=nowarn --committer-date-is-author-date "$d"/*.patch || stop "$repo: git am failed"
     got=$(git -C "$T/git/$repo" rev-parse "HEAD^{tree}")
     [ "$got" = "$want" ] && pass "1 $repo: base ${base:0:12} + $(ls "$d"/*.patch | wc -l) patches, tree $want" \
         || stop "$repo: tree $got, expected $want"

@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 06:00:00 +0100
+Subject: [PATCH] perl-timedate: upgrade to 2.36
+
+TimeDate 2.36 (2026-12-08), published by ATOOMIC: the URL moves to the author
+directory of the current maintainer. It carries the fix published as
+GHSA-978p-9q5g-2633 / CVE-2026-123098 (Time::Zone, in 2.36). The runtime
+prerequisite is Carp (core): no new dependency. The recipe carries no patch:
+the two changes of Zimbra's patch of the test files (t/date.t, t/getdate.t) are
+in 2.36, so patches/timedate.patch, debian/patches and the Patch0 of the spec
+go, with the lines of the Makefile that copied them.
+---
+ perl-versions.def                             |  2 +-
+ thirdparty/perl-timedate/Makefile             |  4 +---
+ .../perl-timedate/patches/timedate.patch      | 23 -------------------
+ .../zimbra-perl-timedate/debian/changelog     |  6 +++++
+ .../debian/patches/series                     |  1 -
+ .../rpm/SPECS/timedate.spec                   |  2 --
+ 6 files changed, 8 insertions(+), 30 deletions(-)
+ delete mode 100644 thirdparty/perl-timedate/patches/timedate.patch
+ delete mode 100644 thirdparty/perl-timedate/zimbra-perl-timedate/debian/patches/series
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 1ae0ffd2..200ded13 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -91,7 +91,7 @@ STORABLE			:= 2.51
+ SWATCHDOG			:= 3.2.4
+ TASK_WEAKEN			:= 1.04
+ TERM_READKEY			:= 2.33
+-TIMEDATE			:= 2.30
++TIMEDATE			:= 2.36
+ TRY_TINY			:= 0.32
+ UNIX_GETRUSAGE			:= 0.03
+ UNIX_SYSLOG			:= 1.1
+diff --git a/thirdparty/perl-timedate/Makefile b/thirdparty/perl-timedate/Makefile
+index d6ac344c..b500ce9c 100644
+--- a/thirdparty/perl-timedate/Makefile
++++ b/thirdparty/perl-timedate/Makefile
+@@ -8,7 +8,7 @@ pname_lc := timedate
+ 
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/G/GB/GBARR/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/A/AT/ATOOMIC/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+@@ -40,7 +40,6 @@ build_rpm:
+ 	$(replace-pathinfo) $(specfile) && \
+ 	$(MKDIR) BUILD BUILDROOT RPMS SOURCES SRPMS && \
+ 	$(CP) $(psrc_file) SOURCES/$(zname)-$(pvers).tar.gz && \
+-	$(CP) $(PKG_ROOT)/patches/*.patch SOURCES/ && \
+ 	$(PKG_BUILD) $(specfile)
+ 
+ build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
+@@ -51,7 +50,6 @@ build_deb:
+ 	$(replace-pathinfo) debian/rules && \
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+ 	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
+-	$(CP) $(PKG_ROOT)/patches/*.patch debian/patches/ && \
+ 	$(PKG_BUILD)
+ 
+ clean: pkgrm
+diff --git a/thirdparty/perl-timedate/patches/timedate.patch b/thirdparty/perl-timedate/patches/timedate.patch
+deleted file mode 100644
+index 81068fe3..00000000
+--- a/thirdparty/perl-timedate/patches/timedate.patch
++++ /dev/null
+@@ -1,23 +0,0 @@
+-diff -ruN a/t/date.t b/t/date.t
+---- a/t/date.t	2020-04-24 13:43:04.875656697 +0000
+-+++ b/t/date.t	2020-04-24 13:43:25.543657280 +0000
+-@@ -177,7 +177,7 @@
+-
+-    $x = time2str("%a %b %e %T %Y %Z",$time,'GMT');
+-
+--   printf "%-40s\t%s\n", $_,$x,"\n";
+-+   printf "%-40s\t%s\n", $_, $x;
+-
+-    $y = str2time($x);
+-
+-diff -ruN a/t/getdate.t b/t/getdate.t
+---- a/t/getdate.t	2020-04-24 13:46:19.035662176 +0000
+-+++ b/t/getdate.t	2020-04-24 13:46:47.951662992 +0000
+-@@ -156,7 +156,7 @@
+- !;
+-
+- require Time::Local;
+--my $offset = Time::Local::timegm(0,0,0,1,0,70);
+-+my $offset = Time::Local::timegm(0,0,0,1,0,1970);
+-
+- @data = split(/\n/, $data);
+diff --git a/thirdparty/perl-timedate/zimbra-perl-timedate/debian/changelog b/thirdparty/perl-timedate/zimbra-perl-timedate/debian/changelog
+index 4c80ecfa..a1ac529f 100644
+--- a/thirdparty/perl-timedate/zimbra-perl-timedate/debian/changelog
++++ b/thirdparty/perl-timedate/zimbra-perl-timedate/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-timedate (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded TimeDate to 2.36
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 18 Dec 2026 14:00:00 +0100
++
+ zimbra-perl-timedate (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+diff --git a/thirdparty/perl-timedate/zimbra-perl-timedate/debian/patches/series b/thirdparty/perl-timedate/zimbra-perl-timedate/debian/patches/series
+deleted file mode 100644
+index 429d9c4b..00000000
+--- a/thirdparty/perl-timedate/zimbra-perl-timedate/debian/patches/series
++++ /dev/null
+@@ -1 +0,0 @@
+-timedate.patch 
+diff --git a/thirdparty/perl-timedate/zimbra-perl-timedate/rpm/SPECS/timedate.spec b/thirdparty/perl-timedate/zimbra-perl-timedate/rpm/SPECS/timedate.spec
+index 263efcbe..2520a10c 100644
+--- a/thirdparty/perl-timedate/zimbra-perl-timedate/rpm/SPECS/timedate.spec
++++ b/thirdparty/perl-timedate/zimbra-perl-timedate/rpm/SPECS/timedate.spec
+@@ -4,7 +4,6 @@ Version:            VERSION
+ Release:            ITERATIONZAPPEND
+ License:            GPL+ or Artistic
+ Source:             %{name}-%{version}.tar.gz
+-Patch0:             timedate.patch
+ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+ BuildRequires:      zimbra-perl-base
+@@ -19,7 +18,6 @@ Date formatting subroutines
+ 
+ %prep
+ %setup -n TimeDate-%{version}
+-%patch0 -p1
+ 
+ %build
+ perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
+-- 
+2.43.0
+

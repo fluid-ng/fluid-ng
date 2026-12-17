@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 06:00:00 +0100
+Subject: [PATCH] policy service: a silent service defers authenticated
+ sessions only
+
+The sender list asks the policy service (cbpolicyd) at every RCPT with
+default_action=DUNNO: when the service does not answer, the request passes.
+
+At the end of the message an authenticated session goes through the restriction
+class fluidng_policy_sasl (check_sasl_access static:), which asks the service
+with the global default action (451 4.3.5) and then ends the list with
+permit; other sessions are asked once with default_action=DUNNO. A session is
+asked once at the end of the message.
+---
+ zmconfigd/fluidng_policy_sasl.cf            | 2 ++
+ zmconfigd/smtpd_end_of_data_restrictions.cf | 3 ++-
+ zmconfigd/smtpd_sender_restrictions.cf      | 2 +-
+ 3 files changed, 5 insertions(+), 2 deletions(-)
+ create mode 100644 zmconfigd/fluidng_policy_sasl.cf
+
+diff --git a/zmconfigd/fluidng_policy_sasl.cf b/zmconfigd/fluidng_policy_sasl.cf
+new file mode 100644
+index 0000000..ea715ec
+--- /dev/null
++++ b/zmconfigd/fluidng_policy_sasl.cf
+@@ -0,0 +1,2 @@
++check_policy_service inet:localhost:%%zimbraCBPolicydBindPort%%
++permit
+diff --git a/zmconfigd/smtpd_end_of_data_restrictions.cf b/zmconfigd/smtpd_end_of_data_restrictions.cf
+index 8a70d5b..1c3d151 100644
+--- a/zmconfigd/smtpd_end_of_data_restrictions.cf
++++ b/zmconfigd/smtpd_end_of_data_restrictions.cf
+@@ -1 +1,2 @@
+-check_policy_service inet:localhost:%%zimbraCBPolicydBindPort%%
++check_sasl_access static:fluidng_policy_sasl
++check_policy_service { inet:localhost:%%zimbraCBPolicydBindPort%%, default_action=DUNNO }
+diff --git a/zmconfigd/smtpd_sender_restrictions.cf b/zmconfigd/smtpd_sender_restrictions.cf
+index 6d570eb..49a1a03 100644
+--- a/zmconfigd/smtpd_sender_restrictions.cf
++++ b/zmconfigd/smtpd_sender_restrictions.cf
+@@ -1,6 +1,6 @@
+ %%exact VAR:zimbraMtaSmtpdSenderRestrictions reject_authenticated_sender_login_mismatch%%
+ %%contains VAR:zimbraMtaSmtpdSenderRestrictions check_sender_access lmdb:/opt/zimbra/conf/postfix_reject_sender%%
+-%%contains VAR:zimbraServiceEnabled cbpolicyd^ check_policy_service inet:localhost:%%zimbraCBPolicydBindPort%%%%
++%%contains VAR:zimbraServiceEnabled cbpolicyd^ check_policy_service { inet:localhost:%%zimbraCBPolicydBindPort%%, default_action=DUNNO }%%
+ %%contains VAR:zimbraServiceEnabled amavis^ check_sender_access regexp:/opt/zimbra/common/conf/tag_as_originating.re%%
+ permit_mynetworks
+ permit_sasl_authenticated

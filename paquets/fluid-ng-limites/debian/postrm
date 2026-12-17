@@ -1,0 +1,11 @@
+#!/bin/sh
+# fluid-ng-limites: after removal. The database, the policies and the counters of cbpolicyd belong to Zimbra and stay.
+set -e
+
+case "$1" in
+  purge)
+    rm -rf /var/lib/fluid-ng-limites
+    ;;
+esac
+
+exit 0

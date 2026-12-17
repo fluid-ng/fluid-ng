@@ -1,0 +1,13 @@
+fluid-ng-limites : limites d'envoi du serveur de courrier
+
+  fluid-ng-limites-config status
+  fluid-ng-limites-config install [--defauts actives|proposees]
+  fluid-ng-limites-config remove
+
+Le module est cbpolicyd de Zimbra (quotas seulement). install démarre le service, attend sa réponse, puis branche
+Postfix ; remove débranche Postfix, puis arrête le service. La base, les politiques et les compteurs restent.
+Limites par défaut : 300 destinataires par heure et 1000 par jour par compte, 10000 par jour par domaine.
+Codes de sortie : 0 fait ou actif ; 1 échec ou état partiel ; 2 usage ; 3 prérequis absent ou module inactif ;
+4 Postfix refuse ; 5 le service ne répond pas ;
+6 install : smtpd_restriction_classes porte des classes de l'administrateur, rien n'est changé (les retirer ou déplacer leurs règles,
+puis relancer install).

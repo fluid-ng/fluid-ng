@@ -6,12 +6,12 @@
 # only, never here.
 #
 # Usage: paquets/fluid-ng-migrer/ci.sh <output directory>
-# LANCER replaces the container command (by default, Apple's container under Rosetta).
+# LANCER replaces the container command (by default, podman on the forge; never the workstation, rule of 07-12).
 set -euo pipefail
 SORTIE=${1:?usage: ci.sh <output directory>}
 ICI=$(cd "$(dirname "$0")" && pwd)
 CONTENEURS=$ICI/../../outils/conteneur
-LANCER=${LANCER:-container run --rm --user 0:0 --arch amd64 --rosetta --memory 2g}
+LANCER=${LANCER:-podman run --rm --user 0:0 --memory 2g}
 
 SCRIPT=$ICI/racine/usr/lib/fluid-ng/fluid-ng-migrer
 sh -n "$SCRIPT"

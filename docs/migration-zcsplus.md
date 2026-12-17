@@ -141,7 +141,7 @@ the target version, third-party ones included. To it is added a pin that makes o
 towards a lower version. `fluid-ng-installer` writes it (function `apt_repository`):
 
 ```
-# /etc/apt/preferences.d/zcs-ng
+# /etc/apt/preferences.d/fluid-ng
 Package: zimbra-* fluid-ng-*
 Pin: origin apt.eyona.com
 Pin-Priority: 1001
@@ -594,7 +594,8 @@ in the sources.
 - Before `upgrade`, no zcsplus package is removed: `reopen` abandons. It first puts apt back as it was before
   `prepare-upgrade`, from the run's `systeme.tgz`, of which only `etc/apt` is extracted, into a separate directory,
   never onto `/`. It removes what `prepare-upgrade` laid and `systeme.tgz` does not have
-  (`sources.list.d/zcs-ng.sources`, `preferences.d/zcs-ng`, the key `keyrings/zcs-ng-apt.asc` or `zimbra-apt.asc`,
+  (`sources.list.d/fluid-ng.sources`, `preferences.d/fluid-ng`, the key `keyrings/fluid-ng-apt.asc` or
+  `zimbra-apt.asc`, the first three also under their `zcs-ng` names of before GA 152,
   `preferences.d/00-fluid-ng-above`), puts back each file from before that is absent or different (zcsplus's source and key,
   Zimbra's sources and key that `zcsngConfigureApt` had removed), rereads the lists
   (`apt-update-abandon.log`), then checks: each file from before in its place, none extra. One line says what

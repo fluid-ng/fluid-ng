@@ -12,11 +12,13 @@ rebuilt from them.
 A sync only adds:
 - a new branch or tag is created, a fast-forward is applied;
 - a force-pushed branch or a moved tag is NOT applied: ours stays, and the upstream object is kept under
-  refs/zcsng/rejete/<stamp>/... for review (ALERT: rewriting published history is how a source gets poisoned);
+  refs/fluid-ng/rejete/<stamp>/... for review (ALERT: rewriting published history is how a source gets poisoned);
+  those kept before the renaming stay under refs/zcsng/rejete/<stamp>/..., as published, and are read as well;
 - a branch, tag or repository deleted upstream stays here.
 Every run appends what changed to <dest>/journal.jsonl and keeps the org listing in <dest>/<org>.depots.json.
 Each repository is left ready to be served read-only by a static web server (git update-server-info); the
-quarantined refs/zcsng/rejete/* are published too, which is the point: anyone can see what upstream rewrote.
+quarantined refs/fluid-ng/rejete/* and refs/zcsng/rejete/* are published too, which is the point: anyone can see what
+upstream rewrote.
 GitHub limits anonymous clones from one address (seen: after ~160 clones in 6 min, the next ones fail with
 "could not read Username"): --pause spaces the repositories of each thread, and the failed ones are tried again
 at the end of the pass, --reprises times, --attente seconds apart. git never prompts for credentials here.
@@ -35,6 +37,10 @@ import time
 import urllib.request
 
 API = "https://api.github.com/orgs/%s/repos?per_page=100&type=public&page=%d"
+# The quarantine. The refs kept before the renaming, under the former prefix, stay as they are and are read for ever:
+# published history is neither erased nor replaced, the mirror's rule.
+REJETE = "refs/fluid-ng/rejete/"
+REJETE_AVANT = "refs/zcsng/rejete/"
 NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._-]*$")
 
 
@@ -116,7 +122,7 @@ def sync(dest, repo, stamp):
     # No '+': git refuses a non fast-forward or a tag that moves, and reports it as '!'. No --prune.
     r = git(path, "fetch", "--porcelain", "--no-prune", "--no-tags", "origin",
             "refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*", check=False)
-    kept = set(git(path, "for-each-ref", "--format=%(objectname) %(refname)", "refs/zcsng/rejete/").stdout.split("\n"))
+    kept = set(git(path, "for-each-ref", "--format=%(objectname) %(refname)", REJETE, REJETE_AVANT).stdout.split("\n"))
     kept = {(l.split(" ")[0], l.split(" ")[1].split("/", 4)[4]) for l in kept if l}
     rejected, refused = [], 0
     for line in r.stdout.splitlines():
@@ -131,7 +137,7 @@ def sync(dest, repo, stamp):
             rejected.append(ref)
         events.append({"ref": ref, "drapeau": flag, "avant": old, "apres": new})
     for ref in rejected:
-        keep = "refs/zcsng/rejete/%s/%s" % (stamp, ref[len("refs/"):])
+        keep = REJETE + "%s/%s" % (stamp, ref[len("refs/"):])
         k = git(path, "fetch", "--no-tags", "origin", "+%s:%s" % (ref, keep), check=False)
         events.append({"ref": ref, "evenement": "ALERT rewritten upstream, kept apart", "garde": keep,
                        "ok": k.returncode == 0})

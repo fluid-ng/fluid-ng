@@ -14,7 +14,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import meme_archive as m  # noqa: E402
 
-SERVICES = ["fluid-ng-front", "fluid-ng-admin", "fluid-ng-eas", "fluid-ng-gateway"]
+SERVICES = ["fluid-ng-front", "fluid-ng-admin", "fluid-ng-eas", "fluid-ng-gateway", "fluid-ng-spell"]
 
 
 def index(ga, **ours):
@@ -47,6 +47,9 @@ case("only the services change under the same archive: nothing",
      m.problems(old, index(2441, **{**base, "fluid_ng_front": "0.6.2-fluidng1", "fluid_ng_gateway": "0.3.2-fluidng1",
                                     "zcs_ng_front": "0.6.2-zcsng1"}), SERVICES), 0)
 case("nothing changes: nothing", m.problems(old, index(2441, **base), SERVICES), 0)
+case("the spell checker goes up under the same archive: nothing",
+     m.problems({**old, ("fluid-ng-spell", "0.1.0-fluidng1", "all"): 1},
+                {**old, ("fluid-ng-spell", "0.1.1-fluidng1", "all"): 1}, SERVICES), 0)
 case("new archive (2442): fluid-ng-2fa and the migrator may go up",
      m.problems(old, index(2442, **{**base, "fluid_ng_2fa": "0.9.5.3-fluidng1", "fluid_ng_migrer": "0.1.1-fluidng1"}),
                 SERVICES), 0)
@@ -78,6 +81,13 @@ case("C8: same bytes: nothing", m.same_version_other_bytes(vide_old, dict(vide_o
 case("C8: new version, new bytes: nothing",
      m.same_version_other_bytes(vide_old, {("zcs-ng-eas", "0.2.3-zcsng1", "all"): ("", "5" * 64, "")}), 0)
 case("C8: one package fewer: nothing", m.same_version_other_bytes(vide_old, {}), 0)
+
+# A suite's index only grows (GA 152): it keeps the zimbra-core of the earlier archive beside the new one.
+grown = {**index(2444), **index(2445)}
+case("archive_number: two zimbra-core in the index, the highest (2445)", [] if m.archive_number(grown) == "2445" else ["got %r" % m.archive_number(grown)], 0)
+case("archive_number: a number below 10 does not win by its text (2444, 999)", [] if m.archive_number({**index(2444), **index(999)}) == "2444" else ["bad"], 0)
+case("C7 on the grown index, the archive changing: nothing to refuse", m.problems(index(2444), grown, SERVICES), 0)
+case("archive_number: one unreadable version: None", [] if m.archive_number({("zimbra-core", "x", "amd64"): 1, **index(2445)}) is None else ["bad"], 0)
 
 print("\n%s" % ("all pass" if not failed else "%d case(s) FAIL" % failed))
 sys.exit(1 if failed else 0)

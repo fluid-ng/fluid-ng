@@ -1728,7 +1728,7 @@ attendu "upgrade après le fichier de réponses en échec : refus, l'étape redi
 GARDE="guard: safe state before install.sh"
 # The embedded text, and its code lines (every line but those whose first non-blank character is « # »): the latter
 # are those of the guard as written in English, 124 lines (the French one was 8c8b7015).
-GARDE_SHA256=d50ac4cd884fd6f4ac575ba93a4bbff0cfdcd8ab1b38b461cac84e69f79e936e
+GARDE_SHA256=8dca8f7ceac5996b264fd02930a8b81f3a5ca4c28fe4aa31891412ddaaa6a96f
 GARDE_CODE_SHA256=84aa5bf2a6d807e8a8b6e8b84a16cb3a92788c16dd9a8dd7da48e48b515bbf7e
 garde_texte() { sed -n "/^    cat <<'FLUID_NG_GUARD_EOF'\$/,/^FLUID_NG_GUARD_EOF\$/p" "$I" | sed '1d;$d'; }
 garde_somme() {
@@ -2921,7 +2921,7 @@ map "$fluidng_admin_net:$uri" $fluidng_classic_block {
 }
 EOF
 cat > /tmp/la-ngadmin <<'EOF'
-# Written by fluid-ng-installer: the bounds of zcs-ng-console.global.conf, in the administration port's server blocks. Do not edit: rerun the installer.
+# Written by fluid-ng-installer: the bounds of fluid-ng-console.global.conf, in the administration port's server blocks. Do not edit: rerun the installer.
 limit_req zone=fluidng_admin burst=300 nodelay;
 limit_req_status 429;
 limit_conn fluidng_admin_conn 100;
@@ -3024,12 +3024,12 @@ vrai "… rien de purgé par prepare-upgrade" -- bash -c \
 touch "$M/ordre"
 monde https-504 2
 n_g=$(wc -l < "$M/journal")
-attendu "upgrade d'une traite, HTTPS en 504 au premier contrôle" 0 "zcs-ng-2fa loaded by mailboxd" -- "$I" upgrade /essai/ga6.conf
+attendu "upgrade d'une traite, HTTPS en 504 au premier contrôle" 0 "fluid-ng-2fa loaded by mailboxd" -- "$I" upgrade /essai/ga6.conf
 vrai "… zimbra.service absente : upgrade ne pose rien, ne lève rien, ne démarre rien" -- bash -c \
   "s=\$(sed -n '/^== upgrade d.une traite, HTTPS en 504/,/^== /p' $OUT/sorties.log) && grep -qx 'zimbra.service: not in systemd, nothing to suspend' <<<\"\$s\" && ! grep -q '^zimbra\.service: \(skipped\|restored\|made active\)' <<<\"\$s\" && [ ! -e $ZDROPIN ] && [ ! -e $U/zimbra.service ] && ! tail -n +$((n_g + 1)) $M/journal | grep -q 'zimbra\.service'"
 section "upgrade d.une traite" > /tmp/obsu
 vrai "paquets obsolètes : freetype purgé, après la montée et avant configure (ses réglages, le résumé)" -- bash -c \
-  "grep -qx 'obsolete packages: zimbra-freetype-lib 2.6.3-$V87 purged' /tmp/obsu && a=\$(grep -n 'obsolete packages: zimbra-freetype-lib' /tmp/obsu | cut -d: -f1) && c=\$(grep -n '^setting: ' /tmp/obsu | head -n 1 | cut -d: -f1) && [ \"\$a\" -lt \"\$c\" ] && grep -A1 -- '- repository packages: ' /tmp/obsu | grep -q -- '- obsolete packages: ' && grep -A1 -- '- Recommends: ' /tmp/obsu | grep -q -- '- configure: ' && ! dpkg-query -W -f='\${db:Status-Abbrev}' zimbra-freetype-lib 2>/dev/null | grep -q '^.i'"
+  "grep -qx 'obsolete packages: zimbra-freetype-lib 2.6.3-$V87 purged' /tmp/obsu && a=\$(grep -n 'obsolete packages: zimbra-freetype-lib' /tmp/obsu | cut -d: -f1) && c=\$(grep -n '^setting: ' /tmp/obsu | head -n 1 | cut -d: -f1) && [ \"\$a\" -lt \"\$c\" ] && grep -A1 -- '- repository packages: ' /tmp/obsu | grep -q -- '- obsolete packages: ' && grep -A1 -- '- Recommends: ' /tmp/obsu | grep -q -- '- empty packages of transition: ' && grep -A1 -- '- empty packages of transition: ' /tmp/obsu | grep -q -- '- configure: ' && ! dpkg-query -W -f='\${db:Status-Abbrev}' zimbra-freetype-lib 2>/dev/null | grep -q '^.i'"
 vrai "… libpng : dpkg refuse la purge (prerm en échec), une ALERT, la sélection remise à install" -- bash -c \
   "grep -q 'ALERT obsolete packages: zimbra-libpng-lib 1.6.23-$V87 kept, dpkg refused the purge' /tmp/obsu && dpkg-query -W -f='\${db:Status-Abbrev}' zimbra-libpng-lib | grep -q '^ii'"
 vrai "… les gardés dits en ALERT, et le résumé : 1 purgé, 5 gardés" -- bash -c \

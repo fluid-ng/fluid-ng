@@ -9,12 +9,88 @@ version runs.
 Some fixes take over **upstream security fixes**; their details will be published later. Nothing here
 describes a flaw.
 
+## Upcoming
+
+- **The `X-Mailer` header of the messages Zimbra sends is "Fluid-NG", nothing else.** Zimbra wrote "X-Mailer: Zimbra <exact version> (<client>)": the exact
+  version of the server and the name of the client went to every recipient. The header is now exactly `X-Mailer: Fluid-NG`, with no version and no client name,
+  whatever the client (the front webmail, the classic client, SOAP); a message submitted over SMTP keeps the header its client wrote. The setting
+  `zimbraSmtpSendAddMailer` keeps its meaning: `FALSE` writes no header. Fix in `zm-mailbox` (source series, patch 0089); no setting to change.
+- **The address of the user no longer goes to the recipients.** Zimbra wrote "X-Originating-IP: [<address of the connection>]" into every message sent.
+  At the update (or the first installation), the installer sets the global setting `zimbraSmtpSendAddOriginatingIP` to `FALSE`, **once**: it does so only
+  if the value is still Zimbra's (`TRUE`), lays a mark, and does not look at it again. The address stays in the server logs. This setting is global only (no
+  choice per domain). **For the administrator who wants the former behaviour**: the check box of the global settings of the administration console
+  that adds the originating IP address to the messages, or `zmprov mcf zimbraSmtpSendAddOriginatingIP TRUE`; that choice is kept at the following updates.
+- **Settings of the mail filter configuration are checked when written.** `zimbraMtaMyNetworks` (IPv4 or IPv6 networks with their prefix, separated by
+  blanks) and `zimbraSpamSubjectTag` (a plain text) are checked when the administrator writes them: a value that does not have the expected form is refused at
+  the write. A value already set is not read again; a setting can still be cleared.
+- **An external virtual account sends only from its own mailbox**; a request to send from another mailbox is refused (`PERM_DENIED`), nothing is sent or
+  saved. Ordinary sending is not touched.
+- **The classic client isolates the invisible frame it uses to read the HTML of a message** (opening, reply, quote, forward): that frame runs no script and no
+  plug-in; the message is read as before.
+- **The four watches of `zmauditswatch` report through their alert mail and their thresholds**, without a command.
+- **A package update by hand leaves the configuration of the server alone.** The package `zimbra-common-mbox-conf` delivers Zimbra's 69-byte
+  skeleton as `localconfig.xml.production`, not as `localconfig.xml`: an `apt-get install ./x.deb` or a `dpkg -i` of the package over a running server
+  keeps the real configuration. Its `preinst` sets the machine's file aside and its
+  `postinst` puts it back (owner, mode and link kept), or creates it from the skeleton on a first installation. An existing file is never replaced. The
+  route of the GA (`fluid-ng-installer full-upgrade`) stays the only supported way to update. Fix in `zm-mailbox` (source series, patch 0092).
+- **The library that cleans the HTML of the messages moves from Zimbra's 20190610.7z build to the upstream release 20261110.1** (Maven Central). The package
+  `zimbra-mbox-store-libs` installs it under its version name and declares `Breaks: zimbra-common-core-jar` older than the one of the same delivery, so that
+  apt cannot install the library and keep an older `zimbrastore.jar`, which could not display HTML messages with it. Fix in `zm-mailbox` (source series,
+  patches 0093 to 0095), in a new source series `zm-zcs-lib` (0001, 0002) and in `zm-pkg-tool` (0003, a package can declare `Breaks`).
+- **Local configuration setting `zimbra_strict_unclosed_comment_tag` set to `false`**: the plain text of a tag that cannot be written safely is left out for
+  every tag, and the rest of the message is kept; the list `zimbra_skip_tags_with_unclosed_cdata` is no longer read. The default (`true`) is unchanged.
+- **Sending limits: the module `fluid-ng-limites`** (Zimbra's cbpolicyd, quotas per account and per domain) is switched on or off with one command
+  (`fluid-ng-limites-config`). A fresh installation switches it on at the first `configure`; an update never switches it on. Behind it: a sending-limit refusal has
+  its own error code and message in the clients (`zm-mailbox` 0096, `zm-ajax` 0003), the recipient list no longer calls the policy service (`zm-mta` 0001),
+  a silent service defers only the authenticated sessions (`zm-mta` 0002, `zm-ldap-utilities` 0012), cbpolicyd listens on 127.0.0.1 only (`zm-mta` 0003),
+  `zmpostconf` accepts the classes of the policy service (`zm-core-utils` 0039), and `zmconfigd` forgets a service taken out of LDAP (`zm-jython` 0001).
+  The cbpolicyd package no longer ships its PHP web interface, and its Perl components are brought up to date (Net::Server 2.014, Cache::FastMmap 1.67,
+  TimeDate 2.36, Mail::SPF 3.20261105).
+- **Before an update, the installer reads `smtpd_restriction_classes`.** When cbpolicyd is on and the setting holds classes of the administrator, the installer
+  refuses an archive whose `zmconfigd.cf` rewrites the whole setting (those classes would be lost), and signals the other archives with an ALERT. The
+  generation of `configure` moves (generation 6). From GA 153, the update takes the full route (the archive changes), whose own `configure` records generation 6: nothing to run first. A later services-only GA would ask for `configure` first only on a server that has not run this one.
+- **The version of the web client package ends with the number of the archive** (`zm-web-client` 0027), so that a rebuilt archive never gives the same name and version with other bytes.
+- **fluid-ng-front 0.12.0 (webmail)**: Thunderbird's autoconfiguration can be served (`autoconfig.<domain>`); a contact card can be dropped onto an address book and the buttons of the card forms stay on the screen; the webmail reads the hook points of the core's plugins; the rendering of the reading is moved into a package of its own.
+- **fluid-ng-admin 0.16.0 (console)**: the Let's Encrypt certificate can carry `autoconfig.<domain>`; an account outside the rights of a delegated administrator answers as an absent account.
+- **fluid-ng-gateway 0.6.1**: the rendering of the reading is moved into a package of its own (no visible change).
+- **The setting that keeps the address of the user out of the messages now takes effect at once.** The installer set `zimbraSmtpSendAddOriginatingIP` to `FALSE` in the directory, but the mail service kept the value it had read and went on writing `X-Originating-IP` until its cache of the configuration was flushed (seen on a server updated by GA 153: the directory said `FALSE`, the service `TRUE`, 53 minutes later). The installer now flushes that cache after the setting (`zmprov fc config`) and reads the value as the mail service reads it; it lays its mark only when that value is `FALSE`, and says the way out otherwise. **A server already updated by GA 153 and staying on it**: run `zmprov fc config` as `zimbra` once (the update to GA 154 restarts the mail service, which then reads the directory).
+- **The test key `APT_KEY` can be used with the archive as a folder** (no `ARCHIVE` in the answers), which is how the kit is laid. The installer refused it, because `MANIFEST.sha256` checks the key file of the folder; it now leaves the folder as it is, checked whole, and runs `install.sh` from a copy of the tree made of links, in which the key files are the test key's. Tests only; the line « test key APT_KEY=… » is still said.
+
+## GA 152 — build `18a5341`, 2026-12-21
+
+A GA on a **new Zimbra archive: 2445** (the GA 149, 150 and 151 were on 2444). Zimbra stays at 10.1.21.
+
+- **Archive 2445.** `/opt/zimbra/.fluidng-version` is read first (`.zcsng-version`, the same line, stays beside it), and "About" shows
+  `10.1.21_GA_2445`; the build names say `fluid-ng` (build host `build.fluid-ng.invalid`, images `fluid-ng-build-<series>`); the installer writes
+  `sources.list.d/fluid-ng.sources`, `preferences.d/fluid-ng` and `keyrings/fluid-ng-apt.asc` and removes the `zcs-ng` ones; the archive carries the key
+  under both names (`util/fluid-ng-apt.asc`, `util/zcs-ng-apt.asc`). The 24 packages of the archive carry the revision **`+zcsng2`**: eleven of them
+  (`zimbra-common-core-libs`, the three `zimbra-common-mbox-conf-*` (`-attrs`, `-msgs`, `-rights`), `-mbox-docs`, `-mbox-native-lib`, `zimbra-mbox-admin-console-war`, `zimbra-mbox-conf`,
+  `-mbox-store-libs`, `zimbra-mbox-webclient-war` and `zimbra-timezone-data`) changed their content (ten by their build marks only, the webmail client by its
+  text) under an unchanged upstream version, and the revision of a build goes up in that case: the full route of the installer puts the 24 back in place.
+  The third-party packages that are not rebuilt keep their `+zcsng1`: same version, same bytes (the assembler lets a package keep its old revision only if
+  the very same bytes are already published).
+- **Services.** `fluid-ng-front` **0.10.1 → 0.11.0** (webmail), `fluid-ng-admin` **0.14.1 → 0.15.0** (console), `fluid-ng-gateway` **0.5.2 → 0.6.0**
+  (gateway), revision `fluidng1`, Go 1.27.5, built from the code of `fluid-ng/modules`; `fluid-ng-eas` stays at **0.2.5** (its binary is the same);
+  each keeps its empty transition package `zcs-ng-<module>` at the new version. `fluid-ng-spell` **0.2.4 → 0.2.5** joins the services route of `full-upgrade`.
+- **Modules.** `fluid-ng-convert` **0.3.0 → 0.3.1** (the extension's class is `com.fluid_ng.convert`; the former class stays and extends it, and the LDAP value
+  `zimbraMimeHandlerClass` does not change: the switch comes two GAs later), `fluid-ng-2fa` **0.9.5.5 → 0.9.5.6**, `fluid-ng-migrer` **0.1.1 → 0.1.2**,
+  `fluid-ng-office` **0.2.0 → 0.2.1**, `fluid-ng-office-ds` **10.0.0.169.1 → 10.0.0.169.2**, `zimbra-onlyoffice` in revision `zcsng6`, and the keyring
+  `fluid-ng-archive-keyring` (the new name of the repository's key package; it is published in the repository for the sources that name it with `Signed-By`, and the
+  installer does not install it: an installation or an upgrade keeps the key at `/etc/apt/keyrings/fluid-ng-apt.asc`, taken from the archive).
+- **Installer.** Run without an argument in a terminal, `fluid-ng-installer` asks its questions on screens (whiptail): the answers file, the check of the
+  machine, the name of the server and the mail domain, the modules, the firewall, a summary, then the installation with its progress; every screen ends in
+  the answers file and every command stays available. Without a terminal it prints its usage, as before.
+- **Webmail 0.11.0 and console 0.15.0.** A 401 carries its challenge (`WWW-Authenticate`); a read refused for its size or type no longer speaks of a content it
+  does not have; an HTML part without a charset is read as UTF-8 when its bytes are; links with a space keep their address; "Send again" replaces "Edit as new";
+  files can be renamed and duplicated; one-key shortcuts can be turned off (Settings › General); a delegated domain administrator opens, tunes and closes the MCP
+  door of the domains the server lets them manage; the Apple profiles can carry CalDAV and CardDAV (`dav=`).
+
 ## GA 151 — build `50f2522`, 2026-12-21
 
 A GA of the services and of the installer: the Zimbra archive stays at **2444**, the one from GA 149 and GA 150.
 
 - **Services.** `fluid-ng-front` **0.10.0 → 0.10.1** (webmail), `fluid-ng-admin` **0.14.0 → 0.14.1** (console), `fluid-ng-eas` **0.2.4 → 0.2.5** (ActiveSync)
-  and `fluid-ng-gateway` **0.5.1 → 0.5.2** (gateway), revision `fluidng1`, Go 1.27.5, built from the public commit `a92f0c4a` of the modules;
+  and `fluid-ng-gateway` **0.5.1 → 0.5.2** (gateway), revision `fluidng1`, Go 1.27.5, built from the code of `fluid-ng/modules` at the tag `ga151`;
   each keeps its empty transition package `zcs-ng-<module>`, with an exact `Pre-Depends`, at the new version. The gateway names its
   command `fluid-ng-gateway` in its binary and sends the two header names of the new scheme (`Fluid-Ng-…` and the former `Zcs-Ng-Token-Expires`, with the same value);
   the webmail's tab names follow the new name; the ActiveSync binary is the same as before, its package carries the translated texts.

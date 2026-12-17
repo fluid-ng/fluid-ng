@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 11:00:00 +0100
+Subject: [PATCH] zimbra-core: the package carries
+ zmconfigd/fluidng_policy_sasl.cf
+
+zmconfigd reads the definition of the class of the policy service from
+conf/zmconfigd/fluidng_policy_sasl.cf (zm-mta's zmconfigd directory); the file is
+copied into the package with the others of that directory.
+---
+ instructions/bundling-scripts/zimbra-core.sh | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/instructions/bundling-scripts/zimbra-core.sh b/instructions/bundling-scripts/zimbra-core.sh
+index 0d8508244..3bf96bc71 100755
+--- a/instructions/bundling-scripts/zimbra-core.sh
++++ b/instructions/bundling-scripts/zimbra-core.sh
+@@ -627,6 +627,7 @@ main()
+    Copy ${repoDir}/zm-mta/zmconfigd/smtpd_relay_restrictions.cf                                     ${repoDir}/zm-build/${currentPackage}/opt/zimbra/conf/zmconfigd/smtpd_relay_restrictions.cf
+    Copy ${repoDir}/zm-mta/zmconfigd/smtpd_sender_login_maps.cf                                      ${repoDir}/zm-build/${currentPackage}/opt/zimbra/conf/zmconfigd/smtpd_sender_login_maps.cf
+    Copy ${repoDir}/zm-mta/zmconfigd/smtpd_sender_restrictions.cf                                    ${repoDir}/zm-build/${currentPackage}/opt/zimbra/conf/zmconfigd/smtpd_sender_restrictions.cf
++   Copy ${repoDir}/zm-mta/zmconfigd/fluidng_policy_sasl.cf                                          ${repoDir}/zm-build/${currentPackage}/opt/zimbra/conf/zmconfigd/fluidng_policy_sasl.cf
+ 
+    Cpy2 ${repoDir}/junixsocket/junixsocket-native/build/junixsocket-native-*.nar                    ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/
+    Cpy2 ${repoDir}/junixsocket/junixsocket-native/build/libjunixsocket-native-*.so                  ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/

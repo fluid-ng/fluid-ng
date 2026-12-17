@@ -1,0 +1,19 @@
+Package: fluid-ng-limites
+Version: {version}
+Architecture: all
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Depends: zimbra-mta, sqlite3
+Section: mail
+Priority: optional
+Description: limites d'envoi du serveur de courrier (Fluid-NG)
+ Module du serveur de courrier : il met en service cbpolicyd, le moteur de
+ politiques livré par Zimbra, pour limiter le nombre de destinataires par
+ heure et par jour, par compte et par domaine. Le courrier qui dépasse sa
+ limite est différé (451), jamais perdu.
+ Une première installation du paquet n'active rien : c'est
+ fluid-ng-limites-config install qui démarre le service, attend sa réponse,
+ puis branche Postfix. fluid-ng-limites-config remove fait le chemin inverse ;
+ la base, les politiques et les compteurs restent.
+ Une mise à jour rejoue l'installation d'un module actif, sans rien changer
+ à ses limites.

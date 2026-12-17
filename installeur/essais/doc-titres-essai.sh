@@ -12,7 +12,8 @@
 #       of lines (the translation touched no command);
 #   D10 the docs name the files, units and tables the installer writes now, not those of before the renaming
 #       (the *_OLD constants of the installer), in the docs of the installer (both languages) and the answers example;
-#   D5  every docs/X.md cited by a file of installeur/ exists (docs/ or docs/fr/).
+#   D5  every docs/X.md cited by a file of installeur/ exists (docs/ or docs/fr/);
+#   D11 the docs write ALERT, as the installer prints it, not ALERTE (the common word "alerte" stays in the French sentences).
 # A cited title matches a heading when equal, or when the heading continues after it with " : ", ": ", ", " or " (" (the
 # heading says more than the citation). A paragraph that opens with a bold title ("**Title.** text") counts as a
 # heading for the citations (not for D4). Backticks and extra spaces are ignored.
@@ -162,12 +163,16 @@ for doc, who in sorted(mentioned.items()):
     check(exists, "D5 %s: cited by %s, does not exist" % (doc, ', '.join(sorted(who)[:3])))
 
 # D3/D4: the French twins
+# Three French docs have their English original elsewhere than in docs/ (the repository's own files, the Ansible role's README).
+ENGLISH_ORIGINAL = {'CHANGELOG.md': 'CHANGELOG.md', 'SECURITY.md': 'SECURITY.md', 'installeur-ansible.md': 'installeur/ansible/README.md'}
 frdir = os.path.join(root, 'docs', 'fr')
 if os.path.isdir(frdir):
     for f in sorted(os.listdir(frdir)):
         if not f.endswith('.md'):
             continue
         en = titles('docs/' + f)
+        if en is None and f in ENGLISH_ORIGINAL:
+            en = titles(ENGLISH_ORIGINAL[f])
         fr = titles('docs/fr/' + f)
         check(en is not None, "D3 docs/fr/%s: docs/%s does not exist" % (f, f))
         if en is None:
@@ -232,6 +237,8 @@ for d in ('docs', 'docs/fr'):
                 check(base not in twins or d == 'docs/fr', "%s: %s is said to be in French, but docs/%s is English" % (where, base, base))
 
 # D7: every installeur/... path quoted by a doc (docs/ and docs/fr/) exists in the tree
+# but the paths the docs quote as the NAME OF BEFORE the renaming (the table of the old names, D10): they do not exist any more.
+FORMER_PATHS = {'installeur/ansible/zcs-ng.yml'}
 for d in ('docs', 'docs/fr'):
     dd = os.path.join(root, d)
     if not os.path.isdir(dd):
@@ -248,6 +255,8 @@ for d in ('docs', 'docs/fr'):
             if t in seen:
                 continue
             seen.add(t)
+            if t in FORMER_PATHS:
+                continue
             check(os.path.exists(os.path.join(root, t)), "D7 %s/%s: path %s does not exist" % (d, f, t))
 
 # D8: the code blocks of docs/X.md and docs/fr/X.md are the same but for comments and <placeholders> (the translation touched no command)
@@ -280,6 +289,8 @@ if os.path.isdir(frdir):
         if not f.endswith('.md'):
             continue
         pe = os.path.join(root, 'docs', f)
+        if not os.path.isfile(pe) and f in ENGLISH_ORIGINAL:
+            pe = os.path.join(root, ENGLISH_ORIGINAL[f])
         pf = os.path.join(root, 'docs', 'fr', f)
         if not os.path.isfile(pe):
             continue
@@ -298,6 +309,18 @@ if os.path.isdir(frdir):
                 i = diff[0]
                 msg += " (%d lines differ, first: %r / %r)" % (len(diff), (le[i] if i < len(le) else '').rstrip()[:70], (lf[i] if i < len(lf) else '').rstrip()[:70])
             check(same, msg)
+
+# D11: the docs, in both languages, write ALERT where they name what the installer prints (its messages are English,
+# "ALERT firewall: ..."); the common word "alerte" stays in the French sentences. The CHANGELOG keeps its past entries as they were.
+for dirpath, dirnames, filenames in os.walk(os.path.join(root, 'docs')):
+    dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+    for f in sorted(filenames):
+        if not f.endswith('.md') or f in SKIP_FILES:
+            continue
+        p = os.path.join(dirpath, f)
+        with open(p, encoding='utf-8') as fh:
+            n = len(re.findall(r'\bALERTE\b', fh.read()))
+        check(n == 0, "D11 %s: %d times ALERTE, the installer prints ALERT" % (os.path.relpath(p, root), n))
 
 # D10: the docs say the names the installer writes now, not those of before the renaming (the *_OLD constants of the
 # installer): a line that talks of the renaming may name them

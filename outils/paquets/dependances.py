@@ -2,7 +2,7 @@
 """Every zimbra-* Depends of the recipes' debian/control, met by a recipe of build-order at its version, without
 building anything.
 
-    python3 -I outils/paquets/dependances.py --image zcsng-tiers:jammy-def --recettes <dir> [--rapport dep.json]
+    python3 -I outils/paquets/dependances.py --image fluid-ng-tiers:jammy-def --recettes <dir> [--rapport dep.json]
 
 The recipes are those of build-order, read by chaine.order. One container of <image>, without network, runs
 dependances-conteneur.py over all of them: the version each recipe builds (its debian/changelog, the stub's tokens

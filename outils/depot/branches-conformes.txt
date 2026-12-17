@@ -1,0 +1,3 @@
+# Branches that a review found CONFORME, and where they stand against the line of the GA (docs/fabrication.md, step 0c).
+# <branch> | joined | taken | set aside [| commit of the line, or the reason in writing]
+# The branches of the open-source repository are fetched as os/<branch>.

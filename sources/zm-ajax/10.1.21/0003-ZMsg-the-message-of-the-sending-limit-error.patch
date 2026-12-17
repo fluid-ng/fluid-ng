@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 06:00:00 +0100
+Subject: [PATCH] ZMsg: the message of the sending-limit error
+
+The text of mail.SEND_ABORTED_SENDING_LIMIT (zm-mailbox 0096), in English (the
+text of every language without its own) and in French.
+---
+ WebRoot/messages/ZMsg.properties    | 1 +
+ WebRoot/messages/ZMsg_fr.properties | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/WebRoot/messages/ZMsg.properties b/WebRoot/messages/ZMsg.properties
+index 78f93d47..bcbdbbcc 100644
+--- a/WebRoot/messages/ZMsg.properties
++++ b/WebRoot/messages/ZMsg.properties
+@@ -109,6 +109,7 @@ mail.MAIL_UNABLE_TO_IMPORT_APPOINTMENTS = Unable to import. The chosen file may
+ mail.MAIL_UNABLE_TO_IMPORT_CONTACTS = Unable to import. The chosen file may be invalid.
+ mail.SEND_FAILURE = Could not send message: {0}
+ mail.SEND_ABORTED_ADDRESS_FAILURE = Could not send message due to invalid address(es)
++mail.SEND_ABORTED_SENDING_LIMIT = Sending limit reached: the message was not sent. Try again later.
+ mail.TOO_MANY_TAGS = A tag could not be created because you have exceeded the limit.
+ mail.EXPORT_PERIOD_NOT_SPECIFIED = Start and End date must be set.
+ mail.EXPORT_PERIOD_TOO_LONG = Export period must be {0} days or less.
+diff --git a/WebRoot/messages/ZMsg_fr.properties b/WebRoot/messages/ZMsg_fr.properties
+index e412dd28..9dc40d5e 100644
+--- a/WebRoot/messages/ZMsg_fr.properties
++++ b/WebRoot/messages/ZMsg_fr.properties
+@@ -109,6 +109,7 @@ mail.MAIL_UNABLE_TO_IMPORT_APPOINTMENTS = Importation impossible\u00a0: avez-vou
+ mail.MAIL_UNABLE_TO_IMPORT_CONTACTS = Importation impossible\u00a0: avez-vous s\u00e9lectionn\u00e9 le fichier correct\u00a0?
+ mail.SEND_FAILURE = Impossible d\u2019envoyer le mail\u00a0: {0}
+ mail.SEND_ABORTED_ADDRESS_FAILURE = Impossible d\u2019envoyer ce mail \u00e0 cause d\u2019une adresse incorrecte
++mail.SEND_ABORTED_SENDING_LIMIT = Limite d\u2019envoi atteinte\u00a0: le message n\u2019est pas parti. R\u00e9essayez plus tard.
+ mail.TOO_MANY_TAGS = Aucun tag n\u2019a pu \u00eatre cr\u00e9\u00e9 car votre quota est d\u00e9pass\u00e9.
+ mail.EXPORT_PERIOD_NOT_SPECIFIED = Vous devez sp\u00e9cifier une date de d\u00e9but et de fin.
+ mail.EXPORT_PERIOD_TOO_LONG = La p\u00e9riode d\u2019exportation doit \u00eatre de {0} jours ou moins.
+-- 
+2.43.0
+

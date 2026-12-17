@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 7 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Packaging: the archive number ends the version of
+ zimbra-mbox-webclient-war
+
+The version of the package was the release and the time of the last commit
+of the directory (10.1.21.1796644800). That time does not move when the
+files of the package change from one archive to the next: a patch of ours to
+the language files, a precompiled page, the renamed jar of zm-ajax. The same
+version then carried other bytes, which apt takes for the same package.
+
+pkg-builder.pl now ends the version with the archive number, read from
+ZCSNG_BUILD_NO (the number zm-build is given): 10.1.21.1796644800.<n>. It is
+computed by the build, never written by hand, rises with the archive number
+and never goes back to the version without it. A missing or non-numeric value
+stops the build. No other package is touched: this script builds this package
+only.
+---
+ pkg-builder.pl | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/pkg-builder.pl b/pkg-builder.pl
+index 464cf23fc1..55e7c24af2 100755
+--- a/pkg-builder.pl
++++ b/pkg-builder.pl
+@@ -271,6 +271,17 @@ sub make_package($)
+ 
+    $pkg_info->{_version_ts} = $pkg_info->{version} . ( $timestamp ? ( "." . $timestamp ) : "" );
+ 
++   # zcs-ng: the number of the archive (ZCSNG_BUILD_NO, the GA number zm-build is given) is the last
++   # component of the upstream version: <release>.<commit time>.<archive number>. The commit time alone
++   # does not move when the packaged files change from one archive to the next (a patch of ours to a
++   # language file, a precompiled page): the same version would then carry other bytes. Computed here
++   # from the environment of the build, never written by hand; it rises with the archive number and
++   # never goes back to the version without it. A missing or non-numeric value stops the build.
++   my $zcsng_no = $ENV{ZCSNG_BUILD_NO};
++   Die("ZCSNG_BUILD_NO absent or not a number: the version of $pkg_name needs the archive number")
++      if ( !defined $zcsng_no || $zcsng_no !~ /^[0-9]+\z/ );
++   $pkg_info->{_version_ts} .= "." . $zcsng_no;
++
+    my @cmd = (
+       "../zm-pkg-tool/pkg-build.pl",
+       "--out-type=binary",

@@ -328,7 +328,7 @@ vrai "… le pare-feu en place avant le relais" -- grep -qxF "ds-config : pare-f
 vrai "… ses règles : 443 aux seuls clients, en IPv4 et en IPv6, puis 443 et 8000 fermés" -- bash -c "f=/etc/fluid-ng/pare-feu.nft
 grep -qxF '		ip saddr { 192.0.2.10, 198.51.100.0/24 } tcp dport 443 accept' \$f && grep -qxF '		ip6 saddr { 2001:db8::10 } tcp dport 443 accept' \$f \
   && grep -qxF '		tcp dport { 443, 8000 } counter drop' \$f && nft list table inet fluid_ng | grep -qE 'ip6 saddr (\{ )?2001:db8::10( \})? tcp dport 443 accept'"
-vrai "… l'unité du pare-feu dit le relais" -- grep -qxF "Description=zcs-ng: OnlyOffice relay (443) reserved for the mail servers" /etc/systemd/system/fluid-ng-pare-feu.service
+vrai "… l'unité du pare-feu dit le relais" -- grep -qxF "Description=fluid-ng: OnlyOffice relay (443) reserved for the mail servers" /etc/systemd/system/fluid-ng-pare-feu.service
 vrai "… les sorties du Document Server : le drop-in, à root en 0644" -- test "$(stat -c '%a %U' "$DROPIN")" = '644 root'
 vrai "… son contenu, mot pour mot" -- cmp -s "$DROPIN" <(dropin_attendu 192.0.2.10 198.51.100.0/24 2001:db8::10)
 vrai "… rien d'autre dans son répertoire (pas de fichier temporaire laissé)" -- test "$(ls -A "${DROPIN%/*}")" = fluid-ng-egress.conf
@@ -441,9 +441,16 @@ HTTP=$!
 for i in $(seq 1 50); do curl -fs -o /dev/null http://127.0.0.1:8099/dists/jammy/InRelease && break; sleep 0.1; done
 bureau notre-depot "APT_REPOSITORY=zcs-ng" "APT_URI=http://127.0.0.1:8099/"
 attendu "check, APT_REPOSITORY=fluid-ng : l'index joint" 0 "apt repository: fluid-ng, http://127\.0\.0\.1:8099$" -- "$I" check /essai/notre-depot.conf
+# The source, the pin and the key under their names of before, as an office machine set up before has them.
+KO=/etc/apt/keyrings/zcs-ng-apt.asc; SRCO=/etc/apt/sources.list.d/zcs-ng.sources; PINO=/etc/apt/preferences.d/zcs-ng
+mkdir -p /etc/apt/keyrings; echo avant > $KO
+printf 'Types: deb\nURIs: http://127.0.0.1:8099\nSuites: jammy\nComponents: main\nSigned-By: %s\n' $KO > $SRCO
+printf 'Package: zimbra-* zcs-ng-*\nPin: origin 127.0.0.1\nPin-Priority: 1001\n' > $PINO
 attendu "install, APT_REPOSITORY=zcs-ng (l'ancien nom) : index non signé, arrêt" 1 "apt repository: apt does not use http://127\.0\.0\.1:8099 \(jammy/main\)" -- \
   "$I" install /essai/notre-depot.conf
-K=/etc/apt/keyrings/zcs-ng-apt.asc; SRC=/etc/apt/sources.list.d/zcs-ng.sources; PIN=/etc/apt/preferences.d/zcs-ng
+K=/etc/apt/keyrings/fluid-ng-apt.asc; SRC=/etc/apt/sources.list.d/fluid-ng.sources; PIN=/etc/apt/preferences.d/fluid-ng
+vrai "… la source, le pin et la clé d'avant retirés dans le même passage, dits" -- bash -c \
+  "[ ! -e $KO ] && [ ! -e $SRCO ] && [ ! -e $PINO ] && sed -n '/^== install, APT_REPOSITORY=zcs-ng/,/^== /p' $OUT/sorties.log | grep -qF 'apt repository: $SRCO removed'"
 vrai "… notre clé écrite telle que l'installeur la porte, à root en 0644" -- bash -c \
   "sed -n '/^office_apt_key() {/,/^}/p' $I | sed -n '/^-----BEGIN PGP/,/^-----END PGP/p' | cmp -s - $K && [ \"\$(stat -c '%a %U' $K $SRC $PIN | sort -u)\" = '644 root' ]"
 vrai "… la source : notre adresse, la série, signée par notre clé" -- bash -c \

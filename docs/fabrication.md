@@ -461,6 +461,63 @@ the maintainer for CVEs of this kind (11-12).
 - A third-party component that changes enforces a new archive (2442): the upgrade does not enter GA 142, which keeps
   archive 2441.
 
+Patch 0128: `zimbra-cluebringer` does not ship `webui/`. The package ships the daemon, `cbpadmin`, the libraries, the
+database schemas, the contrib scripts and the docs.
+- The content of the package changes, so its iteration moves from `1zimbra8.7b2` to `1zimbra8.7b3` (changelog, `Release` of the
+  spec): C8 (`meme_archive.py`) refuses the same name and version with other bytes. The name of Zimbra's source package in the
+  Makefile (`...-1zimbra8.7b2.22.04.tar.xz`) is the pinned source: it does not move.
+- Test: `outils/paquets/essais/cluebringer-sans-webui.sh` runs the install step of `debian/rules` on the pinned source, and
+  checks the versions of the changelog and of the spec. Lot C plays the upgrade from the old package.
+- The recipe tree is `4fbd89304207a26be082c89ce74a7de0ae1b4e91`.
+
+Patch 0129 moves perl-net-server (the server engine of cbpolicyd and of amavisd) from 2.009 to 2.014 (2023-03-14). The
+runtime prerequisites are core modules only (`File::Temp`, `IO::Socket`, `POSIX`, `Socket`, `Time::HiRes`). It is held at 2.014.
+- The source is pinned in `fichiers.json` (CHECKSUMS of RHANDOM, signed by PAUSE, and MetaCPAN; the URL does not change).
+- Test: `outils/paquets/essais/net-server-ecoute.sh` (version, pin, the test suite of 2.014, and a PreFork server started the
+  way cbpolicyd does it, in a container without IPv6).
+- The recipe tree is `a69256934f8ddae2c204cc9e1b360eb1f5cde9ee`.
+
+Patch 0130 moves perl-cache-fastmmap (the cache shared by the processes of cbpolicyd) from 1.43 to 1.67 (2026-12-03). The
+options that cbpolicyd uses (`raw_values`, `unlink_on_exit`, `init_file`, `expire_time`) are read by 1.67, and the share file keeps
+its format.
+- `t/2.t` and `t/23.t` load Test::Deep, which the chain image does not have: they are left out of `dh_auto_test` by a list named in
+  `debian/rules` (as for URI, 0094); the other 25 test files run.
+- The source is pinned in `fichiers.json` (CHECKSUMS of ROBM, signed by PAUSE, and MetaCPAN; the URL does not change).
+- Test: `outils/paquets/essais/cache-fastmmap.sh` (version, pin, the package the chain built, three processes sharing a file with
+  the options of cbpolicyd, and the whole test suite with Test::Deep from the Ubuntu archive, in a throwaway container).
+- The recipe tree is `f45bdc41de9c58ec0b00b409cdbee5a08c5da5c8`.
+
+Patch 0131 moves perl-timedate (Date::Parse, Date::Format, Time::Zone) from 2.30 to 2.36 (2026-12-08, published by ATOOMIC: the URL
+moves to the maintainer's author directory). 2.36 carries the fix published as GHSA-978p-9q5g-2633. The runtime prerequisite is `Carp` (core).
+Its dependents are zimbra-cluebringer, zimbra-perl-mailtools, zimbra-perl-swatchdog and the sample scripts of zm-core-utils.
+- The recipe carries no patch any more: the two changes of Zimbra's patch of the test files (`t/date.t`, `t/getdate.t`) are in 2.36, so
+  `patches/timedate.patch`, `debian/patches`, the `Patch0` of the spec and the lines of the Makefile that copied them go.
+- A date with a two-digit year is read with the windowing of 2.36 (`1/2/70` is 1970); the dates of mail and of ISO 8601 give the same as
+  with 2.30.
+- The source is pinned in `fichiers.json` (CHECKSUMS of ATOOMIC, signed by PAUSE, and MetaCPAN).
+- Test: `outils/paquets/essais/timedate.sh` (version, pin, no patch, the package the chain built, the dates of mail and of ISO 8601
+  compared with 2.30, and a zone name that is the path of a FIFO).
+- The recipe tree is `f41b6120580bf57158d3b33a13a93c6bb8565194`.
+
+Patch 0132 moves perl-mail-spf (loaded by the CheckSPF module of cbpolicyd) from 2.9.0 to 3.20261105 (2026-11-05, published by
+MBRADSHAW: the URL moves to the maintainer's author directory, and the tarball name has no `v`). SpamAssassin
+(zimbra-perl-mail-spamassassin) depends on this package too.
+- The source is built with `Makefile.PL`: the recipe installs no Module::Build (the line of `pkgadd` goes). The manual pages land where
+  `INSTALLSITEMAN3DIR` puts them, so `debian/rules` and the spec move none; those of `spfd` and `spfquery`, which are not shipped, are not
+  packaged. The runtime prerequisites are `Error`, `Net::DNS`, `NetAddr::IP` and `URI::Escape` (>= 1.13), with core modules. The package
+  keeps `zimbra-perl-net-dns-resolver-programmable` among its dependencies, as before.
+- The source is pinned in `fichiers.json` (CHECKSUMS of MBRADSHAW, signed by PAUSE, and MetaCPAN).
+- Test: `outils/paquets/essais/mail-spf.sh` (version, pin, the package the chain built, real SPF evaluations with the modules of the chain,
+  the CheckSPF module of cbpolicyd loaded with it, and the test suite of the tarball) and
+  `outils/paquets/essais/mail-spf-spamassassin.sh` (SpamAssassin of the chain gives SPF_PASS and SPF_FAIL with it, as with 2.9.0).
+
+Patch 0133 goes with 0129: the recipe of perl-net-server applied a patch made for the tests of 2.009 (`t/SSLEAY_test.t`,
+`t/SSL_test.t`), which does not apply to 2.014 (the tests of 2.014 skip on their own). The patch file goes, the series of the
+Debian package is empty and the spec has no `Patch0`/`%patch0` line. The tree of the recipes becomes
+`9ea883ee7d86d5d7d69b57dd2b55a8a1fd96b700`. The package built from it is checked by `outils/paquets/essais/net-server-ecoute.sh`
+(recipe without patch).
+- The recipe tree is `cd93a9a6466b969cc7599482720dcbe120222ab2`.
+
 zm-build 0023 removes Zimbra's GraphQL extension, which Fluid-NG does not use.
 - zm-gql is no longer cloned, built or delivered (`FOSS_repo_list.pl`, `FOSS_staging_list.pl`, `zimbra-store.sh`):
   `zimbra-store` no longer carries `lib/ext/zm-gql`, and `/service/extension/graphql` has no extension behind it any
@@ -727,7 +784,7 @@ replaces anything.** What upstream rewrites is kept apart and reported once.
 
 | Tool | What it holds | What it refuses |
 |---|---|---|
-| `git.py` | the 188 public repositories of the `Zimbra` organisation, forks included, all branches and tags; with `--isoles`, the repositories outside the organisation that the build needs (`nviennot/nginx-tcp-keepalive`; `kohlschutter/junixsocket`, the only build repository outside Zimbra, remote `gh-ks`) | a rewritten branch or a moved tag: ours stays, upstream's goes under `refs/zcsng/rejete/<pass>/`; an owner or a name that is not a simple name |
+| `git.py` | the 188 public repositories of the `Zimbra` organisation, forks included, all branches and tags; with `--isoles`, the repositories outside the organisation that the build needs (`nviennot/nginx-tcp-keepalive`; `kohlschutter/junixsocket`, the only build repository outside Zimbra, remote `gh-ks`) | a rewritten branch or a moved tag: ours stays, upstream's goes under `refs/fluid-ng/rejete/<pass>/` (`refs/zcsng/rejete/<pass>/` before the renaming: those stay as published, and are read as well); an owner or a name that is not a simple name |
 | `apt.py` | the `87`, `1000`, `1010`, `onlyoffice-1010` repositories, for `jammy` and `noble`, binaries and sources; with `--index-seuls`, the signed indexes without any file of the pool (what C5 of `controler.py` reads) | an `InRelease` that is not signed by the pinned fingerprint, or that carries text outside the signed block; an index or a file whose fingerprint does not match; a path that leaves `pool/` |
 | `fichiers.py` | the isolated files of `fichiers.json`: bootstrap jars, OpenJDK, ClamAV database, Document Server, pinned sources of the recipes; a source taken from git is the tar archive of a commit, made from the git mirror (`--git`) | a file whose fingerprint changes; a missing commit |
 
@@ -776,12 +833,12 @@ Cloning many repositories at once can look like a robot to a site's protection: 
 copy that of a machine that has it), which we give to `construire-archives.sh`:
 
 ```sh
-ZCSNG_MIROIR_GIT=/srv/travail/miroir-git bash outils/conteneur/construire-archives.sh <fluid-ng checkout> <work dir> <build no> noble jammy
+FLUIDNG_MIROIR_GIT=/srv/travail/miroir-git bash outils/conteneur/construire-archives.sh <fluid-ng checkout> <work dir> <build no> noble jammy
 ```
 
-The preparation of the sources then clones from `$ZCSNG_MIROIR_GIT/Zimbra`. The directory is mounted read-only in the
+The preparation of the sources then clones from `$FLUIDNG_MIROIR_GIT/Zimbra`. The directory is mounted read-only in the
 container, where build.pl takes all the Zimbra repositories. `construire-zcs.sh` also redirects `gh-ks` (the only
-repository outside Zimbra, `kohlschutter/junixsocket`) to `$ZCSNG_MIROIR_GIT/kohlschutter`, and pins it to the commit of
+repository outside Zimbra, `kohlschutter/junixsocket`) to `$FLUIDNG_MIROIR_GIT/kohlschutter`, and pins it to the commit of
 the tag `junixsocket-parent-2.0.4` (`9c9cd39…`, 2014-11-30): the mirror must therefore contain
 `kohlschutter/junixsocket.git` (`git.py --isoles kohlschutter/junixsocket`), otherwise the build stops. A build then no
 longer needs the network for its git repositories — before this fix, junixsocket was cloned from GitHub at every build,
@@ -789,10 +846,10 @@ GA included.
 
 **The two series in parallel.** A build takes most of the memory of a machine of 8 to 12 GB: there,
 `construire-archives.sh` builds the distributions one after the other. With two distributions and a memory
-(`MemTotal`) of at least `ZCSNG_SERIES_SEUIL_GIO` GiB, the two containers run together. The threshold is 24 by
+(`MemTotal`) of at least `FLUIDNG_SERIES_SEUIL_GIO` GiB, the two containers run together. The threshold is 24 by
 default, set on the measurement of the test below: the two containers together had a `memory.peak` of 10.0 GiB at
 most, and the machine never went above 8.3 GiB used. The preparations and the images stay one after the other, before
-the containers. `ZCSNG_SERIES=parallele` or `sequentiel` forces the mode, which the output announces at the top
+the containers. `FLUIDNG_SERIES=parallele` or `sequentiel` forces the mode, which the output announces at the top
 ("series: …"). The two builds share nothing of what they write: each series has its own workspace (sources, caches,
 `BUILDS`), its container `fluid-ng-build-<series>`, its log, its output `<series>.sortie`, copied in the requested order,
 and its `<series>.fin`. A lock per series and per user refuses a second build of the same series (code 2), which
@@ -800,12 +857,20 @@ and its `<series>.fin`. A lock per series and per user refuses a second build of
 name, then write the `.fin` files.
 
 **An image that is already there.** By default, each series builds its image (`podman build -t fluid-ng-build-<series>`),
-as before. `ZCSNG_IMAGE_ATTENDUE_NOBLE` and `ZCSNG_IMAGE_ATTENDUE_JAMMY` give the ID of an image (12 to 64 hexadecimal
+as before. `FLUIDNG_IMAGE_ATTENDUE_NOBLE` and `FLUIDNG_IMAGE_ATTENDUE_JAMMY` give the ID of an image (12 to 64 hexadecimal
 digits, `sha256:` allowed): the series then builds no image. The one that carries the tag `fluid-ng-build-<series>` must
 already have this ID, and its container runs on this ID, not on the tag. The check is made for all the series before
 the first preparation: an image that is absent or of another ID stops everything, code 2, without building anything.
 This is the case of an image copied from another machine by `podman save` and `podman load`: it keeps its ID, but not
 the cache of its build. Rebuilt, it would come out of a new `apt-get`, hence another image, or none without a network.
+
+**Former names.** Before the renaming, these settings were named `ZCSNG_MIROIR_GIT`, `ZCSNG_SERIES`,
+`ZCSNG_SERIES_SEUIL_GIO` and `ZCSNG_IMAGE_ATTENDUE_<SERIES>`; inside the container, `ZCSNG_GIT_ZIMBRA`, `ZCSNG_GIT_KS`
+and `ZCSNG_BUILD_NO`. Until the next complete build, the tools read a former name when the new one is not set, and
+say so on the error output (`ZCSNG_SERIES: former name, read as FLUIDNG_SERIES`); when both are set, the new one wins.
+`ZCSNG_PKG_SUFFIX` keeps its name: the Zimbra patches of `sources/` read it. So does `ZCSNG_BUILD_NO`, read by
+`zm-web-client` 0027: `construire-zcs.sh` gives it from `FLUIDNG_BUILD_NO` (same default as `--build-no`), and it stays after the
+reading of the former names ends (`garde-sde.sh`, 8d).
 
 `outils/conteneur/essais/series-paralleles.sh` plays these cases with a fake podman. `essais/paralleles-repro.sh`
 builds the same tree twice at the same number on the machine, in series then together. It does so on the images copied
@@ -990,8 +1055,11 @@ a published package. Five of them nevertheless carried the label `10.1.21_GA_<n>
 The number is in `/opt/zimbra/.fluidng-version`, a file of `zimbra-core`, whose version changes at every GA (zm-build
 0019). It fits on one line, `10.1.21_GA_<n>`, as `root:root 0644`. It is not a conffile: each upgrade replaces it, the
 purge removes it. `zimbra-core.sh` refuses to build if the value does not have this form, or if the file cannot be
-written. `BuildInfo` reads it once, at class loading, next to `.platform`. It keeps the jar's values if the file is
-missing, unreadable, or not `<major>.<minor>.<micro>_GA_<n>` for the jar's version, and never stops because of it.
+written. `BuildInfo` reads it once, at class loading, next to `.platform`. `zimbra-core` also installs the same line
+under the file's name from before the renaming, `.zcsng-version` (zm-build 0042): `BuildInfo` reads it only when
+`.fluidng-version` gives no version (zm-mailbox 0088). A file gives none if it is missing, unreadable, or not
+`<major>.<minor>.<micro>_GA_<n>` for the jar's version. When neither gives one, `BuildInfo` keeps the jar's values; it
+never stops because of them.
 Everything that reads `BuildInfo.VERSION` therefore says the same as before: `GetVersionInfo`, the IMAP, POP and LMTP
 banners, the IMAP ID, `X-Mailer`, the startup log. The web client takes its `CLIENT_VERSION` from the version that
 `GetInfo` returns, when it has this form and the same `<major>.<minor>.<micro>` as its own: "About" says
@@ -1004,17 +1072,23 @@ During an upgrade, the file and the jars are not replaced at the same moment. Zi
 An old jar read with the new file keeps its label; a new jar without the file says `10.1.21`. The start at the end of
 the upgrade rereads the file.
 
-Test: `essais/etiquette-ga/etiquette-ga.sh <src> <debs> [<keep>]`, in a disposable container of the image (62
+Test: `essais/etiquette-ga/etiquette-ga.sh <src> <debs> [<keep>]`, in a disposable container of the image (67
 points, noble and jammy). It takes the four repositories that `preparer-sources.sh` leaves, and compares the series with
-the previous commit:
+the commit before the label patch of each repository, found by the patch's subject (the series goes on after it):
 - the real ant targets (`generate-buildinfo`, `zimbra-jar` of `build-common.xml` and of `ant-global.xml`, `settings` of
   the web client), at numbers 99 and 100, without ivy: the control case changes from one number to the other, the
   series does not;
-- the block of `zimbra-core.sh`, without `set -e` like the script, and the `.deb` that `dpkg-deb --root-owner-group`
-  makes of it;
-- `BuildInfo`, compiled against the jars of a GA, on 17 states of the file (absent, good, without a line end, 64 and 65
-  bytes, nine refused forms, directory, unreadable) and the two moments of the upgrade;
+- the block of `zimbra-core.sh` (0019 and 0042: both files), without `set -e` like the script, and the `.deb` that
+  `dpkg-deb --root-owner-group` makes of it;
+- `BuildInfo`, compiled against the jars of a GA, on 17 states of `.fluidng-version` (absent, good, without a line end,
+  64 and 65 bytes, nine refused forms, directory, unreadable), `.zcsng-version` alone, and the two moments of the
+  upgrade;
 - `_getClientVersion`, through jjs.
+
+Test of the two names: `essais/etiquette-ga/lecture-version.sh <zm-mailbox> <debs>`, in a disposable container of a
+JDK 17 image (33 points). It compiles the `BuildInfo.java` of a zm-mailbox tree against the jars of a GA, and plays
+`.fluidng-version` alone, both files, the nine refused forms, 64 and 65 bytes, a directory and an unreadable file, with
+and without a good `.zcsng-version`. At the commit before 0088, 30 points fail; at the tip, none.
 
 Remaining, after review: two builds of the same commit at numbers n and n+1 on one machine (the 16 packages versioned
 by date at the same bytes, the `web.xml` files identical), the proof between two machines, and the test machine.
@@ -1151,6 +1225,16 @@ The packages of `paquets/` (`zimbra-onlyoffice`, `fluid-ng-2fa`, `fluid-ng-admin
 their revision is already ours (`10.0.0.169-zcsng4`, `0.9.5-zcsng5`, `0.8.9-zcsng1`, `0.1.0-zcsng5`,
 `0.1.0-zcsng17`, `0.4.7-zcsng1`, `0.1.3-zcsng1`, `0.1.4-zcsng3`, `10.0.0.169-zcsng5`, `0.1.0-zcsng4`).
 
+**One package, one more component.** The version of `zimbra-mbox-webclient-war` is the release and the time of
+the last commit of the directory. That time does not move when the files of the package change from one archive to
+the next, so the same version carried other bytes (check C8 of the [repository](#apt-repository)).
+`sources/zm-web-client/10.1.21/0027` ends this version, and this one only, with the number of the archive
+(`ZCSNG_BUILD_NO`, given by `construire-zcs.sh` from `FLUIDNG_BUILD_NO`): `10.1.21.1796644800.<n>-1.u22+zcsng1`. The build computes it, nobody writes it, and a missing or
+non-numeric value stops the build. It rises with the archive number and never goes back to the version without it.
+The commit carries the date of 0026 on purpose: `SOURCE_DATE_EPOCH` is the most recent date of the series, and a
+0027 dated the day it was written would move it, so that every package of fixed version would change bytes (check C8).
+Test: `outils/zm-web-client/essais/version-archive.sh`.
+
 **The suffix.** Zimbra, zcsplus and we often build the same commit, hence the same version string for different
 contents. apt then takes the two packages for a single version: it keeps the one that is installed, and
 takes either one at the first dependency resolution. With `+`, ours sorts just above. No epoch: it can no longer be
@@ -1160,7 +1244,8 @@ removed, all later versions carry it, and an exact dependency written without it
 commit of what it packages, and our series are applied with `--committer-date-is-author-date`. Synacor and zcsplus
 build later commits, and their versions come out ahead. The same goes between our own
 builds: GA.1 was dated by build time, GA.3 by commit, so GA.3 is lower.
-`fluid-ng-installer` therefore writes `/etc/apt/preferences.d/zcs-ng` (function `apt_repository`):
+`fluid-ng-installer` therefore writes `/etc/apt/preferences.d/fluid-ng` (function `apt_repository`; `zcs-ng`
+before GA 152):
 
 ```
 Package: zimbra-* fluid-ng-*
@@ -1189,7 +1274,13 @@ servers of the same series. 7 packages block on each series:
 published package changes content without its upstream version changing: a patch of ours on a recipe, a fix to
 `pkg-build.pl`, a rebuild with a corrected dependency. It never goes back down, and does not restart at 1 with a
 new upstream version. All the packages of a build carry the same `n`, which test A8 checks.
-The archive's build number (`GA.<n>`, `ZCSNG_BUILD_NO`) is independent of it.
+One exception, for the third-party packages of an earlier build that are not rebuilt (GA 152, `n` 1 → 2): `assembler.py` lets
+a package keep its old `n` only if its name, version, architecture and SHA-256 are those of an entry already in the pool of a
+`--publie` repository (Debian's rule: same version, same bytes; other bytes, a new version). It says so (« keeps its
++zcsng<n> ») and lists them in `assemblage.json` (`garde_son_n`). Everything else carries the `n` of the build. Test:
+`outils/depot/essais/assembler-ancien-n.py`. In the GA 152, eleven packages of the archive changed content under an
+unchanged upstream version, which is why `n` went up.
+The archive's build number (`GA.<n>`, `FLUIDNG_BUILD_NO`) is independent of it.
 
 **Where the suffix is set.** The tools read `sources/revision-zcsng` and pass `ZCSNG_PKG_SUFFIX=+zcsng<n>` to the
 container. Each place that sets it refuses any other value.
@@ -1537,15 +1628,55 @@ internal: nothing is copied to `apt.eyona.com`, whose going online is still to b
 cd <up-to-date fluid-ng tree>
 T=<work directory>; DEPOT=<test repository>; G=<GNUPGHOME of the signing subkey>
 
+# 0b. The verifier of each module, on the FINAL .deb (the ones that go into --paquet), before assembling. Every module of the
+#    GA that was rebuilt has its own paquets/<module>/verifier.py, independent of its builder; the GA 152 went to the
+#    rehearsal with a convert whose manifest named a class the jar did not hold, because this one was never run on it.
+#    Python 3.14 (the .deb are zstd). The modules that carry two .deb take the second as an argument (office-ds,
+#    zimbra-onlyoffice: the upstream Document Server). Say in the GA's ticket which ones ran. Any other result than pass stops.
+for m in 2fa admin archive-keyring convert eas front gateway migrer office spell; do
+    python3.14 -I paquets/fluid-ng-$m/verifier.py <fluid-ng-$m_*.deb of the set> | tail -n 2
+done
+python3.14 -I paquets/fluid-ng-office-ds/verifier.py <fluid-ng-office-ds.deb> <onlyoffice-documentserver.deb> | tail -n 2
+python3.14 -I paquets/zimbra-onlyoffice/verifier.py <zimbra-onlyoffice.deb> <onlyoffice-documentserver.deb> | tail -n 2
+
+# 0c. The branches that a review found CONFORME and that are not in the line. The register
+#    outils/depot/branches-conformes.txt names each such branch with its state: joined, taken (by which commit of the line) or set aside
+#    in writing (which GA takes it, or the decision). « taken » proves only that the commit named is an ancestor of the line: the
+#    author names the one that carries the branch's content. The branch gets its line in the register from its author, in the commit
+#    of the ff or of the push, under the branch name that the review gives in its verdict (the assembly does it at the join if the
+#    author did not). The tool refuses while a branch of the register has commits (`git log --cherry-pick --right-only <line>...<branch>`) that the line does not have, and
+#    while a « set aside » has no reason. Fetch every remote first (the branches of the open-source repository come as `os/<branch>`).
+#    Nothing is assembled before it passes. The test: outils/depot/essais/branches-non-jointes.sh.
+python3 -I outils/depot/branches-non-jointes.py <line, e.g. origin/fluid-ng/ga153> outils/depot/branches-conformes.txt --remote os
+
+# 0d. The versions against the previous GA's archive, each series: no package of the new archive below its namesake in the previous one,
+#    as `dpkg --compare-versions` reads it. The `+zcsng<n>` suffix does not show a downgrade: the five packages that carry the date
+#    of the last patch of zm-mailbox went down in the first build of archive 2446 (last patch dated 14-12, the one of the 2445 21-12),
+#    under a higher +zcsng3. Run it on the build's archive, before the repacking; the assembler does the same on what it keeps
+#    (`--precedente`, step 1). Code 1 refuses, with the two versions said. Test: outils/depot/essais/precedente.sh.
+python3 -I outils/depot/versions-archive.py jammy <zcs-10.1.21_GA_<n>.UBUNTU22_64.<date>.tgz> <the previous GA's archive, same suite>
+python3 -I outils/depot/versions-archive.py noble <zcs-10.1.21_GA_<n>.UBUNTU24_64.<date>.tgz> <the previous GA's archive, same suite>
+
 # 1. Assemble, one series after the other. Nothing must be refused or left without a dependency.
 #    --publie: the repository where we will publish, if it already has a pool (otherwise, omit it).
 python3 -I outils/depot/assembler.py "$T/jammy" jammy --chaine <jammy pass> --recettes <its recipes> \
     --archive <zcs-10.1.21_GA_<n>.UBUNTU22_64.<date>.tgz> --paquet <paquets/* built> --exiger-dependances \
-    --publie "$DEPOT"
+    --precedente <the previous GA's archive, same suite> --publie "$DEPOT"
 python3 -I outils/depot/assembler.py "$T/noble" noble --chaine <noble pass> --recettes <its recipes> \
     --archive <zcs-10.1.21_GA_<n>.UBUNTU24_64.<date>.tgz> --paquet <paquets/* built> --exiger-dependances \
-    --publie "$DEPOT"
+    --precedente <the previous GA's archive, same suite> --publie "$DEPOT"
 #    Read both assemblage.json files again: per origin, excluded, refused, dependencies.
+
+# 1b. Each third-party recipe that the line changes has its package in each assembly, at the version of the recipe (the pool is
+#    taken whole, without asking the recipes: the first assembly of the rehearsal kit of GA 154 carried the pool of GA 153, and
+#    five recipes changed by the patches 0128 to 0133 were the old packages, with nothing to say so). <n> is the last patch of the
+#    previous GA (0127 for GA 154). info.jsonl: chaine.py --info-seulement on the recipes as they are, one per series. Code 1 refuses.
+#    The recipes' tiers are built by the chain (a pass of chaine.py --seulement on these recipes, images and seeds as the earlier passes),
+#    never taken from another chain. Test: outils/depot/essais/tiers-recettes.sh.
+python3 -I outils/depot/tiers-recettes.py jammy "$T/jammy" <info-jammy.jsonl> --recettes <recipes' packages/> \
+    --patchs sources/packages/10.1.21 --depuis <n>
+python3 -I outils/depot/tiers-recettes.py noble "$T/noble" <info-noble.jsonl> --recettes <recipes' packages/> \
+    --patchs sources/packages/10.1.21 --depuis <n>
 
 # 2. Dry run: what would be published, without signing or writing.
 python3 -I outils/depot/depot.py publier "$DEPOT" jammy "$T/jammy" --gnupghome "$G" --essai
@@ -1669,8 +1800,8 @@ sudo python3 -I essais/apt.py [--mode fluid-ng|miroir-zimbra] [--sans-update]
 On the installed server, with no dependency other than the standard library (Python 3.10 and later). The mode is read
 from the source. The script writes one `OK` or `FAIL` line per point, and returns 0 only if everything passes:
 
-1. `zcs-ng.sources`: owned by root, 0644, a single stanza, the right series, over https, `Signed-By` on our
-   keyring;
+1. `fluid-ng.sources` (`zcs-ng.sources` on a server set up before GA 152, never both): owned by root, 0644,
+   a single stanza, the right series, over https, `Signed-By` on our keyring;
 2. the keyring: the expected primary key, and that one alone, writable by root only;
 3. nothing of Zimbra's left: none of its sources, and its key in no global keyring (`trusted.gpg`,
    `trusted.gpg.d`, read without gpg);
@@ -1696,9 +1827,14 @@ In `outils/depot/essais/apt.sh` (step 12, jammy), the script passes its 9 points
 | the same, with the pin removed | `FAIL` in 4, 7 and 8 |
 | Zimbra's key placed in `trusted.gpg.d`, and a `repo.zimbra.com` source | `FAIL` in 3 |
 
+The source, the pin and the key of before GA 152 are then laid beside the new ones: apt refuses both
+sources ("Conflicting values set for option Signed-By"), and the script says `FAIL` (in 1, 2 and 4 at least). With the
+new names removed, it passes on the old ones alone; `zcsngConfigureApt` then puts the new names back and
+removes the old ones.
+
 ### The key on the servers: `zcs-ng-archive-keyring`
 
-The copy of the key that `zcsngConfigureApt` writes (`/etc/apt/keyrings/zcs-ng-apt.asc`) changes only on a new
+The copy of the key that `zcsngConfigureApt` writes (`/etc/apt/keyrings/fluid-ng-apt.asc`) changes only on a new
 installation or on a `configure`. The signing subkey expires on 2028-11-06. Once it is extended, the public key
 changes, and a server that has not received it will refuse the repository (`EXPKEYSIG`).
 
@@ -1765,6 +1901,10 @@ Each step has an input, an output and a test. Nothing moves on to the next step 
 
 The pipeline is a script that chains these steps on the build machine. GitLab's CI file will only call
 it: the same command runs by hand, in CI, or urgently on a workstation.
+
+Step 1 applies each series with `git am --keep-cr` (`preparer-sources.sh` and `essais/tri-images/tri-images.sh`): a patch of a
+file with CRLF line endings (zm-ajax 0003, `ZMsg_fr.properties`) keeps its CRs, which `git am` otherwise strips and then no
+longer applies. No other patch of `sources/` has a CR.
 
 ## The tests
 

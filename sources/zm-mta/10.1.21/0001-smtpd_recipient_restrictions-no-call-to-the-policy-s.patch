@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 06:00:00 +0100
+Subject: [PATCH] smtpd_recipient_restrictions: no call to the policy service
+
+The policy service (cbpolicyd) is asked from smtpd_sender_restrictions, which
+runs at every RCPT on 25, 465 and 587, and at the end of the message. The
+recipient list does not call it.
+---
+ zmconfigd/smtpd_recipient_restrictions.cf | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/zmconfigd/smtpd_recipient_restrictions.cf b/zmconfigd/smtpd_recipient_restrictions.cf
+index 067e1c1..d036675 100644
+--- a/zmconfigd/smtpd_recipient_restrictions.cf
++++ b/zmconfigd/smtpd_recipient_restrictions.cf
+@@ -1,5 +1,4 @@
+ %%contains VAR:zimbraMtaRestriction check_client_access lmdb:/opt/zimbra/conf/postfix_blacklist%%
+-%%contains VAR:zimbraServiceEnabled cbpolicyd^ check_policy_service inet:localhost:%%zimbraCBPolicydBindPort%%%%
+ reject_non_fqdn_recipient
+ permit_sasl_authenticated
+ permit_mynetworks
+-- 
+2.43.0
+

@@ -87,6 +87,42 @@ contains them is erased after the installation: Zimbra keeps what it needs in it
 `localconfig`. The administrator's password stays in `/root/fluid-ng-installer/admin-password`
 (0600). Nothing secret goes to the screen or to `/var/log/fluid-ng-installer.log`.
 
+## Screens
+
+Run without an argument, in a terminal, the installer asks its questions on screens (whiptail) instead of in the
+command line, and runs `check`, `install`, the module packages, `configure` and `status` itself. It is the same
+installer: every screen ends in the answers file, and every command stays available.
+
+```sh
+cd /opt/fluid-ng-ga150a-ubuntu24-amd64 && ./fluid-ng-installer     # as root, in a terminal of 80 x 24 or more
+```
+
+The screens, in order:
+
+1. **Answers file.** If `/root/fluid-ng.conf` exists, resume with its values or start again (the old file is kept
+   as a copy; nothing is changed before the installation starts).
+2. **Check of the machine.** Runs `check` on the answers file (its apt source, `IP`, `MIN_RAM_MB`... included, but not
+   `MODULES`: their packages are not installed yet) and shows what it says. If the file is started again, the check
+   judges the machine with the defaults only. A refusal can be retried after fixing it by hand.
+3. **Name of the server and mail domain.** It warns when the name resolves to a `127.0.1.1` line of the hosts file or
+   does not resolve at all.
+4. **Modules.** The modules to install (`fluid-ng-front`, `-admin` and `-2fa` ticked), with their dependencies.
+5. **Firewall.** Yes, no, or external, then the networks that may reach the consoles (the address of the connection
+   is proposed; empty: the consoles answer only on the server itself).
+6. **Summary**, then **Installation** with a progress bar: `install`, the packages of the modules, `configure`,
+   `status`. On a failure, the screen says the command to run again.
+
+The answers file is written as a copy, read back by the installer's own reader, then moved into place in one step
+(`/root/fluid-ng.conf.before-<date>` keeps the previous one). Only the keys of the screens change; comments, order
+and every other line stay. If the installation is cut after Zimbra and before its modules, running the installer
+again offers to continue with the modules of the file.
+
+Without a terminal (a pipe, an Ansible task), the installer prints the usage: the commands above are unchanged. The
+screens refuse, with a message that says what to do, when `whiptail` is missing, the terminal is smaller than 80 x 24 or
+`TERM` is `dumb` or unknown, or the installer is not run from the folder of the archive (code 2), and when it is not run as root (code 1). The screens
+speak English, or French when the locale is French (UTF-8); the French texts are the file
+`fluid-ng-installer.fr`, read as data and checked against `MANIFEST.sha256` like the rest of the folder.
+
 ## Settings applied
 
 | Setting | Value | Why |
@@ -150,15 +186,25 @@ come from an apt repository. `install.sh` sets up its source, with the key that 
 
 | `APT_REPOSITORY` | Source | Key | Pin |
 |---|---|---|---|
-| `fluid-ng` | our repository, `APT_URI` (`https://apt.eyona.com` by default), component `main` | ours (`zcs-ng-apt.asc`) | priority 1001 on the repository's host |
+| `fluid-ng` | our repository, `APT_URI` (`https://apt.eyona.com` by default), component `main` | ours (`fluid-ng-apt.asc`) | priority 1001 on the repository's host |
 | `zimbra-mirror` (the default, as long as ours is not online) | Zimbra's FOSS repositories (`87`, `1000`, `1010`) served by our mirror, `APT_URI` (`https://miroir.eyona.com/apt-zimbra` by default) | Zimbra's (`zimbra-apt.asc`), pinned | none, and any existing one is removed |
 | `no` | nothing is touched, the administrator manages apt themselves | | |
 
-The source is a deb822 file, `/etc/apt/sources.list.d/zcs-ng.sources`, and the key is copied
+The source is a deb822 file, `/etc/apt/sources.list.d/fluid-ng.sources`, and the key is copied
 to `/etc/apt/keyrings/`. Apt trusts it only for that source (`Signed-By`). Zimbra's sources
 (`zimbra.list`, `zimbra.sources`, `zimbra-onlyoffice.*`) are removed, as is
 `/etc/apt/trusted.gpg.d/zimbra.gpg`, which apt trusted for all sources. The pin is explained
 in [fabrication.md](fabrication.md), "Versions".
+
+**The names of before GA 152, removed in the same run.** Up to GA 151, the source, the pin and the key were
+`zcs-ng.sources`, `preferences.d/zcs-ng` and `keyrings/zcs-ng-apt.asc`. `zcsngConfigureApt` now writes the new ones and
+removes the old ones in the same run, so that there are never two sources for our address: apt refuses two
+sources of the same address with different `Signed-By` ("Conflicting values set for option Signed-By"),
+and then reads none at all. A second run writes nothing. The archive carries the key under both names,
+`util/fluid-ng-apt.asc` and `util/zcs-ng-apt.asc`, which the installers of GA 150 and 151 read; the function
+and the installer read the new one first. A zimbra-core of before still writes the old names: before running its
+function, the installer removes the new names, and says so ("apt repository: … removed, the function of
+this zimbra-core writes the names of before").
 
 **Other Zimbra or zcsplus sources, refused from `check` onwards.** The installer removes only those files, and,
 on the zcsplus route, `sources.list.d/zcsplus*`, which `prepare-upgrade` sets aside. A line that names a host in
@@ -176,8 +222,13 @@ server installed with the archive's key refuses that repository. `APT_KEY=<file>
 which carries that subkey (`outils/depot/essais/fluid-ng-apt-essai.asc`). It takes the place of the delivered key everywhere
 one is written:
 
-- in the extracted archive, `util/zcs-ng-apt.asc`, which `install.sh` reads, at installation as at upgrade.
+- in the extracted archive, `util/fluid-ng-apt.asc` and `util/zcs-ng-apt.asc`, each one present, which
+  `install.sh` reads, at installation as at upgrade.
   The archive itself, verified by its checksum, is not touched;
+- with the archive as a folder (no `ARCHIVE`), `MANIFEST.sha256` checks every file of the folder, the key included: the folder
+  is not touched either. `install.sh` then runs from a copy of its tree made of links to the folder's files, but for the two
+  key files, which are the test key's. The check of the folder stays whole; the copy is removed with the work directory, never
+  the folder's files;
 - for `zcsngConfigureApt`, which the installer runs at `configure` and before an upgrade;
 - on the office machine, in place of the embedded key.
 
@@ -185,11 +236,14 @@ Without it, each upgrade would put back the new archive's key, and `apt-get upda
 test repository. The file must belong to root, be neither a link nor writable by others, and be in ASCII armour. It must carry
 only one primary key, ours (`32FD EA8E…`). A subkey that our primary key has not signed means nothing to
 apt: the option can only add subkeys of our key, never put another key in its place. It goes
-only with `APT_REPOSITORY=fluid-ng`. `check`, `install` and `status` name it: "apt repository: test key APT_KEY=…".
+only with `APT_REPOSITORY=fluid-ng`. An installer of before GA 152 (150 or 151) replaces only
+`util/zcs-ng-apt.asc`: with an archive of GA 152 on, whose function reads `util/fluid-ng-apt.asc` first, the
+test key is not read, and apt refuses the test repository. `check`, `install` and `status` name it: "apt repository: test key APT_KEY=…".
 
 **The delivered key, named by `check`.** Without `APT_KEY`, and with `APT_REPOSITORY=fluid-ng`, `check` reads in `ARCHIVE` the
-key that the archive delivers, `util/zcs-ng-apt.asc`, the one `install.sh` will write for apt. It names it by its fingerprints:
-"apt repository: key delivered by the archive (util/zcs-ng-apt.asc): primary …; subkeys …". The administrator
+key that the archive delivers, `util/fluid-ng-apt.asc` (`util/zcs-ng-apt.asc` in an archive of before GA 152),
+the one `install.sh` will write for apt. It names it by its fingerprints:
+"apt repository: key delivered by the archive (util/fluid-ng-apt.asc): primary …; subkeys …". The administrator
 compares them with the published fingerprints before going further. `check` also compares it, in full, with the one the
 installer carries (the copy in `outils/depot/zcs-ng-apt.asc`):
 - a primary key other than ours (`32FD EA8E…`) gives an `ALERT`, as does an archive without that file;
@@ -272,9 +326,14 @@ The installer therefore holds each package of the installed archive at its versi
   code and its error output, bounded), or a package whose installed version it does not give. The `ALERT` says so, and
   the number of packages held is not announced.
 - **What this blocks**: **`apt-get upgrade` does not fix a GA package.** A fix of a package of the
-  archive, delivered by apt at the next revision, is no longer a candidate ([maintenance.md](maintenance.md) (in French), "Trois
-  circuits"). How to let it through remains to be decided. The repository's packages outside the archive (the
+  archive, delivered by apt at the next revision, is no longer a candidate ([maintenance.md](maintenance.md), "Three
+  paths"). How to let it through remains to be decided. The repository's packages outside the archive (the
   `*-components`, the `fluid-ng-*` modules) are not held, and apt updates them as before.
+- **Outside the route**: a Zimbra server is updated by the GA's route only (`fluid-ng-installer full-upgrade`). An
+  `apt-get install ./x.deb` or a `dpkg -i` of a package of the archive, run by hand, skips the pin and the installer's
+  steps. Since the package `zimbra-common-mbox-conf` of GA 154, such an installation keeps the machine's
+  `localconfig.xml` (a copy is set aside by the `preinst` and put back by the `postinst`); the other packages are not
+  concerned by this guard, and the route stays the only supported way.
 - **Rollback**: erase `/etc/apt/preferences.d/00-fluid-ng-ga`. The previous behaviour returns, and `status`
   reports it.
 
@@ -1148,9 +1207,9 @@ outside this installer; supporting it is a separate piece of work.
 
 | Move | How | Why |
 |---|---|---|
-| Fix within the same GA (a `+zcsng<n>` revision of a few packages) | apt, from our repository ([maintenance.md](maintenance.md) (in French), "Trois circuits") | no schema, no zmsetup: `install.sh` would bring nothing, and it would purge everything (see below) |
+| Fix within the same GA (a `+zcsng<n>` revision of a few packages) | apt, from our repository ([maintenance.md](maintenance.md), "Three paths") | no schema, no zmsetup: `install.sh` would bring nothing, and it would purge everything (see below) |
 | Next GA (GA.3 to GA.4) | `fluid-ng-installer full-upgrade`, then `reopen` (in the appendix: `prepare-upgrade`, `upgrade`, `reopen`) | `install.sh` of the new archive, then `zmsetup` in upgrade mode, like upstream |
-| Next GA that only changes our separate services (webmail, console, EAS, gateway) | `fluid-ng-installer full-upgrade` alone: its step 0 takes the services route ("The services route", below) | no Zimbra stop, no closure, no snapshot: apt upgrades these packages, the webmail, the console, EAS and the gateway restart, their health is judged, and the previous packages come back if it does not return |
+| Next GA that only changes our separate services (webmail, console, EAS, gateway, spell checker) | `fluid-ng-installer full-upgrade` alone: its step 0 takes the services route ("The services route", below) | no Zimbra stop, no closure, no snapshot: apt upgrades these packages, the webmail, the console, EAS, the gateway and the spell checker restart, their health is judged, and the previous packages come back if it does not return |
 | Next GA that changes the major version of MariaDB (GA.10 to v1: 10.1 to 11.4) | the same: `full-upgrade` plays the `before` and `after` parts of [migration-mariadb-11.4.md](migration-mariadb-11.4.md); through the appendix, you play them by hand, between the snapshot and `upgrade`, then before `reopen` | `upgrade` refuses the jump without the `before` marker: a slow stop of 10.1 and its verified cold copy |
 | zcsplus to Fluid-NG | the same, which recognise zcsplus and follow its route ([migration-zcsplus.md](migration-zcsplus.md), § 6) | Network to FOSS: its packages removed before `install.sh`, with our `zimbra-onlyoffice`, RabbitMQ and Erlang, `fluid-ng-2fa` right after, then what they leave behind (default client, zimlets, `lib/ext`); the choices |
 
@@ -1350,14 +1409,18 @@ sudo installeur/fluid-ng-installer full-upgrade /root/fluid-ng.conf
 ```
 
 **The services** (`SERVICES`, closed list of the installer): `fluid-ng-front` (the webmail), `fluid-ng-admin` (the
-console), `fluid-ng-eas` and `fluid-ng-gateway`. What mailboxd loads (`fluid-ng-2fa`, `fluid-ng-office`) is not in it, nor
-`fluid-ng-convert`, `fluid-ng-spell` or `fluid-ng-office-ds`: they stay on the full route. A module enters the
-list only through a change of its own.
+console), `fluid-ng-eas`, `fluid-ng-gateway` and `fluid-ng-spell` (the spell checker of Classic). What mailboxd loads
+(`fluid-ng-2fa`, `fluid-ng-office`) is not in it, nor `fluid-ng-convert` or `fluid-ng-office-ds`: they stay on the full
+route. A module enters the list only through a change of its own. The spell checker entered the list: it has no state to
+copy (S1 stops nothing for it), its package replays its own install on an update, and no update of it needs Zimbra
+stopped. It has no route in nginx (it listens on the loopback): **its test is its file of settings**,
+`/etc/fluid-ng-spell/fluid-ng-spell.conf`, the one its postinst reads, so that a spell checker cut by `remove` makes the route refuse
+(like the other services, condition 8): it is neither upgraded nor replayed.
 
 **The empty transition package.** A server moved to the Fluid-NG names keeps, next to each service, the empty package
 of the old name (`zcs-ng-front` next to `fluid-ng-front`), which depends exactly on the version of the new one
 (`Pre-Depends`). The names in the list above are those from before the renaming; under the `fluid-ng` names, these are the
-services `fluid-ng-front`, `-admin`, `-eas` and `-gateway`. The empty package of a service goes up with it and comes back with it in S4
+services `fluid-ng-front`, `-admin`, `-eas`, `-gateway` and `-spell`. The empty package of a service goes up with it and comes back with it in S4
 (apt can neither upgrade nor downgrade one without the other): it enters the plan, for its versions and its previous .deb,
 and the simulation does not count it as "extra". Its previous .deb is recognised as that of a service (condition 9). It has
 no route, no state, no unit, no health: condition 8 does not judge it, nor do S3 and S4, and neither S1 nor S4 copy or
@@ -1376,7 +1439,7 @@ where it was, as before. The first condition that is missing decides:
 | 5 | `apt-get update` passes | refusal |
 | 6 | of our packages behind our repository, all in SERVICES, and no package to align with the repository | none behind: "nothing to update", code 0; others behind: full route |
 | 7 | the simulation `apt-get -s install --no-install-recommends --only-upgrade <these packages>` passes, and only upgrades them: no `Remv`, no extra package, no downgrade | simulation failing: refusal; anything other than these upgrades: full route |
-| 8 | each changed service is in place and healthy: its route in `/etc/fluid-ng/nginx.d/`, and `<module>-config status` at 0; likewise for each service whose route will replay the install ("Replaying the installs") | refusal: `status` says the fault, `install` repairs it |
+| 8 | each changed service is in place and healthy: its route in `/etc/fluid-ng/nginx.d/` (for the spell checker, its file of settings), and `<module>-config status` at 0; likewise for each service whose route will replay the install ("Replaying the installs") | refusal: `status` says the fault, `install` repairs it |
 | 9 | the previous package is there, and it is the right one: the .deb of the installed version, once in the apt cache, recognised (below) | refusal: take it again from the publication of the installed GA, into the apt cache |
 | 10 | room, under `/root/fluid-ng-installer/full-upgrade/`, for the previous .debs and the previous state | refusal |
 
@@ -3181,6 +3244,11 @@ make the checks that target them fail: no replay in S2, in S4 or at the closing,
 the plan, the replay without the route, from the start of the order, outside SERVICES, and
 a replayed install failing ignored, in S2 or at the closing.
 
+The spell checker (checks P1 to P7): alone and running, it goes up on the services route, with nothing stopped and
+its install replayed; with the webmail, in the order of `configure`; cut (its file of settings gone) or ill, the route
+refuses; a failing upgrade comes back; its empty transition package goes up with it. Red on the installer of GA 152 (the
+route refuses "behind outside the services"), green after.
+
 **The `configure` generation**, `bash installeur/essais/configure-gen-essai.sh`: any user, without
 network, nothing written; `--somme` prints only `CONFIGURE_SUM`, for a new row of the table. What is checked,
 on the installer's text:
@@ -3228,6 +3296,25 @@ Still open:
 - the space under `/usr` (LibreOffice, poppler-utils), to be measured on a test machine; the role will check it before apt;
 - memory: the `check` alert is at `MIN_RAM_MB` plus 2,048 MB, the service's `MemoryMax`. The floor below
   which `check` would refuse is to be set from the measurement.
+
+### fluid-ng-limites, the sending limits: switched on by the first configure after a fresh install
+
+The module (`fluid-ng-limites-config install|remove|status`) is Zimbra's cbpolicyd, quotas only, switched on and off in one
+gesture. The installer treats it differently from the others on three points:
+- **After a fresh install**: `install` leaves a mark when the package is not there yet (it depends on `zimbra-mta`, so it
+  cannot be). The first `configure` that follows, with the packages laid as in "Usage" (by hand, or by the Ansible role at its
+  `configure` step), runs `install --defauts actives` if the package is installed, without naming the module in `MODULES`
+  (the answers stay as written): the default limits hold from the first mail, and `status` lists the module. Any `configure`
+  removes the mark, that of an upgrade too, which never switches the module on; the module installed or not. A server that
+  cannot take it (no MTA here, say) is told with an ALERT and is not stopped.
+- **An existing server** has no mark: nothing adds the module to `MODULES`, and the package, laid by the GA's apt line, is
+  inactive. The console offers to switch it on.
+- **A module that was never switched on, or was switched off, is left alone by `configure`.** It replays `install --defauts
+  proposees` for a module that is on (or partly on, to repair it) and leaves one that `status` reports as inactive (exit 3):
+  `status` then says "switched off", not "faulty". To switch it on, run its own command, `fluid-ng-limites-config install`.
+  A package laid after the first `configure` of a fresh install is in that case: one command, no surprise.
+
+Its name is not in `MODULE_NAMES`: that list holds the names from before the renaming and their empty packages of transition.
 
 ### OnlyOffice: two packages, the Document Server here or elsewhere
 
@@ -3364,12 +3451,14 @@ meaning there: the reading of the file refuses them. Conversely, on the mail ser
 **The office machine's apt source.** It has no zimbra-core to carry `zcsngConfigureApt`, nor the copy of
 our key that the archive carries. The installer therefore writes the three files itself, at the same paths and in the same
 form as `zcsngConfigureApt` on a mail server:
-- the key, `/etc/apt/keyrings/zcs-ng-apt.asc`, embedded in the installer. `essais/office.sh` verifies that it is
+- the key, `/etc/apt/keyrings/fluid-ng-apt.asc`, embedded in the installer. `essais/office.sh` verifies that it is
   `outils/depot/zcs-ng-apt.asc` as it is: a new key goes in both;
-- the source, `/etc/apt/sources.list.d/zcs-ng.sources`: `APT_URI`, the machine's series, `main`, amd64,
+- the source, `/etc/apt/sources.list.d/fluid-ng.sources`: `APT_URI`, the machine's series, `main`, amd64,
   `Signed-By` on that key;
-- the pin, `/etc/apt/preferences.d/zcs-ng`: `zimbra-*` and `fluid-ng-*` from the origin of `APT_URI` at 1001.
-Each file is rewritten only if it differs, at root, at 0644. `apt-get update` follows when one changes, or when apt
+- the pin, `/etc/apt/preferences.d/fluid-ng`: `zimbra-*` and `fluid-ng-*` from the origin of `APT_URI` at 1001.
+Each file is rewritten only if it differs, at root, at 0644. The files of before GA 152 (`zcs-ng.sources`,
+`preferences.d/zcs-ng`, `keyrings/zcs-ng-apt.asc`) are removed in the same run, the source before the new one
+is written, and each removal is said. `apt-get update` follows when one changes, or when apt
 does not yet use the source. An apt `W:`, `E:` or `Err:` line on our address stops `install`: a
 refused signature is only a warning for `apt-get update`.
 
@@ -3493,7 +3582,7 @@ change. A certificate supplied by the administrator (internal PKI) will come lat
     machine may come later. It returns 0, says so, and `status` carries it;
 - `status`: `installe=oui|non`, `mode`, `route=posee|absente`, `front=regle|absent`,
   `sante=joint|injoignable|secret_refuse`, `version` (empty if unknown), in `distant` `adresse_relais` (the address
-  of the route), `marqueur=oui|non`. Code 0 if everything is laid and `sante=joint`, 1 otherwise or on an `ALERTE` (in
+  of the route), `marqueur=oui|non`. Code 0 if everything is laid and `sante=joint`, 1 otherwise or on an `ALERT` (in
   `distant`: the name no longer leads to the route's address), 3 out of service;
 - `remove`: the webmail's settings emptied, the route and the copies of the secrets removed, `installe` at `false`.
 
@@ -3567,10 +3656,10 @@ Constants of the installer, not keys, like `CONVERT_RAM_MB` for fluid-ng-convert
     ALERT says so: it would not reach the webmail;
   - in `local`, `fluid-ng-office-ds-config status` in addition.
   The installer repeats its `mode`, `route`, `front`, `sante`, `version` and `adresse_relais` lines, the
-  `ALERTE` and `erreur` lines, and the pinned certificate's fingerprint. In `local`, a defect makes `status` fail, as
+  `ALERT` and `erreur` lines, and the pinned certificate's fingerprint. In `local`, a defect makes `status` fail, as
   for any module of this server. In `remote`, it is an ALERT: the mail does not depend on it. It says "in
   default" when the office machine is not reached, "in alert" when it is but `fluid-ng-office` has an
-  `ALERTE` of its own.
+  `ALERT` of its own.
   Of the two modules, one whose `/usr/sbin/<module>-config` is missing is not run:
   - on the zcsplus route, `upgrade` lays it after `install.sh`, and the line says so as for the other modules
     ("module <module>: package missing; zcsplus route…"), without fault;
@@ -3665,7 +3754,7 @@ installer fails on the 24 new checks, and on them alone.
     `OFFICE_URL` port at 0, at 65536 or empty, and `OFFICE_DS_ALLOW`, a key of the office machine;
   - `local`: the memory alert; the two secrets drawn and different; the order of the modules and their arguments; the
     replay, which keeps the secrets; `status`, which fails on a defect of either module and repeats their
-    `ALERTE` and `erreur` lines; the proxy on 8443 in IPv6 (`--dial [::1]:8443`); a sealing key equal to the JWT
+    `ALERT` and `erreur` lines; the proxy on 8443 in IPv6 (`--dial [::1]:8443`); a sealing key equal to the JWT
     secret, a secret readable by all, a two-line key, refused;
   - `distant`: the JWT secret or the relay's certificate missing, then an `OFFICE_URL` name without an address (named),
     refused before any change; the

@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 21 Dec 2026 17:00:02 +0000
+Subject: [PATCH] SendMsg: an external virtual account sends from its own
+ mailbox only
+
+SendMsg works on the mailbox that the SOAP context designates, which a guest of a share may name when
+the share gives access to it. For an external virtual account, the designated mailbox must be its own;
+otherwise the request is refused with PERM_DENIED, and nothing is sent or saved.
+---
+ store/src/java/com/zimbra/cs/service/mail/SendMsg.java | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/store/src/java/com/zimbra/cs/service/mail/SendMsg.java b/store/src/java/com/zimbra/cs/service/mail/SendMsg.java
+index ca8a416be8e..6465e7dfe21 100644
+--- a/store/src/java/com/zimbra/cs/service/mail/SendMsg.java
++++ b/store/src/java/com/zimbra/cs/service/mail/SendMsg.java
+@@ -117,6 +117,11 @@ public class SendMsg extends MailDocumentHandler {
+                AccountUtil.checkQuotaWhenSendMail(mbox);
+                AuthToken authToken = zsc.getAuthToken();
+                Account authAcct = getAuthenticatedAccount(zsc);
++               // An external virtual account (the guest of a share) sends from its own mailbox only: the account that the
++               // SOAP context designates must be the authenticated one.
++               if (authAcct.isIsExternalVirtualAccount() && !authAcct.getId().equals(mbox.getAccountId())) {
++                   throw ServiceException.PERM_DENIED("an external account cannot send mail from another account");
++               }
+ 
+                OperationContext octxt = getOperationContext(zsc, context);
+                ItemIdFormatter ifmt = new ItemIdFormatter(zsc);
+-- 
+2.43.0
+

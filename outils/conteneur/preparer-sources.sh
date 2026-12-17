@@ -15,8 +15,14 @@
 set -euo pipefail
 FLUIDNG=$(cd "$1" && pwd); W=$(mkdir -p "$2" && cd "$2" && pwd); V=${3:-10.1.21}
 # Our mirror of the Zimbra organisation, not GitHub: nothing of the build is fetched from upstream.
-# It is served as static files (git "dumb" HTTP), which cannot make a shallow clone.
-AMONT=${ZCSNG_AMONT_GIT:-https://miroir.eyona.com/git/Zimbra}
+# It is served as static files (git "dumb" HTTP), which cannot make a shallow clone. FLUIDNG_AMONT_GIT was named
+# ZCSNG_AMONT_GIT before the renaming: the former name is read when the new one is not set, with a notice, until the
+# next complete build.
+if [ -z "${FLUIDNG_AMONT_GIT:-}" ] && [ -n "${ZCSNG_AMONT_GIT:-}" ]; then
+    FLUIDNG_AMONT_GIT=$ZCSNG_AMONT_GIT
+    echo "ZCSNG_AMONT_GIT: former name, read as FLUIDNG_AMONT_GIT" >&2
+fi
+AMONT=${FLUIDNG_AMONT_GIT:-https://miroir.eyona.com/git/Zimbra}
 mkdir -p "$W/src"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -40,9 +46,10 @@ for d in "$FLUIDNG"/sources/*/"$V"; do
             echo "$repo: base $base = $got_commit, expected $want_commit (base-commit). Did the tag move? Stopping." >&2; exit 1
         fi
     fi
+    # --keep-cr: a patch of a file with CRLF line endings (zm-ajax 0003, ZMsg_fr.properties) keeps its CRs; no other patch has one.
     git -C "$tmp/$repo" switch -q -c "fluid-ng/$V"
     git -C "$tmp/$repo" -c user.name=zcs-ng -c user.email=zcs-ng@localhost \
-        am -q --whitespace=nowarn --committer-date-is-author-date "$d"/*.patch
+        am -q --keep-cr --whitespace=nowarn --committer-date-is-author-date "$d"/*.patch
     got=$(git -C "$tmp/$repo" rev-parse "HEAD^{tree}")
     if [ "$got" != "$want" ]; then
         echo "$repo: tree $got, expected $want. Stopping." >&2; exit 1

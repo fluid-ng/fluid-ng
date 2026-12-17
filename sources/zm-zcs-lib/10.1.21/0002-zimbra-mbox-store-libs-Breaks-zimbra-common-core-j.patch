@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 11:00:00 +0000
+Subject: [PATCH] zimbra-mbox-store-libs: Breaks zimbra-common-core-jar older
+ than the one of the same build
+
+The HTML sanitizer jar of this package is the one the zimbrastore.jar of the same build is compiled for.
+The package now declares Breaks: zimbra-common-core-jar (<< <upstream version>.<time of the last commit
+of zm-mailbox>), the version zimbra-common-core-jar has in the same run, so that apt cannot install these
+libraries and keep the older zimbrastore.jar, which cannot display HTML messages with them.
+---
+ pkg-builder.pl | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/pkg-builder.pl b/pkg-builder.pl
+index bc6437a..4002f42 100755
+--- a/pkg-builder.pl
++++ b/pkg-builder.pl
+@@ -71,6 +71,14 @@ sub git_timestamp_from_dirs($)
+ }
+ 
+ 
++# The version of zimbra-common-core-jar: its stage function returns ["."], so the time of the last commit of zm-mailbox.
++sub mailbox_timestamp()
++{
++   chomp( my $ts = `git -C ../zm-mailbox log --pretty=format:%ct -1 '.'` );
++   Die("failed to get the git timestamp of ../zm-mailbox") if ( $ts !~ /^[0-9]+$/ );
++   return $ts;
++}
++
+ my %PKG_GRAPH = (
+    "zimbra-common-core-libs" => {
+       summary   => "Replace zimbra core libs",
+@@ -91,6 +99,10 @@ my %PKG_GRAPH = (
+       soft_deps => [],
+       other_deps => [ "zimbra-store-components"],
+       replaces   => ["zimbra-store"],
++      # The HTML sanitizer jar of this package is the one zimbrastore.jar (zimbra-common-core-jar, built from
++      # zm-mailbox in the same run, version <upstream>.<time of its last commit>) is compiled for: an older
++      # zimbrastore.jar with these libraries fails to display HTML messages (NoClassDefFoundError).
++      breaks     => [ "zimbra-common-core-jar (<< $version." . mailbox_timestamp() . ")" ],
+       file_list  => ['/opt/zimbra/*'],
+       stage_fun  => sub { &stage_zimbra_store_lib(@_); },
+    },
+@@ -392,6 +404,7 @@ sub make_package($)
+    if ( $pkg_name =~ "zimbra-common-core-libs" ){
+ 	   push( @cmd, "--pkg-post-install-script=scripts/postinst.sh" );
+    }
++   push( @cmd, map { "--pkg-breaks=$_"; } @{ $pkg_info->{breaks} } ) if ( $pkg_info->{breaks} );
+    push( @cmd, @{ [ map { "--pkg-replaces=$_"; } @{ $pkg_info->{replaces} } ] } )                                                              if ( $pkg_info->{replaces} );
+    push( @cmd, @{ [ map { "--pkg-depends=$_"; } @{ $pkg_info->{other_deps} } ] } )                                                             if ( $pkg_info->{other_deps} );
+    push( @cmd, @{ [ map { "--pkg-depends=$_ (>= $PKG_GRAPH{$_}->{version})"; } @{ $pkg_info->{soft_deps} } ] } )                               if ( $pkg_info->{soft_deps} );

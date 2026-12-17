@@ -1,0 +1,63 @@
+From 7f9f40e4b1c33330bcf7cd05662872e607d73d22 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 14 Dec 2026 21:35:17 +0000
+Subject: [PATCH] zimbra-mbox-store-libs: the HTML sanitizer library is the
+ upstream release 20261110.1, installed with ivy
+
+The package no longer builds the 20190610.1 sources of the HTML sanitizer library nor ships the 20190610.7z jar.
+build.xml installs owasp-java-html-sanitizer 20261110.1 into the dist directory with ivy:install, like the log4j
+jars, from the same resolver chain, without its dependencies (the release has none at run time), and checks the
+jar against the sha256 of the release published on Maven Central: the build stops if the jar received is another.
+pkg-builder.pl stages that jar under its own name, owasp-java-html-sanitizer-20261110.1.jar, in jetty_base/common/lib.
+---
+ build.xml      | 8 ++++++--
+ pkg-builder.pl | 2 +-
+ 2 files changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/build.xml b/build.xml
+index 99290c9..134c79e 100644
+--- a/build.xml
++++ b/build.xml
+@@ -23,7 +23,6 @@
+     <ant antfile="../ant-tar-patched/build.xml" inheritAll="false" target="jar" />
+     <ant antfile="../nekohtml-1.9.13/build.xml" inheritAll="false" target="jar" />
+     <ant antfile="../ical4j-0.9.16-patched/build.xml" inheritAll="false" target="package" />
+-    <ant antfile="../java-html-sanitizer-release-20190610.1/build.xml" inheritAll="false" target="jar" />
+     <ant antfile="../antisamy/build.xml" inheritAll="false" target="jar" />
+     <move file="../nekohtml-1.9.13/build/lib/nekohtml.jar" tofile="../nekohtml-1.9.13/build/lib/nekohtml-1.9.13.1z.jar"/>
+     <move file="../ical4j-0.9.16-patched/build/ical4j.jar" tofile="../ical4j-0.9.16-patched/build/ical4j-0.9.16-patched.jar"/>
+@@ -32,12 +31,17 @@
+       <fileset dir="../ant-tar-patched/build" includes="*.jar" />
+       <fileset dir="../nekohtml-1.9.13/build/lib" includes="*.jar" />
+       <fileset dir="../ical4j-0.9.16-patched/build" includes="*.jar" />
+-      <fileset dir="../java-html-sanitizer-release-20190610.1/build/lib" includes="*.jar" />
+       <fileset dir="../antisamy/build/lib" includes="*.jar" />
+     </copy>
+     <ivy:install organisation="zimbra" module="zm-charset" revision="latest.integration" settingsRef="dev.settings" from="chain-resolver" to="build-dist" overwrite="true" transitive="true" type="jar" />
+     <ivy:install organisation="org.apache.logging.log4j" module="log4j-core" revision="2.17.1" settingsRef="dev.settings" from="chain-resolver" to="build-dist" overwrite="true" transitive="true" type="jar" />
+     <ivy:install organisation="org.apache.logging.log4j" module="log4j-api" revision="2.17.1" settingsRef="dev.settings" from="chain-resolver" to="build-dist" overwrite="true" transitive="true" type="jar" />
++    <ivy:install organisation="com.googlecode.owasp-java-html-sanitizer" module="owasp-java-html-sanitizer" revision="20261110.1" settingsRef="dev.settings" from="chain-resolver" to="build-dist" overwrite="true" transitive="false" type="jar" />
++    <!-- the jar is checked against the sha256 of the release published on Maven Central, before the package normalizes it -->
++    <checksum file="${dist.dir}/owasp-java-html-sanitizer-20261110.1.jar" algorithm="SHA-256" property="1de1e1ff5848cc11474035be9884ed18558f626e10d169d9362b2826f6e03aeb" verifyproperty="owasp.sanitizer.sum.ok" />
++    <fail message="owasp-java-html-sanitizer-20261110.1.jar: the jar received is not the one of Maven Central (sha256 1de1e1ff5848cc11474035be9884ed18558f626e10d169d9362b2826f6e03aeb)">
++      <condition><isfalse value="${owasp.sanitizer.sum.ok}" /></condition>
++    </fail>
+     <ivy:install organisation="zimbra"  module="zmzimbratozimbramig" revision="8.8" settingsRef="dev.settings" from="chain-resolver" to="build-dist" overwrite="true" transitive="true" type="jar" />
+     <delete>
+       <fileset dir="${dist.dir}" excludes="*.jar" />
+diff --git a/pkg-builder.pl b/pkg-builder.pl
+index 8c5768e..bc6437a 100755
+--- a/pkg-builder.pl
++++ b/pkg-builder.pl
+@@ -298,7 +298,7 @@ sub stage_zimbra_store_lib($)
+        cpy_file("build/dist/ant-1.7.0-ziputil-patched.jar",                         "$stage_base_dir/opt/zimbra/jetty_base/common/lib/ant-1.7.0-ziputil-patched.jar");
+        cpy_file("build/dist/ical4j-0.9.16-patched.jar",                             "$stage_base_dir/opt/zimbra/jetty_base/common/lib/ical4j-0.9.16-patched.jar");
+        cpy_file("build/dist/nekohtml-1.9.13.1z.jar",                                "$stage_base_dir/opt/zimbra/jetty_base/common/lib/nekohtml-1.9.13.1z.jar");
+-       cpy_file("build/dist/owasp-java-html-sanitizer-20190610.7z.jar",             "$stage_base_dir/opt/zimbra/jetty_base/common/lib/owasp-java-html-sanitizer-20190610.7z.jar");
++       cpy_file("build/dist/owasp-java-html-sanitizer-20261110.1.jar",              "$stage_base_dir/opt/zimbra/jetty_base/common/lib/owasp-java-html-sanitizer-20261110.1.jar");
+        cpy_file("build/dist/zmzimbratozimbramig-8.8.jar",                           "$stage_base_dir/opt/zimbra/lib/jars/zmzimbratozimbramig.jar");
+        cpy_file("build/dist/jcharset-2.0.jar",                                      "$stage_base_dir/opt/zimbra/jetty_base/common/endorsed/jcharset.jar");
+        cpy_file("build/dist/java-semver-0.9.0.jar",                                 "$stage_base_dir/opt/zimbra/jetty_base/common/lib/java-semver-0.9.0.jar");
+-- 
+2.43.0
+

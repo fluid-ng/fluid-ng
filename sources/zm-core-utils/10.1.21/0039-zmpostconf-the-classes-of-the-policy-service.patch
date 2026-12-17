@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 18 Dec 2026 07:30:00 +0100
+Subject: [PATCH] zmpostconf: the classes of the policy service
+
+zmpostconf accepts smtpd_restriction_classes (empty, or fluidng_policy_sasl) and
+fluidng_policy_sasl (the class that zmconfigd defines with cbpolicyd), and, in
+smtpd_sender_restrictions and smtpd_end_of_data_restrictions, the groups in braces of
+the exact form `{ inet:host:port, default_action=DUNNO }` of a call to the policy
+service. Any other brace, in any key, is still refused.
+---
+ src/libexec/zmpostconf | 21 +++++++++++++++++----
+ 1 file changed, 17 insertions(+), 4 deletions(-)
+
+diff --git a/src/libexec/zmpostconf b/src/libexec/zmpostconf
+index dd1bd5aa..29f99fd4 100644
+--- a/src/libexec/zmpostconf
++++ b/src/libexec/zmpostconf
+@@ -11,7 +11,8 @@
+ #   - fixed: the compiled default (postconf -d);
+ #   - import_environment: empty, or names taken from the compiled default, as they are there;
+ #   - TLS files: empty, or a path under /opt/zimbra/conf/ or /opt/zimbra/ssl/;
+-#   - text: printable ASCII, no quote, no brace, 4096 bytes at most.
++#   - text: printable ASCII, no quote, no brace, 4096 bytes at most; except, in smtpd_sender_restrictions and
++#     smtpd_end_of_data_restrictions, the groups of the form `{ inet:host:port, default_action=DUNNO }` of a check_policy_service.
+ # In every value, a lookup table (type:...) is hash, lmdb, btree, cdb, regexp, pcre, cidr, texthash or ldap, with
+ # an optional proxy: in front, on a path under /opt/zimbra/conf/ or /opt/zimbra/common/conf/ (or /etc/aliases for
+ # alias_maps), or static:<word>, a constant that reads nothing (postscreen_whitelist_interfaces = static:all by
+@@ -72,7 +73,8 @@ my @KEYS = qw(
+   smtp_tls_protocols smtp_tls_security_level smtp_transport_rate_delay smtpd_banner smtpd_client_auth_rate_limit
+   smtpd_client_port_logging smtpd_client_restrictions smtpd_data_restrictions smtpd_end_of_data_restrictions
+   smtpd_error_sleep_time smtpd_hard_error_limit smtpd_helo_required smtpd_milters smtpd_proxy_timeout
+-  smtpd_recipient_restrictions smtpd_reject_unlisted_recipient smtpd_reject_unlisted_sender
++  smtpd_recipient_restrictions smtpd_reject_unlisted_recipient smtpd_reject_unlisted_sender smtpd_restriction_classes
++  fluidng_policy_sasl
+   smtpd_relay_restrictions smtpd_sasl_auth_enable smtpd_sasl_authenticated_header smtpd_sasl_security_options
+   smtpd_sasl_tls_security_options smtpd_sender_login_maps smtpd_sender_restrictions smtpd_soft_error_limit
+   smtpd_tls_ask_ccert smtpd_tls_auth_only smtpd_tls_CAfile smtpd_tls_CApath smtpd_tls_ccert_verifydepth
+@@ -89,8 +91,9 @@ my %FIXED = map { $_ => 1 } qw(command_directory daemon_directory queue_director
+   sendmail_path mailq_path newaliases_path manpage_directory);
+ my %TLSFILE = map { $_ => 1 } qw(smtpd_tls_cert_file smtpd_tls_key_file smtpd_tls_dh1024_param_file
+   smtpd_tls_CAfile smtpd_tls_CApath smtp_tls_CAfile smtp_tls_CApath lmtp_tls_CAfile lmtp_tls_CApath);
++my %BRACE = map { $_ => 1 } qw(smtpd_sender_restrictions smtpd_end_of_data_restrictions);
+ my %MILTER = map { $_ => 1 } qw(smtpd_milters non_smtpd_milters);
+-my %SERVICE = map { $_ => 1 } qw(policy_time_limit smtp_transport_rate_delay);
++my %SERVICE = map { $_ => 1 } qw(policy_time_limit smtp_transport_rate_delay fluidng_policy_sasl);
+ 
+ # Every lookup table type of Postfix 3.10 (postconf -m and postconf(5)); a value word that starts with one of
+ # them followed by ":" is a table.
+@@ -190,7 +193,17 @@ sub check_value {
+     }
+     length($val) <= $MAXLEN or refuse("$key (longer than $MAXLEN bytes)");
+     $val =~ /\A[\x20-\x7e]*\z/ or refuse("$key (class text: printable ASCII only)");
+-    $val =~ /['"{}]/ and refuse("$key (class text: no quote and no brace)");
++    $val =~ /['"]/ and refuse("$key (class text: no quote)");
++    if ($key eq 'smtpd_restriction_classes') {
++        $val eq '' || $val eq 'fluidng_policy_sasl' or refuse("$key (class: empty, or fluidng_policy_sasl)");
++        return;
++    }
++    {
++        # Groups in braces of one exact form are allowed, in the two lists that call the policy service: the per-call default action.
++        my $v = $val;
++        $v =~ s/\{ inet:[A-Za-z0-9.-]{1,64}:[0-9]{1,5}, default_action=DUNNO \}//g if $BRACE{$key};
++        $v =~ /[{}]/ and refuse("$key (class text: no brace, but the group of the policy service's default action)");
++    }
+     if ($key eq 'import_environment') {
+         my %ok = map { $_ => 1 } split(/[\s,]+/, $defaults->{import_environment});
+         foreach my $w (split(/[\s,]+/, $val)) {

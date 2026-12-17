@@ -1,0 +1,33 @@
+# build 9214 (fix-485 749ee5fa53b85da3c72f730cf85d65b23c045198), jammy; first-fix = package of the 9213 build (first postinst, mv -f)
+4ea83c8c8063fed55fd70d2018d9f0e5a417e08527f8236ba6a0ffccfbc3a6df  first.deb
+fec40264287192627717b6bc449acf49096f50c2eb14618a8aee9afb9b3785fa  new.deb
+79032a149e7d230862da96078f76c02fd25b32f49ce3e01cfe7b65889eadb0f6  old.deb
+e7be40042ff30b7c8a161e9ad1aead32b7c6739dbfad106010a986a889048623  oldnewer.deb
+== 1. package of the fix over the old one, machine's config in place
+ok   config of the machine unchanged after the upgrade
+ok   no .dpkg-keep left
+ok   localconfig.xml.production shipped
+ok   .production = skeleton 353eeb4d2d51253b906e58f180fc5615
+== 2. fresh installation (no file): created from .production
+ok   localconfig.xml created from .production (md5 353eeb4d2d51253b906e58f180fc5615)
+ok   no .dpkg-keep left
+== 3. route of the GA: the same package installed again over itself, machine's config in place
+ok   config unchanged on a second installation of the same package
+ok   no .dpkg-keep left
+== 4. owner and mode of the machine's config kept over the package of the fix
+ok   mode 640 kept
+ok   owner zimbra:zimbra kept
+== 4b. a stale .dpkg-keep must not overwrite the current file
+ok   current file kept, the stale copy did not overwrite it
+ok   stale .dpkg-keep removed
+== 4c. a symbolic link is kept as a link
+ok   link kept, target /srv/zl/real.xml
+ok   no .dpkg-keep left
+== 4d. the postinst alone, run with configure, over an existing file and an older .dpkg-keep (what 4b cannot tell apart)
+ok   postinst of the package: current file kept
+ok   stale .dpkg-keep removed
+ok   (rouge attendu) the first postinst (mv -f) replaced the current file with the stale copy
+== 5. red run: old-style package of a newer version over the old one (no fix): the config is replaced
+ok   (rouge attendu) config replaced by the skeleton, md5 353eeb4d2d51253b906e58f180fc5615
+== bilan : 0 échec(s)
+code 0

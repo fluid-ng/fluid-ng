@@ -8,10 +8,12 @@
 #   adresse-apt-neuve: the apt repository moves to a new address, born with Origin and Label fluid-ng; the old address keeps its own: apt refuses a change of Origin or Label at the same address (coordination decision).
 #   convert-classe-ancienne: one GA after the LDAP switch of zimbraMimeHandlerClass to com.fluid_ng.convert (the switch comes at deux-ga-de-transition,
 #     under a guard): the jar drops the handler under its former name, com.eyona.zcsng.convert.ConvertMimeHandler, and its checks with it.
+#   déménagement-du-miroir: the mirror (git, apt, files) moves to its final hosting, which brings its new path; until then the examples give the real one, /srv/zcs-ng/miroir.
 
 # --- Kept exceptions (§ 1.7)
 sources/*	.	author of the patches under sources/ (§ 1.7)	jamais
 CHANGELOG.md	.	the history in the CHANGELOG (§ 1.7)	jamais
+outils/miroir/*	refs/zcsng/rejete	the quarantine refs kept before the renaming, published by the mirror: read for ever, published history is neither erased nor replaced, the mirror's rule	jamais
 
 # --- The modules of C.2 and C.3: webmail, gateway, converter, console, two-factor, office, office-ds, ActiveSync
 paquets/fluid-ng-*/debian/preinst	(?i)zcs[-_]?ng	the old names that the migrator moves and renames	deux-ga-de-transition
@@ -35,8 +37,8 @@ paquets/fluid-ng-office-ds/essai-podman/*	zcsng[0-9]	a version published before 
 paquets/fluid-ng-*/essai-conteneur.sh	[+-]zcsng[0-9]	version suffix of the rebuilt Zimbra packages: the archive keeps it until the Zimbra upgrade	montée-de-zimbra
 
 # --- Les restes de l'archive du renommage : noms internes, sans effet visible, à la montée de Zimbra avec le suffixe
-outils/conteneur/construire-zcs.sh	(?i)zcs[-_]?ng	ZCSNG_PKG_SUFFIX et le suffixe +zcsng : l'archive les garde jusqu'à la montée de Zimbra	montée-de-zimbra
-outils/conteneur/essais/etiquette-ga/*	(?i)zcs[-_]?ng	le fichier .zcsng-version, posé à côté de .fluidng-version (BuildInfo le lit encore)	montée-de-zimbra
+outils/conteneur/construire-zcs.sh	(?i)zcs[-_]?ng	ZCSNG_PKG_SUFFIX et le suffixe +zcsng, et le fichier .zcsng-version que BuildInfo lit en repli : l'archive les garde jusqu'à la montée de Zimbra	montée-de-zimbra
+outils/conteneur/essais/etiquette-ga/*	(?i)zcs[-_]?ng	le fichier .zcsng-version, posé à côté de .fluidng-version (BuildInfo le lit en repli)	montée-de-zimbra
 outils/zm-core-utils/essais/*	(?i)zcs[-_]?ng	la marque zcsng-reset de zmresetmysqlpassword, interne entre le script et MariaDB	montée-de-zimbra
 outils/zm-build/essais/fluidng-archive.sh	(?i)zcs[-_]?ng	l'essai nomme l'ancienne fonction, l'ancien fichier de version et l'ancien mode, qu'il vérifie gardés	deux-ga-de-transition
 outils/zm-nginx-conf/essais/deux-repertoires.sh	(?i)zcs[-_]?ng	l'essai nomme l'ancien répertoire des routes, lu avec le neuf pendant la transition	deux-ga-de-transition
@@ -47,7 +49,10 @@ outils/*	[+-]\(?zcsng|zcsng\|fluidng|revision[-_]zcsng|zcsng[0-9]	le suffixe +zc
 essais/*	[+-]\(?zcsng|zcsng\|fluidng|revision[-_]zcsng	le suffixe +zcsng<n> des paquets refaits et la révision -zcsng<m> des paquets publiés, que les essais lisent	montée-de-zimbra
 paquets/zimbra-onlyoffice/*	zcsng[0-9]|\*zcsng\*	la révision du paquet et celles d'avant qu'il cite ; la mise à jour vers une révision des nôtres	montée-de-zimbra
 # L'outillage de construction
-outils/*	ZCSNG_(SERIES|IMAGE_ATTENDUE|MIROIR_GIT|AMONT_GIT|GIT_ZIMBRA|GIT_KS|BUILD_NO|PKG_SUFFIX|APT)\w*|\bZCS_NG\b|zcsng-tiers[:.]|\bzcsng/|/srv/zcs-ng/	l'outillage de construction : variables d'environnement, image des tiers, références de quarantaine du miroir, miroir de la machine de build	construction-complete
+outils/*	ZCSNG_(SERIES|IMAGE_ATTENDUE|MIROIR_GIT|AMONT_GIT|GIT_ZIMBRA|GIT_KS|BUILD_NO)\w*|\bZCS_NG\b	les réglages de la construction sous leurs noms d'avant, lus après FLUIDNG_* et FLUID_NG, avec un avis : les procédures et les machines les posent encore ; les essais les jouent	construction-complete
+outils/*	ZCSNG_PKG_SUFFIX	le suffixe des versions, sous le nom que lisent les correctifs Zimbra de sources/	montée-de-zimbra
+outils/depot/essais/apt.sh	ZCSNG_APT\w*	l'essai donne à la fonction apt de l'archive ses réglages sous les noms qu'elle lit après FLUIDNG_APT* (zm-build 0042)	montée-de-zimbra
+outils/*	/srv/zcs-ng/	le chemin du miroir sur son serveur, que les exemples d'usage donnent tel qu'il est	déménagement-du-miroir
 # Noms internes de l'archive, que les essais cherchent
 outils/*	zcsngConfigureApt|zcs-ng-apt\.asc|zcsng-reset|zcsng_(client_addr|trusted_peer|log_\w+|cachebust)|ZCSNG_CACHEBUST|zcsng-cachebust|# zcs-ng cachebust|zcs-ng apt: |cfg "\$M2?" zcs-ng|ZCSNG_APT=zcs-ng|retour à zcs-ng	les noms internes de l'archive : fonction apt et ses modes, clé, marque de zmresetmysqlpassword, variables de nginx, listes du cachebust	montée-de-zimbra
 essais/*	zcsngConfigureApt|zcsng-reset|zcsng_(client_addr|trusted_peer|log_\w+)|"depot", "zcs-ng-apt\.asc"	les noms internes de l'archive : enveloppe de la fonction apt, marque de zmresetmysqlpassword, variables de nginx ; le fichier de la clé sous outils/depot	montée-de-zimbra
@@ -67,9 +72,7 @@ paquets/zimbra-onlyoffice/*	zcs-ng-onlyoffice-relais|installeur/zcs-ng-installer
 outils/depot/essais/noms.py	(?i)zcs[-_]?ng	l'essai joue l'acceptation des noms et des révisions d'avant	deux-ga-de-transition
 outils/depot/essais/meme-archive.py	(?i)zcs[-_]?ng	l'essai rejoue des index publiés avant le renommage, paquets vides compris	deux-ga-de-transition
 # Le SBOM, au contrat de la veille des CVE
-outils/faille/*	zcsng:|pkg:deb/zcs-ng/|"zcs-ng@?"|produits/zcs-ng/|zcs-ng-produit:|zcs-ng-tiers	le contrat du SBOM avec la veille des CVE : propriétés zcsng:*, purl pkg:deb/zcs-ng, nom du produit et chemin de publication	construction-complete
 outils/faille/composants.json	^\s*"zcs-ng-[a-z0-9-]+": \{	les paquets vides de transition, que la GA porte sous l'ancien nom (outils/paquet_vide.py) : la table les range à part, famille transition	deux-ga-de-transition
-outils/depot/assembler.py	pkg:deb/zcs-ng/|zcs-ng:origine|zcs-ng-depot-	le SBOM du dépôt : purl, propriété et nom, au contrat de la veille des CVE	construction-complete
 # Le migrateur et le trousseau
 paquets/fluid-ng-migrer/racine/*	(?i)zcs[-_]?ng	le migrateur nomme les noms d'avant qu'il déplace	deux-ga-de-transition
 paquets/fluid-ng-migrer/essai-*	(?i)zcs[-_]?ng	les noms d'avant que les essais du migrateur jouent	deux-ga-de-transition
