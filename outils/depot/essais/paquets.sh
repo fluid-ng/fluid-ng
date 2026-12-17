@@ -10,7 +10,7 @@ deb() { # deb <dir> <name> <version> <arch> <content>
   local d; d=$(mktemp -d)
   mkdir -p "$d/DEBIAN" "$d/opt/zimbra/essai"
   echo "$5" > "$d/opt/zimbra/essai/$2"
-  printf 'Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: essai <essai@localhost>\nDescription: paquet factice\n essai du dépôt zcs-ng\n' \
+  printf 'Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: essai <essai@localhost>\nDescription: paquet factice\n essai du dépôt fluid-ng\n' \
     "$2" "$3" "$4" > "$d/DEBIAN/control"
   mkdir -p "$O/$1"
   dpkg-deb --root-owner-group -b "$d" "$O/$1/${2}_${3}_$4.deb" > /dev/null
@@ -18,7 +18,7 @@ deb() { # deb <dir> <name> <version> <arch> <content>
 for s in 22:jammy 24:noble; do
   n=${s%%:*}; suite=${s##*:}; o=$([ "$n" = 22 ] && echo 24 || echo 22)
   deb "$suite/bon" zimbra-essai "1.0-1.u$n+zcsng1" amd64 "un"
-  deb "$suite/bon" zcs-ng-essai-tout "1.0-zcsng1" all "tout"
+  deb "$suite/bon" fluid-ng-essai-tout "1.0-zcsng1" all "tout"
   deb "$suite/v2" zimbra-essai "1.0-1.u$n+zcsng2" amd64 "deux"
   deb "$suite/autre" zimbra-essai "1.0-1.u$n+zcsng1" amd64 "autre contenu"
   deb "$suite/mauvais/nom" autre-paquet "1.0-zcsng1" amd64 "x"

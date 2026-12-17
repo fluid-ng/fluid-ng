@@ -35,7 +35,7 @@ BASE = "https://repo.zimbra.com/apt/"
 # Zimbra Packaging Services <packaging-devel@zimbra.com>; InRelease is signed by its subkey 5234D2B73B6996C7.
 FINGERPRINT = "254F9170B966D193D6BAD300D5CEF8BF9BE6ED79"
 KEY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zimbra-apt.asc")
-UA = {"User-Agent": "zcs-ng-miroir"}
+UA = {"User-Agent": "fluid-ng-miroir"}
 
 
 def fetch(url, timeout=120):

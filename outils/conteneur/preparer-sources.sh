@@ -1,7 +1,7 @@
 #!/bin/bash
-# Prepare the zcs-ng branches of the Zimbra repositories we patch, for zm-build.
+# Prepare the fluid-ng branches of the Zimbra repositories we patch, for zm-build.
 #
-# Usage: preparer-sources.sh <zcs-ng checkout> <workspace> [version]
+# Usage: preparer-sources.sh <fluid-ng checkout> <workspace> [version]
 #
 # For each sources/<repo>/<version>/ (files: base = upstream tag, arbre = expected tree,
 # *.patch = git format-patch series), clone the upstream repository at <base>, apply the
@@ -13,7 +13,7 @@
 # The script refuses to touch an existing checkout: build.pl, run with
 # ENV_GIT_UPDATE_INCLUDE=__aucun__, would keep an old one without saying so.
 set -euo pipefail
-ZCSNG=$(cd "$1" && pwd); W=$(mkdir -p "$2" && cd "$2" && pwd); V=${3:-10.1.21}
+FLUIDNG=$(cd "$1" && pwd); W=$(mkdir -p "$2" && cd "$2" && pwd); V=${3:-10.1.21}
 # Our mirror of the Zimbra organisation, not GitHub: nothing of the build is fetched from upstream.
 # It is served as static files (git "dumb" HTTP), which cannot make a shallow clone.
 AMONT=${ZCSNG_AMONT_GIT:-https://miroir.eyona.com/git/Zimbra}
@@ -21,7 +21,7 @@ mkdir -p "$W/src"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-for d in "$ZCSNG"/sources/*/"$V"; do
+for d in "$FLUIDNG"/sources/*/"$V"; do
     repo=$(basename "$(dirname "$d")")
     # The recipes of the third-party packages (Zimbra/packages) are built by outils/paquets, not by zm-build.
     [ "$repo" = packages ] && continue
@@ -55,7 +55,7 @@ done
 
 if [ -e "$W/zm-build" ]; then
     have=$(git -C "$W/zm-build" rev-parse "HEAD^{tree}")
-    want=$(cat "$ZCSNG/sources/zm-build/$V/arbre")
+    want=$(cat "$FLUIDNG/sources/zm-build/$V/arbre")
     [ "$have" = "$want" ] || { echo "zm-build: $W/zm-build n'est pas sur zcsng/$V. Arret." >&2; exit 1; }
 else
     git clone -q --branch "zcsng/$V" "$W/src/zm-build.git" "$W/zm-build"

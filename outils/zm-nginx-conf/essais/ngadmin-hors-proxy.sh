@@ -45,7 +45,7 @@ for v in tag 0007 0008; do
     git -C "$Z" archive "$rev" conf/nginx | tar -xf - -C "$T/essai/gabarits-$v" --strip-components=2
 done
 cp "$E/rendre.py" "$E/faux-mailboxd.py" "$E/ngadmin-hors-proxy-conteneur.sh" "$T/essai/"
-cp "$R/paquets/zcs-ng-admin/racine/usr/lib/zcs-ng-admin/zcs-ng-admin.admin.conf" "$T/essai/"
+cp "$R/paquets/fluid-ng-admin/racine/usr/lib/fluid-ng-admin/fluid-ng-admin.admin.conf" "$T/essai/"
 if [ "$MOTEUR" = container ]; then
   container run --rm --arch amd64 --rosetta -u root --volume "$T/essai:/w/essai:ro" --volume "$T/out:/w/out" "$IMAGE" \
     /w/essai/ngadmin-hors-proxy-conteneur.sh

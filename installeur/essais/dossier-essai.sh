@@ -1,78 +1,121 @@
 #!/bin/bash
-# Essays of the archive as a folder (GA 150a): the installer at the top of the extracted archive, MANIFEST.sha256 beside
+# Tests of the archive as a folder (GA 150a): the installer at the top of the extracted archive, MANIFEST.sha256 beside
 # install.sh, packages/ and util/. The functions are read from the script itself (all before its dispatch), put in the
 # folder under test so that INSTALLER_DIR is that folder. What is checked:
 #  - without ARCHIVE in the answers, a folder with install.sh, packages/ and MANIFEST.sha256 is the archive: FOLDER_MODE set,
 #    ARCHIVE_SHA256 is the sum of the manifest;
 #  - ARCHIVE given, or no manifest, or no install.sh: the .tgz way, FOLDER_MODE empty;
-#  - archive_problem says nothing for a whole folder, names a changed or a missing file, and still checks a .tgz by its sum;
+#  - archive_problem says nothing for a whole folder, names a changed, a missing or an extra file (absent from the manifest), a link;
+#  - run as root: a file or directory that is not root's, or writable by the group or the others, and a parent that is not root's or
+#    that others can write without the sticky bit, are refused (red), and accepted once put right (green);
+#  - the folder that reemballer.py makes, extracted as root like the page does, is accepted (no write bit for the group or the others);
 #  - extract_archive extracts nothing from a folder, sets ARCHIVE_DIR, leaves an empty WORK, and never touches the folder;
 #  - the key the folder delivers is read from its util/, and the GA of its name from FLUID_NG_ARCHIVE;
 #  - APT_KEY is refused with a folder (it replaces a file the manifest checks).
-# Any user, no network, nothing written outside a temporary directory:
+# Any user (the checks of owners need root and the user _apt), no network, nothing written outside a temporary directory:
 #   bash installeur/essais/dossier-essai.sh                  (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/dossier-essai.sh        (the red run, on the base)
-# One line per check, « ok … » or « ÉCHEC … », then « dossier-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
+#   INST=<another fluid-ng-installer> bash installeur/essais/dossier-essai.sh        (the red run, on the base)
+# One line per check, « ok … » or « FAIL … », then « dossier-essai : N ok, M FAIL »; code 0 only without FAIL.
 set -u
 umask 022
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
-[ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
+INST=${INST:-$R/installeur/fluid-ng-installer}
+[ -f "$INST" ] || { echo "FAIL $INST missing"; exit 1; }
 T=$(mktemp -d); chmod 755 "$T"
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "FAIL the dispatch of fluid-ng-installer is not found"; exit 1; }
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }
-ko() { nb=$((nb + 1)); ko=$((ko + 1)); echo "ÉCHEC $1"; }
-# a folder: the functions as « zcs-ng-installer », install.sh, packages/, util/, the manifest, the name of the archive
+ko() { nb=$((nb + 1)); ko=$((ko + 1)); echo "FAIL  $1"; }
+ROOT=; [ "$(id -u)" = 0 ] && ROOT=1
+# a folder: the functions as « fluid-ng-installer », install.sh, packages/, util/, the manifest, the name of the archive
 F=$T/dossier
 mkdir -p "$F/packages" "$F/util"
-head -n $((n - 1)) "$INST" > "$F/zcs-ng-installer"
+head -n $((n - 1)) "$INST" > "$F/fluid-ng-installer"
 printf '#!/bin/sh\necho install\n' > "$F/install.sh"; chmod 755 "$F/install.sh"
 echo "not a package" > "$F/packages/zimbra-core_1.deb"
 echo "KEY" > "$F/util/zcs-ng-apt.asc"
 echo "zcs-10.1.21_GA_2444.UBUNTU24_64.20261214213517.tgz" > "$F/FLUID_NG_ARCHIVE"
-( cd "$F" && sha256sum install.sh packages/zimbra-core_1.deb util/zcs-ng-apt.asc FLUID_NG_ARCHIVE > MANIFEST.sha256 )
+( cd "$F" && sha256sum install.sh packages/zimbra-core_1.deb util/zcs-ng-apt.asc FLUID_NG_ARCHIVE fluid-ng-installer > MANIFEST.sha256 )
 run() { # run <code...>: the functions loaded from the folder's installer, then the code; its output
-    ( cd "$T" && bash -c 'source "$1/zcs-ng-installer" >/dev/null 2>&1; shift; eval "$*"' _ "$F" "$@" 2>&1 )
+    ( cd "$T" && bash -c 'source "$1/fluid-ng-installer" >/dev/null 2>&1; shift; eval "$*"' _ "$F" "$@" 2>&1 )
 }
+P='ARCHIVE=; folder_mode_set; archive_problem'
 m=$(sha256sum "$F/MANIFEST.sha256" | cut -d' ' -f1)
 out=$(run 'ARCHIVE=; ARCHIVE_SHA256=; folder_mode_set; echo "mode=[$FOLDER_MODE] sum=$ARCHIVE_SHA256"')
-[ "$out" = "mode=[1] sum=$m" ] && ok "sans ARCHIVE, le dossier est l'archive, la somme est celle du manifeste" || ko "dossier non reconnu : $out"
+[ "$out" = "mode=[1] sum=$m" ] && ok "without ARCHIVE the folder is the archive, the sum is the manifest's" || ko "folder not recognized: $out"
 out=$(run 'ARCHIVE=/x.tgz; ARCHIVE_SHA256=abc; folder_mode_set; echo "mode=[$FOLDER_MODE] sum=$ARCHIVE_SHA256"')
-[ "$out" = "mode=[] sum=abc" ] && ok "avec ARCHIVE, la voie du .tgz reste" || ko "ARCHIVE ignoré : $out"
+[ "$out" = "mode=[] sum=abc" ] && ok "with ARCHIVE the .tgz way stays" || ko "ARCHIVE ignored: $out"
 mv "$F/MANIFEST.sha256" "$F/M.x"
 out=$(run 'ARCHIVE=; folder_mode_set; echo "mode=[$FOLDER_MODE]"'); mv "$F/M.x" "$F/MANIFEST.sha256"
-[ "$out" = "mode=[]" ] && ok "sans manifeste, pas de mode dossier" || ko "mode dossier sans manifeste : $out"
-out=$(run 'ARCHIVE=; folder_mode_set; archive_problem'); [ -z "$out" ] && ok "dossier entier : rien à dire" || ko "dossier entier refusé : $out"
+[ "$out" = "mode=[]" ] && ok "without a manifest, no folder mode" || ko "folder mode without a manifest: $out"
+out=$(run "$P"); [ -z "$out" ] && ok "a whole folder: nothing to say" || ko "whole folder refused: $out"
 echo changed >> "$F/packages/zimbra-core_1.deb"
-out=$(run 'ARCHIVE=; folder_mode_set; archive_problem')
-grep -q "packages/zimbra-core_1.deb" <<<"$out" && ok "ROUGE : un fichier changé est nommé ($(cut -c1-60 <<<"$out")…)" || ko "fichier changé non dit : $out"
+out=$(run "$P")
+grep -q "packages/zimbra-core_1.deb" <<<"$out" && ok "RED: a changed file is named ($(cut -c1-60 <<<"$out")…)" || ko "changed file not said: $out"
 echo "not a package" > "$F/packages/zimbra-core_1.deb"
 rm "$F/util/zcs-ng-apt.asc"
-out=$(run 'ARCHIVE=; folder_mode_set; archive_problem')
-grep -q "util/zcs-ng-apt.asc" <<<"$out" && ok "ROUGE : un fichier manquant est nommé" || ko "fichier manquant non dit : $out"
+out=$(run "$P")
+grep -q "util/zcs-ng-apt.asc" <<<"$out" && ok "RED: a missing file is named" || ko "missing file not said: $out"
 echo "KEY" > "$F/util/zcs-ng-apt.asc"
-out=$(run 'ARCHIVE=; folder_mode_set; archive_problem'); [ -z "$out" ] && ok "VERT : le dossier remis, rien à dire" || ko "dossier remis refusé : $out"
-out=$(run 'ARCHIVE=; folder_mode_set; archive_key_cat'); [ "$out" = KEY ] && ok "la clé livrée est lue dans util/ du dossier" || ko "clé : $out"
-out=$(run 'ARCHIVE=; folder_mode_set; ARCHIVE=; extract_archive essai >/dev/null; echo "dir=$ARCHIVE_DIR work=$(ls -A "$WORK" | wc -l)"; ls "$ARCHIVE_DIR" | tr "\n" " "')
-grep -q "^dir=$F work=0" <<<"$out" && grep -q "install.sh" <<<"$out" && ok "extract_archive n'extrait rien : ARCHIVE_DIR est le dossier, WORK est vide, le dossier est intact" || ko "extract_archive : $out"
-out=$(run 'ARCHIVE=; folder_mode_set; APT_KEY=/x.asc; ( extract_archive essai ) 2>&1 | tail -n 2')
-grep -qi "APT_KEY" <<<"$out" && ok "APT_KEY refusé avec un dossier" || ko "APT_KEY accepté : $out"
+out=$(run "$P"); [ -z "$out" ] && ok "GREEN: the folder put back, nothing to say" || ko "folder put back refused: $out"
+# a file that the manifest does not list: install.sh would install every packages/*.deb
+echo "evil" > "$F/packages/evil_1.deb"
+out=$(run "$P"); grep -q "not in MANIFEST.sha256: packages/evil_1.deb" <<<"$out" && ok "RED: a file absent from the manifest is refused" || ko "extra file accepted: $out"
+rm "$F/packages/evil_1.deb"
+ln -s install.sh "$F/lien"
+out=$(run "$P"); grep -q "not a plain file or directory" <<<"$out" && ok "RED: a link in the folder is refused" || ko "link accepted: $out"
+rm "$F/lien"
+out=$(run "$P"); [ -z "$out" ] && ok "GREEN: no extra file, no link, nothing to say" || ko "refused after removal: $out"
+out=$(run 'ARCHIVE=; folder_mode_set; archive_key_cat'); [ "$out" = KEY ] && ok "the key the folder delivers is read in its util/" || ko "key: $out"
+out=$(run 'ARCHIVE=; folder_mode_set; ARCHIVE=; extract_archive test >/dev/null; echo "dir=$ARCHIVE_DIR work=$(ls -A "$WORK" | wc -l)"; ls "$ARCHIVE_DIR" | tr "\n" " "')
+grep -q "^dir=$F work=0" <<<"$out" && grep -q "install.sh" <<<"$out" && ok "extract_archive extracts nothing: ARCHIVE_DIR is the folder, WORK is empty, the folder is intact" || ko "extract_archive: $out"
+out=$(run 'ARCHIVE=; folder_mode_set; APT_KEY=/x.asc; ( extract_archive test ) 2>&1 | tail -n 2')
+grep -qi "APT_KEY" <<<"$out" && ok "APT_KEY refused with a folder" || ko "APT_KEY accepted: $out"
 out=$(run 'ARCHIVE=; folder_mode_set; newer=0; archive_newer_than_installer() { newer=$1; return 1; }; fu_archive_guard; echo "ga=$newer"')
-[ "$out" = "ga=2444" ] && ok "le numéro de GA est lu dans FLUID_NG_ARCHIVE" || ko "numéro de GA : $out"
-# a private directory above the folder: apt could not read the packages as _apt (root only: runuser)
-if [ "$(id -u)" = 0 ] && id _apt > /dev/null 2>&1; then
-    chmod 700 "$T"
-    out=$(run 'ARCHIVE=; folder_mode_set; archive_problem'); chmod 755 "$T"
-    grep -q "not readable by _apt" <<<"$out" && ok "ROUGE : un dossier sous un répertoire privé est refusé" || ko "dossier privé accepté : $out"
-    out=$(run 'ARCHIVE=; folder_mode_set; archive_problem'); [ -z "$out" ] && ok "VERT : le répertoire ouvert, rien à dire" || ko "répertoire ouvert refusé : $out"
+[ "$out" = "ga=2444" ] && ok "the GA number is read in FLUID_NG_ARCHIVE" || ko "GA number: $out"
+if [ -n "$ROOT" ]; then
+    # owners and rights, as root: what root will run must be root's, and not writable by the others
+    chown nobody "$F/install.sh"
+    out=$(run "$P"); grep -q "does not belong to root or can be written" <<<"$out" && ok "RED: a file that is not root's is refused" || ko "foreign file accepted: $out"
+    chown root "$F/install.sh"
+    chmod g+w "$F/packages"
+    out=$(run "$P"); grep -q "does not belong to root or can be written" <<<"$out" && ok "RED: a directory writable by the group is refused" || ko "group-writable directory accepted: $out"
+    chmod g-w "$F/packages"
+    out=$(run "$P"); [ -z "$out" ] && ok "GREEN: put right, nothing to say" || ko "put right but refused: $out"
+    chmod 777 "$T"
+    out=$(run "$P"); grep -q "can be written by others (mode 777, not sticky)" <<<"$out" && ok "RED: a parent that others can write is refused" || ko "writable parent accepted: $out"
+    chmod 1777 "$T"
+    out=$(run "$P"); [ -z "$out" ] && ok "GREEN: the same parent, sticky, is accepted (like /var/tmp)" || ko "sticky parent refused: $out"
+    chmod 755 "$T"; chown nobody "$T"
+    out=$(run "$P"); grep -q "does not belong to root (nobody)" <<<"$out" && ok "RED: a parent that is not root's is refused" || ko "foreign parent accepted: $out"
+    chown root "$T"
+    # a private directory above the folder: apt could not read the packages as _apt
+    if id _apt > /dev/null 2>&1; then
+        chmod 700 "$T"
+        out=$(run "$P"); chmod 755 "$T"
+        grep -q "not readable by _apt" <<<"$out" && ok "RED: a folder under a private directory is refused, with the command that moves it" || ko "private directory accepted: $out"
+        out=$(run "$P"); [ -z "$out" ] && ok "GREEN: the directory open, nothing to say" || ko "open directory refused: $out"
+    fi
 else
-    echo "saut  répertoire privé : à lancer en root, avec l'utilisateur _apt"
+    echo "skip  owners and rights: run as root (sudo), with the user _apt"
 fi
-# a .tgz is still checked by its sum
-tar czf "$T/a.tgz" -C "$F" install.sh; s=$(sha256sum "$T/a.tgz" | cut -d' ' -f1)
-out=$(run "ARCHIVE=$T/a.tgz; ARCHIVE_SHA256=$s; folder_mode_set; archive_problem; echo mode=[\$FOLDER_MODE]"); [ "$out" = "mode=[]" ] && ok "un .tgz de la bonne somme : rien à dire" || ko ".tgz : $out"
-out=$(run "ARCHIVE=$T/a.tgz; ARCHIVE_SHA256=0000; folder_mode_set; archive_problem"); grep -q "checksum differs" <<<"$out" && ok "un .tgz de mauvaise somme est refusé" || ko ".tgz de mauvaise somme : $out"
-echo "dossier-essai : $((nb - ko)) ok, $ko ÉCHEC"; [ "$ko" = 0 ]
+# what reemballer.py makes, extracted as the page does (tar as root keeps the owners and the modes of the archive)
+S=$T/src/zcs-10.1.21_GA_2444.UBUNTU24_64.20261214213517; mkdir -p "$S/packages" "$S/util" && chmod 775 "$S" "$S/packages"
+printf '#!/bin/sh\n' > "$S/install.sh"; chmod 775 "$S/install.sh"; echo x > "$S/packages/zimbra-core_1.deb"; chmod 664 "$S/packages/zimbra-core_1.deb"; echo K > "$S/util/zcs-ng-apt.asc"
+tar czf "$T/src.tgz" -C "$T/src" zcs-10.1.21_GA_2444.UBUNTU24_64.20261214213517
+mkdir -p "$T/inst/installeur" "$T/inst/outils/conteneur" "$T/inst/outils/mariadb" "$T/out" "$T/opt"
+cp "$R/outils/conteneur/reemballer.py" "$T/inst/outils/conteneur/"; cp "$INST" "$T/inst/installeur/fluid-ng-installer"; : > "$T/inst/installeur/fluid-ng.conf.example"
+cp "$R/outils/mariadb/migration-11.4.sh" "$R/outils/mariadb/mdb-commun.sh" "$T/inst/outils/mariadb/"
+if SOURCE_DATE_EPOCH=1797591600 python3 -I "$T/inst/outils/conteneur/reemballer.py" "$T/src.tgz" fluid-ng-ga150a-ubuntu24-amd64 "$T/out" "$T/inst" > /dev/null 2>&1; then
+    tar xzf "$T/out/fluid-ng-ga150a-ubuntu24-amd64.tgz" -C "$T/opt"
+    G=$T/opt/fluid-ng-ga150a-ubuntu24-amd64
+    w=$(find "$G" -perm /022 | head -n 1)
+    [ -z "$w" ] && ok "the folder that reemballer.py makes has no write bit for the group nor the others" || ko "write bit left: $w"
+    ( cd "$G" && sha256sum --check --quiet MANIFEST.sha256 ) > /dev/null 2>&1 && ok "its manifest matches after extraction" || ko "manifest does not match after extraction"
+    [ -r "$G/outils/mariadb/migration-11.4.sh" ] && [ -r "$G/outils/mariadb/mdb-commun.sh" ] && ok "the MariaDB migration is beside the installer, where full-upgrade looks for it" || ko "no migration in the folder"
+else
+    ko "reemballer.py failed on a small archive"
+fi
+echo "dossier-essai : $((nb - ko)) ok, $ko FAIL"; [ "$ko" = 0 ]

@@ -49,7 +49,7 @@ import meme_archive  # noqa: E402
 
 def mirror_module():
     """outils/miroir/apt.py, loaded from its path: python3-apt also installs a module named apt."""
-    spec = importlib.util.spec_from_file_location("zcsng_miroir_apt", os.path.join(HERE, "..", "miroir", "apt.py"))
+    spec = importlib.util.spec_from_file_location("fluidng_miroir_apt", os.path.join(HERE, "..", "miroir", "apt.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -95,7 +95,7 @@ def main():
     ap.add_argument("--cle-publique", default=depot.PUBLIC_KEY)
     ap.add_argument("--valide-jours", type=int, default=0, help="le --valide-jours de la publication (0 : aucun)")
     ap.add_argument("--precedent", help="le dépôt de la publication d'avant (C7)")
-    ap.add_argument("--installeur", default=os.path.join(HERE, "..", "..", "installeur", "zcs-ng-installer"),
+    ap.add_argument("--installeur", default=os.path.join(HERE, "..", "..", "installeur", "fluid-ng-installer"),
                     help="l'installeur, d'où C7 lit SERVICES")
     ap.add_argument("--cle-amont", help=argparse.SUPPRESS)  # essays only: another key than Zimbra's
     args = ap.parse_args()
@@ -124,7 +124,7 @@ def main():
         assemblies[r["suite"]] = r
 
     keyring = depot.Keyring(args.cle_publique)
-    work = tempfile.mkdtemp(prefix="zcs-ng-controle.")
+    work = tempfile.mkdtemp(prefix="fluid-ng-controle.")
     try:
         now = datetime.datetime.now(datetime.timezone.utc)
         published, problems2, problems3 = {}, [], []

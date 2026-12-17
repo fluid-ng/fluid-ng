@@ -17,9 +17,9 @@ compte ordinaire GB. Deux cas, par AddDistributionListMember sur l'admin SOAP :
      pas l'administration légitime.
 
 Inventaire de l'admin SOAP (docs/fabrication.md, 'The R0 tests') : DA et GA sont des administrateurs
-jetables qui se connectent au seul mot de passe, sur 7071. Avec zcs-ng-2fa, R0 ou non, un « zcs-ng-installer
+jetables qui se connectent au seul mot de passe, sur 7071. Avec fluid-ng-2fa, R0 ou non, un « fluid-ng-installer
 configure » passé pendant qu'ils existent leur impose le second facteur, et l'essai casse : ne pas le lancer pendant
-l'essai. Sous R0 (OPEN_CONSOLE), ils mettent aussi « zcs-ng-installer status » en faute le temps de leur passage.
+l'essai. Sous R0 (OPEN_CONSOLE), ils mettent aussi « fluid-ng-installer status » en faute le temps de leur passage.
 """
 import http.client
 import json

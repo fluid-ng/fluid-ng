@@ -1,7 +1,7 @@
 #!/bin/bash
 # Essai VM : deleteMailbox ne doit effacer AUCUN blob quand la transaction de base échoue.
 #
-# À lancer en tant que zimbra sur une VM Zimbra/zcs-ng (jamais en production : l'essai crée
+# À lancer en tant que zimbra sur une VM Zimbra/fluid-ng (jamais en production : l'essai crée
 # et détruit un compte de test).
 #
 #   su - zimbra -c '/chemin/deletemailbox-echec-base.sh <domaine>'

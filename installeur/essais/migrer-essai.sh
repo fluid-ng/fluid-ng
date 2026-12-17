@@ -1,6 +1,6 @@
 #!/bin/bash
 # Essays of the installer's gestures towards fluid-ng-migrer (D.1, step S7 of the renaming): migrer_prepare, migrer_after,
-# migrer_back_* of zcs-ng-installer, the text read from the script itself (all before its dispatch), with fakes of the
+# migrer_back_* of fluid-ng-installer, the text read from the script itself (all before its dispatch), with fakes of the
 # migrator, dpkg-query, apt-cache and apt-get. What is checked:
 #  - the order: the package alone, then « global », and FLUIDNG_MIGRER_FENETRE=mailbox-arrete is in the environment of both;
 #  - code 1 of the migrator: the route stops, its message said as it is; code 2: stops, says how to go on;
@@ -10,17 +10,17 @@
 #  - no migrator and nothing of the renaming: nothing done, nothing refused.
 # Any user, no network, nothing written outside a temporary directory:
 #   bash installeur/essais/migrer-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/migrer-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/migrer-essai.sh        (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « migrer-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }

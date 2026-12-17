@@ -1,5 +1,5 @@
 #!/bin/bash
-# migration-11.4.sh: MariaDB 10.1 to 11.4 on a Zimbra mailbox node, around zcs-ng-installer upgrade
+# migration-11.4.sh: MariaDB 10.1 to 11.4 on a Zimbra mailbox node, around fluid-ng-installer upgrade
 # (docs/migration-mariadb-11.4.md). As root, on the node:
 #   migration-11.4.sh check     read only, any time before the window: what the migration will need
 #   migration-11.4.sh before    after prepare-upgrade and the snapshot: readings, logical backup, my.cnf, slow
@@ -189,7 +189,7 @@ cmd_before() {
   mark_write "$(tables_version)" "$end"
   mark_ok > "$W/marque-controle.txt" || die "la marque écrite ne passe pas ses propres règles : $(cat "$W/marque-controle.txt")"
   sed 's/^/   /' "$MARK"
-  finish "ok before : 10.1 arrêtée lentement, copie froide vérifiée, marque posée ; lancez maintenant zcs-ng-installer upgrade, sans redémarrer la machine ni démarrer Zimbra"
+  finish "ok before : 10.1 arrêtée lentement, copie froide vérifiée, marque posée ; lancez maintenant fluid-ng-installer upgrade, sans redémarrer la machine ni démarrer Zimbra"
 }
 
 cmd_after() {
@@ -247,7 +247,7 @@ cmd_after() {
 
   if [ "$NFAIL" = 0 ]; then
     rm -f "$MARK"
-    finish "ok after : MariaDB $up, $NALERT ALERTE à lire ; zcs-ng-installer reopen est le point sans retour"
+    finish "ok after : MariaDB $up, $NALERT ALERTE à lire ; fluid-ng-installer reopen est le point sans retour"
   fi
   finish "échec after : $NFAIL ÉCHEC, $NALERT ALERTE ; ne pas rouvrir : le retour est l'instantané (docs/migration-mariadb-11.4.md, 'Rollback')"
 }
@@ -272,7 +272,7 @@ cmd_abandon() {
     say "pas de $MYCNF.pre-mariadb-11.4 : my.cnf n'a pas été touché"
   fi
   rm -f "$MARK" && say "marque effacée"
-  finish "ok abandon : zcs-ng-installer reopen relance la GA en place sur la 10.1 ; la copie et les dumps restent en $W jusqu'à cleanup"
+  finish "ok abandon : fluid-ng-installer reopen relance la GA en place sur la 10.1 ; la copie et les dumps restent en $W jusqu'à cleanup"
 }
 
 cmd_cleanup() {

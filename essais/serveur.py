@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of an installed zcs-ng server, run as root on the server itself.
+"""Tests of an installed fluid-ng server, run as root on the server itself.
 
     sudo python3 essais/serveur.py [--rapport serveur.json] [--groupes installation,securite]
                                    [--marqueurs exterieur.json] [--sans-comptes]
@@ -67,7 +67,7 @@ def route_files(suffix=""):
     return [(d, f, os.path.join(d, f)) for d in ROUTE_DIRS if os.path.isdir(d) for f in sorted(os.listdir(d)) if f.endswith(suffix)]
 NGINX_INCLUDES = ZIMBRA + "/conf/nginx/includes"
 
-suite = Suite("zcs-ng, essais du serveur")
+suite = Suite("fluid-ng, essais du serveur")
 
 
 # Commands never see the terminal the essays run in (screen, tmux, an SSH session with a tty), as under cron:
@@ -933,8 +933,8 @@ def onlyoffice_enabled(ctx):
 
 @suite.test("F8", "fonctionnel", "Document Server répond par le proxy")
 def ds_health(ctx):
-    """zimbra-onlyoffice's /zdocument/ while the onlyoffice service is enabled; without it, zcs-ng-office's /ds/ when its
-    route is there (after the route of zcsplus, zcs-ng-office-ds stands where zimbra-onlyoffice was)."""
+    """zimbra-onlyoffice's /zdocument/ while the onlyoffice service is enabled; without it, fluid-ng-office's /ds/ when its
+    route is there (after the route of zcsplus, fluid-ng-office-ds stands where zimbra-onlyoffice was)."""
     if onlyoffice_enabled(ctx):
         status, _, body = ctx.https(ctx.zdocument + "/healthcheck")
         if status != 200 or body.strip() != b"true":
@@ -944,8 +944,8 @@ def ds_health(ctx):
         raise Skip("service onlyoffice absent, et pas de location /ds/ dans " + ROUTES)
     status, _, body = ctx.https("/ds/healthcheck")
     if status != 200 or body.strip() != b"true":
-        raise Fail("/ds/healthcheck (zcs-ng-office) : HTTP %d, %r" % (status, body[:60]))
-    return "healthcheck true par /ds/ (zcs-ng-office)"
+        raise Fail("/ds/healthcheck (fluid-ng-office) : HTTP %d, %r" % (status, body[:60]))
+    return "healthcheck true par /ds/ (fluid-ng-office)"
 
 
 # A route is the argument of a location block in the module routes, comments left out: a mention elsewhere (a longer
@@ -972,7 +972,7 @@ def has_route(path, modifiers=("", "^~")):
     return any(mod in modifiers and p == path for mod, p in route_locations())
 
 
-@suite.test("F9", "fonctionnel", "Webmail zcs-ng-front sous /ng/")
+@suite.test("F9", "fonctionnel", "Webmail fluid-ng-front sous /ng/")
 def front(ctx):
     if not has_route("/ng/"):
         raise Skip("pas de location /ng/ dans " + ROUTES)
@@ -984,7 +984,7 @@ def front(ctx):
     return "page de connexion servie"
 
 
-@suite.test("F10", "fonctionnel", "ActiveSync zcs-ng-eas demande une authentification")
+@suite.test("F10", "fonctionnel", "ActiveSync fluid-ng-eas demande une authentification")
 def activesync(ctx):
     if not has_route("/Microsoft-Server-ActiveSync", ("=", "", "^~")):
         raise Skip("pas de location /Microsoft-Server-ActiveSync dans " + ROUTES)
@@ -998,7 +998,7 @@ def activesync(ctx):
 NGINX_ERROR_PAGE = b"<center>nginx</center>"
 
 
-@suite.test("F11", "fonctionnel", "Console zcs-ng-admin sur 9071 : demande une authentification ; sur 443 et 80, "
+@suite.test("F11", "fonctionnel", "Console fluid-ng-admin sur 9071 : demande une authentification ; sur 443 et 80, "
             "son chemin s'arrête au proxy")
 def admin_console(ctx):
     if not has_route("/ngadmin/"):
@@ -1192,13 +1192,13 @@ def secrets_mode(ctx):
 LOOPBACK_ONLY = {11211: "memcached", 7306: "MariaDB", 7780: "correcteur", 10024: "amavis",
                  10025: "postfix (retour d'amavis)", 10026: "amavis", 10027: "postjournal",
                  10028: "postfix (réinjection)", 10029: "postfix (archivage)", 10030: "postfix (signature DKIM)",
-                 10032: "amavis", 8000: "Document Server", 7084: "relais OnlyOffice", 7097: "zcs-ng-front",
+                 10032: "amavis", 8000: "Document Server", 7084: "relais OnlyOffice", 7097: "fluid-ng-front",
                  23232: "amavis-services (ZeroMQ)", 23233: "amavis-services (SNMP)"}
 PUBLIC = {22, 25, 80, 110, 143, 443, 465, 587, 993, 995}
 
 
 def firewall_drops():
-    """The TCP ports the zcs-ng firewall drops, as a predicate (always false without it)."""
+    """The TCP ports the fluid-ng firewall drops, as a predicate (always false without it)."""
     code, out = sh(["nft", "list", "table", "inet", NFT_TABLE])
     rule = re.search(r"tcp dport \{([^}]*)\}[^\n]*drop", out) if code == 0 else None
     spans = []
@@ -1298,7 +1298,7 @@ def proxy_log_query(ctx):
     if not os.path.exists(PROXY_ACCESS_LOG):
         raise Skip("pas de " + PROXY_ACCESS_LOG)
     # The User-Agent finds the two lines; the query is random, and must not be in the first one.
-    mark = "zcs-ng-essai-%s" % secrets.token_hex(6)
+    mark = "fluid-ng-essai-%s" % secrets.token_hex(6)
     query = "q=%s" % secrets.token_hex(8)
     ctx.https("/ng/?" + query, headers={"User-Agent": mark, "Referer": "https://%s/ngadmin/?%s" % (ctx.host, query)})
     ctx.https("/service/home/?" + query, headers={"User-Agent": mark + "-hors"})
@@ -1375,9 +1375,9 @@ NFT_TABLES = ("fluid_ng", "zcs_ng")
 FIREWALL_RULES = next((f for f in FIREWALL_RULES_NAMES if os.path.exists(f)), FIREWALL_RULES_NAMES[0])
 FIREWALL_UNIT = FIREWALL_UNIT_NAMES[0] if FIREWALL_RULES == FIREWALL_RULES_NAMES[0] else FIREWALL_UNIT_NAMES[1]
 NFT_TABLE = NFT_TABLES[0] if FIREWALL_RULES == FIREWALL_RULES_NAMES[0] else NFT_TABLES[1]
-TFA_CONFIG = "/usr/sbin/zcs-ng-2fa-config"
+TFA_CONFIG = "/usr/sbin/fluid-ng-2fa-config"
 ADMIN_SOAP = "/service/admin/soap"
-# The only system account with an administration flag that zcs-ng sets up: zcs-ng-admin's exporter, in the default domain.
+# The only system account with an administration flag that fluid-ng sets up: fluid-ng-admin's exporter, in the default domain.
 EXPORTER = "fluid-ng-exporter"
 EXPORTER_OLD = "zcs-ng-exporter"   # before the renaming: the account of a server the installer of before it set up
 ADMIN_FILTER = "(|(zimbraIsAdminAccount=TRUE)(zimbraIsDomainAdminAccount=TRUE)(zimbraIsDelegatedAdminAccount=TRUE))"
@@ -1459,7 +1459,7 @@ def soap_at(ctx, port, path, request_name, namespace, payload, token=None):
 
 
 def admin_auth(ctx, port, name, password=None, code=None, token=None, path=ADMIN_SOAP):
-    """An administrator's AuthRequest, in the shapes zcs-ng-admin uses: (HTTP status, response or None, fault code)."""
+    """An administrator's AuthRequest, in the shapes fluid-ng-admin uses: (HTTP status, response or None, fault code)."""
     payload = {"account": {"by": "name", "_content": name}}
     if password is not None:
         payload["password"] = {"_content": password}
@@ -1605,7 +1605,7 @@ def enrolled_admin(ctx, letter, attrs=()):
 
 
 def tfa_state(ctx):
-    """zcs-ng-2fa as the installer reads it: « attendue » when mailboxd has it loaded, « absente » when it is not
+    """fluid-ng-2fa as the installer reads it: « attendue » when mailboxd has it loaded, « absente » when it is not
     installed or not active, else the code of its status (a partial state)."""
     if ctx._tfa is None:
         if not os.access(TFA_CONFIG, os.X_OK):
@@ -1627,7 +1627,7 @@ def tfa_needed(ctx):
 
 
 def tfa_said(state):
-    return "zcs-ng-2fa " + ("chargé" if state == "attendue" else "absent" if state == "absente" else
+    return "fluid-ng-2fa " + ("chargé" if state == "attendue" else "absent" if state == "absente" else
                             "dans un état partiel, " + state.split(" ", 1)[1].strip("()"))
 
 
@@ -1641,7 +1641,7 @@ def need_two_factor(ctx):
     if why:
         raise Fail("%s alors que %s : rien ne demande le second facteur" % (tfa_said(state), why))
     if state == "absente":
-        raise Skip("zcs-ng-2fa absent, ni console ni R0 ouvert")
+        raise Skip("fluid-ng-2fa absent, ni console ni R0 ouvert")
     raise Warn(tfa_said(state) + " : aucun compte ne peut s'enrôler")
 
 
@@ -2117,7 +2117,7 @@ def console_page(ctx, path, form=None, cookies=None):
         conn.close()
 
 
-# The console's own words (zcs-ng-admin, internal/console/server.go): no second factor, and enrolment first.
+# The console's own words (fluid-ng-admin, internal/console/server.go): no second factor, and enrolment first.
 CONSOLE_REFUSALS = (("r0b", DELEGATED + (("zimbraFeatureTwoFactorAuthAvailable", "FALSE"),), "sans second facteur",
                      "et ce compte ne l'a pas"),
                     ("r0c", ADMIN_2FA, "non enrôlé", "doit d'abord activer sa double authentification"))
@@ -2574,11 +2574,11 @@ def preauth_keys(ctx):
 def two_factor_loaded(ctx):
     state, why = tfa_state(ctx), tfa_needed(ctx)
     if state == "attendue":
-        return "zcs-ng-2fa chargé par mailboxd" + (" (%s)" % why if why else "")
+        return "fluid-ng-2fa chargé par mailboxd" + (" (%s)" % why if why else "")
     if why:
         raise Fail("%s alors que %s : rien ne demande le second facteur" % (tfa_said(state), why))
     if state == "absente":
-        raise Skip("zcs-ng-2fa absent, ni console ni R0 ouvert")
+        raise Skip("fluid-ng-2fa absent, ni console ni R0 ouvert")
     evidence = h2_evidence(ctx, None)
     if evidence:
         raise Fail("%s, alors que l'installeur impose le second facteur aux administrateurs (%s)" % (

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Product SBOM of a zcs-ng GA: every component of what zcs-ng ships, each with its exposure class, for veille-cve
+"""Product SBOM of a fluid-ng GA: every component of what fluid-ng ships, each with its exposure class, for veille-cve
 (the single detection tool; the correction stays in CI).
 
     python3 -I outils/faille/sbom-produit.py --version 106 --date 2026-11-16 --recettes <Zimbra/packages series>
         --serie jammy=<directory of the GA's .deb for 22.04> --serie noble=<the same for 24.04>
-        [--ivy <directory of ivy.xml>]... [--arbre <zcs-ng tree>] [--composants composants.json]
+        [--ivy <directory of ivy.xml>]... [--arbre <fluid-ng tree>] [--composants composants.json]
         --sortie <directory> [--publier <veille-cve's products directory>]
 
 Read-only, offline. It aggregates what exists, and reads the shipped bytes where nothing says more:
@@ -19,7 +19,7 @@ Read-only, offline. It aggregates what exists, and reads the shipped bytes where
     without the go command), checked against the package's own SBOM (<deb>.sbom.json beside it, or the components
     of the package in the sbom.json that outils/depot/assembler.py writes beside the packages): a package SBOM that
     is empty while the binary carries modules, or that differs from it, is said;
-  - onlyoffice: the components of zcs-ng-office-ds's own SBOM (Document Server), as an opaque component: its
+  - onlyoffice: the components of fluid-ng-office-ds's own SBOM (Document Server), as an opaque component: its
     internal dependencies are not inventoried, and produit.json says so;
   - image: the container images the build and the tests name by digest (image@sha256:…) in the tree's tracked
     scripts, Containerfiles and JSON files (source.json names the JDK image of the Java modules);
@@ -756,7 +756,7 @@ def main():
     ap.add_argument("--serie", action="append", required=True, type=lambda s: tuple(s.split("=", 1)),
                     help="<suite>=<directory of that suite's .deb>, once per suite")
     ap.add_argument("--ivy", action="append", default=[], help="directory holding Zimbra's ivy.xml files")
-    ap.add_argument("--arbre", default=os.path.dirname(os.path.dirname(HERE)), help="zcs-ng tree, for the images")
+    ap.add_argument("--arbre", default=os.path.dirname(os.path.dirname(HERE)), help="fluid-ng tree, for the images")
     ap.add_argument("--composants", default=os.path.join(HERE, "composants.json"))
     ap.add_argument("--sortie", required=True)
     ap.add_argument("--publier", help="veille-cve's products directory")

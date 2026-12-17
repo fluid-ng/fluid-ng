@@ -21,8 +21,8 @@
 #     dh, are byte for byte the same. The script alone: nothing done when SOURCE_DATE_EPOCH is absent or not an
 #     integer, nothing more on a second pass, a stop without the library; a broken archive stops both packages.
 #
-#   <run> --rm -v <zcs-ng>:<zcs-ng>:ro -v <repos>:<repos>:ro -v <debs>:<debs>:ro -v <out>:<out> <build image> \
-#     bash <zcs-ng>/outils/conteneur/essais/normaliser-bundles.sh <repos> <debs> <out>
+#   <run> --rm -v <fluid-ng>:<fluid-ng>:ro -v <repos>:<repos>:ro -v <debs>:<debs>:ro -v <out>:<out> <build image> \
+#     bash <fluid-ng>/outils/conteneur/essais/normaliser-bundles.sh <repos> <debs> <out>
 #
 # <repos>: a directory with zm-build (a git repository, bare or not, zm-build or zm-build.git) holding its base-commit.
 # <debs>: the zimbra-core, zimbra-store and zimbra-common-core-libs .deb of one GA, one of each. <out>: outputs (the
@@ -30,8 +30,8 @@
 # M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 REPOS=${1:?dépôts}; DEBS=${2:?paquets}; OUT=${3:?sortie}
-HERE=$(cd "$(dirname "$0")" && pwd); ZCSNG=$(cd "$HERE/../../.." && pwd)
-D=$ZCSNG/sources/zm-build/10.1.21
+HERE=$(cd "$(dirname "$0")" && pwd); FLUIDNG=$(cd "$HERE/../../.." && pwd)
+D=$FLUIDNG/sources/zm-build/10.1.21
 SHIFT=4723
 ok=0; ko=0
 pass() { echo "ok $1"; ok=$((ok + 1)); }

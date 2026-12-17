@@ -12,7 +12,7 @@
 #    The same commit, tar, number and images on both machines. The two IDs (podman images): the images
 #    zcsng-build-noble and zcsng-build-jammy of the first machine, copied to the second by podman save and load,
 #    which keeps their ID; neither build makes one (construire-archives.sh, « Images »). The tree built is
-#    /srv/travail/zcs-ng-<commit>.tar (git archive --prefix=zcs-ng-<commit>/ <commit>), with its own
+#    /srv/travail/fluid-ng-<commit>.tar (git archive --prefix=fluid-ng-<commit>/ <commit>), with its own
 #    construire-archives.sh, as a GA is built. The git mirror is /srv/travail/miroir-git.
 #    Writes /srv/travail/machines-<n°>/ (must not exist: rootless podman leaves files the user cannot remove,
 #    podman unshare rm -rf), the verdict in /srv/travail/machines-<n°>.fin, the detail in machines-<n°>-resume.txt.
@@ -75,7 +75,7 @@ construire() {
     [ -n "$IN" ] && [ -n "$IJ" ] \
         || fin "arrêt : ZCSNG_IMAGE_ATTENDUE_NOBLE et ZCSNG_IMAGE_ATTENDUE_JAMMY attendus, les ID des images copiées (podman images)"
     for c in podman flock screen git sha256sum tar; do command -v "$c" > /dev/null || fin "arrêt : $c absent"; done
-    [ "$(sha256sum "zcs-ng-$CM.tar" 2> /dev/null | cut -d' ' -f1)" = "$TS" ] || fin "arrêt : zcs-ng-$CM.tar absent ou d'une autre empreinte que $TS"
+    [ "$(sha256sum "fluid-ng-$CM.tar" 2> /dev/null | cut -d' ' -f1)" = "$TS" ] || fin "arrêt : fluid-ng-$CM.tar absent ou d'une autre empreinte que $TS"
     [ -n "$(machine_names)" ] || fin "arrêt : aucun nom de machine lisible (hostname)"
 
     # --- The mirror: what preparer-sources.sh and build.pl take from it.
@@ -94,17 +94,17 @@ construire() {
     local free
     free=$(df --output=avail -BG "$T" | tail -1 | tr -dc 0-9)
     [ "${free:-0}" -ge 30 ] || fin "arrêt : ${free:-?} G libres sous $T, 30 attendus (une construction des deux séries, gardée)"
-    mkdir "$P" && tar -C "$P" -xf "zcs-ng-$CM.tar" || fin "arrêt : extraction de zcs-ng-$CM.tar sous $P"
-    local Z=$P/zcs-ng-$CM RES=$P/resultat
+    mkdir "$P" && tar -C "$P" -xf "fluid-ng-$CM.tar" || fin "arrêt : extraction de fluid-ng-$CM.tar sous $P"
+    local Z=$P/fluid-ng-$CM RES=$P/resultat
     local CA=$Z/outils/conteneur/construire-archives.sh CZ=$Z/outils/conteneur/construire-zcs.sh
-    [ -f "$CA" ] && [ -f "$CZ" ] || fin "arrêt : zcs-ng-$CM.tar ne porte pas zcs-ng-$CM/outils/conteneur (préfixe du git archive)"
+    [ -f "$CA" ] && [ -f "$CZ" ] || fin "arrêt : fluid-ng-$CM.tar ne porte pas fluid-ng-$CM/outils/conteneur (préfixe du git archive)"
     grep -q -- '--build-hostname=build.zcs-ng.invalid' "$CZ" && grep -q 'est dans le futur' "$CZ" \
         && grep -q 'zm-ajax.remote=zcsng' "$CZ" && grep -q 'zm-admin-ajax.remote=zcsng' "$CZ" \
         && ls "$Z"/sources/zm-ajax/10.1.21/0001-*.patch "$Z"/sources/zm-admin-ajax/10.1.21/0001-*.patch > /dev/null 2>&1 \
-        || fin "arrêt : zcs-ng-$CM n'a pas le nom fixe, la garde de SOURCE_DATE_EPOCH et zm-ajax/zm-admin-ajax 0001 (pas l'arbre de la reproductibilité entre machines)"
+        || fin "arrêt : fluid-ng-$CM n'a pas le nom fixe, la garde de SOURCE_DATE_EPOCH et zm-ajax/zm-admin-ajax 0001 (pas l'arbre de la reproductibilité entre machines)"
     mkdir "$RES" || fin "arrêt : $RES"
     {
-        echo "== $(date '+%F %T') preuve entre machines, construction : zcs-ng-$CM, n° $NUM"
+        echo "== $(date '+%F %T') preuve entre machines, construction : fluid-ng-$CM, n° $NUM"
         echo "construire-archives.sh du tar : $(sha256sum "$CA" | cut -d' ' -f1) ; machines-repro.sh : $(sha256sum "$SELF" | cut -d' ' -f1)"
         echo "junixsocket : $j"
     } | note

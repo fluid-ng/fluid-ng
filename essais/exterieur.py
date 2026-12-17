@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of a zcs-ng server from another machine, as a client of the network would see it.
+"""Tests of a fluid-ng server from another machine, as a client of the network would see it.
 
     python3 essais/exterieur.py --hote mail.example.org [--ip 192.0.2.10] [--ca ca.pem]
                                 [--requete-ds requete.json] [--rapport exterieur.json]
@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from commun import (Connection, Fail, Skip, Suite, Warn, auth_token, console_mode, fatal, request, resolve,  # noqa: E402
                     tls_context)
 
-suite = Suite("zcs-ng, essais depuis l'extérieur")
+suite = Suite("fluid-ng, essais depuis l'extérieur")
 
 PUBLIC = {22: "ssh", 25: "smtp", 80: "http", 110: "pop3", 143: "imap", 443: "https", 465: "smtps", 587: "submission",
           993: "imaps", 995: "pop3s"}
@@ -39,7 +39,7 @@ INTERNAL = {7025: "LMTP (contourne l'antispam)", 7306: "MariaDB", 3306: "MariaDB
             8080: "mailboxd HTTP", 8443: "mailboxd HTTPS", 7110: "mailboxd POP", 7143: "mailboxd IMAP",
             7993: "mailboxd IMAPS", 7995: "mailboxd POP3S", 7072: "mailboxd (extensions)",
             7073: "mailboxd (authentification SMTP, saslauthd)", 7026: "milter", 8000: "Document Server",
-            7084: "relais OnlyOffice", 7097: "zcs-ng-front", 7780: "correcteur", 10024: "amavis",
+            7084: "relais OnlyOffice", 7097: "fluid-ng-front", 7780: "correcteur", 10024: "amavis",
             10025: "postfix (retour d'amavis)", 10026: "amavis", 10027: "postjournal", 10028: "postfix (réinjection)",
             10029: "postfix (archivage)", 10030: "postfix (signature DKIM)", 10031: "policyd", 10032: "amavis",
             23232: "amavis-services (ZeroMQ)", 23233: "amavis-services (SNMP)", 7171: "zmconfigd"}

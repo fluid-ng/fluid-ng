@@ -28,22 +28,22 @@ fi > /dev/null 2>&1 || { echo "pools factices : échec"; exit 1; }
 python3 -I "$Z/paquets/zcs-ng-archive-keyring/construire.py" "$T/trousseau" > /dev/null || { echo "trousseau : échec"; exit 1; }
 KR=$T/trousseau/zcs-ng-archive-keyring_2026.11.08-zcsng1_all.deb
 
-jammy=(--archive "$A22" --pool "$P/a" --pool "$P/b" --paquet "$P/m" --paquet "$T/trousseau" --paquet "$KR" --exclure zcs-ng-exclu)
+jammy=(--archive "$A22" --pool "$P/a" --pool "$P/b" --paquet "$P/m" --paquet "$T/trousseau" --paquet "$KR" --exclure fluid-ng-exclu)
 attendu "jammy : 32 retenus, 2 refusés, 2 exclus, code 1" 1 "jammy : 32 paquet\(s\) prêts .* 2 refusé\(s\), 2 exclu\(s\)" -- \
   python3 -I "$A" "$T/jammy" jammy "${jammy[@]}"
 attendu "jammy, --tolerer-refus : code 0" 0 "32 paquet" -- python3 -I "$A" "$T/jammy-tolere" jammy "${jammy[@]}" --tolerer-refus
-attendu "zcs-ng-exclu exclu par --exclure, -dbg exclu, aucune règle dans le code" 0 "^zcs-ng-exclu 1\.0-zcsng1 exclu à la demande \(--exclure\)$" -- \
+attendu "fluid-ng-exclu exclu par --exclure, -dbg exclu, aucune règle dans le code" 0 "^fluid-ng-exclu 1\.0-zcsng1 exclu à la demande \(--exclure\)$" -- \
   python3 -I -c 'import json, sys
 r = json.load(open(sys.argv[1]))
 for e in r["exclus"]:
     print(e["paquet"], e["version"], e["raison"])
-assert {e["paquet"] for e in r["exclus"]} == {"zcs-ng-exclu", "zimbra-openssl-dbg"}
-assert r["regles_d_exclusion"] == {"zcs-ng-exclu": "exclu à la demande (--exclure)"}
+assert {e["paquet"] for e in r["exclus"]} == {"fluid-ng-exclu", "zimbra-openssl-dbg"}
+assert r["regles_d_exclusion"] == {"fluid-ng-exclu": "exclu à la demande (--exclure)"}
 assert {x["fichier"].split("_")[0] for x in r["refuses"]} == {"zimbra-sans-suffixe", "zimbra-autre-serie"}
 assert sorted(p["paquet"] for p in r["paquets"] if len(p["origines"]) > 1) == ["zcs-ng-archive-keyring", "zimbra-libessai"]' "$T/jammy/assemblage.json"
 n=$(ls "$T/jammy"/*.deb | wc -l | tr -d ' ')
-[ "$n" = 32 ] && [ ! -e "$T/jammy/zcs-ng-exclu_1.0-zcsng1_amd64.deb" ] && echo "ok    32 .deb écrits, zcs-ng-exclu absent" \
-  || { echo "ÉCHEC $n .deb écrits, ou zcs-ng-exclu présent"; echec=1; }
+[ "$n" = 32 ] && [ ! -e "$T/jammy/fluid-ng-exclu_1.0-zcsng1_amd64.deb" ] && echo "ok    32 .deb écrits, fluid-ng-exclu absent" \
+  || { echo "ÉCHEC $n .deb écrits, ou fluid-ng-exclu présent"; echec=1; }
 attendu "jammy : dépendances des -components signalées" 0 "zimbra-core-components" -- \
   python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["dependances_non_satisfaites"])' "$T/jammy/assemblage.json"
 attendu "--exiger-dependances : code 1" 1 "dépendance\(s\) zimbra-\* non satisfaite" -- \

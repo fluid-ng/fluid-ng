@@ -1,0 +1,11 @@
+---
+# Between prepare-upgrade and reopen, only upgrade and reopen act: configure would set the apt source of the
+# zimbra-core in place over the one of the new archive, and Zimbra is stopped.
+- name: No upgrade under way
+  ansible.builtin.assert:
+    that:
+      - fluid_ng__state | length == 0
+    fail_msg: >-
+      an upgrade is in the state "{{ fluid_ng__state }}" ({{ fluid_ng__state_found }}): fluid_ng_step=upgrade or
+      reopen (docs/installeur.md, "Déroulé")
+    quiet: true

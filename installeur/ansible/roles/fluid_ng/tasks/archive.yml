@@ -1,0 +1,107 @@
+---
+# The installer checks the hash again before using the archive: this only brings the file.
+- name: Archive and hash given
+  ansible.builtin.assert:
+    that:
+      - fluid_ng__archive | length > 0
+      - fluid_ng_archive_sha256 | length > 0
+    fail_msg: >-
+      fluid_ng_archive_sha256, and fluid_ng_archive_url, fluid_ng_archive_local or fluid_ng_archive: the step
+      {{ fluid_ng_step }} needs the archive and its hash
+    quiet: true
+
+- name: Archive, downloaded and checked
+  ansible.builtin.get_url:
+    url: "{{ fluid_ng_archive_url }}"
+    dest: "{{ fluid_ng__archive }}"
+    checksum: "sha256:{{ fluid_ng_archive_sha256 }}"
+    tmp_dest: "{{ fluid_ng__archive | dirname }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: fluid_ng_archive_url | length > 0
+
+- name: Archive, copied from the controller
+  ansible.builtin.copy:
+    src: "{{ fluid_ng_archive_local }}"
+    dest: "{{ fluid_ng__archive }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: fluid_ng_archive_local | length > 0
+
+- name: Archive on the server
+  ansible.builtin.stat:
+    path: "{{ fluid_ng__archive }}"
+    get_checksum: false
+  register: fluid_ng__archive_stat
+  check_mode: false
+
+- name: Archive present
+  ansible.builtin.assert:
+    that:
+      - fluid_ng__archive_stat.stat.exists
+    fail_msg: "{{ fluid_ng__archive }} missing: fluid_ng_archive_url or fluid_ng_archive_local, or put it there"
+    quiet: true
+  when: not ansible_check_mode
+
+# The archive as a folder: its sum is compared here, whichever way the file came (the download compares it too, the copy from
+# the controller and a file already placed do not), and the folder is the role's own or one that is exactly the archive's.
+- name: Archive as a folder
+  when: fluid_ng_archive_folder | bool and not ansible_check_mode
+  block:
+    - name: Archive, its sum
+      ansible.builtin.stat:
+        path: "{{ fluid_ng__archive }}"
+        checksum_algorithm: sha256
+      register: fluid_ng__archive_sum
+
+    - name: Archive of the sum given
+      ansible.builtin.assert:
+        that:
+          - fluid_ng__archive_sum.stat.checksum == fluid_ng_archive_sha256
+        fail_msg: >-
+          {{ fluid_ng__archive }} has the sha256 {{ fluid_ng__archive_sum.stat.checksum | default('?') }}, not
+          fluid_ng_archive_sha256: the archive is not the one named
+        quiet: true
+
+    - name: Folder of the archive, already there
+      ansible.builtin.stat:
+        path: "{{ fluid_ng__folder }}"
+      register: fluid_ng__folder_stat
+
+    - name: Manifest of the archive, as it is inside it
+      ansible.builtin.shell:
+        cmd: set -o pipefail; tar -xzOf '{{ fluid_ng__archive }}' --wildcards '*/MANIFEST.sha256' | sha256sum | cut -d' ' -f1
+        executable: /bin/bash
+      register: fluid_ng__archive_manifest
+      changed_when: false
+      check_mode: false
+
+    - name: Manifest of the folder already there
+      ansible.builtin.stat:
+        path: "{{ fluid_ng__folder }}/MANIFEST.sha256"
+        checksum_algorithm: sha256
+      register: fluid_ng__folder_manifest
+      when: fluid_ng__folder_stat.stat.exists
+
+    - name: A folder already there is the archive's, owned by root
+      ansible.builtin.assert:
+        that:
+          - fluid_ng__folder_stat.stat.pw_name == 'root'
+          - fluid_ng__folder_manifest.stat.exists | default(false)
+          - fluid_ng__folder_manifest.stat.checksum == fluid_ng__archive_manifest.stdout | trim
+        fail_msg: >-
+          {{ fluid_ng__folder }} exists and is not exactly this archive's folder, made by root: remove it, or choose another
+          fluid_ng_archive_dir (the role does not run an installer that it did not extract)
+        quiet: true
+      when: fluid_ng__folder_stat.stat.exists
+
+    - name: Archive extracted, the installer is at the top of its folder
+      ansible.builtin.unarchive:
+        src: "{{ fluid_ng__archive }}"
+        dest: "{{ fluid_ng_archive_dir }}"
+        remote_src: true
+        owner: root
+        group: root
+      when: not fluid_ng__folder_stat.stat.exists

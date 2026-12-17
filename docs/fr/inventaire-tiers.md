@@ -27,7 +27,7 @@ module d'investigation prévu par `docs/maintenance.md` (« Réagir à une faill
   - Erlang/OTP 25 et RabbitMQ 3.10, la pile d'OnlyOffice ;
   - MariaDB 10.1, Heimdal 1.5, net-snmp 5.8.
 - **À retirer plutôt qu'à monter** : httpd 2.4.62 (42 graves), PHP 8.3.0 (29), apr et apr-util. Ils ne servent qu'au
-  correcteur, que la branche `correcteur` de zcs-ng-front remplace par un service Go (`docs/correcteur.md`).
+  correcteur, que la branche `correcteur` de fluid-ng-front remplace par un service Go (`docs/correcteur.md`).
 - **Angles morts** : les modules Perl (OSV n'a pas d'écosystème CPAN), dont vingt décomposent le courrier reçu ;
   OpenJDK, que l'outil ne trouve pas (voir le tableau) ; altermime et policyd, sans dépôt ni CPE, évalués à
   la main (« Famille 5 »).
@@ -55,7 +55,7 @@ La version proposée est la plus proche qui corrige toutes les CVE graves, publi
 | **Jetty** 9.4.57 | serveur HTTP de mailboxd | 3 : CVE-2025-5115 (HTTP/2, 7,5), CVE-2026-2332 (7,4), CVE-2026-10050 (7,0) | 9.4.58 (2025-08-14) ne corrige que la première. Les deux autres le sont en 9.4.60 et 9.4.63, qui ne sont pas sur Maven Central : la 9.4 publique s'arrête là | 9.4.58 se fait sans risque. Au-delà, il faut Jetty 12 (ee8, javax) : c'est un chantier sur mailboxd. |
 | **amavisd** 2.13.0 | décompose chaque mail reçu | CVE-2024-28054 (7,4, ambiguïté des frontières MIME) | 2.13.1 (2024-03-07) ; dernière 2.15.0 (2026-09-02) | Perl, aucun dépendant. 2.13.1 ne fait que corriger. |
 | **aspell** 0.60.8 | correcteur | CVE-2019-25051 (7,8) | corrigé par le 0009 (correctif de Debian) | Aucun. Le 0057 (2026-11-09) passe en 0.60.8.3, qui contient ce correctif et corrige CVE-2026-75818, CVE-2026-75819, CVE-2026-75820 et CVE-2026-103658. |
-| **httpd** 2.4.62, **PHP** 8.3.0, **apr** 1.5.2, **apr-util** 1.6.1 | correcteur : port 7780, ouvert sans authentification | httpd 42 (dont 8 critiques), PHP 29 (dont 12 critiques), apr CVE-2017-12613, apr-util 5 | httpd 2.4.69, PHP 8.3.36 | À retirer avec le correcteur en Go. Sinon, monter dans la même branche. Retirés le 2026-11-09 : `zcs-ng-spell` répond à leur place, le 0058 les sort de `build-order`, et zm-build 0010 les purge à la mise à jour. |
+| **httpd** 2.4.62, **PHP** 8.3.0, **apr** 1.5.2, **apr-util** 1.6.1 | correcteur : port 7780, ouvert sans authentification | httpd 42 (dont 8 critiques), PHP 29 (dont 12 critiques), apr CVE-2017-12613, apr-util 5 | httpd 2.4.69, PHP 8.3.36 | À retirer avec le correcteur en Go. Sinon, monter dans la même branche. Retirés le 2026-11-09 : `fluid-ng-spell` répond à leur place, le 0058 les sort de `build-order`, et zm-build 0010 les purge à la mise à jour. |
 
 **Ce que l'outil ne voit pas**
 - **OpenJDK 17.0.19** (2026-04-22), la machine de mailboxd. Le CPE de la NVD ne le trouve pas, mais la version a
@@ -198,7 +198,7 @@ reste.
   - **saslauthd** : `xmlReadMemory`, `xmlNewDoc`, `xmlXPathEvalExpression`… sont toujours là.
   - **PHP 8.3.0 ne se construit pas** avec libxml2 2.13 ou plus (php-src GH-14563, corrigé en 8.3.10). Il faut
     soit monter PHP dans le même lot (8.3.36, du 2026-10-21, corrige aussi ses 29 CVE graves), soit le retirer avec
-    le correcteur qu'il sert (`docs/correcteur.md` de zcs-ng-front). Le retrait reste à décider. En
+    le correcteur qu'il sert (`docs/correcteur.md` de fluid-ng-front). Le retrait reste à décider. En
     attendant, le patch 0022 monte PHP en 8.3.36. Toutes les fonctions et constantes libxml2 qu'appellent ses
     extensions XML (libxml, dom, simplexml, xml, xmlreader, xmlwriter) existent en 2.15.4 (**établi**, dans les
     sources). Sa ligne configure ne change pas.

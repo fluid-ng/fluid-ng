@@ -1,6 +1,6 @@
 # Declared dependencies between third-party packages (shlibs, Depends)
 
-Study of 2026-11-08, no patch. The question: when a zcs-ng package loads a library from another one (through its
+Study of 2026-11-08, no patch. The question: when a Fluid-NG package loads a library from another one (through its
 RUNPATH `/opt/zimbra/common/lib`), does apt know about it?
 
 ## Sources

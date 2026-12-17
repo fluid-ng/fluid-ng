@@ -2,7 +2,7 @@
 
 GA.10 runs on `zimbra-mariadb` 10.1.25. v1 brings 11.4.13 (see [mariadb-11.4.md](mariadb-11.4.md)).
 On a mailbox node, the database therefore changes major version. This is done in place, within the upgrade
-window: `zcs-ng-installer upgrade` does not start until the first part of this document is done.
+window: `fluid-ng-installer upgrade` does not start until the first part of this document is done.
 
 The scripts are in [`outils/mariadb/`](../outils/mariadb/):
 - `migration-11.4.sh`, the command, run as root on the node;
@@ -51,15 +51,15 @@ migration is cut in two parts, around `upgrade`:
 | # | Command | Zimbra | If it fails, or to go back |
 |---|---|---|---|
 | 0 | `migration-11.4.sh check`, the days before | running | nothing to undo |
-| 1 | `zcs-ng-installer prepare-upgrade <answers>` | stopped, access closed | `zcs-ng-installer reopen` |
+| 1 | `fluid-ng-installer prepare-upgrade <answers>` | stopped, access closed | `fluid-ng-installer reopen` |
 | 2 | **snapshot of the machine** | stopped | — |
 | 3 | `migration-11.4.sh before` | stopped; 10.1 starts alone, then stops slowly | `migration-11.4.sh abandon`, then `reopen` |
-| 4 | `zcs-ng-installer upgrade <answers>` | v1 installed, 11.4 upgraded, Zimbra restarted, access closed | the snapshot |
+| 4 | `fluid-ng-installer upgrade <answers>` | v1 installed, 11.4 upgraded, Zimbra restarted, access closed | the snapshot |
 | 5 | `migration-11.4.sh after` | stopped for the checks, then restarted; access closed | the snapshot |
-| 6 | `zcs-ng-installer reopen <answers>`: **point of no return** | open | the snapshot, with losses ("Rollback") |
+| 6 | `fluid-ng-installer reopen <answers>`: **point of no return** | open | the snapshot, with losses ("Rollback") |
 | 7 | `migration-11.4.sh cleanup`, a few days later | running | — |
 
-`zcs-ng-installer full-upgrade` plays lines 1, 3, 4 and 5 in this order, in a single command, with the snapshot taken
+`fluid-ng-installer full-upgrade` plays lines 1, 3, 4 and 5 in this order, in a single command, with the snapshot taken
 before it, machine switched off ([installeur.md](installeur.md), "A single command: `full-upgrade`"). The table applies
 when they are typed one by one, which is required if `MDB_WORK` is not the default.
 
@@ -96,19 +96,19 @@ when they are typed one by one, which is required if `MDB_WORK` is not the defau
 # 0. The days before, Zimbra running:
 outils/mariadb/migration-11.4.sh check
 # 1. On the day, in tmux or screen:
-installeur/zcs-ng-installer prepare-upgrade /root/zcs-ng.conf
+installeur/fluid-ng-installer prepare-upgrade /root/fluid-ng.conf
 #    It says: "MariaDB changes major version (10.1.25 -> 11.4.13-…): take the machine's snapshot now, then run the
 #    first part of the migration […], without restarting"
 # 2. The machine's snapshot.
 # 3.
 outils/mariadb/migration-11.4.sh before          # ends with "ok before : …"
 # 4. Without restarting the machine:
-installeur/zcs-ng-installer upgrade /root/zcs-ng.conf
+installeur/fluid-ng-installer upgrade /root/fluid-ng.conf
 # 5.
 outils/mariadb/migration-11.4.sh after           # ends with "ok after : …"; read each ALERT
 # The checks from ADMIN_NETWORKS, then the decision:
 # 6.
-installeur/zcs-ng-installer reopen /root/zcs-ng.conf
+installeur/fluid-ng-installer reopen /root/fluid-ng.conf
 # 7. A few days later:
 outils/mariadb/migration-11.4.sh cleanup
 ```
@@ -206,7 +206,7 @@ On 11.4, the clients are called by their MariaDB names (`mariadb`, `mariadb-dump
 6. **Zimbra restarted** by `zmcontrol start`, and all its services running. Then, 30 seconds later, the
    SQL errors of `mailbox.log` since that start (ALERT).
 7. Without a FAILURE, **the marker is erased**, and `after` ends with `ok after`. With a FAILURE, do not reopen: the
-   way back is the snapshot. The marker stays, and `zcs-ng-installer reopen` refuses as long as it is there.
+   way back is the snapshot. The marker stays, and `fluid-ng-installer reopen` refuses as long as it is there.
 
 ### What MariaDB's log shows, and is expected
 
@@ -263,7 +263,7 @@ its checks have passed, and `abandon` does too.
 
 | When | Rollback | What is lost |
 |---|---|---|
-| **Before `upgrade`** | `migration-11.4.sh abandon` puts `my.cnf` back and erases the marker. It also stops 10.1, if `before` stopped on the way leaving it started. Then `zcs-ng-installer reopen`: GA.10 restarts on 10.1 | nothing |
+| **Before `upgrade`** | `migration-11.4.sh abandon` puts `my.cnf` back and erases the marker. It also stops 10.1, if `before` stopped on the way leaving it started. Then `fluid-ng-installer reopen`: GA.10 restarts on 10.1 | nothing |
 | **During or after `upgrade`, before `reopen`** | **the snapshot** | nothing: access was closed, and incoming mail waits at the senders |
 | **After `reopen`** | the snapshot, if 11.4 is unusable; otherwise, fix forward | everything written since the reopening (below) |
 

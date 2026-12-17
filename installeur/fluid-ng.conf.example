@@ -1,4 +1,4 @@
-# Answers file of zcs-ng-installer. One key per line, KEY=value, no space around the "=".
+# Answers file of fluid-ng-installer. One key per line, KEY=value, no space around the "=".
 # The file is read as data: no variable, no command.
 
 # Full name of the server. `hostname -f` must return it, and it must resolve (DNS or the hosts file)
@@ -30,10 +30,10 @@ DOMAIN=example.org
 #TRUSTED_PROXIES=192.0.2.2 192.0.2.3
 
 # zcs-ng modules to put in service, packages already installed, separated by spaces.
-# fluid-ng-admin: the administration console, on port 9071, /ngadmin/ (docs/zcs-ng-admin.md). It requires
-# a second factor: fluid-ng-2fa with it (docs/zcs-ng-2fa.md), otherwise the installer refuses.
+# fluid-ng-admin: the administration console, on port 9071, /ngadmin/ (docs/fluid-ng-admin.md). It requires
+# a second factor: fluid-ng-2fa with it (docs/fluid-ng-2fa.md), otherwise the installer refuses.
 # fluid-ng-2fa: two-factor authentication, for the console and for whoever turns it on in the webmail.
-# fluid-ng-spell: the spell checker of Classic (docs/zcs-ng-spell.md). zimbra-spell
+# fluid-ng-spell: the spell checker of Classic (docs/fluid-ng-spell.md). zimbra-spell
 # is no longer in the archive: without fluid-ng-spell, Classic has no spell checker.
 # fluid-ng-convert: preview and index of attachments, without OnlyOffice. It takes LibreOffice
 # from Ubuntu's archive, which the server must reach.

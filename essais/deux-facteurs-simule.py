@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs essais/deux-facteurs.py against a simulated server, on any machine, to exercise every branch before
 the real run on the VM (nothing is run, installed or sent: every command and request is answered here):
-zmprov, zmmailbox, dpkg, zcs-ng-2fa-config, SOAP (core Auth + Maldua, with or without patch 0001), IMAP.
+zmprov, zmmailbox, dpkg, fluid-ng-2fa-config, SOAP (core Auth + Maldua, with or without patch 0001), IMAP.
 The simulation encodes the expected behaviour; a second run (--maldua-casse) makes the server wrong in
 each tested way, and the script must then report ÉCHEC on those points.
     python3 -I essais/deux-facteurs-simule.py essais/deux-facteurs.py [--maldua-casse]
@@ -12,7 +12,7 @@ import hashlib, importlib.util, itertools, json, re, sys, types, uuid
 
 path, broken = sys.argv[1], "--maldua-casse" in sys.argv
 upgrade, no_extension = "--maj" in sys.argv, "--sans-extension" in sys.argv
-sys.argv = [path, "--vm-jetable", "--paquet", "/tmp/zcs-ng-2fa_0.9.5-zcsng1_all.deb", "--temoin", "/tmp/temoin.jar"]
+sys.argv = [path, "--vm-jetable", "--paquet", "/tmp/fluid-ng-2fa_0.9.5-zcsng1_all.deb", "--temoin", "/tmp/temoin.jar"]
 spec = importlib.util.spec_from_file_location("df", path)
 df = importlib.util.module_from_spec(spec)
 sys.modules["df"] = df
@@ -118,9 +118,9 @@ def sudo(*cmd, timeout=1800):
         S["installed"] = S["conf"] = False; S["link"] = None; restart(); return 0, ""
     if cmd[0] == df.CONFIG:
         if cmd[1] == "install":
-            S["link"] = JAR; restart(); return 0, "zcs-ng-2fa : actif : extension chargée par mailboxd"
+            S["link"] = JAR; restart(); return 0, "fluid-ng-2fa : actif : extension chargée par mailboxd"
         if cmd[1] == "remove":
-            S["link"] = None; restart(); return 0, "zcs-ng-2fa : retiré"
+            S["link"] = None; restart(); return 0, "fluid-ng-2fa : retiré"
         if cmd[1] == "status":
             link = "oui" if S["link"] == JAR else "non"
             loaded = "oui" if S["loaded"] else "non"
@@ -140,7 +140,7 @@ def sudo(*cmd, timeout=1800):
         return (0, "%d\n" % S["pid"]) if cmd[1].endswith("zmmailboxd_java.pid") else (1, "")
     if cmd[0] == "test":
         target = cmd[-1]
-        exists = {"/etc/zcs-ng-2fa": S["conf"], JAR: S["installed"]}.get(target, False)
+        exists = {"/etc/fluid-ng-2fa": S["conf"], JAR: S["installed"]}.get(target, False)
         return (0 if exists else 1), ""
     if cmd[0] == "sh" and "ecartes" in c:
         return 1, ""

@@ -132,7 +132,7 @@ def main():
         "partie": {"exposition": "local", "hors_ga": "retirée par un patch"}},
         "perl_contenu": [], "perl_cpe": {},
         "paquets": {"zimbra-core": {"famille": "zimbra", "exposition": "entree"},
-                    "zcs-ng-essai": {"famille": "module", "exposition": "entree"}},
+                    "fluid-ng-essai": {"famille": "module", "exposition": "entree"}},
         "zimbra": {"nom": "zimbra-collaboration", "version_de": "zimbra-core", "exposition": "entree",
                    "cpe": "cpe:2.3:a:zimbra:collaboration:{v}:*:*:*:*:*:*:*"},
         "jars": {"vieux-2.0.jar": {"groupe": "org.example", "artefact": "vieux", "note": "corrigé"}},
@@ -148,11 +148,11 @@ def main():
     def arbre(name, source):
         tree = os.path.join(work, name)
         os.makedirs(os.path.join(tree, "outils"))
-        os.makedirs(os.path.join(tree, "paquets", "zcs-ng-essai"))
+        os.makedirs(os.path.join(tree, "paquets", "fluid-ng-essai"))
         open(os.path.join(tree, "outils", "x.sh"), "w").write("podman run docker.io/library/ubuntu@sha256:%s\n" % DIGEST)
-        json.dump(source, open(os.path.join(tree, "paquets", "zcs-ng-essai", "source.json"), "w"))
+        json.dump(source, open(os.path.join(tree, "paquets", "fluid-ng-essai", "source.json"), "w"))
         subprocess.run(["git", "init", "-q", tree], check=True)
-        subprocess.run(["git", "-C", tree, "add", "outils/x.sh", "paquets/zcs-ng-essai/source.json"], check=True)
+        subprocess.run(["git", "-C", tree, "add", "outils/x.sh", "paquets/fluid-ng-essai/source.json"], check=True)
         return tree
     source = {"version": "0.1.0", "revision": "zcsng1",
               "veille": {"tiers": ["https://github.com/bigskysoftware/htmx (2.0.11, voir THIRD_PARTY.md)",
@@ -171,7 +171,7 @@ def main():
             ("opt/zimbra/lib/jars/ombre-1.0.jar", jar([pom("org.x", "x", "1"), pom("org.y", "y", "2")])),
             ("opt/zimbra/jetty/webapps/app.war", jar([("WEB-INF/lib/inner-4.0.jar", inner)]))]
     binary = go_binary("go1.27.4", [("golang.org/x/net", "v0.62.0")])
-    own_sbom = {"bomFormat": "CycloneDX", "specVersion": "1.5", "metadata": {"component": {"name": "zcs-ng-essai"}},
+    own_sbom = {"bomFormat": "CycloneDX", "specVersion": "1.5", "metadata": {"component": {"name": "fluid-ng-essai"}},
                 "components": [{"name": "go", "purl": "pkg:golang/stdlib@go1.27.4"},
                                {"name": "golang.org/x/net", "purl": "pkg:golang/golang.org/x/net@v0.61.0"},
                                {"name": "htmx.org", "version": "2.0.11", "purl": "pkg:npm/htmx.org@2.0.11"},
@@ -183,11 +183,11 @@ def main():
         os.makedirs(d)
         deb(os.path.join(d, "zimbra-foo_1.2.3-1_amd64.deb"), "zimbra-foo", "1.2.3-1", [("opt/zimbra/lib/libfoo.so", b"so")])
         deb(os.path.join(d, "zimbra-core_10.1.21.GA.4+zcsng1_amd64.deb"), "zimbra-core", "10.1.21.GA.4+zcsng1", jars)
-        p = os.path.join(d, "zcs-ng-essai_0.1.0-zcsng1_amd64.deb")
-        deb(p, "zcs-ng-essai", "0.1.0-zcsng1", [("usr/lib/zcs-ng-essai/zcs-ng-essai", binary),
-                                                ("usr/lib/zcs-ng-essai/tronque", truncated_binary("flags")),
-                                                ("usr/lib/zcs-ng-essai/tronque-modinfo", truncated_binary("modinfo")),
-                                                ("usr/lib/zcs-ng-essai/tronque-varint", truncated_binary("varint"))])
+        p = os.path.join(d, "fluid-ng-essai_0.1.0-zcsng1_amd64.deb")
+        deb(p, "fluid-ng-essai", "0.1.0-zcsng1", [("usr/lib/fluid-ng-essai/fluid-ng-essai", binary),
+                                                ("usr/lib/fluid-ng-essai/tronque", truncated_binary("flags")),
+                                                ("usr/lib/fluid-ng-essai/tronque-modinfo", truncated_binary("modinfo")),
+                                                ("usr/lib/fluid-ng-essai/tronque-varint", truncated_binary("varint"))])
         # jammy's own SBOM declares the third party that noble's leaves out (jammy is read first).
         extra_decl = [{"name": "lib", "version": "1.0", "purl": "pkg:npm/lib@1.0"}] if suite == "jammy" else []
         json.dump(dict(own_sbom, components=own_sbom["components"] + extra_decl), open(p + ".sbom.json", "w"))
@@ -227,7 +227,7 @@ def main():
     check("S7", "les modules Go du binaire, avec la classe du module",
           by.get("pkg:golang/stdlib@go1.27.4", {}).get("exposition") == "entree" and
           "pkg:golang/golang.org/x/net@v0.62.0" in by and "pkg:golang/golang.org/x/net@v0.61.0" not in by)
-    verdict = ctl["sbom_des_paquets"].get("zcs-ng-essai (jammy)", "")
+    verdict = ctl["sbom_des_paquets"].get("fluid-ng-essai (jammy)", "")
     check("S8", "l'écart entre le binaire et le SBOM du paquet est dit", verdict.startswith("écart") and "v0.61.0" in verdict,
           verdict)
     check("S9", "ce que le SBOM du paquet déclare en plus : js, OnlyOffice opaque, l'image exclue en construction",
@@ -274,15 +274,15 @@ def main():
     check("S18", "un tiers de source.json que le SBOM du paquet tait est pris de source.json, et dit pour sa seule "
           "série (jammy le déclare) ; celui qu'il déclare ne l'est pas deux fois",
           by.get("pkg:npm/lib@1.0", {}).get("exposition") == "entree" and
-          extra == ["zcs-ng-essai (noble) : pkg:npm/lib@1.0"], extra)
-    go_files = ctl["binaires_go"].get("zcs-ng-essai", [])
+          extra == ["fluid-ng-essai (noble) : pkg:npm/lib@1.0"], extra)
+    go_files = ctl["binaires_go"].get("fluid-ng-essai", [])
     check("S19", "le binaire Go lu à sa vraie section, après trois faux magiques : hors frontière, mal encadré, "
           "à une version qui n'est pas de Go ; un binaire qui finit avant ses drapeaux, dans un modinfo ou dans un "
           "varint n'en donne aucune",
           not any(v in by for v in ("pkg:golang/stdlib@go0.0.0", "pkg:golang/stdlib@go9.9.9", "pkg:golang/stdlib@zz9.9.9",
                                     "pkg:golang/example.org/faux@v9.9.9", "pkg:golang/stdlib@go8.8.8",
                                     "pkg:golang/example.org/tronc@v8.8.8")) and
-          "pkg:golang/stdlib@go1.27.4" in by and go_files == ["usr/lib/zcs-ng-essai/zcs-ng-essai"], go_files)
+          "pkg:golang/stdlib@go1.27.4" in by and go_files == ["usr/lib/fluid-ng-essai/fluid-ng-essai"], go_files)
     os.unlink(os.path.join(work, "jammy", "zimbra-inconnu_1.0_amd64.deb"))
     for n, t_, mot in (("S20", tree_version, "9.9.9-zcsng1"), ("S21", tree_inconnu, "example.test/autre")):
         o = os.path.join(work, "sortie-" + n)

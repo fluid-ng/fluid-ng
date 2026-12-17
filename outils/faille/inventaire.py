@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inventory of the third-party packages of zcs-ng: a CycloneDX SBOM, and the known vulnerabilities of each
+"""Inventory of the third-party packages of fluid-ng: a CycloneDX SBOM, and the known vulnerabilities of each
 component, from OSV (and NVD for what OSV does not know), and from CPANSA for the Perl modules.
 
     python3 -I outils/faille/inventaire.py --paquets <Zimbra/packages checkout> [--cache <dir>]
@@ -45,7 +45,7 @@ import uuid
 HERE = os.path.dirname(os.path.abspath(__file__))
 OSV = "https://api.osv.dev/v1"
 NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0"
-AGENT = "zcs-ng-inventaire/1"
+AGENT = "fluid-ng-inventaire/1"
 ORDER = ["entree", "sortie", "local", "construction", "donnees"]
 GRAVE = 7.0
 
@@ -640,7 +640,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--paquets", required=True, help="checkout of our Zimbra/packages series")
     ap.add_argument("--composants", default=os.path.join(HERE, "composants.json"))
-    ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "zcs-ng-inventaire"))
+    ap.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "fluid-ng-inventaire"))
     ap.add_argument("--sbom", help="CycloneDX SBOM to write")
     ap.add_argument("--json", help="full inventory to write")
     ap.add_argument("--rapport", help="Markdown table to write (stdout otherwise)")

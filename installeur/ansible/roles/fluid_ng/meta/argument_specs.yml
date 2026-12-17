@@ -1,0 +1,193 @@
+---
+argument_specs:
+  main:
+    short_description: fluid-ng on a single server, through fluid-ng-installer
+    description:
+      - Every step is a command of fluid-ng-installer, of the same commit as the role. installeur/ansible/README.md.
+    options:
+      fluid_ng_step:
+        type: str
+        required: true
+        choices: [install, configure, prepare-upgrade, upgrade, reopen, status, check]
+        description: The step to run, passed with -e.
+      fluid_ng_snapshot_taken:
+        type: bool
+        default: false
+        description: For upgrade, the operator says that the snapshot after prepare-upgrade is taken.
+      fluid_ng_hostname:
+        type: str
+        description: HOSTNAME, the full name that hostname -f gives. Default, inventory_hostname.
+      fluid_ng_domain:
+        type: str
+        required: true
+        description: DOMAIN, the first mail domain.
+      fluid_ng_admin:
+        type: str
+        default: ""
+        description: ADMIN, admin@DOMAIN when empty.
+      fluid_ng_admin_password:
+        type: str
+        no_log: true
+        description:
+          - Password of ADMIN, for the first installation only; unset, the installer draws one.
+          - Letters, digits and ._,:@%+=~^/!?*- only, 12 to 128 of them.
+      fluid_ng_ip:
+        type: str
+        default: ""
+      fluid_ng_timezone:
+        type: str
+        default: ""
+      fluid_ng_first_day_of_week:
+        type: str
+        default: ""
+        choices: ["", "0", "1", "2", "3", "4", "5", "6"]
+        description: FIRST_DAY_OF_WEEK, read by the first installation only.
+      fluid_ng_min_ram_mb:
+        type: str
+        default: ""
+      fluid_ng_mariadb_upgrade_max_min:
+        type: str
+        default: ""
+        description: >-
+          MARIADB_UPGRADE_MAX_MIN, minutes (720 by default): how long upgrade waits for mariadb-upgrade, which nothing
+          interrupts, across a major version of MariaDB. The timeout of upgrade counts it.
+      fluid_ng_orphan_zimlets:
+        type: str
+        default: ""
+        choices: ["", remove, keep, retirer, garder]
+        description: >-
+          ORPHAN_ZIMLETS, for the migration of a zcsplus server only: what upgrade does with the zimlets deployed that
+          no package owns, remove (retirer) those prepare-upgrade listed, or keep (garder) them. Read by
+          prepare-upgrade; empty, it refuses when there are some, the role giving it no terminal to ask.
+      fluid_ng_archive:
+        type: str
+        default: ""
+        description: ARCHIVE, the path on the host. Default, /var/tmp/<name of the file>.
+      fluid_ng_archive_sha256:
+        type: str
+        default: ""
+        description: ARCHIVE_SHA256, required for install, prepare-upgrade and upgrade.
+      fluid_ng_archive_url:
+        type: str
+        default: ""
+      fluid_ng_archive_local:
+        type: str
+        default: ""
+      fluid_ng_archive_folder:
+        type: bool
+        default: false
+        description: >-
+          The archive as a folder (GA 150a): the role extracts the .tgz (fluid_ng_archive_url, fluid_ng_archive_local or
+          fluid_ng_archive; fluid_ng_archive_sha256 is its sum) under fluid_ng_archive_dir and runs the installer at the top
+          of the folder. No ARCHIVE nor ARCHIVE_SHA256 in the answers file, no installer put by the role.
+      fluid_ng_archive_dir:
+        type: str
+        default: /opt
+        description: >-
+          Where the archive is extracted when fluid_ng_archive_folder is true: a directory of root that apt can read, not
+          writable by others (not /root). A folder already there must be exactly the archive's, made by root.
+      fluid_ng_trusted_proxies:
+        type: list
+        elements: str
+        default: []
+      fluid_ng_admin_networks:
+        type: list
+        elements: str
+        default: []
+      fluid_ng_modules:
+        type: list
+        elements: str
+        default: [zcs-ng-spell, zcs-ng-convert]
+        description: >-
+          MODULES, every fluid-ng module installed on the server. zcs-ng-spell is the spell checker of Classic,
+          zcs-ng-convert previews and indexes attachments.
+      fluid_ng_spell:
+        type: str
+        default: ""
+        choices: ["", "yes", "no", oui, non]
+        description: SPELL, no (non) to give up the spell checker on an upgrade that purges zimbra-spell.
+      fluid_ng_convert:
+        type: str
+        default: ""
+        choices: ["", "yes", "no", oui, non]
+        description: CONVERT, no (non) to give up zcs-ng-convert without check saying it.
+      fluid_ng_office:
+        type: str
+        default: ""
+        choices: ["", local, remote, distant]
+        description: >-
+          OFFICE, OnlyOffice on the mail server: empty (none), local (the Document Server here) or remote (distant;
+          on the office machine, ROLE=office).
+      fluid_ng_office_url:
+        type: str
+        default: ""
+        description: OFFICE_URL, with fluid_ng_office remote only, the office machine's relay, https://<name>[:port]/.
+      fluid_ng_office_ca:
+        type: str
+        default: ""
+        description: >-
+          OFFICE_CA, with fluid_ng_office remote only, the relay's certificate on the server: an absolute path; empty,
+          the installer's default (/root/fluid-ng-installer/office-ca.pem); system (systeme), the system's
+          authorities.
+      fluid_ng_modules_source:
+        type: str
+        default: apt
+        choices: [apt, files]
+      fluid_ng_module_files:
+        type: list
+        elements: dict
+        default: []
+        options:
+          src:
+            type: str
+            required: true
+          sha256:
+            type: str
+            required: true
+      fluid_ng_firewall:
+        type: str
+        required: true
+        choices: ["yes", "no", external, oui, non, externe]
+        description: >-
+          FIREWALL, without a default: yes (oui), the installer's nftables table; no (non), none (your firewall
+          closes Zimbra's internal ports); external (externe), a firewall upstream does, on your word. The installer
+          refuses an answers file without it.
+      fluid_ng_open_console:
+        type: str
+        default: "no"
+        choices: ["no", ngadmin, all, non, tout]
+        description: >-
+          OPEN_CONSOLE, the console's port (9071): "no" (non) to ADMIN_NETWORKS only, ngadmin to the whole network
+          for /ngadmin/ alone (Zimbra's own administration console kept to ADMIN_NETWORKS by the proxy), all (tout)
+          to the whole network with Zimbra's own administration console. 7071 stays with ADMIN_NETWORKS.
+          The installer refuses any value but no without zcs-ng-admin and zcs-ng-2fa in fluid_ng_modules, or with
+          fluid_ng_firewall no.
+      fluid_ng_hsts:
+        type: str
+        default: ""
+        choices: ["", auto, "yes", "no", oui, non]
+      fluid_ng_apt_repository:
+        type: str
+        default: ""
+        choices: ["", fluid-ng, zcs-ng, zimbra-mirror, "no", miroir-zimbra, non]
+      fluid_ng_apt_uri:
+        type: str
+        default: ""
+      fluid_ng_apt_key:
+        type: str
+        default: ""
+        description: >-
+          Tests only: the test key, a file on the controller, copied to the server and named APT_KEY in the answers;
+          with fluid_ng_apt_repository fluid-ng (or zcs-ng, its former name).
+      fluid_ng_answers_file:
+        type: str
+        default: /root/fluid-ng.conf
+      fluid_ng_installer_src:
+        type: str
+        description: The installer copied to the host. Default, the one of the same commit as the role.
+      fluid_ng_installer_path:
+        type: str
+        default: /usr/local/sbin/fluid-ng-installer
+      fluid_ng_poll_interval:
+        type: int
+        default: 30

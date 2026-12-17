@@ -52,7 +52,7 @@ JAVA_HOME = LIB + "/jvm/java"
 NGINX = COMMON + "/sbin/nginx"
 PERL5LIB = LIB + "/perl5/x86_64-linux-gnu-thread-multi:" + LIB + "/perl5"
 
-suite = Suite("zcs-ng, essais des paquets tiers")
+suite = Suite("fluid-ng, essais des paquets tiers")
 
 # Source package -> versions.def variable: the packages our patches 0008 to 0028 change.
 PACKAGES = {
@@ -516,7 +516,7 @@ def memcached_version(ctx):
 @suite.test("M2", "memcached", "memcached : set, get et delete d'une clé jetable")
 def memcached_set_get(ctx):
     _, addr, port = memcached_address()
-    key, value = "zcsng-essai-%s" % ctx.run_id, secrets.token_hex(16)
+    key, value = "fluidng-essai-%s" % ctx.run_id, secrets.token_hex(16)
     try:
         stored = memcached(addr, port, ("set %s 0 60 %d\r\n%s\r\n" % (key, len(value), value)).encode())
         if stored.strip() != "STORED":
@@ -787,8 +787,8 @@ def java_truststore(ctx):
     path, password = ctx.localconfig("mailboxd_truststore", "mailboxd_truststore_password")
     if not path or not os.path.exists(path):
         raise Fail("truststore %r absent" % path)
-    code, out = run([keytool, "-list", "-keystore", path, "-storepass:env", "ZCSNG_TRUSTSTORE"],
-                    env={"ZCSNG_TRUSTSTORE": password or "changeit", "LANG": "C", "LC_ALL": "C"})
+    code, out = run([keytool, "-list", "-keystore", path, "-storepass:env", "FLUIDNG_TRUSTSTORE"],
+                    env={"FLUIDNG_TRUSTSTORE": password or "changeit", "LANG": "C", "LC_ALL": "C"})
     m = re.search(r"contains (\d+) entr", out)
     if code != 0 or not m:
         raise Fail(ctx.clean(out.strip()[-200:]))
@@ -868,7 +868,7 @@ def libxml2_files(ctx):
 
 
 # The spell checker of Zimbra (zimbra-spell: httpd and PHP serving aspell.php) left the archive (zm-build 0010,
-# packages 0058): zcs-ng-spell answers at the same address. An upgrade purges these packages with zimbra-spell.
+# packages 0058): fluid-ng-spell answers at the same address. An upgrade purges these packages with zimbra-spell.
 OLD_CHECKER = ["zimbra-spell", "zimbra-apache", "zimbra-apache-components", "zimbra-php", "zimbra-httpd",
                "zimbra-apr-util", "zimbra-apr", "zimbra-apache-base"]
 
@@ -892,11 +892,11 @@ def spell(ctx, dictionary, text):
     urls = [u for u in (ctx.server_attr("zimbraSpellCheckURL", many=True) or []) if u]
     if not urls:
         raise Skip("pas de zimbraSpellCheckURL")
-    ours = installed_package("zcs-ng-spell")
+    ours = installed_package("fluid-ng-spell")
     if not ours and not os.path.exists(ZIMBRA + "/data/httpd/htdocs/aspell.php"):
-        raise Skip("ni zcs-ng-spell ni zimbra-spell")
+        raise Skip("ni fluid-ng-spell ni zimbra-spell")
     if ours and not urls[0].startswith("http://127.0.0.1:7780/"):
-        raise Fail("zcs-ng-spell installé, mais zimbraSpellCheckURL vaut %s" % urls[0])
+        raise Fail("fluid-ng-spell installé, mais zimbraSpellCheckURL vaut %s" % urls[0])
     body = urllib.parse.urlencode({"dictionary": dictionary, "text": text}).encode()
     try:
         with urllib.request.urlopen(urllib.request.Request(urls[0], data=body), timeout=60) as r:
@@ -905,9 +905,9 @@ def spell(ctx, dictionary, text):
     except OSError as e:
         raise Fail("%s : %s" % (urls[0], e))
     if ours and powered:
-        raise Fail("zcs-ng-spell installé, mais %s répond avec %s" % (urls[0], powered))
+        raise Fail("fluid-ng-spell installé, mais %s répond avec %s" % (urls[0], powered))
     found = {line.split(":", 1)[0]: line.split(":", 1)[1].split(",") for line in answer.splitlines() if ":" in line}
-    return found, "zcs-ng-spell" if ours else "httpd et PHP"
+    return found, "fluid-ng-spell" if ours else "httpd et PHP"
 
 
 @suite.test("H3", "correcteur", "Correcteur : français")
@@ -969,7 +969,7 @@ def postfix_starttls(ctx):
 def postfix_delivery(ctx):
     need(COMMON + "/sbin/postconf")
     account = ctx.account()
-    subject = "zcs-ng essai tiers %s" % ctx.run_id
+    subject = "fluid-ng essai tiers %s" % ctx.run_id
     message = EmailMessage()
     message["From"], message["To"], message["Subject"] = account, account, subject
     message.set_content("Essai de livraison des paquets tiers.\n")
@@ -1052,7 +1052,7 @@ def mariadb_procedure(ctx):
         raise Warn("pas lancé : zimbra-mariadb %s n'est pas de notre construction (pas de +zcsng). "
                    "--planter pour le lancer quand même"
                    % version)
-    db = "zcsng_essai_%s" % ctx.run_id
+    db = "fluidng_essai_%s" % ctx.run_id
     ctx.mysql_db = db
     sql = ("CREATE DATABASE `{d}`;\nCREATE PROCEDURE `{d}`.p(OUT n INT) SELECT 42 INTO n;\n"
            "CALL `{d}`.p(@n);\nSELECT @n;\nDROP DATABASE `{d}`;\n").format(d=db)
@@ -1147,7 +1147,7 @@ class Context:
         missing = [v for v in NEEDED_VARIABLES if not self.versions.get(v)]
         if missing:
             fatal("%s : pas de %s (le versions.def de la série packages ?)" % (args.versions, ", ".join(missing)))
-        self.tmp = tempfile.mkdtemp(prefix="zcsng-tiers-")  # 0700, root's
+        self.tmp = tempfile.mkdtemp(prefix="fluidng-tiers-")  # 0700, root's
         self.run_id = "%x" % int(time.time())
         self.with_accounts = not args.sans_comptes
         self.planter = args.planter

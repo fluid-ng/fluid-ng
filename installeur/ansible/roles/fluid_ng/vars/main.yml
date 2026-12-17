@@ -1,0 +1,189 @@
+---
+# Internal to the role, not to be set from the inventory.
+
+# The installer's own state (STATE in fluid-ng-installer), and the state of an upgrade in it. The installer moves the
+# directory of its previous name to the new one at the start of a command that changes something: until then, an
+# upgrade's state is still under the old name, and the role reads it there.
+fluid_ng__state_dir: /root/fluid-ng-installer
+# The modules by name, with the prefix of the current generation: a server may still carry the packages zcs-ng-<module>
+# (the former prefix, which the installer reads too).
+fluid_ng__modules_norm: "{{ fluid_ng_modules | map('regex_replace', '^zcs-ng-', 'fluid-ng-') | list }}"
+fluid_ng__state_dir_old: /root/zcs-ng-installer
+fluid_ng__upgrade_state: "{{ fluid_ng__state_dir }}/maj/etat"
+fluid_ng__upgrade_state_old: "{{ fluid_ng__state_dir_old }}/maj/etat"
+
+# The state of an upgrade is in English: STATE, CLOSED_AT, DONE_AT, ACCESS... and prepared, done,
+# failed-removal... A state the installer of before wrote is in French (ETAT, FERME, FAIT, ACCES; prepare, fait,
+# echec-retrait...) until the first command of the new installer that changes something rewrites it. The role reads
+# both, as the installer's state_translate does: a state is French when its last ETAT line is there and is not the
+# marker ETAT=nouvel-installeur, which the new installer keeps only to make the installer of before refuse.
+fluid_ng__state_old_mark: nouvel-installeur
+fluid_ng__state_keys_english:
+  ETAT: STATE
+  FERME: CLOSED_AT
+  FAIT: DONE_AT
+  ACCES: ACCESS
+fluid_ng__state_values_english:
+  preparation: preparing
+  prepare: prepared
+  en-cours: in-progress
+  attente-install: waiting-install
+  fait: done
+  ouvert: opened
+  echec-retrait: failed-removal
+  echec-controle: failed-check
+  echec-paquets: failed-packages
+  echec-configure: failed-configure
+  echec-install: failed-install
+  echec-2fa: failed-2fa
+
+# The keywords of the answers file are English inside the installer, which reads both languages. The role
+# writes the inventory's word as it is, and compares its English form. YAML reads a bare yes or no as a boolean: such a
+# value is written as the word yes or no (templates/fluid-ng.conf.j2), and compared as it (True, False, as Ansible
+# turns it into a string).
+fluid_ng__keywords_english:
+  oui: "yes"
+  non: "no"
+  externe: external
+  distant: remote
+  miroir-zimbra: zimbra-mirror
+  tout: all
+  retirer: remove
+  garder: keep
+  systeme: system
+  "True": "yes"
+  "False": "no"
+fluid_ng__office: "{{ fluid_ng__keywords_english.get(fluid_ng_office, fluid_ng_office) }}"
+fluid_ng__convert: "{{ fluid_ng__keywords_english.get(fluid_ng_convert | string, fluid_ng_convert | string) }}"
+fluid_ng__office_ca: "{{ fluid_ng__keywords_english.get(fluid_ng_office_ca, fluid_ng_office_ca) }}"
+
+fluid_ng__archive: >-
+  {{ fluid_ng_archive if fluid_ng_archive | length > 0
+     else ('/var/tmp/' ~ (fluid_ng_archive_url or fluid_ng_archive_local) | basename)
+     if (fluid_ng_archive_url or fluid_ng_archive_local) | length > 0 else '' }}
+
+# The archive as a folder: where it is extracted, and the installer that runs (the folder's own, else the role's).
+fluid_ng__folder: >-
+  {{ (fluid_ng_archive_dir ~ '/' ~ (fluid_ng__archive | basename | regex_replace('[.]tgz$', '')))
+     if fluid_ng_archive_folder | bool else '' }}
+fluid_ng__installer: "{{ (fluid_ng__folder ~ '/fluid-ng-installer') if fluid_ng_archive_folder | bool else fluid_ng_installer_path }}"
+
+# Where the test key goes on the server (fluid_ng_apt_key, APT_KEY): root's home, there before the installer runs.
+fluid_ng__apt_key: "{{ '/root/zcs-ng-apt-essai.asc' if fluid_ng_apt_key | length > 0 else '' }}"
+
+# The answers file, in the order of fluid-ng.conf.example; an empty value leaves its key out.
+fluid_ng__answers:
+  HOSTNAME: "{{ fluid_ng_hostname }}"
+  DOMAIN: "{{ fluid_ng_domain }}"
+  ADMIN: "{{ fluid_ng_admin }}"
+  ARCHIVE: "{{ '' if fluid_ng_archive_folder | bool else fluid_ng__archive }}"
+  ARCHIVE_SHA256: "{{ '' if fluid_ng_archive_folder | bool else fluid_ng_archive_sha256 }}"
+  IP: "{{ fluid_ng_ip }}"
+  TIMEZONE: "{{ fluid_ng_timezone }}"
+  FIRST_DAY_OF_WEEK: "{{ fluid_ng_first_day_of_week }}"
+  TRUSTED_PROXIES: "{{ fluid_ng_trusted_proxies | join(' ') }}"
+  MODULES: "{{ fluid_ng_modules | join(' ') }}"
+  SPELL: "{{ fluid_ng_spell }}"
+  CONVERT: "{{ fluid_ng_convert }}"
+  OFFICE: "{{ fluid_ng_office }}"
+  OFFICE_URL: "{{ fluid_ng_office_url }}"
+  OFFICE_CA: "{{ fluid_ng_office_ca }}"
+  FIREWALL: "{{ fluid_ng_firewall }}"
+  ADMIN_NETWORKS: "{{ fluid_ng_admin_networks | join(' ') }}"
+  OPEN_CONSOLE: "{{ fluid_ng_open_console }}"
+  HSTS: "{{ fluid_ng_hsts }}"
+  APT_REPOSITORY: "{{ fluid_ng_apt_repository }}"
+  APT_URI: "{{ fluid_ng_apt_uri }}"
+  APT_KEY: "{{ fluid_ng__apt_key }}"
+  MIN_RAM_MB: "{{ fluid_ng_min_ram_mb | string }}"
+  MARIADB_UPGRADE_MAX_MIN: "{{ fluid_ng_mariadb_upgrade_max_min | string }}"
+  ORPHAN_ZIMLETS: "{{ fluid_ng_orphan_zimlets }}"
+
+# Upgrade states from which fluid-ng-installer upgrade runs (upgrade() in the installer).
+# waiting-install: install.sh left running during mariadb-upgrade; upgrade waits for it, then judges it.
+# failed-removal: the removal of zcsplus's packages failed, before install.sh; upgrade plays it again, then install.sh.
+# failed-packages, failed-configure, failed-2fa, failed-check: after install.sh; upgrade resumes without it.
+fluid_ng__upgrade_runnable:
+  [prepared, failed-removal, waiting-install, failed-check, failed-packages, failed-configure, failed-2fa]
+
+# MARIADB_UPGRADE_MAX_MIN as the installer reads it: its own default (720) when the inventory leaves it empty.
+fluid_ng__mariadb_upgrade_max_min: >-
+  {{ fluid_ng_mariadb_upgrade_max_min if fluid_ng_mariadb_upgrade_max_min | string | length > 0 else 720 }}
+
+# Longest run of each command, in seconds. upgrade: install.sh's bound (INSTALL_SH_MAX, 90 minutes), which leaves
+# mariadb-upgrade out, mariadb-upgrade's own (MARIADB_UPGRADE_MAX_MIN), and half an hour for the rest.
+fluid_ng__timeouts:
+  check: 900
+  install: 7200
+  configure: 1800
+  status: 900
+  prepare-upgrade: 3600
+  upgrade: "{{ 5400 + (fluid_ng__mariadb_upgrade_max_min | int) * 60 + 1800 }}"
+  reopen: 900
+
+# Lines of fluid-ng-installer configure that tell a change, in both languages (the English ones are the installer's; the
+# French ones are read for the installers that still say them): set_attr (« setting: X = … »), the firewall, the trusted
+# peers, the console's bounds at the proxy, the modules (« module X: installed »), the administrators set
+# (« administrators: N account(s) set »), and the apt source when zcsngConfigureApt wrote something (not the line that
+# names the test key, said at each run), and the office machine's apt files written (office_put, « apt repository: …
+# written »). Every other line tells that nothing changed. The firewall loaded says its rules: the mail server's
+# (« firewall: internal ports closed… », or « 7073 closed » alone with FIREWALL=external and the MCP gateway) or the
+# office machine's (« firewall: 443 open to OFFICE_CLIENTS… »); « already up to date » and the lines of status
+# (« firewall: in place… ») are not changes. « firewall: removed » is said with FIREWALL=no and external alike, and
+# with external once the gateway is gone; the line of external that says what the firewall upstream must do
+# (« firewall: external (declared) »), said at each pass, is not one.
+fluid_ng__configure_change_lines:
+  - 'réglage : \S+ = '
+  - "réglage : pairs de confiance"
+  - "réglage : débit de la console"
+  - "pare-feu : (ports internes fermés|443 ouvert à OFFICE_CLIENTS|7073 fermé|retiré)"
+  - 'module \S+ : installé'
+  - 'administrateurs : \d+ compte\(s\) réglé'
+  - 'setting: \S+ = '
+  - "setting: trusted peers"
+  - "setting: console rate limit"
+  - "firewall: (internal ports closed|443 open to OFFICE_CLIENTS|7073 closed|removed)"
+  - 'module \S+: installed'
+  - 'administrators: \d+ account\(s\) set'
+  - "dépôt apt : (?!déjà à jour|laissé tel quel|ALERTE|clé d'essai)"
+  - "apt repository: (?!already up to date|left as it is|ALERT|test key)"
+fluid_ng__configure_changes: "^({{ fluid_ng__configure_change_lines | join('|') }})"
+# Lines of reopen that tell a change: access opened, an abandon that starts Zimbra again, apt's timers given back.
+fluid_ng__reopen_change_lines:
+  - "accès : rouvert"
+  - "access: reopened"
+  - "abandon de la mise à jour"
+  - "abandoning the upgrade"
+  - "minuteries d'apt : remises"
+  - "apt timers: put back"
+fluid_ng__reopen_changes: "^({{ fluid_ng__reopen_change_lines | join('|') }})"
+
+# What holds apt or dpkg right now, one line each; nothing when both are free. The criteria of apt_busy in
+# fluid-ng-installer: each lock taken for an instant, with fcntl as apt and dpkg take them (fuser names the holder);
+# apt's two daily services, which hold no lock while they download or think; unattended-upgrade started by hand.
+fluid_ng__apt_busy_probe: |
+  import fcntl, subprocess
+  def run(argv):
+      try:
+          return subprocess.run(argv, capture_output=True, text=True)
+      except OSError:
+          return None
+  for p in ("/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock", "/var/lib/apt/lists/lock"):
+      try:
+          f = open(p, "a")
+      except OSError:
+          continue
+      with f:
+          try:
+              fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+          except OSError:
+              r = run(["fuser", p])
+              pids = r.stdout.split() if r else []
+              print("lock %s held%s" % (p, " by " + " ".join(pids) if pids else ""))
+  for s in ("apt-daily.service", "apt-daily-upgrade.service"):
+      r = run(["systemctl", "is-active", "--quiet", s])
+      if r and r.returncode == 0:
+          print(s + " running")
+  r = run(["pgrep", "-f", "^(/usr/bin/python3[^ ]* )?/usr/bin/unattended-upgrade( |$)"])
+  if r and r.returncode == 0:
+      print("unattended-upgrade running: " + " ".join(r.stdout.split()))

@@ -1,4 +1,4 @@
-"""Compare the packages of a zcs-ng archive with those installed on a zcsplus server.
+"""Compare the packages of a fluid-ng archive with those installed on a zcsplus server.
 
 Usage : python3 -I outils/migration/versions.py <archive zcs .tgz | répertoire de .deb> <inventaire>
 

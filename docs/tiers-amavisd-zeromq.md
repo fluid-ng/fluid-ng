@@ -1,6 +1,6 @@
 # Third parties: amavisd 2.15.0 and zeromq 4.3.5
 
-Local branch `tiers-amavisd-zeromq` of zcs-ng, base **fabrication b4912eb**. Two outdated third parties brought up
+Local branch `tiers-amavisd-zeromq` of Fluid-NG, base **fabrication b4912eb**. Two outdated third parties brought up
 to date to close the flaws and ship only up-to-date components. Nothing pushed; inclusion: decision to be made.
 Packages patches **0070-0072** (mariadb-114: 0062-0065; nginx-130: 0066-0069). Packages tree
 **19c568e3 → e0adf3fc** (rebuild of 0001-0061 + 0070-0072 verified twice, once independently).

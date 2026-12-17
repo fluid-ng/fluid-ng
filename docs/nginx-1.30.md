@@ -175,7 +175,7 @@ The bench checks:
 - **POP3**: CAPA, USER and PASS, XOIP to the server, AUTH PLAIN with and without an initial response;
 - **per-address rate limiting**: beyond the limit, `* BYE` and the message from the greeting; one counter per
   protocol, in memcache;
-- **the module routes**, with the snippets of `zcs-ng-office` and `zcs-ng-front` as their tools write them: `/ds` and
+- **the module routes**, with the snippets of `fluid-ng-office` and `fluid-ng-front` as their tools write them: `/ds` and
   `/ng` redirected; `/ds/healthcheck` passed to the relay with `X-Forwarded-Prefix`; `/ds/info/` and
   `/ds/<version>/internal/` refused by the proxy; WebSocket through `/ds/` (101 then echo); `/ng/` through the
   webmail socket, and a 3 MB import streamed through.
@@ -189,8 +189,8 @@ connection or HTTP/1.1 toward mailboxd (two), `keepalive 0` refused by 1.24, whi
 login page block without a kept connection, then refused with its `keepalive 0;` line (two), a character stuck
 after a literal accepted (one). The rest conforms, which validates the bench itself.
 
-`zcs-ng-convert` has no route in nginx: the webmail calls it through a Unix socket. Its previews go through `/ng/`.
-The Document Server relay (`zcs-ng-office-ds`) runs on Ubuntu's nginx, not on ours.
+`fluid-ng-convert` has no route in nginx: the webmail calls it through a Unix socket. Its previews go through `/ng/`.
+The Document Server relay (`fluid-ng-office-ds`) runs on Ubuntu's nginx, not on ours.
 
 What the workstation does not show, and the VM will: the real mailboxd (Jetty) and how it closes connections; the
 real route lookup (`NginxLookupExtension`) and memcached; ProxyConfGen and the full configuration, with the

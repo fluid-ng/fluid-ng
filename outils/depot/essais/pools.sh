@@ -3,7 +3,7 @@
 #   a/   zimbra-openssl (+zcsng1), its -dbg, zimbra-libessai, one without suffix, one of the other release
 #   b/   zimbra-libessai again, same bytes (a duplicate), zimbra-jetty (ends with PKG_OS_TAG)
 #   c/   zimbra-openssl, same name and version as in a/, other bytes (a conflict)
-#   m/   modules: zcs-ng-exclu (left out on demand, --exclure) and zcs-ng-essai-module
+#   m/   modules: fluid-ng-exclu (left out on demand, --exclure) and fluid-ng-essai-module
 set -euo pipefail
 O=/w/out
 deb() { # deb <dir> <name> <version> <content>
@@ -23,6 +23,6 @@ deb a zimbra-autre-serie "1.0-1zimbra8.7b1.24.04+zcsng1" "x"
 mkdir -p "$O/b"; cp "$O/a/zimbra-libessai_1.0-1zimbra8.7b1.22.04+zcsng1_amd64.deb" "$O/b/"
 deb b zimbra-jetty-distribution "9.4.57.v20241219-2.u22+zcsng1" "jetty"
 deb c zimbra-openssl "3.5.1-1zimbra8.8b1.22.04+zcsng1" "openssl, autres octets"
-deb m zcs-ng-exclu "1.0-zcsng1" "factice"
-deb m zcs-ng-essai-module "1.0-zcsng1" "module"
+deb m fluid-ng-exclu "1.0-zcsng1" "factice"
+deb m fluid-ng-essai-module "1.0-zcsng1" "module"
 find "$O" -name '*.deb' | wc -l

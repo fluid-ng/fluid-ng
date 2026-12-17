@@ -18,13 +18,13 @@ Layout, served as is by any static web server that follows symbolic links:
                                             served tree (depot.py never deletes)
 A publication only adds. A package already published under the same name, version and architecture is skipped
 when its bytes are the same, and refused otherwise: nothing is published then, a new content needs a new
-version (sources/revision-zcsng). A package must be named zimbra-* or zcs-ng-* (what the apt pin covers), carry
+version (sources/revision-zcsng). A package must be named zimbra-*, fluid-ng-* or zcs-ng-* (what the apt pin covers), carry
 our revision (+zcsng<n> or -zcsng<n>, no epoch), and not name the other Ubuntu release.
 gpg signs with the signing subkey only (--local-user <subkey>!); gpgv then checks the result against the public
 key that clients get, before anything is switched. That key and that subkey are given (--cle-publique, --cle),
 ours by default: before anything is read, the key must have one primary key, ours (PRIMARY), and the subkey must
 be one of its signing subkeys, neither expired nor revoked; after signing, gpgv must name that subkey. So a test
-repository signed by another subkey of our key (outils/depot/essais/zcs-ng-apt-essai.asc) is published the same
+repository signed by another subkey of our key (outils/depot/essais/fluid-ng-apt-essai.asc) is published the same
 way, and nothing else.
 Standard library, gpg and gpgv only; dpkg-deb to read a zstd-compressed package when Python is older than 3.14.
 """
@@ -250,7 +250,7 @@ class Keyring:
     """The public key clients get, as a gpgv keyring in a private temporary directory."""
 
     def __init__(self, asc_path):
-        self.dir = tempfile.mkdtemp(prefix="zcs-ng-depot.")
+        self.dir = tempfile.mkdtemp(prefix="fluid-ng-depot.")
         self.path = os.path.join(self.dir, "cle.gpg")
         key = dearmor(open(asc_path, "rb").read())
         self.primary = primary_fingerprint(key)
@@ -284,7 +284,7 @@ def check_public_key(asc_path, subkey, primary):
     """The public key clients get: one primary key, <primary>, and <subkey> one of its signing subkeys, neither
     expired nor revoked. Read by gpg --show-keys, in a throwaway home: gpg checks the self-signatures as it reads,
     and leaves out a subkey without a valid binding."""
-    home = tempfile.mkdtemp(prefix="zcs-ng-depot-cle.")
+    home = tempfile.mkdtemp(prefix="fluid-ng-depot-cle.")
     try:
         r = gpg(home, "--with-colons", "--fixed-list-mode", "--show-keys", os.path.abspath(asc_path))
     finally:
@@ -411,7 +411,7 @@ def release_text(suite, files, now, valid_days):
         lines.append("Valid-Until: " + email.utils.format_datetime(now + datetime.timedelta(days=valid_days),
                                                                     usegmt=True))
     lines += ["Architectures: " + ARCH, "Components: " + COMPONENT,
-              "Description: zcs-ng (Zimbra FOSS), paquets pour " + SUITES[suite][1],
+              "Description: fluid-ng (Zimbra FOSS), paquets pour " + SUITES[suite][1],
               "Acquire-By-Hash: yes", "SHA256:"]
     for name, data in sorted(files.items()):
         lines.append(" %s %d %s" % (hashlib.sha256(data).hexdigest(), len(data), name))

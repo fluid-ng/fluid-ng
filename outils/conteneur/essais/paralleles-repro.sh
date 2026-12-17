@@ -11,13 +11,13 @@
 # here by podman save and load. Both builds run on them and build none (construire-archives.sh, « Images »): built
 # again, an image comes out of a new apt-get, and the witness would differ from the parallel build by its image.
 # <branche>: the tree of this script, whose construire-archives.sh builds and comparer-archives.py compares.
-# The tree built is /srv/travail/zcs-ng-<commit>.tar (git archive --prefix=zcs-ng-<commit>/ <commit>): its
+# The tree built is /srv/travail/fluid-ng-<commit>.tar (git archive --prefix=fluid-ng-<commit>/ <commit>): its
 # preparer-sources.sh, construire-zcs.sh, Containerfiles and sources/ are the ones used.
 # <témoin>: a directory with <série>/BUILDS/ of the same commit and number built elsewhere (/srv/travail/ga<n°> by
 # default), compared with the parallel build, reported without a criterion.
 #
 # /srv/travail/paralleles/ must not exist (rootless podman leaves files the user cannot remove: podman unshare
-# rm -rf). It keeps zcs-ng-<commit>/, seq/ and par/ (the builds, both kept), seq.log and par.log, memoire-seq.txt
+# rm -rf). It keeps fluid-ng-<commit>/, seq/ and par/ (the builds, both kept), seq.log and par.log, memoire-seq.txt
 # and memoire-par.txt (a sample every 30 s), comparaison-<série>.txt and temoin-<série>.txt. The verdict, one line,
 # goes to /srv/travail/paralleles.fin, the detail to /srv/travail/paralleles-resume.txt.
 #
@@ -55,7 +55,7 @@ grep -q ZCSNG_IMAGE_ATTENDUE_NOBLE "$NOUVEAU" || fin "arrêt : $NOUVEAU ne conna
 IN=${ZCSNG_IMAGE_ATTENDUE_NOBLE:-}; IJ=${ZCSNG_IMAGE_ATTENDUE_JAMMY:-}
 [ -n "$IN" ] && [ -n "$IJ" ] \
     || fin "arrêt : ZCSNG_IMAGE_ATTENDUE_NOBLE et ZCSNG_IMAGE_ATTENDUE_JAMMY attendus, les ID des images copiées (podman images)"
-[ "$(sha256sum "zcs-ng-$CM.tar" 2> /dev/null | cut -d' ' -f1)" = "$TS" ] || fin "arrêt : zcs-ng-$CM.tar absent ou d'une autre empreinte que $TS"
+[ "$(sha256sum "fluid-ng-$CM.tar" 2> /dev/null | cut -d' ' -f1)" = "$TS" ] || fin "arrêt : fluid-ng-$CM.tar absent ou d'une autre empreinte que $TS"
 [ -d "$M/Zimbra/zm-build.git" ] || fin "arrêt : $M/Zimbra/zm-build.git absent"
 for c in python3 podman flock screen; do command -v "$c" > /dev/null || fin "arrêt : $c absent"; done
 command -v dpkg-deb > /dev/null || command -v ar > /dev/null || fin "arrêt : ni dpkg-deb ni ar (comparer-deb.py)"
@@ -66,11 +66,11 @@ while screen -ls 2> /dev/null | grep -v "${STY:-^$}" \
 done
 free=$(df --output=avail -BG "$T" | tail -1 | tr -dc 0-9)
 [ "${free:-0}" -ge 50 ] || fin "arrêt : ${free:-?} G libres sous $T, 50 attendus (deux constructions des deux séries, gardées)"
-mkdir "$P" && tar -C "$P" -xf "zcs-ng-$CM.tar" || fin "arrêt : extraction de zcs-ng-$CM.tar sous $P"
-Z=$P/zcs-ng-$CM
-[ -d "$Z/outils/conteneur" ] || fin "arrêt : zcs-ng-$CM.tar ne porte pas zcs-ng-$CM/ (préfixe du git archive)"
+mkdir "$P" && tar -C "$P" -xf "fluid-ng-$CM.tar" || fin "arrêt : extraction de fluid-ng-$CM.tar sous $P"
+Z=$P/fluid-ng-$CM
+[ -d "$Z/outils/conteneur" ] || fin "arrêt : fluid-ng-$CM.tar ne porte pas fluid-ng-$CM/ (préfixe du git archive)"
 {
-    echo "== $(date '+%F %T') séries en parallèle : zcs-ng-$CM, n° $NUM"
+    echo "== $(date '+%F %T') séries en parallèle : fluid-ng-$CM, n° $NUM"
     echo "machine : $(hostname -s), $(nproc) cœurs, MemTotal $(awk '/^MemTotal:/ { print $2 }' /proc/meminfo) kB, noyau $(uname -r), $(podman --version 2>&1 | head -n 1)"
     echo "construire-archives.sh de l'essai : $(sha256sum "$NOUVEAU" | cut -d' ' -f1)"
     echo "images attendues, aucune reconstruite : noble $IN, jammy $IJ"

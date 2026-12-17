@@ -29,9 +29,9 @@ DEBIAN_FRONTEND=noninteractive apt-get -q install -y --no-install-recommends ngi
 dpkg-query -W -f='${Package} ${Version}\n' nginx curl | tee "$O/versions.txt"
 pkill nginx 2>/dev/null
 
-# --- The routes directory, with the console's route as zcs-ng-admin-config install puts it ---------------------------
+# --- The routes directory, with the console's route as fluid-ng-admin-config install puts it ---------------------------
 install -d "$R" /etc/zcs-ng/nginx.d
-cp "$E/zcs-ng-admin.admin.conf" /etc/zcs-ng/nginx.d/
+cp "$E/fluid-ng-admin.admin.conf" /etc/zcs-ng/nginx.d/
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=mail.exemple.test -days 2 \
     -keyout "$R/tls.key" -out "$R/tls.crt" > /dev/null 2>&1
 LOG=$O/mailboxd.log; : > "$LOG"

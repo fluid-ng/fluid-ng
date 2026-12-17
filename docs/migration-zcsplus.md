@@ -1,9 +1,9 @@
-# Migrating from zcsplus to zcs-ng, in place
+# Migrating from zcsplus to Fluid-NG, in place
 
-Decision of 2026-11-07: migrate from a zcsplus version to zcs-ng without redoing everything. A zcsplus installation
-moves to zcs-ng like a GA upgrade, through the installer (`full-upgrade`, then `reopen`), without reinstalling and
+Decision of 2026-11-07: migrate from a zcsplus version to Fluid-NG without redoing everything. A zcsplus installation
+moves to Fluid-NG like a GA upgrade, through the installer (`full-upgrade`, then `reopen`), without reinstalling and
 without moving or converting the mailboxes. An upgrade route in the install script, dedicated to
-going from zcsplus to zcs-ng v1; it is described in § 6. The starting point is the "Migration from zcsplus" section of
+going from zcsplus to Fluid-NG v1; it is described in § 6. The starting point is the "Migration from zcsplus" section of
 the roadmap published on the website.
 
 Both stay on 10.1.21: the migration does not change the Zimbra version. It does, however, make the server **leave the
@@ -79,7 +79,7 @@ packages has not been taken, because their `.deb` files are in no repository: it
 | `zimbra-extension-mail-recall` and the `mail-recall` zimlets | removed | Network function, no replacement |
 | `zimbra-modern-ui`, `zimbra-modern-zimlets`, `zimbra-zimlet-*` | removed, zimlets removed from LDAP | Classic FOSS, then the front |
 | `zimbra-zco` | removed | Outlook over IMAP and CalDAV, or over ActiveSync; the Outlook workstream of the roadmap |
-| `zimbra-onlyoffice` | ours, removed | already in place on both servers (`zcsng4`, since 2026-11-05), held (`hi`) on the copy. No source carries it any more; document editing goes through `zcs-ng-office-ds`. Removed in the route's transaction, only in `+zcsng`: `prepare-upgrade` leaves the hold, `upgrade` lifts it just before the removal. The zcsplus one is one of its modules (next row). `onlyoffice` leaves the server's services; its relay leaves with it; its database stays (§ 6) |
+| `zimbra-onlyoffice` | ours, removed | already in place on both servers (`zcsng4`, since 2026-11-05), held (`hi`) on the copy. No source carries it any more; document editing goes through `fluid-ng-office-ds`. Removed in the route's transaction, only in `+zcsng`: `prepare-upgrade` leaves the hold, `upgrade` lifts it just before the removal. The zcsplus one is one of its modules (next row). `onlyoffice` leaves the server's services; its relay leaves with it; its database stays (§ 6) |
 | `zimbra-erlang`, `zimbra-rabbitmq-server` | removed with it | installed with the zcsplus `zimbra-onlyoffice`. Our repository no longer carries them since GA 105 (packages 0081): nothing of ours uses them. Each is removed only if no other installed package depends on it (`Depends`, `Pre-Depends`); otherwise it is kept as it is, without a source, reported with the package that depends on it, and named in "packages without source" |
 | The zcsplus modules: the `zcsplus-*` packages, and its own `zimbra-onlyoffice` | removed after confirmation, or refused | only those whose removal scripts the installer has read, for their version. Any other stops the route, with what to do by hand (§ 6, "The zcsplus modules") |
 
@@ -87,19 +87,19 @@ What the Network functions become:
 
 | Function | After the migration | State |
 |---|---|---|
-| Two-factor authentication | `zcs-ng-2fa` (Maldua) | package published with v1 (decision of the maintainer, 2026-11-12). Identical enrolment formats, established by reading, **survival not tried** |
-| ActiveSync | `zcs-ng-eas` | tried under a real systemd on a FOSS VM, **never on a phone**. Devices resynchronise from scratch: their state was that of `zimbrasync`; access is still set by `zimbraFeatureMobileSyncEnabled` |
+| Two-factor authentication | `fluid-ng-2fa` (Maldua) | package published with v1 (decision of the maintainer, 2026-11-12). Identical enrolment formats, established by reading, **survival not tried** |
+| ActiveSync | `fluid-ng-eas` | tried under a real systemd on a FOSS VM, **never on a phone**. Devices resynchronise from scratch: their state was that of `zimbrasync`; access is still set by `zimbraFeatureMobileSyncEnabled` |
 | Document editing in Classic (`zm-doc-server-ext`) | the front's office module | Classic loses the Edit button |
 | HSM | secondary volumes still read, no more automatic moves | the volume concept is FOSS; to be checked on the copy with `zmvolume -l` |
 | Network backup | VM snapshots | decided in the roadmap |
 | S/MIME, SAML, message recall, delegated administration, archiving and legal search, convertd, click2call, ZCO | nothing | to be surveyed installation by installation (§ 5) |
 
-## 3. Prerequisites on the zcs-ng side
+## 3. Prerequisites on the Fluid-NG side
 
 **P1. Versions that come out ahead.** GA.1 has four packages of a version equal to zcsplus's, on 22.04 as on 24.04.
 The versions of the `zimbra-mbox-*` and `zimbra-common-*` packages derive from the date of their repository's commit:
 same commit, same version, whoever builds. apt does not replace a package with another of the same version, and a pin
-changes nothing about it. The rule to adopt in the build: **every package published by zcs-ng carries `+zcsng<n>` at the
+changes nothing about it. The rule to adopt in the build: **every package published by Fluid-NG carries `+zcsng<n>` at the
 end of its Debian revision** (`10.1.21.1789476131-1.u22+zcsng1`, `1.5.2-1zimbra8.7b1.22.04+zcsng1`). A `+` suffix sorts
 above the version without a suffix. The epoch (`1:`) is avoided, because it can no longer be removed. The
 `10.1.21.GA.<n>.UBUNTU..` packages already sort above the `10.1.0.GA…` ones of the base.
@@ -138,11 +138,11 @@ zm-build, `pkg-build.pl` and the third-party recipes, `n` in `sources/revision-z
 
 **P2. Our apt repository**, signed with our key (`outils/depot/zcs-ng-apt.asc`), with all the `zimbra-*` packages of
 the target version, third-party ones included. To it is added a pin that makes our origin win over any other, even
-towards a lower version. `zcs-ng-installer` writes it (function `apt_repository`):
+towards a lower version. `fluid-ng-installer` writes it (function `apt_repository`):
 
 ```
 # /etc/apt/preferences.d/zcs-ng
-Package: zimbra-* zcs-ng-*
+Package: zimbra-* fluid-ng-*
 Pin: origin apt.eyona.com
 Pin-Priority: 1001
 ```
@@ -152,10 +152,10 @@ P1, and it is also the safeguard if a zcsplus repository came back into the sour
 the pin (`apt_repository`); on a zcsplus server, `prepare-upgrade` first sets aside zcsplus's source and key,
 which an abandon puts back (§ 8).
 
-**P3. The replacements tried**: `zcs-ng-2fa` on the FOSS VM (procedure in its document), `zcs-ng-eas` on a real
+**P3. The replacements tried**: `fluid-ng-2fa` on the FOSS VM (procedure in its document), `fluid-ng-eas` on a real
 phone if the installation serves ActiveSync.
 
-**P4. Adoption by `zcs-ng-installer`**: `upgrade` ends with `configure` (firewall, `zimbraMailTrustedIP`,
+**P4. Adoption by `fluid-ng-installer`**: `upgrade` ends with `configure` (firewall, `zimbraMailTrustedIP`,
 `zimbraVersionCheckInterval`, HSTS, modules), as for any GA upgrade.
 
 **P5. `zimbra-attrs-schema`.** Our archive carries `1786017500` in it, zcsplus's `1787735198`. This number is
@@ -184,7 +184,7 @@ Before deciding, on the server, as root. The outputs contain domain and account 
 in the private runbook of the intervention, never in this repository.
 
 ```sh
-dpkg-query -W -f='${Package} ${Version} ${db:Status-Abbrev}\n' 'zimbra-*' 'zcs-ng-*' 'nalp*' 'zcsplus-*' > inventaire.txt
+dpkg-query -W -f='${Package} ${Version} ${db:Status-Abbrev}\n' 'zimbra-*' 'fluid-ng-*' 'nalp*' 'zcsplus-*' > inventaire.txt
 dpkg -V $(dpkg-query -W -f='${Package}\n' 'zimbra-*')           # package files modified by hand
 ls /etc/apt/sources.list.d/ ; apt-cache policy | grep -E 'zimbra|zcsplus'
 su - zimbra -c 'zmzimletctl listZimlets'
@@ -214,8 +214,8 @@ the same resumption and the same rollback ([installeur.md](installeur.md), "Upgr
 their questions. Steps 2 to 8 say what each command does, by either path.
 
 1. **Survey** (§ 5) and the choices for this installation. In the answers file, `MODULES` gives the wanted
-   modules: `zcs-ng-spell` so that Classic keeps a spell checker (otherwise `SPELL=no`), `zcs-ng-eas` according to the ActiveSync choice
-   (§ 9). `zcs-ng-2fa` is set up automatically as soon as an account is enrolled.
+   modules: `fluid-ng-spell` so that Classic keeps a spell checker (otherwise `SPELL=no`), `fluid-ng-eas` according to D3
+   (§ 9). `fluid-ng-2fa` is set up automatically as soon as an account is enrolled.
 2. **`check`**: on a zcsplus server, a module of `MODULES` still absent is reported, not refused; `upgrade` sets it up.
    Each zcsplus module is reported on one line: removed by `upgrade` after confirmation, or refused, with the
    command ("The zcsplus modules", further down).
@@ -232,7 +232,7 @@ their questions. Steps 2 to 8 say what each command does, by either path.
      the one that depends on it. These three packages do not, on their own, make a FOSS server a zcsplus server;
    - it accepts by name the two "DESCEND" of P1, `zimbra-common-mbox-conf-attrs` and `-msgs`;
    - it counts in the directory the accounts enrolled in two-factor authentication (`ldapsearch`, password on
-     standard input). If there are any, two-factor authentication is expected: `upgrade` sets up `zcs-ng-2fa`, and
+     standard input). If there are any, two-factor authentication is expected: `upgrade` sets up `fluid-ng-2fa`, and
      `reopen` refuses as long as it is not loaded;
    - before any change, it keeps in the run's `systeme.tgz` the whole previous apt configuration
      (`sources.list`, `sources.list.d`, `preferences.d`, `keyrings`, `trusted.gpg.d`); a failing `tar` stops
@@ -300,10 +300,10 @@ their questions. Steps 2 to 8 say what each command does, by either path.
       the closing, the zcsplus documents' files are copied into the volume, overwriting nothing, then read back;
       what the volume holds identically is erased from `store-briefcase`, then the directory itself ("The
       zcsplus documents", further down);
-   3. right after, `zcs-ng-2fa` is set up from the repository, then `zcs-ng-2fa-config install --ecarter-autre`:
+   3. right after, `fluid-ng-2fa` is set up from the repository, then `fluid-ng-2fa-config install --ecarter-autre`:
       what remains of the Network extension is ruled out, mailboxd rerun, the extension probed. A failure stops mailboxd
       (`failed-2fa`).
-      It cannot come before the first start. `zcs-ng-2fa` depends on the archive's `zimbra-store`, and
+      It cannot come before the first start. `fluid-ng-2fa` depends on the archive's `zimbra-store`, and
       `install.sh` starts mailboxd: without `STARTSERVERS=yes`, `zmsetup` would skip TLS, the JDK options, the
       zimlets and the restart. In between, a few minutes, mailboxd runs without a second factor. The closing
       then stays that of `prepare-upgrade`, "closed to everyone (port 25 included), except the loopback":
@@ -331,7 +331,7 @@ their questions. Steps 2 to 8 say what each command does, by either path.
       - once `zimbra-onlyoffice` is absent, whether the route removed it or the administrator before it (after the
         refusal of a module not read), its database and its directory are reported:
         - the `onlyoffice` database stays in Zimbra's MariaDB. Ours held only the state of the
-          conversions, and `zcs-ng-office-ds` does not use it. The route removes no database; it says so, with the
+          conversions, and `fluid-ng-office-ds` does not use it. The route removes no database; it says so, with the
           command to do it by hand, with Zimbra started:
           `su - zimbra -c "/opt/zimbra/bin/mysql -e 'DROP DATABASE onlyoffice'"`. After the zcsplus
           `zimbra-onlyoffice`, the line names it "(zcsplus's)"; after a removal done before the route, it says
@@ -354,11 +354,11 @@ their questions. Steps 2 to 8 say what each command does, by either path.
       The entries go to `zmprov` by their `zimbraId`: no account or domain name is written or displayed;
    7. `configure`: settings, firewall, modules, and a single restart of mailboxd for all of it. Then, as at an
       installation, the second factor required of every administrator and the locking on its codes alone
-      ([installeur.md](installeur.md), "Second factor for administrators"), with `zcs-ng-2fa` only: set up and
+      ([installeur.md](installeur.md), "Second factor for administrators"), with `fluid-ng-2fa` only: set up and
       loaded at step 3, it is in place before this restart. Without it (no account enrolled, and absent from
       `MODULES`), nothing is enforced, and `check`, `configure` and `status` report it as an ALERT, without refusal:
-      "ALERT administrators: second factor not enforced, zcs-ng-2fa absent (without it, nobody can enrol one)". Before `upgrade`, when accounts are enrolled under the Network extension, `check` and `status` complete
-      the ALERT: `upgrade` sets up `zcs-ng-2fa` right after `install.sh`, and `configure` then enforces it
+      "ALERT administrators: second factor not enforced, fluid-ng-2fa absent (without it, nobody can enrol one)". Before `upgrade`, when accounts are enrolled under the Network extension, `check` and `status` complete
+      the ALERT: `upgrade` sets up `fluid-ng-2fa` right after `install.sh`, and `configure` then enforces it
       ([installeur.md](installeur.md), same section). An administrator without an enrolled second factor enrols it at the
       next login, through the webmail;
       `OPEN_CONSOLE` stays at `no` until then ("Enrol, then open"). Then the check of two-factor authentication,
@@ -376,7 +376,7 @@ removed:
 ```sh
 find /opt/zimbra/lib /opt/zimbra/bin /opt/zimbra/libexec /opt/zimbra/common/lib/jylibs /opt/zimbra/jetty_base/webapps \
   \( -type f -o -type l \) | sort > /root/migration-fichiers
-dpkg -L $(dpkg-query -W -f='${Package}\n' 'zimbra-*' 'zcs-ng-*') 2>/dev/null | sort -u > /root/migration-possedes
+dpkg -L $(dpkg-query -W -f='${Package}\n' 'zimbra-*' 'fluid-ng-*') 2>/dev/null | sort -u > /root/migration-possedes
 comm -23 /root/migration-fichiers /root/migration-possedes
 ```
 
@@ -392,7 +392,7 @@ by which package it recognised it. The zcsplus `zimbra-onlyoffice` counts only o
 elsewhere, it is refused like any `zimbra-*` that the installer does not know how to upgrade.
 
 **Before the route.** A module that is in use (backups, storage) keeps data that
-zcs-ng will not read. Take it out first, with the module's own tools, while zcsplus is running. The route does not
+Fluid-NG will not read. Take it out first, with the module's own tools, while zcsplus is running. The route does not
 read it, and does not erase it.
 
 **What the route removes.** Only the modules read, each for its version and its removal scripts. This is the
@@ -430,8 +430,8 @@ only ("rc") is purged before the upgrade ([installeur.md](installeur.md), "Steps
 for ours, `upgrade` empties `zimbraDocumentServerHost` where it is set, and takes the service out of the directory: the
 question says so, and the confirmation covers it. Its `onlyoffice` database stays. What takes over document editing
 depends on `OFFICE`, and the line says it, for our `+zcsng` too:
-- `local`: `zcs-ng-office-ds` replaces it;
-- `distant`: editing goes through `OFFICE_URL` (`zcs-ng-office`);
+- `local`: `fluid-ng-office-ds` replaces it;
+- `distant`: editing goes through `OFFICE_URL` (`fluid-ng-office`);
 - empty: the server no longer has document editing.
 
 **A refused module.** The line says why: scripts not read for this version, or different from those read. It gives
@@ -457,8 +457,8 @@ in `lib/ext/zextras`, or by a deployed `com_zextras_*` zimlet whose zip no packa
 `zimlets-network`). apt has nothing to remove: `prepare-upgrade` refuses, on the route as on a simple upgrade.
 The message says to remove it beforehand, with Zimbra running, after a snapshot, with the tool that laid it. This tool is not
 read here, and nothing is promised of its data. Any other `lib/ext` jar that no package owns is an
-ALERT, not a refusal: the v1 mailboxd would load it. The `zcs-ng-*` directories are excluded from it, since the link
-laid by `zcs-ng-2fa-config` has no package. `prepare-upgrade` says so, and the final checks of `upgrade` say it
+ALERT, not a refusal: the v1 mailboxd would load it. The `fluid-ng-*` directories are excluded from it, since the link
+laid by `fluid-ng-2fa-config` has no package. `prepare-upgrade` says so, and the final checks of `upgrade` say it
 again: a removed module leaves what its scripts laid outside its package. A
 `zm-ssdb-ephemeral-store-*.jar` of `com_zimbra_ssdb_ephemeral_store` is reported by `prepare-upgrade` on an
 information line, without an ALERT: `zimbra-core` replaces it at the upgrade. Still there at the end of `upgrade`, it would be
@@ -565,7 +565,7 @@ On the copy first, then at each real migration before reopening.
   zimlet.
 - **Traces**: no more `zcsplus` in `/opt/zimbra/conf`, in the WARs' messages, or in
   `zimbraSkinLogoURL`.
-- **zcs-ng suites**: `essais/serveur.py` (all groups), `essais/exterieur.py` from another machine, then
+- **Fluid-NG suites**: `essais/serveur.py` (all groups), `essais/exterieur.py` from another machine, then
   `serveur.py --marqueurs`. Then `zmfixperms -extended`, and the `securite` group again. F12 logs in to the
   webmail like a browser, with an account of the default class of service: a class left on `modern`
   shows there (`/modern/`, 404). All the classes left on `modern` are counted, as an ALERT. AV1 to AV3 are
@@ -578,7 +578,7 @@ On the copy first, then at each real migration before reopening.
 - **Two-factor authentication**: a test account enrolled **before** the migration logs in with its app, an unused
   backup code, an application password over IMAP, and from a trusted device.
 - **Functions**: Classic webmail and front, administration console, authenticated IMAP, POP and SMTP, sending and
-  receiving, shares, calendar, Document Server, ActiveSync with a test phone when `zcs-ng-eas` is
+  receiving, shares, calendar, Document Server, ActiveSync with a test phone when `fluid-ng-eas` is
   set up.
 - **Logs**: `mailbox.log`, `zmmailboxd.out`, `nginx.log` with no Network-class error or missing-zimlet error.
 - **Documents**: `zmblobchk start` (with the size check, all mailboxes) before `prepare-upgrade` and after
@@ -609,8 +609,8 @@ in the sources.
 - After the reopening, going back to the snapshot loses everything that has arrived since. We then fix forward; we
   go back only for a fault that threatens the data, knowing the loss.
 - The snapshot is kept until the end of the observation period decided by the maintainer.
-- `zcs-ng-2fa-config remove` does not put the Network extension back; a jar ruled out by `--ecarter-autre` stays in
-  `/var/lib/zcs-ng-2fa/ecartes/`.
+- `fluid-ng-2fa-config remove` does not put the Network extension back; a jar ruled out by `--ecarter-autre` stays in
+  `/var/lib/fluid-ng-2fa/ecartes/`.
 
 ## 9. Decisions of the maintainer
 
@@ -620,9 +620,9 @@ in the sources.
 - **Network functions without a replacement** (ZCO, S/MIME, SAML, message recall, delegated administration,
   archiving, automatic HSM): settled on 2026-11-23: removal. They are proprietary and leave with the
   migration. The survey of § 5 still says, installation by installation, which ones are served.
-- **ActiveSync**: settled on 2026-11-23: replaced by `zcs-ng-eas`, set up with the migration. `MODULES`
+- **ActiveSync**: settled on 2026-11-23: replaced by `fluid-ng-eas`, set up with the migration. `MODULES`
   carries it.
-- **`zimbra-onlyoffice` in `zcsng<n>`, `zimbra-erlang`, `zimbra-rabbitmq-server`**: settled on 2026-11-21:
+- **`zimbra-onlyoffice` in `fluidng<n>`, `zimbra-erlang`, `zimbra-rabbitmq-server`**: settled on 2026-11-21:
   removal. The route removes them in its apt transaction, Erlang and RabbitMQ only if nothing else depends on them
   (§ 2, § 6); the `onlyoffice` database, zimbra's privileges row on it and `/opt/zimbra/onlyoffice` stay. The
   route removes none of it, and the administrator decides (§ 6, step 6).
@@ -632,7 +632,7 @@ in the sources.
 - **zcsplus documents**: settled on 2026-11-25: on the route, `upgrade` erases `store-briefcase` after the copy,
   file by file, what the volume holds identically, then the directory. Off the route, nothing is erased
   (§ 6, "The zcsplus documents").
-- **Prerequisite of batch 1**: the survival test of a Network enrolment. `zcs-ng-2fa` goes into v1 (the maintainer, 2026-11-12).
+- **Prerequisite of batch 1**: the survival test of a Network enrolment. `fluid-ng-2fa` goes into v1 (the maintainer, 2026-11-12).
   Done in rounds 2, 3 and 3b (§ 10).
 
 ## 10. Established, assumed, still to do
@@ -663,7 +663,7 @@ from before the route; no step by hand in rounds 2, 3b and 4a):
 - the 17 `com_zimbra_*` zimlets of `/opt/zimbra/zimlets` belong to `zimbra-store` (`dpkg -S`, round 3): the
   list of zimlets without a package therefore names only those of zcsplus and those of the administrator;
 - the survival of two-factor authentication enrolments: a test account enrolled under the Network extension before the
-  move is read by `zcs-ng-2fa` after, for the secret, the backup codes and the application passwords
+  move is read by `fluid-ng-2fa` after, for the secret, the backup codes and the application passwords
   (rounds 2, 3 and 3b);
 - the machine's start in the window, from a cold snapshot: `zimbra.service` skipped by the installer's drop-in,
   Zimbra stopped, the closing held; then `upgrade` passes, and the unit active at the end (round 4a).

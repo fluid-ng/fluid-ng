@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the Recommends of our modules in zcs-ng-installer (docs/installeur.md, 'Recommends of the modules'):
+# Essays of the Recommends of our modules in fluid-ng-installer (docs/installeur.md, 'Recommends of the modules'):
 # recommends_remove, the removal that upgrade makes of what GA 110 and 111 left (the list of the series, installed,
 # held by a Recommends only, installed with one of our zcs-ng-* packages according to apt's history, then the guard of
 # apt-get -s remove), and install_sh_apt_config, the APT_CONFIG that install.sh runs under. The installer's functions
@@ -12,12 +12,12 @@
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=$R/installeur/zcs-ng-installer
+INST=$R/installeur/fluid-ng-installer
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 # The series is read from os-release: moved here, as the other paths.
 head -n $((n - 1)) "$INST" | sed "s|/etc/os-release|$T/os-release|g" > "$T/fonctions.sh"
 W=$T/w; B=$T/bin; H=$T/apt

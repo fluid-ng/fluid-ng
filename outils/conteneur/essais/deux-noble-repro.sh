@@ -8,7 +8,7 @@
 # plus prouve que l'horloge ne fuit plus. Ce qui diffère encore (attendu) : les horodatages INTERNES
 # des jar/war et les JSP précompilés (build ant amont), hors de ce prototype.
 #
-# Usage :  deux-noble-repro.sh <arbre zcs-ng (branche repro-mecanisme-a)> [numéro de GA, défaut 99]
+# Usage :  deux-noble-repro.sh <arbre fluid-ng (branche repro-mecanisme-a)> [numéro de GA, défaut 99]
 # Place : une construction noble prend ~8 Go ; on récolte les .deb puis on efface l'arbre de build
 # avant la seconde (podman unshare rm). Sortie : repro.cmp (comparaison), repro-r1.log / repro-r2.log.
 set -u

@@ -92,7 +92,7 @@ def fetch(e, target, git_mirror=None):
 def get(url, target):
     part = target + ".part"
     h = hashlib.sha256()
-    req = urllib.request.Request(url, headers={"User-Agent": "zcs-ng-miroir"})
+    req = urllib.request.Request(url, headers={"User-Agent": "fluid-ng-miroir"})
     with urllib.request.urlopen(req, timeout=300) as r, open(part, "wb") as f:
         for block in iter(lambda: r.read(1 << 20), b""):
             h.update(block)

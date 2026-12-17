@@ -22,7 +22,7 @@ TOP=zcs-10.1.21_GA_95.UBUNTU24_64.20261109140000
 deb() { # deb <out dir> <package> <version> <date> [jar entry text] [file text]: a .deb, dated <date> (epoch)
     local d=$B/pkg-$2-$RANDOM
     mkdir -p "$d/DEBIAN" "$d/opt/zimbra/lib"
-    printf 'Package: %s\nVersion: %s\nArchitecture: amd64\nMaintainer: zcs-ng\nDescription: banc\n' "$2" "$3" > "$d/DEBIAN/control"
+    printf 'Package: %s\nVersion: %s\nArchitecture: amd64\nMaintainer: fluid-ng\nDescription: banc\n' "$2" "$3" > "$d/DEBIAN/control"
     printf '%s\n' "${6:-un fichier}" > "$d/opt/zimbra/lib/fichier.txt"
     python3 -I - "$d/opt/zimbra/lib/x.jar" "${5:-classe}" "$4" <<'EOF'
 import sys, time, zipfile
@@ -119,7 +119,7 @@ EOF
 deb2() { # deb2 <out dir> <package> <version> <date> [k=v]...: a .deb of deb2.py's tree
     local d=$B/pkg-$2-$RANDOM out=$1 pkg=$2 ver=$3 date=$4; shift 4
     mkdir -p "$d/DEBIAN"
-    printf 'Package: %s\nVersion: %s\nArchitecture: amd64\nMaintainer: zcs-ng\nDescription: banc\n' "$pkg" "$ver" > "$d/DEBIAN/control"
+    printf 'Package: %s\nVersion: %s\nArchitecture: amd64\nMaintainer: fluid-ng\nDescription: banc\n' "$pkg" "$ver" > "$d/DEBIAN/control"
     python3 -I "$B/deb2.py" "$d" "$date" "$@" || { echo "ÉCHEC deb2.py"; exit 1; }
     find "$d" -exec touch -h -d "@$date" {} +
     SOURCE_DATE_EPOCH=$date dpkg-deb --root-owner-group -Zgzip --build "$d" "$out/${pkg}_${ver}_amd64.deb" > /dev/null

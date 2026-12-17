@@ -14,8 +14,8 @@ est le lot L0 de l'étude de la veille : il ferme ses angles morts, les jars, le
 | `zimbra` | Zimbra lui-même, un seul composant, à la version de `zimbra-core`, avec son CPE |
 | `jar` | chaque `.jar` de chaque paquet, et ceux qu'un `.jar` ou un `.war` contient (un niveau) |
 | `go` | les modules de chaque binaire Go, lus dans le binaire, et la version de Go (`pkg:golang/stdlib`) |
-| `amont`, `js` | ce que le SBOM d'un de nos paquets déclare en plus : le projet amont de `zcs-ng-2fa`, htmx dans la console |
-| `onlyoffice` | Document Server, tel que le SBOM de `zcs-ng-office-ds` le nomme |
+| `amont`, `js` | ce que le SBOM d'un de nos paquets déclare en plus : le projet amont de `fluid-ng-2fa`, htmx dans la console |
+| `onlyoffice` | Document Server, tel que le SBOM de `fluid-ng-office-ds` le nomme |
 | `image` | les images de conteneur que la construction et les essais nomment par leur empreinte (`image@sha256:…`) |
 | `paquet` | chaque `.deb` de la GA, avec son SHA-256 : aucune source de failles ne les connaît, ils portent ce qu'ils livrent |
 
@@ -27,8 +27,8 @@ est le lot L0 de l'étude de la veille : il ferme ses angles morts, les jars, le
 4. sinon, s'il est de Zimbra (`jars_zimbra`), il est compté avec Zimbra ;
 5. sinon, il entre comme `pkg:generic/<nom>@<version>`, est compté « non identifié » et n'est jamais tu.
 
-Un jar que le SBOM de son paquet nomme par son empreinte est le sien : le jar de `zcs-ng-2fa`, l'extension de
-`zcs-ng-convert`.
+Un jar que le SBOM de son paquet nomme par son empreinte est le sien : le jar de `fluid-ng-2fa`, l'extension de
+`fluid-ng-convert`.
 
 **Les modules Go** sont lus dans le binaire, puis comparés à ce que déclare le SBOM du paquet (`<deb>.sbom.json`
 à côté du paquet, ou les composants du paquet dans le `sbom.json` d'`outils/depot/assembler.py`). Un SBOM vide alors

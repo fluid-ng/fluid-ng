@@ -10,7 +10,7 @@ W=$(mkdir -p "$1" && cd "$1" && pwd)
 PY=${PYTHON:-python3}
 R=$Z/outils/dependances/references.py; F=$Z/outils/depot/essais/faux-deb.py
 T=$(mktemp -d "$W/essai.XXXX"); K=$T/cles; mkdir -p "$K"
-S=${GNUPG_SOCKETS:-$(mktemp -d /tmp/zcsng-gpg.XXXX)}
+S=${GNUPG_SOCKETS:-$(mktemp -d /tmp/fluidng-gpg.XXXX)}
 echec=0
 attendu() { # attendu <libellé> <code> <motif> -- commande…
   local label=$1 want=$2 pattern=$3; shift 4

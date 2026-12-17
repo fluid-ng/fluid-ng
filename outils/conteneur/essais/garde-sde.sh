@@ -13,7 +13,7 @@
 set -u
 unset SOURCE_DATE_EPOCH ZCSNG_GIT_ZIMBRA
 SCRIPT=$(cd "$(dirname "$0")/.." && pwd)/construire-zcs.sh
-ZCSNG=$(cd "$(dirname "$0")/../../.." && pwd)
+FLUIDNG=$(cd "$(dirname "$0")/../../.." && pwd)
 [ -f "$SCRIPT" ] || { echo "ÉCHEC $SCRIPT absent"; exit 1; }
 [ -e /home/build/w ] && { echo "ÉCHEC /home/build/w existe : ce banc ne tourne que dans un conteneur jetable"; exit 1; }
 date -d @0 > /dev/null 2>&1 || { echo "ÉCHEC date GNU absente"; exit 1; }
@@ -99,7 +99,7 @@ n=$(printf '%s\n' "$call" | grep -o -- '--build-hostname=' | wc -l | tr -d ' ')
     && pass "8a build.pl : --build-hostname=build.zcs-ng.invalid, une fois" || fail "8a build.pl : --build-hostname vu $n fois, ou autre nom"
 cloned() {
     local d r
-    for d in "$ZCSNG"/sources/*/10.1.21; do
+    for d in "$FLUIDNG"/sources/*/10.1.21; do
         r=$(basename "$(dirname "$d")")
         [ "$r" = packages ] || [ "$r" = zm-build ] || echo "$r"
     done

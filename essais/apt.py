@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""After an installation: apt takes zcs-ng's packages from our source only (docs/fabrication.md, 'Apt repository').
+"""After an installation: apt takes fluid-ng's packages from our source only (docs/fabrication.md, 'Apt repository').
 
-    sudo python3 -I essais/apt.py [--mode zcs-ng|miroir-zimbra] [--sans-update]
+    sudo python3 -I essais/apt.py [--mode fluid-ng|miroir-zimbra] [--sans-update]
 
 On the installed server, as root. The mode is read from the source that zcsngConfigureApt wrote, unless
 --mode says which one is expected. One line OK or ÉCHEC per point, exit code 0 only if all pass:
@@ -12,11 +12,11 @@ On the installed server, as root. The mode is read from the source that zcsngCon
   5  apt-get update: no warning about our source, no signature message at all;
   6  apt uses our source, and no zimbra.com address;
   7  the zimbra-* and zcs-ng-* packages: ours (+zcsng/-zcsng) at 1001, or 1002 for those of the installed GA, and
-     in our repository (zcs-ng mode); in mirror mode, Zimbra's mirror offers nothing above ours;
+     in our repository (fluid-ng mode); in mirror mode, Zimbra's mirror offers nothing above ours;
   8  apt-get -s dist-upgrade: nothing of ours replaced by a package from elsewhere, nothing removed, nothing of ours
      taken down (a zimbra-* installed above our repository, which the pin at 1001 would take down);
-  9  the packages of the installed GA (zcs-ng-installer's list): each installed at its version, its candidate, at
-     1002 (the pin 00-zcs-ng-ga). Passes on a server that zcs-ng-installer did not set up, and on a machine without
+  9  the packages of the installed GA (fluid-ng-installer's list): each installed at its version, its candidate, at
+     1002 (the pin 00-fluid-ng-ga). Passes on a server that fluid-ng-installer did not set up, and on a machine without
      any zimbra-* package (the office machine, ROLE=office).
 Standard library only, Python 3.10 or later.
 """
@@ -33,7 +33,7 @@ import sys
 APT = "/etc/apt"
 SOURCE = APT + "/sources.list.d/zcs-ng.sources"
 PIN = APT + "/preferences.d/zcs-ng"
-# The packages of the installed GA, kept at their version by zcs-ng-installer (docs/installeur.md, 'GA packages'): its list, and the pin at 1002, in a file that comes before zcs-ng (apt takes the first entry that matches).
+# The packages of the installed GA, kept at their version by fluid-ng-installer (docs/installeur.md, 'GA packages'): its list, and the pin at 1002, in a file that comes before preferences.d/zcs-ng (apt takes the first entry that matches).
 # Under the new names (00-fluid-ng-ga, /root/fluid-ng-installer) or the old ones (a server the installer of before the
 # renaming set up, not yet gone through the new one): the new first.
 GA_PIN_NAMES = (APT + "/preferences.d/00-fluid-ng-ga", APT + "/preferences.d/00-zcs-ng-ga")
@@ -46,7 +46,7 @@ ZIMBRA_FILES = [APT + "/sources.list.d/" + f for f in ("zimbra.list", "zimbra.so
 OURS = "32FDEA8E693E0A523394D8607E786603F8B66473"
 ZIMBRA = "254F9170B966D193D6BAD300D5CEF8BF9BE6ED79"
 MODES = {
-    "zcs-ng": {"component": "main", "primary": OURS,
+    "fluid-ng": {"component": "main", "primary": OURS,
                "keyrings": (APT + "/keyrings/zcs-ng-apt.asc", "/usr/share/keyrings/zcs-ng-archive-keyring.gpg")},
     "miroir-zimbra": {"component": "zimbra", "primary": ZIMBRA, "keyrings": (APT + "/keyrings/zimbra-apt.asc",)},
 }
@@ -170,7 +170,7 @@ def check_source(mode, codename, allow_http):
     for k, v in (("Types", "deb"), ("Suites", codename), ("Components", want["component"]), ("Architectures", "amd64")):
         if fields.get(k) != v:
             problems.append("%s: %s, attendu %s" % (k, fields.get(k), v))
-    if mode == "zcs-ng" and len(uris) != 1:
+    if mode == "fluid-ng" and len(uris) != 1:
         problems.append("%d adresses" % len(uris))
     if mode == "miroir-zimbra" and [u.rsplit("/", 1)[-1] for u in uris] != ["87", "1000", "1010"]:
         problems.append("adresses %s, attendu …/87 …/1000 …/1010" % uris)
@@ -256,10 +256,10 @@ def check_update(uris):
 def check_in_use(mode, uris, codename):
     rc, out = run(["apt-cache", "policy"])
     component = MODES[mode]["component"]
-    want = uris if mode == "zcs-ng" else [u for u in uris if u.endswith("/1010")]
+    want = uris if mode == "fluid-ng" else [u for u in uris if u.endswith("/1010")]
     missing = [u for u in want if " %s %s/%s " % (u.rstrip("/"), codename, component) not in out]
     zimbra = sorted(set(re.findall(r"https?://[^ ]*zimbra\.com[^ ]*", out)))
-    release = mode != "zcs-ng" or "o=zcs-ng," in out
+    release = mode != "fluid-ng" or "o=zcs-ng," in out
     note("6 source en service", not missing and not zimbra and release,
          "absente : %s ; adresses zimbra.com : %s ; Origin zcs-ng : %s" % (
              ", ".join(missing) or "aucune", ", ".join(zimbra) or "aucune", "oui" if release else "NON"))
@@ -299,14 +299,14 @@ def policy(packages):
 def check_packages(mode, uris):
     pkgs = installed_packages()
     if not pkgs:
-        note("7 paquets", False, "aucun paquet zimbra-* ni zcs-ng-* installé")
+        note("7 paquets", False, "aucun paquet zimbra-*, fluid-ng-* ni zcs-ng-* installé")
         return
     table = policy(pkgs)
     ours = {p for p, v in pkgs.items() if OURS_VERSION.search(v)}
     theirs = sorted(set(pkgs) - ours)
     taken = [p for p in sorted(ours) if table.get(p, {}).get("candidate") not in (pkgs[p], None)
              and not OURS_VERSION.search(table[p]["candidate"] or "")]
-    if mode == "zcs-ng":
+    if mode == "fluid-ng":
         held = ga_list()
 
         def from_us(p, v):
@@ -325,7 +325,7 @@ def check_packages(mode, uris):
 
 
 def ga_list():
-    """{package: version} of the installed GA, as zcs-ng-installer wrote it; empty without the list."""
+    """{package: version} of the installed GA, as fluid-ng-installer wrote it; empty without the list."""
     try:
         return dict(l.split()[:2] for l in open(GA_LIST) if len(l.split()) >= 2)
     except OSError:
@@ -335,7 +335,7 @@ def ga_list():
 def check_ga():
     held = ga_list()
     if not any(os.path.exists(d) for d in ("/root/fluid-ng-installer", "/root/zcs-ng-installer")):
-        note("9 paquets de la GA", True, "pas posé par zcs-ng-installer : rien à tenir")
+        note("9 paquets de la GA", True, "pas posé par fluid-ng-installer : rien à tenir")
         return
     if not held and not any(p.startswith("zimbra-") for p in installed_packages()):
         # The office machine (ROLE=office): the installer's directory, but no Zimbra, hence no GA and no list. The
@@ -343,10 +343,10 @@ def check_ga():
         note("9 paquets de la GA", True, "aucun paquet zimbra-* installé (la machine office) : pas de GA, rien à tenir")
         return
     if not held:
-        note("9 paquets de la GA", False, "%s absent : « zcs-ng-installer configure » le prend dans ARCHIVE" % GA_LIST)
+        note("9 paquets de la GA", False, "%s absent : « fluid-ng-installer configure » le prend dans ARCHIVE" % GA_LIST)
         return
     if not os.path.isfile(GA_PIN):
-        note("9 paquets de la GA", False, "%s absent : « zcs-ng-installer configure » le pose" % GA_PIN)
+        note("9 paquets de la GA", False, "%s absent : « fluid-ng-installer configure » le pose" % GA_PIN)
         return
     pkgs = installed_packages()
     table = policy(held)
@@ -406,9 +406,9 @@ def main():
     codename = dict(l.strip().split("=", 1) for l in open("/etc/os-release") if "=" in l).get("VERSION_CODENAME", "").strip('"')
     mode = args.mode
     if not mode and os.path.isfile(SOURCE):
-        mode = "zcs-ng" if stanza(SOURCE)[0].get("Components") == "main" else "miroir-zimbra"
-    mode = mode or "zcs-ng"
-    print("dépôt apt de zcs-ng, mode %s%s, %s" % (mode, "" if args.mode else " (lu dans la source)", codename))
+        mode = "fluid-ng" if stanza(SOURCE)[0].get("Components") == "main" else "miroir-zimbra"
+    mode = mode or "fluid-ng"
+    print("dépôt apt de fluid-ng, mode %s%s, %s" % (mode, "" if args.mode else " (lu dans la source)", codename))
     uris, keyring = check_source(mode, codename, args.accepter_http)
     uris = uris or []
     check_key(mode, keyring, (args.empreinte or MODES[mode]["primary"]).replace(" ", "").upper())

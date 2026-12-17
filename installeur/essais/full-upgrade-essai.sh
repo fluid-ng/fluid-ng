@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays 1 and 2 of zcs-ng-installer full-upgrade (docs/installeur.md, 'A single command: full-upgrade'), on fakes.
+# Essays 1 and 2 of fluid-ng-installer full-upgrade (docs/installeur.md, 'A single command: full-upgrade'), on fakes.
 # 1: each row of the design's two tables (what the command runs; the stop and the resumption), with the exact sentence
 # expected, the three cases of step 2 (k1) and the stopped command's last message said again (k2) among them. 2: nothing
 # changed until 0c has « oui ». The installer's functions are read from the script itself (all before its dispatch),
@@ -13,14 +13,14 @@
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=$R/installeur/zcs-ng-installer; REAL_MIG=$R/outils/mariadb/migration-11.4.sh
+INST=$R/installeur/fluid-ng-installer; REAL_MIG=$R/outils/mariadb/migration-11.4.sh
 for f in "$INST" "$REAL_MIG"; do [ -f "$f" ] || { echo "ÉCHEC $f absent"; exit 1; }; done
 command -v flock > /dev/null || { echo "ÉCHEC flock absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 export ESSAI_T=$T
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 W=$T/w; B=$T/bin; S=$T/etat-installeur
 FAUX=$B/faux-installeur; MIG=$B/fausse-migration; CONF=$T/zcs-ng.conf
@@ -94,11 +94,11 @@ case $1/$s in
     before/*)
         mkdir -p "$M/copie-10.1"; touch "$W/my.cnf.pre"; echo valide > "$W/marque"
         [ "$s" != alerte ] || echo "ALERT sql_mode de la 10.1 : « X », pas celui de zmmycnf (Y) : un administrateur l'a changé, c'est le sien qui est écrit"
-        fin before "ok before : 10.1 arrêtée lentement, copie froide vérifiée, marque posée ; lancez maintenant zcs-ng-installer upgrade, sans redémarrer la machine ni démarrer Zimbra"; exit 0 ;;
+        fin before "ok before : 10.1 arrêtée lentement, copie froide vérifiée, marque posée ; lancez maintenant fluid-ng-installer upgrade, sans redémarrer la machine ni démarrer Zimbra"; exit 0 ;;
     after/echec) fin after "échec after : 1 ÉCHEC, 0 ALERT ; ne pas rouvrir : le retour est l'instantané (docs/migration-mariadb-11.4.md, 'Rollback')"; exit 1 ;;
     after/*)
         echo "ALERT mailbox.log depuis le démarrage : 3 ligne(s) d'erreur SQL, à lire"; rm -f "$W/marque"
-        fin after "ok after : MariaDB 11.4.4, 1 ALERT à lire ; zcs-ng-installer reopen est le point sans retour"; exit 0 ;;
+        fin after "ok after : MariaDB 11.4.4, 1 ALERT à lire ; fluid-ng-installer reopen est le point sans retour"; exit 0 ;;
 esac
 echo "fausse migration : $1 inconnu"; exit 99
 EOF
@@ -181,7 +181,7 @@ AS="ALERT sql_mode de la 10.1 : « X », pas celui de zmmycnf (Y) : un administr
 ASQL="ALERT mailbox.log depuis le démarrage : 3 ligne(s) d'erreur SQL, à lire"
 AOUV="ALERT accès : fermeture de mise à jour voulue depuis hier (état « done »), mais sa table n'est pas chargée : l'accès est OUVERT. « systemctl restart fluid-ng-maintenance.service » la recharge"
 READY="ready: Zimbra stopped, access closed. Take the machine's snapshot now, then:"
-BEFORE_OK="ok before : 10.1 arrêtée lentement, copie froide vérifiée, marque posée ; lancez maintenant zcs-ng-installer upgrade, sans redémarrer la machine ni démarrer Zimbra"
+BEFORE_OK="ok before : 10.1 arrêtée lentement, copie froide vérifiée, marque posée ; lancez maintenant fluid-ng-installer upgrade, sans redémarrer la machine ni démarrer Zimbra"
 N1="The way back on this route is the snapshot of the machine taken before this command, VM running with its memory (or VM powered off). Going back to it loses everything the accounts did between it and the closure: mail received and sent, calendar, settings, passwords."
 N2="full-upgrade: on this route, the snapshot that counts is 'snap-1', the one given to full-upgrade; there is nothing to type, the rest runs on its own."
 SNAP_N2="On this route, the snapshot that counts is 'snap-1', the one given to full-upgrade."
@@ -253,7 +253,7 @@ check "Q5h celle de FIREWALL=non finit comme elle, dans les cinq cas" [ ! -s "$T
 
 # --- the dispatch, where it changes nothing -------------------------------------------------------------------------
 bash "$INST" > "$T/out" 2>&1; RC=$?
-check "U1 l'aide nomme full-upgrade" bash -c "[ $RC = 2 ] && grep -qF 'zcs-ng-installer full-upgrade [--lu|--suivre] <answers file>' '$T/out'"
+check "U1 l'aide nomme full-upgrade" bash -c "[ $RC = 2 ] && grep -qF 'fluid-ng-installer full-upgrade [--lu|--suivre] <answers file>' '$T/out'"
 if [ "$(id -u)" != 0 ]; then
     bash "$INST" full-upgrade --lu "$CONF" > "$T/out" 2>&1; RC=$?
     check "U2 hors root : une phrase, rien d'autre" bash -c "[ $RC = 1 ] && [ \"\$(cat '$T/out')\" = 'full-upgrade runs as root: sudo $INST full-upgrade --lu <answers file>' ]"
@@ -292,7 +292,7 @@ check "A4 zimbra-mariadb en 11 : pas de check de migration" bash -c "grep -qxF '
 monde; fu 'snap-1\noui\n' TTY_ESSAI=1 ARCHIVE_SHA256_ESSAI=0000
 check "A5 empreinte de l'archive" has "ERROR: archive: checksum differs from ARCHIVE_SHA256. Nothing has been changed"
 monde; fu 'snap-1\noui\n' TTY_ESSAI=1 FU_MIG_ESSAI=$T/absent/migration-11.4.sh
-check "A6 arbre absent" has "ERROR: zcs-ng tree: $T/absent/migration-11.4.sh is missing; full-upgrade runs from the zcs-ng tree (installeur/zcs-ng-installer), which carries the MariaDB migration. Nothing has been changed"
+check "A6 arbre absent" has "ERROR: fluid-ng tree: $T/absent/migration-11.4.sh is missing; full-upgrade runs from the fluid-ng tree (installeur/fluid-ng-installer), which carries the MariaDB migration. Nothing has been changed"
 monde; touch "$W/zcsplus"; fu 'snap-1\noui\n' TTY_ESSAI=1 ZCSPLUS_ADDONS_ESSAI=remove
 check "A7 zcsplus sans ORPHAN_ZIMLETS : refus, aucune question (0b)" bash -c "grep -qxF \"ERROR: zcsplus: full-upgrade asks no question, and ZCSPLUS_ADDONS or ORPHAN_ZIMLETS is missing from the answers file (docs/migration-zcsplus.md); otherwise, the three commands, which ask for them at the terminal. Nothing has been changed\" '$T/out' && ! grep -qF 'Name of this snapshot' '$T/out'"
 monde; touch "$W/zcsplus"; fu 'snap-1\nnon\n' TTY_ESSAI=1 ZCSPLUS_ADDONS_ESSAI=remove ORPHAN_ZIMLETS_ESSAI=keep
@@ -313,7 +313,7 @@ prepare-upgrade verrou
 upgrade verrou
 status"
 check "B3 l'unité : datée, exec, KillMode=process, entrée fermée, sortie ajoutée, environnement fixé, needrestart suspendu" same "$W/systemd-run.args" "--quiet
---unit=zcs-ng-full-upgrade-20261124-000001
+--unit=fluid-ng-full-upgrade-20261124-000001
 --service-type=exec
 -p
 KillMode=process
@@ -405,7 +405,7 @@ check "D6 --lu sans ALERT en attente : refus" has "ERROR: --lu lifts the stop of
 # --- a relaunch forgets the units of stopped launches --------------------------------------------------
 # resets: the reset-failed calls, one a line.
 resets() { same <(grep '^reset-failed' "$W/systemctl-appels" 2>/dev/null) "$1"; }
-U1=zcs-ng-full-upgrade-20261124-000001
+U1=fluid-ng-full-upgrade-20261124-000001
 monde; scen check - 0 "$A0"; scen prepare-upgrade "ETAT=prepare DIR=$P1 FERME=hier MDB=" 0 "$A0" "$A1" "$READY"
 fu 'snap-1\noui\n' TTY_ESSAI=1; L1=$(last)
 check "D7 l'arrêt voulu au pas 1 : son code, 1, écrit" same "$L1/rc" 1
@@ -429,7 +429,7 @@ check "D7b dit avant la nouvelle unité" order "$T/out" "unit $U1, launch stoppe
 # Launches that are not stops of full-upgrade, each alone: code 0 and no code (killed), their units failed; a stop whose
 # unit is no longer failed.
 monde; etat "ETAT=prepare" "DIR=$P1" "FERME=hier" "MDB="
-for n in 1 2; do mkdir -p "$S/full-upgrade/20261124-00000$n"; echo "zcs-ng-full-upgrade-20261124-00000$n" > "$S/full-upgrade/20261124-00000$n/unite"; done
+for n in 1 2; do mkdir -p "$S/full-upgrade/20261124-00000$n"; echo "fluid-ng-full-upgrade-20261124-00000$n" > "$S/full-upgrade/20261124-00000$n/unite"; done
 echo 0 > "$S/full-upgrade/20261124-000001/rc"
 echo 2 > "$W/horloge"; echo failed > "$W/etat-unite"; fu 'snap-1\noui\n' TTY_ESSAI=1
 check "D8a code 0, sans code, unités en échec : rien d'oublié" bash -c "[ $RC = 0 ] && ! grep -q '^reset-failed' '$W/systemctl-appels' 2>/dev/null"
@@ -518,7 +518,7 @@ status"
 # --- a boot, a reopen, the report alone -------------------------------------------------------------------------------
 monde; etat "ETAT=prepare" "DIR=$P1" "FERME=hier" "MDB="
 mkdir -p "$S/full-upgrade/20261124-000001"; echo "$P1" > "$S/full-upgrade/20261124-000001/passage"
-echo snap-1 > "$S/full-upgrade/20261124-000001/instantane"; echo zcs-ng-full-upgrade-20261124-000001 > "$S/full-upgrade/20261124-000001/unite"
+echo snap-1 > "$S/full-upgrade/20261124-000001/instantane"; echo fluid-ng-full-upgrade-20261124-000001 > "$S/full-upgrade/20261124-000001/unite"
 echo 1 > "$W/horloge"; fu 'oui\n' TTY_ESSAI=1
 check "H1 redémarrage après prepare-upgrade : rien n'est reparti, la relance dit l'état et le pas suivant" bash -c "[ $RC = 0 ]" && \
     check "H1 phrases" hasall "state 'prepared': resuming at step 3 (upgrade)" "Snapshot that counts: 'snap-1'." && \
@@ -526,9 +526,9 @@ check "H1 redémarrage après prepare-upgrade : rien n'est reparti, la relance d
 status"
 monde; echo meurt > "$W/scen/systemd-run"; fu 'snap-1\noui\n' TTY_ESSAI=1; L=$(last)
 check "H2 unité tuée : le suivi le dit" bash -c "[ $RC = 1 ]" && \
-    check "H2 phrase" has "unit zcs-ng-full-upgrade-20261124-000001 ended without writing its code (refused at the lock, stopped, or the machine restarted): see above, $L/sortie.log and 'systemctl status zcs-ng-full-upgrade-20261124-000001'; rerunning full-upgrade says the state and the next step"
+    check "H2 phrase" has "unit fluid-ng-full-upgrade-20261124-000001 ended without writing its code (refused at the lock, stopped, or the machine restarted): see above, $L/sortie.log and 'systemctl status fluid-ng-full-upgrade-20261124-000001'; rerunning full-upgrade says the state and the next step"
 monde; echo refus > "$W/scen/systemd-run"; fu 'snap-1\noui\n' TTY_ESSAI=1; L=$(last)
-check "H3 systemd-run refuse : dit, rien lancé" bash -c "[ $RC = 1 ] && grep -qxF 'ERROR: systemd-run refuses unit zcs-ng-full-upgrade-20261124-000001: nothing has been started' '$T/out' && grep -qxF 'ERROR: systemd-run refuses unit zcs-ng-full-upgrade-20261124-000001: nothing has been started' '$L/sortie.log'"
+check "H3 systemd-run refuse : dit, rien lancé" bash -c "[ $RC = 1 ] && grep -qxF 'ERROR: systemd-run refuses unit fluid-ng-full-upgrade-20261124-000001: nothing has been started' '$T/out' && grep -qxF 'ERROR: systemd-run refuses unit fluid-ng-full-upgrade-20261124-000001: nothing has been started' '$L/sortie.log'"
 monde; mkdir -p "$S/full-upgrade/20261124-000001"; echo "$S/maj/p0" > "$S/full-upgrade/20261124-000001/passage"
 echo snap-0 > "$S/full-upgrade/20261124-000001/instantane"; echo 1 > "$W/horloge"
 scen prepare-upgrade - 1 "même GA (110) : install.sh purgerait zimbra-* et les modules ; les correctifs d'une GA passent par apt" "ERROR: upgrade checks failed, nothing has been changed"
@@ -544,10 +544,10 @@ check "J1 fait, sans saut : le bilan seul, sans question ni terminal" bash -c "[
 # --- the lock, --suivre, the unit's own checks ------------------------------------------------------------------------
 monde; mkdir -p "$S"; flock "$S/verrou" sleep 4 & LK=$!
 sleep 1; fu 'snap-1\noui\n' TTY_ESSAI=1
-check "K1 verrou pris par une autre commande" has "ERROR: another run of zcs-ng-installer is in progress. Nothing has been changed"
-mkdir -p "$S/full-upgrade/20261124-000009"; echo zcs-ng-full-upgrade-20261124-000009 > "$S/full-upgrade/20261124-000009/unite"
+check "K1 verrou pris par une autre commande" has "ERROR: another run of fluid-ng-installer is in progress. Nothing has been changed"
+mkdir -p "$S/full-upgrade/20261124-000009"; echo fluid-ng-full-upgrade-20261124-000009 > "$S/full-upgrade/20261124-000009/unite"
 echo active > "$W/etat-unite"; fu 'snap-1\noui\n' TTY_ESSAI=1
-check "K2 verrou pris par full-upgrade : --suivre" has "ERROR: full-upgrade is already running (unit zcs-ng-full-upgrade-20261124-000009): '$FAUX full-upgrade --suivre $CONF' follows it"
+check "K2 verrou pris par full-upgrade : --suivre" has "ERROR: full-upgrade is already running (unit fluid-ng-full-upgrade-20261124-000009): '$FAUX full-upgrade --suivre $CONF' follows it"
 wait "$LK"
 monde; fu 'snap-1\noui\n' TTY_ESSAI=1; L=$(last); again; fu '' FU_OPT_ESSAI=--suivre; L2=$(last)
 check "L1 --suivre sans unité en cours : le dernier passage, entier, sans passage neuf" bash -c "[ \"\$(head -n 1 '$T/out')\" = 'no full-upgrade in progress; the last one, $L/sortie.log:' ] && [ \"\$(tail -n +2 '$T/out')\" = \"\$(cat '$L/sortie.log')\" ] && [ '$L2' = '$L' ] && [ ! -s '$W/appels' ]"
@@ -581,7 +581,7 @@ r=$(grep -nxF 'UPG_ROUTE=${FLUIDNG_INSTALLER_ROUTE:-}; unset FLUIDNG_INSTALLER_R
 v=$(grep -nxF '       unset FLUIDNG_INSTALLER_VERROU' "$INST" | cut -d: -f1)
 check "O1f le dispatch lit la route sous le verrou, puis la retire de l'environnement" bash -c "[ -n '$r' ] && [ -n '$v' ] && [ '$r' -gt '$v' ]"
 real 'same_ga_refusal 109 10.1.21.GA.109.UBUNTU22.64+zcsng1'
-check "O4 même GA : le numéro de l'archive, avec le zimbra-core installé" same "$T/out" "same GA of the Zimbra archive, installed and offered: GA 109 (zimbra-core 10.1.21.GA.109.UBUNTU22.64+zcsng1; a zcs-ng GA may keep the previous one's archive). install.sh would purge zimbra-* and the modules; fixes within a GA go through apt"
+check "O4 même GA : le numéro de l'archive, avec le zimbra-core installé" same "$T/out" "same GA of the Zimbra archive, installed and offered: GA 109 (zimbra-core 10.1.21.GA.109.UBUNTU22.64+zcsng1; a fluid-ng GA may keep the previous one's archive). install.sh would purge zimbra-* and the modules; fixes within a GA go through apt"
 check "O4 upgrade_checks le dit par same_ga_refusal" grep -qxF '        same_ga_refusal "$fn" "$FROM"; ok=0' "$INST"
 
 # --- k7: reopen refuses « done » while the migration's mark is there; the rest of reopen stubbed at its first call -----
@@ -602,8 +602,8 @@ k7 "" fichier
 check "K7d fait sans saut de MariaDB, une marque là : la suite de reopen" k7_passed
 
 # --- reopen forgets the unit of a launch that ended well and that systemd keeps « failed » (second start under apt) ---
-monde; U2=zcs-ng-full-upgrade-20261124-000002; U3=zcs-ng-full-upgrade-20261124-000003
-for n in 1 2 3; do mkdir -p "$S/full-upgrade/20261124-00000$n"; echo "zcs-ng-full-upgrade-20261124-00000$n" > "$S/full-upgrade/20261124-00000$n/unite"; done
+monde; U2=fluid-ng-full-upgrade-20261124-000002; U3=fluid-ng-full-upgrade-20261124-000003
+for n in 1 2 3; do mkdir -p "$S/full-upgrade/20261124-00000$n"; echo "fluid-ng-full-upgrade-20261124-00000$n" > "$S/full-upgrade/20261124-00000$n/unite"; done
 echo 0 > "$S/full-upgrade/20261124-000001/rc"; echo 1 > "$S/full-upgrade/20261124-000002/rc"
 echo failed > "$W/etat-unite"; : > "$W/systemctl-appels"; real 'fu_forget_done'
 check "R1 reopen : l'unité d'un lancement fini (code 0) restée « failed » est oubliée, seule" resets "reset-failed $U1"
@@ -618,7 +618,7 @@ check "R3 reset-failed refusé : une ALERT, la commande à la main" has "ALERT u
 monde; ln -sf "$T/archive.tgz" "$T/zcs-10.1.21_GA_2445.UBUNTU22_64.20261207140000.tgz"
 scen check - 0 "$A0"; fu 'snap-1\noui\n' TTY_ESSAI=1 ARCHIVE_FU_ESSAI="$T/zcs-10.1.21_GA_2445.UBUNTU22_64.20261207140000.tgz"
 check "G1 archive de la GA 2445, installeur écrit pour 2444 : refus au terminal, code 1" bash -c "[ $RC = 1 ]"
-check "G1 le message dit les deux GA et le geste" has "the Zimbra archive is of GA 2445; this installer knows archives only up to GA 2444. Take the installer tree of the target GA (the one in its kit), then rerun from that tree: installeur/zcs-ng-installer full-upgrade <the answers file>"
+check "G1 le message dit les deux GA et le geste" has "the Zimbra archive is of GA 2445; this installer knows archives only up to GA 2444. Take the installer tree of the target GA (the one in its kit), then rerun from that tree: installeur/fluid-ng-installer full-upgrade <the answers file>"
 check "G1 refus dit" has "ERROR: archive newer than the installer, see above. Nothing has been changed"
 check "G1 ni pas 0, ni question, ni unité" bash -c "! grep -qF 'step 0: readings' '$T/out' && ! grep -qF 'Type yes' '$T/out' && ! grep -qF 'Name of this snapshot' '$T/out' && [ ! -e '$W/systemd-run.args' ]"
 rm -f "$T/zcs-10.1.21_GA_2445.UBUNTU22_64.20261207140000.tgz"

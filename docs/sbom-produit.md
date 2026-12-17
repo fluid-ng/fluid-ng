@@ -14,8 +14,8 @@ is batch L0 of the watch study: it closes its blind spots, the jars, the Go modu
 | `zimbra` | Zimbra itself, a single component, at the version of `zimbra-core`, with its CPE |
 | `jar` | each `.jar` of each package, and those that a `.jar` or a `.war` contains (one level) |
 | `go` | the modules of each Go binary, read from the binary, and the Go version (`pkg:golang/stdlib`) |
-| `amont`, `js` | what the SBOM of one of our packages declares in addition: the upstream project of `zcs-ng-2fa`, htmx in the console |
-| `onlyoffice` | Document Server, as the SBOM of `zcs-ng-office-ds` names it |
+| `amont`, `js` | what the SBOM of one of our packages declares in addition: the upstream project of `fluid-ng-2fa`, htmx in the console |
+| `onlyoffice` | Document Server, as the SBOM of `fluid-ng-office-ds` names it |
 | `image` | the container images that the build and the tests name by their digest (`image@sha256:…`) |
 | `paquet` | each `.deb` of the GA, with its SHA-256: no flaw source knows them, they carry what they ship |
 
@@ -27,8 +27,8 @@ is batch L0 of the watch study: it closes its blind spots, the jars, the Go modu
 4. otherwise, if it is Zimbra's (`jars_zimbra`), it is counted with Zimbra;
 5. otherwise, it enters as `pkg:generic/<name>@<version>`, is counted as "unidentified" and is never hidden.
 
-A jar that the SBOM of its package names by its checksum is that package's own: the jar of `zcs-ng-2fa`, the extension of
-`zcs-ng-convert`.
+A jar that the SBOM of its package names by its checksum is that package's own: the jar of `fluid-ng-2fa`, the extension of
+`fluid-ng-convert`.
 
 **The Go modules** are read from the binary, then compared with what the package SBOM declares (`<deb>.sbom.json`
 next to the package, or the package's components in the `sbom.json` of `outils/depot/assembler.py`). An empty SBOM while

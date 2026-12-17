@@ -1,5 +1,5 @@
 #!/bin/bash
-# A stand-in for zcs-ng-installer in the role's essays (role.sh): the same commands, answers file, exit codes and
+# A stand-in for fluid-ng-installer in the role's essays (role.sh): the same commands, answers file, exit codes and
 # state files (/root/fluid-ng-installer, maj/etat), the lines the role reads, and no Zimbra. Each call is recorded
 # in /essai/monde: the command in appels, the answers file it was given in <n>-<command>.conf.
 set -uo pipefail
@@ -27,13 +27,13 @@ installed() { [ -x /opt/zimbra/bin/zmcontrol ] && [ -r /opt/zimbra/conf/localcon
 # The state of an upgrade as the real installer keeps it: in English; a French one, the installer of
 # before's, rewritten once by a command that takes the lock (the old file kept as etat.pre-english), and read
 # through a translated copy by those that only read (state_writable: check and status here). Its own functions,
-# taken from installeur/zcs-ng-installer (ZCS_NG_REEL), and its own call before the command.
+# taken from installeur/fluid-ng-installer (ZCS_NG_REEL), and its own call before the command.
 UPG_STATE=$UPG/etat; LOG=$M/journal
 eval "$(sed -n '/^kv_get() /p; /^kv_set() {/,/^}/p; /^STATE_OLD_MARK=/p; /^state_translate() {/,/^}/p;
     /^state_is_old() /p; /^state_migrate() {/,/^}/p; /^state_writable() {/,/^}/p; /^state_get() {/,/^}/p;
-    /^state_set() /p' "${ZCS_NG_REEL:-/w/installeur/zcs-ng-installer}")"
+    /^state_set() /p' "${ZCS_NG_REEL:-/w/installeur/fluid-ng-installer}")"
 declare -F kv_get kv_set state_translate state_is_old state_migrate state_writable state_get state_set > /dev/null \
-    || fail "fonctions de l'état absentes de ${ZCS_NG_REEL:-/w/installeur/zcs-ng-installer}"
+    || fail "fonctions de l'état absentes de ${ZCS_NG_REEL:-/w/installeur/fluid-ng-installer}"
 state_writable && { state_migrate || fail "état : $UPG_STATE non réécrit en anglais"; }
 upg_state() { state_get STATE; }
 upg_access() { state_get ACCESS; }
@@ -52,8 +52,13 @@ modules_ok() {
     done
 }
 archive_ok() {
-    [ -r "$(get ARCHIVE)" ] || fail "archive absente : $(get ARCHIVE)"
-    [ "$(sha256sum "$(get ARCHIVE)" | cut -d' ' -f1)" = "$(get ARCHIVE_SHA256)" ] || fail "archive: checksum differs from ARCHIVE_SHA256"
+    if [ -z "$(get ARCHIVE)" ] && [ -f "$(dirname "$(readlink -f "$0")")/MANIFEST.sha256" ]; then
+        # the archive as a folder: this installer is at its top, with its manifest
+        ( cd "$(dirname "$(readlink -f "$0")")" && sha256sum --check --quiet MANIFEST.sha256 ) > /dev/null || fail "archive folder: a file differs from MANIFEST.sha256"
+    else
+        [ -r "$(get ARCHIVE)" ] || fail "archive absente : $(get ARCHIVE)"
+        [ "$(sha256sum "$(get ARCHIVE)" | cut -d' ' -f1)" = "$(get ARCHIVE_SHA256)" ] || fail "archive: checksum differs from ARCHIVE_SHA256"
+    fi
     say "archive: checksum matches"
 }
 # As the real one: a setting said changed or up to date, and every module of MODULES installed again.
@@ -72,10 +77,10 @@ configure() {
     for m in $(get MODULES); do say "module $m: installed"; done
 }
 
-# OPEN_CONSOLE as the real installer reads it: the case of its load_answers, taken from installeur/zcs-ng-installer
+# OPEN_CONSOLE as the real installer reads it: the case of its load_answers, taken from installeur/fluid-ng-installer
 # (ZCS_NG_REEL), after its default (no). A value it refuses fails here too; one it takes is said, in its English word.
 open_console() {
-    local reel=${ZCS_NG_REEL:-/w/installeur/zcs-ng-installer} reading
+    local reel=${ZCS_NG_REEL:-/w/installeur/fluid-ng-installer} reading
     reading=$(sed -n '/^load_answers() {/,/^}/p' "$reel" | sed -n '/^    case \$OPEN_CONSOLE in$/,/^    esac$/p')
     [ -n "$reading" ] || fail "lecture d'OPEN_CONSOLE absente de $reel"
     OPEN_CONSOLE=$(get OPEN_CONSOLE); OPEN_CONSOLE=${OPEN_CONSOLE:-no}
@@ -85,10 +90,10 @@ open_console() {
 open_console
 
 # OnlyOffice's keys as the real installer reads them on a mail server: its own office_answers, office_url_parse and
-# office_path_ok, taken from installeur/zcs-ng-installer (ZCS_NG_REEL), on the keys of the answers file. What it
+# office_path_ok, taken from installeur/fluid-ng-installer (ZCS_NG_REEL), on the keys of the answers file. What it
 # understood is said on one line, which the essays read.
 office() {
-    local reel=${ZCS_NG_REEL:-/w/installeur/zcs-ng-installer} line seen=" "
+    local reel=${ZCS_NG_REEL:-/w/installeur/fluid-ng-installer} line seen=" "
     [ -r "$reel" ] || fail "installeur réel absent : $reel"
     eval "$(sed -n '/^office_url_parse() {/,/^}/p; /^office_path_ok() {/p; /^office_answers() {/,/^}/p' "$reel")"
     declare -F office_answers office_url_parse office_path_ok > /dev/null || fail "fonctions d'OnlyOffice absentes de $reel"
@@ -103,10 +108,10 @@ office() {
 }
 office
 
-# ORPHAN_ZIMLETS as the real installer reads it: the case of its load_answers, taken from installeur/zcs-ng-installer
+# ORPHAN_ZIMLETS as the real installer reads it: the case of its load_answers, taken from installeur/fluid-ng-installer
 # (ZCS_NG_REEL). A value it refuses fails here too; one it takes is said, in its English word.
 orphan_zimlets() {
-    local reel=${ZCS_NG_REEL:-/w/installeur/zcs-ng-installer} reading
+    local reel=${ZCS_NG_REEL:-/w/installeur/fluid-ng-installer} reading
     reading=$(sed -n '/^load_answers() {/,/^}/p' "$reel" | sed -n '/^    case \$ORPHAN_ZIMLETS in$/,/^    esac$/p')
     [ -n "$reading" ] || fail "lecture d'ORPHAN_ZIMLETS absente de $reel"
     ORPHAN_ZIMLETS=$(get ORPHAN_ZIMLETS)

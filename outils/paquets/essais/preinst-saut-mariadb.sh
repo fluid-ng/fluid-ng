@@ -42,7 +42,7 @@ ok() { echo "CONFORME  $1"; NBOK=$((NBOK+1)); }
 ko() { echo "ÉCART     $1"; VERDICT=ÉCART; }
 saute() { echo "SAUTÉ     $1"; }
 
-PKG=zcs-ng-essai-mdb
+PKG=fluid-ng-essai-mdb
 MARQUE=/opt/zimbra/db/mariadb-11.marque
 DATADIR=/opt/zimbra/db/data
 COPIE=/var/tmp/migration-mariadb-11.4/copie-10.1

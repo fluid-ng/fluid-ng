@@ -5,7 +5,7 @@
 #   3-9  refusals: other key, missing key, no Signed-By, altered InRelease, altered indexes, altered package,
 #        unsigned repository;
 #   10   zcsngConfigureApt of the patched zm-build utilfunc.sh, on the container's own apt;
-#   11   apt_repository of zcs-ng-installer, which runs that same function;
+#   11   apt_repository of fluid-ng-installer, which runs that same function;
 #   12   essais/apt.py on that apt;  13  zcs-ng-archive-keyring;
 #   14   APT_KEY: a test repository signed by a second subkey; the installer's upgrade keeps the test key.
 #   apt.sh <suite> <first snapshot of the suite> [<snapshot with zcs-ng-archive-keyring v1>]
@@ -69,8 +69,8 @@ if update && ! grep -qE '^(W|E):' "$T/update.log"; then ok "1 apt-get update, si
 else ko "1 apt-get update"; sed 's/^/        /' "$T/update.log" | tail -5; fi
 cand=$(apt-cache "${APT[@]}" policy zimbra-essai 2>/dev/null | awk '/Candidate:/{print $2}')
 [ "$cand" = "1.0-1.u$n+zcsng2" ] && ok "1 candidat $cand" || ko "1 candidat « $cand »"
-if sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT[@]}" -y install zimbra-essai zcs-ng-essai-tout > "$T/install.log" 2>&1; then
-  ok "1 installé : $(dpkg-query -W -f='${Package} ${Version}; ' zimbra-essai zcs-ng-essai-tout)"
+if sudo DEBIAN_FRONTEND=noninteractive apt-get "${APT[@]}" -y install zimbra-essai fluid-ng-essai-tout > "$T/install.log" 2>&1; then
+  ok "1 installé : $(dpkg-query -W -f='${Package} ${Version}; ' zimbra-essai fluid-ng-essai-tout)"
 else ko "1 apt-get install"; tail -5 "$T/install.log" | sed 's/^/        /'; fi
 
 # 2. One past snapshot, served as a repository of its own.
@@ -138,16 +138,16 @@ M2=$T/inst-autre; mkdir -p "$M2/util"; cp /w/cles/autre.asc "$M2/util/zcs-ng-apt
 printf 'deb     [arch=amd64] https://repo.zimbra.com/apt/87 %s zimbra\n' "$suite" | sudo tee /etc/apt/sources.list.d/zimbra.list > /dev/null
 sudo cp /w/cles/autre.asc /etc/apt/trusted.gpg.d/zimbra.gpg
 cfg() { # cfg <mydir> <mode> <uri>: output in $T/cfg.out, return code of the function
-  sudo bash -c "PLATFORM=$platform MYDIR='$1' LOGFILE='$T/zcsng-apt.log' ZCSNG_APT='$2' ZCSNG_APT_URI='$3'; . /w/util/utilfunc.sh && zcsngConfigureApt" > "$T/cfg.out" 2>&1
+  sudo bash -c "PLATFORM=$platform MYDIR='$1' LOGFILE='$T/fluidng-apt.log' ZCSNG_APT='$2' ZCSNG_APT_URI='$3'; . /w/util/utilfunc.sh && zcsngConfigureApt" > "$T/cfg.out" 2>&1
 }
 if cfg "$M" zcs-ng http://127.0.0.1:8765; then
   ok "10 zcsngConfigureApt : $(sed 's|^zcs-ng apt: ||' "$T/cfg.out" | tr '\n' ';' | sed 's/;$//')"
-else ko "10 zcsngConfigureApt"; sed 's/^/        /' "$T/cfg.out"; tail -3 "$T/zcsng-apt.log" | sed 's/^/        /'; fi
+else ko "10 zcsngConfigureApt"; sed 's/^/        /' "$T/cfg.out"; tail -3 "$T/fluidng-apt.log" | sed 's/^/        /'; fi
 echo "      source écrite :"; sed 's/^/        /' /etc/apt/sources.list.d/zcs-ng.sources
 echo "      pin :"; sed 's/^/        /' /etc/apt/preferences.d/zcs-ng
 echo "      $(stat -c '%a %U:%G %n' /etc/apt/keyrings/zcs-ng-apt.asc /etc/apt/sources.list.d/zcs-ng.sources /etc/apt/preferences.d/zcs-ng | tr '\n' ' ')"
 [ ! -e /etc/apt/sources.list.d/zimbra.list ] && [ ! -e /etc/apt/trusted.gpg.d/zimbra.gpg ] && ok "10 source et clé de Zimbra retirées" || ko "10 source ou clé de Zimbra encore là"
-sudo dpkg --purge zimbra-essai zcs-ng-essai-tout > /dev/null 2>&1
+sudo dpkg --purge zimbra-essai fluid-ng-essai-tout > /dev/null 2>&1
 if sudo DEBIAN_FRONTEND=noninteractive apt-get -y install zimbra-essai > "$T/install.log" 2>&1; then
   ok "10 apt du système installe $(dpkg-query -W -f='${Package} ${Version}' zimbra-essai)"
 else ko "10 apt-get install par la configuration du système"; tail -4 "$T/install.log" | sed 's/^/        /'; fi
@@ -166,10 +166,10 @@ cfg "$M" zcs-ng "http://x y" && ko "10 adresse invalide acceptée" || ok "10 $(g
 cfg "$M" autre http://127.0.0.1:8765 && ko "10 mode inconnu accepté" || ok "10 $(grep -m1 ERROR "$T/cfg.out")"
 cfg "$M" zcs-ng http://127.0.0.1:8765 && ok "10 retour à zcs-ng" || { ko "10 retour à zcs-ng"; cat "$T/cfg.out"; }
 
-# 11. apt_repository of zcs-ng-installer, from a zimbra-core layout.
+# 11. apt_repository of fluid-ng-installer, from a zimbra-core layout.
 Z=$T/zimbra; mkdir -p "$Z/libexec/installer/util"
 cp /w/util/utilfunc.sh "$M/util/zcs-ng-apt.asc" "$M/util/zimbra-apt.asc" "$Z/libexec/installer/util/"
-awk '/^(say|host_platform|apt_mode_for_archive)\(\)/; /^(fail|apt_key_say|apt_repository)\(\) \{/,/^\}/' /w/inst/zcs-ng-installer > "$T/fonctions.sh"
+awk '/^(say|host_platform|apt_mode_for_archive)\(\)/; /^(fail|apt_key_say|apt_repository)\(\) \{/,/^\}/' /w/inst/fluid-ng-installer > "$T/fonctions.sh"
 inst() { # inst <zimbra dir> <APT_REPOSITORY> <APT_URI>
   sudo bash -c "set -uo pipefail; MAILBOXD_OWED=; ON_FAIL=; STATE='$T/etat'; LOG='$T/installeur.log'; ZIMBRA='$1'; APT_REPOSITORY='$2'; APT_URI='$3'
     . '$T/fonctions.sh'; apt_repository" > "$T/inst.out" 2>&1
@@ -189,7 +189,7 @@ else grep -q "unusable" "$T/inst.out" && ok "11 installeur, mauvaise clé : $(gr
 #     same apt spoiled three ways: a higher version of ours elsewhere, without then with the pin; Zimbra back.
 if [ -f /w/essais/apt.py ] && command -v python3 > /dev/null; then
   cfg "$M" zcs-ng http://127.0.0.1:8765 || { ko "12 remise en état"; cat "$T/cfg.out"; }
-  sudo DEBIAN_FRONTEND=noninteractive apt-get -y install zimbra-essai zcs-ng-essai-tout > "$T/install.log" 2>&1
+  sudo DEBIAN_FRONTEND=noninteractive apt-get -y install zimbra-essai fluid-ng-essai-tout > "$T/install.log" 2>&1
   fp=$(python3 -I -c 'import importlib.util, sys
 s = importlib.util.spec_from_file_location("verif", "/w/essais/apt.py"); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
 print(m.primary_keys(sys.argv[1])[0])' /w/cles/pub.asc)
@@ -278,7 +278,7 @@ if [ -d /w/depot-essai/dists ] && [ -f /w/cles/pub-essai.asc ]; then
   printf '#!/bin/bash\n' > "$A/install.sh"; chmod 755 "$A/install.sh"
   tar -C "$T/archive" -czf "$T/archive.tgz" "$(basename "$A")"
   sudo install -m 644 /w/cles/pub-essai.asc "$T/cle-essai.asc"
-  awk '/^(say|host_platform|apt_mode_for_archive)\(\)/; /^(fail|apt_repository|extract_archive|apt_key_say)\(\) \{/,/^\}/' /w/inst/zcs-ng-installer > "$T/fonctions-cle.sh"
+  awk '/^(say|host_platform|apt_mode_for_archive)\(\)/; /^(fail|apt_repository|extract_archive|apt_key_say)\(\) \{/,/^\}/' /w/inst/fluid-ng-installer > "$T/fonctions-cle.sh"
   cat > "$T/montee.sh" <<EOF
 set -uo pipefail
 MAILBOXD_OWED=; ON_FAIL=
@@ -287,7 +287,7 @@ APT_KEY=\$1; APT_KEY_SUBKEYS=essai; APT_KEY_PRIMARY=essai
 . '$T/fonctions-cle.sh'
 extract_archive "upgrade"
 apt_repository "\$ARCHIVE_DIR" || exit 1
-out=\$(set +u +o pipefail; PLATFORM=$platform MYDIR="\$ARCHIVE_DIR" LOGFILE='$T/zcsng-apt.log' ZCSNG_APT=zcs-ng \\
+out=\$(set +u +o pipefail; PLATFORM=$platform MYDIR="\$ARCHIVE_DIR" LOGFILE='$T/fluidng-apt.log' ZCSNG_APT=zcs-ng \\
   ZCSNG_APT_URI=http://127.0.0.1:8770; . "\$ARCHIVE_DIR/util/utilfunc.sh" && zcsngConfigureApt 2>&1); rc=\$?
 echo "install.sh : code \$rc\${out:+, \$out}"; rm -rf "\$WORK"; exit \$rc
 EOF
@@ -302,7 +302,7 @@ EOF
       && grep -q "util/zcs-ng-apt.asc de l'archive extraite remplacée par APT_KEY" "$T/montee.out" \
       && grep -qx "install.sh : code 0" "$T/montee.out"; then
     ok "14 montée avec APT_KEY : la clé d'essai posée par apt_repository, gardée par install.sh de la nouvelle archive"
-  else ko "14 montée avec APT_KEY"; sed 's/^/        /' "$T/montee.out"; tail -3 "$T/zcsng-apt.log" 2> /dev/null | sed 's/^/        /'; fi
+  else ko "14 montée avec APT_KEY"; sed 's/^/        /' "$T/montee.out"; tail -3 "$T/fluidng-apt.log" 2> /dev/null | sed 's/^/        /'; fi
   cand=$(apt-cache policy zimbra-essai 2> /dev/null | awk '/Candidate:/{print $2}')
   # The policy read whole first: under pipefail, « apt-cache policy | grep -q » fails whenever grep leaves at the
   # match before apt-cache has written the rest (SIGPIPE, 141), the source being there. On failure, what apt sees.

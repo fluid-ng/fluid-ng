@@ -1,0 +1,35 @@
+---
+# install on an installed server: nothing is changed. The inventory must be what the server has (modules installed,
+# the same answers file), and status must pass; otherwise the play stops and says which step applies.
+- name: Installer
+  ansible.builtin.include_tasks: installer.yml
+
+- name: Modules on the server
+  ansible.builtin.include_tasks: modules_state.yml
+
+- name: Module packages installed
+  ansible.builtin.assert:
+    that:
+      - fluid_ng__modules_missing | length == 0
+    fail_msg: >-
+      Zimbra is installed, but not {{ fluid_ng__modules_missing | join(', ') }}: fluid_ng_step=configure installs the
+      module packages and puts them in service
+    quiet: true
+
+- name: Answers file, compared with the inventory
+  ansible.builtin.include_tasks: drift.yml
+
+- name: Answers file as the inventory writes it
+  ansible.builtin.assert:
+    that:
+      - not fluid_ng__answers_differ | bool
+    fail_msg: >-
+      Zimbra is installed, and the inventory changes {{ fluid_ng_answers_file }}: fluid_ng_step=configure applies the
+      new values, and shows them first with --check --diff
+    quiet: true
+
+- name: Server status
+  ansible.builtin.include_tasks: run.yml
+  vars:
+    fluid_ng__command: status
+    fluid_ng__changes: never

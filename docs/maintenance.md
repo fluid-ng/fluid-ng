@@ -1,6 +1,6 @@
-# zcs-ng maintenance: security fixes and version upgrades
+# Fluid-NG maintenance: security fixes and version upgrades
 
-Design document, 2026-11-05. It describes how zcs-ng follows upstream and publishes its
+Design document, 2026-11-05. It describes how Fluid-NG follows upstream and publishes its
 fixes. Deployment on a given fleet is the operator's concern and is not described here.
 
 ## Decisions
@@ -44,7 +44,7 @@ version published more than 8 days ago.
 - Images pinned by digest and `SOURCE_DATE_EPOCH`: two builds of the same commit must give the same
   bytes.
 - Each build outputs the packages, their checksums and an SBOM.
-- Versions: for the packages in `paquets/`, the upstream one plus a zcs-ng revision (`10.0.0.169-zcsng4`);
+- Versions: for the packages in `paquets/`, the upstream one plus a Fluid-NG revision (`10.0.0.169-zcsng4`);
   for those of zm-build and the third-party recipes, the upstream one followed by `+zcsng<n>`
   ([fabrication.md](fabrication.md), "Versions").
 
@@ -67,7 +67,7 @@ pilot server, which hosts no outside users.
 ## Three paths
 
 - **Emergency**: a flaw that is exploited or easy to exploit in an exposed part. See "Responding to a flaw".
-- **Security fix**: we port the commit or commits onto the zcs-ng branch of the current version, rebuild
+- **Security fix**: we port the commit or commits onto the Fluid-NG branch of the current version, rebuild
   only the affected packages, and bump the revision. For the full installation test, criticality
   decides. **For a package of the archive, this path does not work yet: `apt-get upgrade` does not fix a package
   of the GA.** The installer holds the packages of the installed GA at their version (`docs/installeur.md`, "GA packages: held at their version"), and a fix delivered through apt is no longer a candidate. Two options, to be decided before this path is used:
@@ -76,7 +76,7 @@ pilot server, which hosts no outside users.
   A fix to a third-party package (a recipe) is not concerned: it goes through apt. An update through the
   installer leaves none of our packages behind the repository (maintainer's rule, 2026-11-09;
   `docs/installeur.md`, "Our packages up to date"). The same upgrade, simulated, with Zimbra's `zimbra-*` stopped and then the
-  `zcs-ng-*`, will serve this path between two GAs; it does not have a command of its own yet.
+  `fluid-ng-*`, will serve this path between two GAs; it does not have a command of its own yet.
 - **Version upgrade**: full pass, disposable VM mandatory, and a few days on the pilot before `stable`.
 
 ## Responding to a flaw
@@ -97,7 +97,7 @@ if the fix is not ready.
    - a rule on the MTA side when the flaw goes through mail.
 
    Each countermeasure has a test that shows the blocking, a rollback, and a note on what it cuts off for
-   users. It ships in a small package, `zcs-ng-contre-mesures`, with a review date.
+   users. It ships in a small package, `fluid-ng-contre-mesures`, with a review date.
 3. **Fix.** The smallest possible port, with a test that replays the attack and stays in the suite. We check the
    license before taking code from another project. If it does not fit, we rewrite from the behavior.
 4. **Ship.** Only the affected packages are rebuilt. Tests 1 and 2 are never skipped. The disposable VM and the
@@ -111,7 +111,7 @@ This path is rehearsed dry, for example on ZS-176 and ZS-177: the stopwatch says
 
 ## Each module, from its creation
 
-A module (`zcs-ng-front`, `zcs-ng-eas`…) is not designed without its maintenance. From the first package:
+A module (`fluid-ng-front`, `fluid-ng-eas`…) is not designed without its maintenance. From the first package:
 - its CI: tests, `govulncheck` or the equivalent for its language, SBOM, reproducible build;
 - its sources in the watch: the upstream it draws inspiration from, and its dependencies;
 - its `install|status|remove` command, rerunnable, where `remove` also serves as an emergency cutoff;
@@ -154,7 +154,7 @@ the security fixes identified by their ticket.
 
 ## Open questions
 
-- Will fleets other than ours consume zcs-ng? If so, we need channels and operating
+- Will fleets other than ours consume Fluid-NG? If so, we need channels and operating
   documentation designed for them from the start.
 - The source of the NE jars (see above).
 - Human signing in an emergency: who signs when the usual person cannot be reached?

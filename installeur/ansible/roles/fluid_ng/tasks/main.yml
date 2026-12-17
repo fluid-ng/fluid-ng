@@ -1,0 +1,7 @@
+---
+# One step per run, named by fluid_ng_step: the role never chains an upgrade on its own.
+- name: Role values
+  ansible.builtin.include_tasks: validate.yml
+
+- name: Step {{ fluid_ng_step }}
+  ansible.builtin.include_tasks: "step_{{ fluid_ng_step | replace('-', '_') }}.yml"

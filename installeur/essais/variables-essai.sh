@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the old names of the installer's variables (D.1, step S2 of the renaming): env_old_names of zcs-ng-installer, the
+# Essays of the old names of the installer's variables (D.1, step S2 of the renaming): env_old_names of fluid-ng-installer, the
 # functions read from the script itself (all before its dispatch). What is checked, for each pair NEW:OLD of ENV_OLD_NAMES:
 #  - the old name alone is read as the new one, said once, and unset;
 #  - the new name alone is left as it is, nothing said;
@@ -9,17 +9,17 @@
 #    ZCS_NG_CONVERT_SANS_RELANCE for zcs-ng-convert-config), read in the text of the installer.
 # Any user, no network, nothing written outside a temporary directory:
 #   bash installeur/essais/variables-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/variables-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/variables-essai.sh        (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « variables-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }

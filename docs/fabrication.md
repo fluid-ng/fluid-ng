@@ -1,4 +1,4 @@
-# Building zcs-ng
+# Building Fluid-NG
 
 Design document, 2026-11-07. It describes how the distribution is built, tested and delivered, from the archive to the
 test machine. Maintenance (watch, fixes, version upgrades) is in [maintenance.md](maintenance.md), installation in
@@ -30,7 +30,7 @@ Surveyed on 2026-11-07 in our `zm-build` and in Zimbra's apt repository.
 | Bootstrap jars, then the Ivy cache | `files.zimbra.com/repository` (`build.pl` l. 320-325), Maven Central | the Java build | frozen cache of a successful build, served to the container without a network |
 | Third-party packages: OpenSSL, OpenJDK, nginx, OpenLDAP, Postfix, MariaDB… | `repo.zimbra.com/apt/{87,1000,1010,onlyoffice-1010}` (`utilfunc.sh` l. 2105) | the installation | mirror of the `.deb` files and their sources, an apt repository of our own; zm-build patch 0005 ("Apt repository") |
 | Key of the apt repository | `keyserver.ubuntu.com`, key `9BE6ED79` | `install.sh` | our key, delivered in the archive (patch 0005) |
-| Document Server | ONLYOFFICE, pinned by SHA-256 (`paquets/zimbra-onlyoffice/amont.json`, `paquets/zcs-ng-office-ds/amont.json`) | `zimbra-onlyoffice`, `zcs-ng-office-ds` | mirror of the pinned artefacts |
+| Document Server | ONLYOFFICE, pinned by SHA-256 (`paquets/zimbra-onlyoffice/amont.json`, `paquets/fluid-ng-office-ds/amont.json`) | `zimbra-onlyoffice`, `fluid-ng-office-ds` | mirror of the pinned artefacts |
 | Update check | `www.zimbra.com/aus` (`zimbraVersionCheckURL`) | runtime | switched off by the installer (test S7) |
 | Recipes of the third-party packages | `github.com/Zimbra/packages`, `zimbra-package-stub`, `nginx` (fork) | building them | git mirrors, then our branches |
 | Sources of the third-party packages | from their authors: CPAN, GitHub, Apache, nginx.org… (171 Makefiles) | building them | tarballs pinned by SHA-256, served by our mirrors |
@@ -221,7 +221,7 @@ build links it into `libclamav.so`, and nothing reads it at runtime. It had ente
 to 1.4.3. No other recipe is built with ClamAV's files, and no package contains it any more, in both suites.
 
 Patches 0057 to 0060 remove httpd and PHP, which only Classic's spell checker used. It is now the module
-`zcs-ng-spell` (`docs/zcs-ng-spell.md`):
+`fluid-ng-spell` (`docs/fluid-ng-spell.md`):
 - **0057** moves aspell to 0.60.8.3 (2026-10-28, signed by its maintainer, Kevin Atkinson). It fixes CVE-2026-75818,
   CVE-2026-75819, CVE-2026-75820 and CVE-2026-103658, as its ChangeLog says. The fix for CVE-2019-25051 that 0009 took
   from Debian has been in aspell since 0.60.8.1: 0057 removes it. libaspell and libpspell keep their soname, 15. The
@@ -229,11 +229,11 @@ Patches 0057 to 0060 remove httpd and PHP, which only Classic's spell checker us
   by 0.60.8.3. Test in jammy: 18 files for English, 4 for French and the one of aspell-zimbra. With the dictionaries
   made by 0.60.8, 0.60.8.3 finds the same mistakes and suggests the same words.
 - **0058** makes zimbra-spell-components 2.0.24 the dictionaries' meta-package: it keeps the 23 `zimbra-aspell-*`,
-  `zimbra-aspell-zimbra` and `zimbra-spell-base`, and loses `zimbra-httpd` and `zimbra-php`. `zcs-ng-spell` depends on
+  `zimbra-aspell-zimbra` and `zimbra-spell-base`, and loses `zimbra-httpd` and `zimbra-php`. `fluid-ng-spell` depends on
   it. apr, apr-util, httpd, php, apache-components and apache-base leave `build-order` (181 recipes). Their recipes
   stay. zimbra-spell and zimbra-apache, on the other hand, come from zm-build: its patch 0010 takes them out of the
   archive, and an upgrade purges them (`docs/installeur.md`, "Modules"). Its 0012, with zm-core-utils 0007, removes
-  their control scripts, `zmspellctl` and `zmapachectl`, from `zimbra-core` (GA.8, `docs/zcs-ng-spell.md`). Its 0013
+  their control scripts, `zmspellctl` and `zmapachectl`, from `zimbra-core` (GA.8, `docs/fluid-ng-spell.md`). Its 0013
   also purges Zimbra's apr libraries, keeps zimbra-spell-components 2.0.24, and puts back at install a package whose
   purge dpkg refuses (GA.8, `docs/installeur.md`).
 - **0059**: zimbra-spell-components 2.0.24 requires `zimbra-aspell-am`, `-sw`, `-zu`, `-af`, `-mg`, `-tn`, `-rw` and
@@ -265,7 +265,7 @@ ssh), never as a daemon.
 
 Patch 0081 (GA 105) takes Erlang and RabbitMQ out of `build-order`. They served only Zimbra's `zimbra-onlyoffice`, an
 optional package of `install.sh` taken from its `onlyoffice-1010` repository, which we do not deliver. Document editing
-goes through `zcs-ng-office-ds`, which requires neither.
+goes through `fluid-ng-office-ds`, which requires neither.
 - No package of the recipes, of Zimbra's 1010 index or of the GA archive depends on them. Only
   `zimbra-rabbitmq-server` depends on `zimbra-erlang`.
 - The toolchain no longer builds them, and the repository no longer carries them. Their recipes stay.
@@ -461,7 +461,7 @@ the maintainer for CVEs of this kind (11-12).
 - A third-party component that changes enforces a new archive (2442): the upgrade does not enter GA 142, which keeps
   archive 2441.
 
-zm-build 0023 removes Zimbra's GraphQL extension, which zcs-ng does not use.
+zm-build 0023 removes Zimbra's GraphQL extension, which Fluid-NG does not use.
 - zm-gql is no longer cloned, built or delivered (`FOSS_repo_list.pl`, `FOSS_staging_list.pl`, `zimbra-store.sh`):
   `zimbra-store` no longer carries `lib/ext/zm-gql`, and `/service/extension/graphql` has no extension behind it any
   more. At upgrade, dpkg removes the old `zmgql.jar` with the old `zimbra-store`, then the directory, now empty.
@@ -559,7 +559,7 @@ write. Test A15 of `essais/archive.py` carries one marker per patch.
   least 65 536, which neither the manager nor the JVM could do afterwards; give back to zimbra a closed list of files of
   `log/` (pid files, `zmmailboxd.out`, `gc.log`) that an earlier launcher created as root, opened without following a
   link and changed through their descriptor only if they are regular, with a single link and owned by root. Jetty's
-  setuid module stays. The options of `mailboxd_java_options` go through a whitelist, those that Zimbra and zcs-ng set
+  setuid module stays. The options of `mailboxd_java_options` go through a whitelist, those that Zimbra and Fluid-NG set
   (default value, installer, upgrade, zmiptool, spnego, `zmmailboxdctl`, the countermeasure for CVE-2026-114938); an
   option outside the list is skipped, with `JVM option: <option>: not in the allowed list, left out` in syslog, and the
   blacklist still stops the start. An option added by hand by an admin (one more `-D`, a Java agent) therefore no
@@ -775,7 +775,7 @@ Cloning many repositories at once can look like a robot to a site's protection: 
 copy that of a machine that has it), which we give to `construire-archives.sh`:
 
 ```sh
-ZCSNG_MIROIR_GIT=/srv/travail/miroir-git bash outils/conteneur/construire-archives.sh <arbre zcs-ng> <travail> <n°> noble jammy
+ZCSNG_MIROIR_GIT=/srv/travail/miroir-git bash outils/conteneur/construire-archives.sh <arbre fluid-ng> <travail> <n°> noble jammy
 ```
 
 The preparation of the sources then clones from `$ZCSNG_MIROIR_GIT/Zimbra`. The directory is mounted read-only in the
@@ -986,7 +986,7 @@ a published package. Five of them nevertheless carried the label `10.1.21_GA_<n>
 | `BuildInfoGenerated` (zimbrastore.jar): `VERSION`, `BUILDNUM` | `10.1.21`, empty | zm-mailbox 0034 |
 | `CLIENT_VERSION` of `ZmSettings.js`, hence of the aggregates `Startup1_2_all.js` and `NewWindow_2_all.js` | `10.1.21` | zm-web-client 0003 |
 
-The number is in `/opt/zimbra/.zcsng-version`, a file of `zimbra-core`, whose version changes at every GA (zm-build
+The number is in `/opt/zimbra/.fluidng-version`, a file of `zimbra-core`, whose version changes at every GA (zm-build
 0019). It fits on one line, `10.1.21_GA_<n>`, as `root:root 0644`. It is not a conffile: each upgrade replaces it, the
 purge removes it. `zimbra-core.sh` refuses to build if the value does not have this form, or if the file cannot be
 written. `BuildInfo` reads it once, at class loading, next to `.platform`. It keeps the jar's values if the file is
@@ -1129,7 +1129,7 @@ OpenJDK…) from Zimbra's apt repository. To stop depending on it, we build them
    real build container (9 points passed).
 5. **Comparison**: each built package is compared with the Zimbra package of the same version (list of files,
    sizes, declared dependencies). A difference is explained before publication.
-6. **Repository**: our packages in our apt repository, signed by our key. The archive and `zcs-ng-installer` point
+6. **Repository**: our packages in our apt repository, signed by our key. The archive and `fluid-ng-installer` point
    only to it from then on.
 
 ## Versions
@@ -1145,8 +1145,8 @@ are needed.
 | third-party, recipes of `packages` | `3.5.1-1zimbra8.8b1.22.04` | `3.5.1-1zimbra8.8b1.22.04+zcsng1` |
 | third-party whose version ends in `PKG_OS_TAG` (jetty) | `9.4.57.v20241219-2.u22` | `9.4.57.v20241219-2.u22+zcsng1` |
 
-The packages of `paquets/` (`zimbra-onlyoffice`, `zcs-ng-2fa`, `zcs-ng-admin`, `zcs-ng-spell`, `zcs-ng-eas`,
-`zcs-ng-front`, `zcs-ng-gateway`, `zcs-ng-convert`, `zcs-ng-office-ds`, `zcs-ng-office`) stay outside this rule:
+The packages of `paquets/` (`zimbra-onlyoffice`, `fluid-ng-2fa`, `fluid-ng-admin`, `fluid-ng-spell`, `fluid-ng-eas`,
+`fluid-ng-front`, `fluid-ng-gateway`, `fluid-ng-convert`, `fluid-ng-office-ds`, `fluid-ng-office`) stay outside this rule:
 their revision is already ours (`10.0.0.169-zcsng4`, `0.9.5-zcsng5`, `0.8.9-zcsng1`, `0.1.0-zcsng5`,
 `0.1.0-zcsng17`, `0.4.7-zcsng1`, `0.1.3-zcsng1`, `0.1.4-zcsng3`, `10.0.0.169-zcsng5`, `0.1.0-zcsng4`).
 
@@ -1159,16 +1159,16 @@ removed, all later versions carry it, and an exact dependency written without it
 commit of what it packages, and our series are applied with `--committer-date-is-author-date`. Synacor and zcsplus
 build later commits, and their versions come out ahead. The same goes between our own
 builds: GA.1 was dated by build time, GA.3 by commit, so GA.3 is lower.
-`zcs-ng-installer` therefore writes `/etc/apt/preferences.d/zcs-ng` (function `apt_repository`):
+`fluid-ng-installer` therefore writes `/etc/apt/preferences.d/zcs-ng` (function `apt_repository`):
 
 ```
-Package: zimbra-* zcs-ng-*
+Package: zimbra-* fluid-ng-*
 Pin: origin apt.eyona.com
 Pin-Priority: 1001
 ```
 
 A priority of 1000 or more allows apt to go back down to our version. On the other hand, a pin does not tell apart
-two packages of the same version, hence the suffix. The name `zcs-ng` must sort after `00-fluid-ng-ga`, the pin of the packages
+two packages of the same version, hence the suffix. The name `fluid-ng` must sort after `00-fluid-ng-ga`, the pin of the packages
 of the installed GA, at 1002: for a version, apt takes the first entry that matches, in the order of the
 files ([installeur.md](installeur.md), "File order"). Renaming it, in zm-build 0005 as in
 the installer, requires keeping that order; `status` would say so. It also replaces the `apt-mark hold` of `zimbra-onlyoffice`
@@ -1261,8 +1261,8 @@ The publication rules:
 - **A publication only adds.** A package already published under the same name, version and
   architecture is skipped if it has the same bytes. If it has other bytes, it is refused, and nothing is
   published. New content requires a new version, so `n` goes up ("Versions").
-- **Each package is checked before anything is written.** Its name must be `zimbra-*` or `zcs-ng-*`, which the pin
-  covers. Its version must carry our revision (`+zcsng<n>` or `-zcsng<n>`), with no epoch. It must not
+- **Each package is checked before anything is written.** Its name must be `zimbra-*` or `fluid-ng-*`, which the pin
+  covers. Its version must carry our revision (`+zcsng<n>` or `-fluidng<n>`), with no epoch. It must not
   carry the mark of the other series (`UBUNTU24`, `u24`, `24.04` in `jammy`, and
   the reverse), and its architecture must be `amd64` or `all`. The fields that only the index sets
   (`Filename`, `Size`, `SHA256`…) are removed from the `control`.
@@ -1318,7 +1318,7 @@ Patch 0005 of `sources/zm-build/10.1.21` makes `install.sh` write our apt source
 
 `ZCSNG_APT` chooses between our repository (`zcs-ng`, the default for `install.sh`) and Zimbra's FOSS repositories served
 by our mirror (`miroir-zimbra`, with Zimbra's key pinned), until ours is online.
-`ZCSNG_APT_URI` changes its address. `zcs-ng-installer` passes `APT_REPOSITORY` and `APT_URI`, by default
+`ZCSNG_APT_URI` changes its address. `fluid-ng-installer` passes `APT_REPOSITORY` and `APT_URI`, by default
 `zimbra-mirror` as long as our repository does not exist, and applies the same function in `configure`
 ([installeur.md](installeur.md), "Apt repository"). `zimbra-core` supplies the keys and the function in
 `/opt/zimbra/libexec/installer/util/`.
@@ -1386,7 +1386,7 @@ directory, as on the machine that signs. They can be replayed with
   `zmonlyofficeinstall`. It fails again when `util/` carries another key.
 
 Still to do with the real key, on the machine that signs: the first publication (below). Then
-a build with patch 0005, installed in `miroir-zimbra`, then in `zcs-ng` once the repository is
+a build with patch 0005, installed in `miroir-zimbra`, then in `fluid-ng` once the repository is
 online.
 
 ### Assembling what we publish
@@ -1452,9 +1452,9 @@ Its rules:
     tree.
 - **The build's revision.** What we build (`--chaine`, `--pool`, `--archive`) must end with the
   `+zcsng<n>` of `sources/revision-zcsng`. A package of `paquets/` (`--paquet`) carries its own revision,
-  `-zcsng<m>`. Otherwise it is refused.
-- **The same checks as `depot.py publier`.** Name `zimbra-*` or `zcs-ng-*`, revision `+zcsng<n>` or
-  `-zcsng<n>` without an epoch, `amd64` or `all`, no mark of the other series. What would be refused at
+  `-zcsng<m>` or `-fluidng<m>`. Otherwise it is refused.
+- **The same checks as `depot.py publier`.** Name `zimbra-*` or `fluid-ng-*`, revision `+zcsng<n>` or
+  `-fluidng<n>` without an epoch, `amd64` or `all`, no mark of the other series. What would be refused at
   publication is refused here, and listed. The exit code is then 1, except with `--tolerer-refus`.
 - **One package per (name, version, architecture).** The same bytes coming from two origins are kept only
   once. Different bytes stop everything, and nothing is written.
@@ -1468,10 +1468,10 @@ Its rules:
   the GA's label in the content), and the VM saw them as downgrades.
 - **Exclusions.** The `-dbg` and `-dbgsym` packages are set aside, except with `--garder-dbg`. Packages can be
   set aside by rule, whatever the inputs (`EXCLUDED` of `assembler.py`), and the output says so. The list is
-  empty since `zcs-ng-2fa` joined v1 (the maintainer, 2026-11-12). Adding a package to it or removing one is a decision
+  empty since `fluid-ng-2fa` joined v1 (the maintainer, 2026-11-12). Adding a package to it or removing one is a decision
   taken in the code, not on the command line. `--exclure <name>` sets aside one more, for one
   assembly.
-- **Dependencies.** Every dependency on `zimbra-*` or `zcs-ng-*` (`Depends`, `Pre-Depends`, taking the
+- **Dependencies.** Every dependency on `zimbra-*` or `fluid-ng-*` (`Depends`, `Pre-Depends`, taking the
   `Provides` into account) must be satisfied within the set. Versions are compared as dpkg does it: 231 pairs
   tried against `dpkg --compare-versions`, with no difference. Those that are not satisfied are listed;
   `--exiger-dependances` makes them blocking, which is what we do for a real publication. The GA.4 archive alone
@@ -1533,7 +1533,7 @@ On the build and signing machine, once the pass of the third-party packages is f
 internal: nothing is copied to `apt.eyona.com`, whose going online is still to be decided.
 
 ```sh
-cd <up-to-date zcs-ng tree>
+cd <up-to-date fluid-ng tree>
 T=<work directory>; DEPOT=<test repository>; G=<GNUPGHOME of the signing subkey>
 
 # 1. Assemble, one series after the other. Nothing must be refused or left without a dependency.
@@ -1580,11 +1580,11 @@ python3 -I outils/faille/sbom-produit.py --version <GA number> --date <its date>
 | C1 | `depot.py verifier`: signatures, `Release` and its files, pool and indexes, `SHA256SUMS` |
 | C2 | `Valid-Until` according to the rule: absent as long as `--valide-jours` is 0; otherwise present, in the future, and no more than N days after `Date` |
 | C3 | the current index of each suite is its assembly, exactly (same packages, same SHA-256), and the assembly is complete: done with `--chaine`, nothing refused, all dependencies satisfied |
-| C4 | what we build carries the `+zcsng<n>` of `sources/revision-zcsng`, a package of `paquets/` its `-zcsng<m>` |
+| C4 | what we build carries the `+zcsng<n>` of `sources/revision-zcsng`, a package of `paquets/` its `-zcsng<m>` or `-fluidng<m>` |
 | C5 | no package published under a name and a version that upstream has. The indexes of Zimbra's repositories are read in a copy of their signed indexes (`<upstream>/<repository>/dists/<suite>/`, made by `outils/miroir/apt.py --index-seuls`, from our mirror or from `repo.zimbra.com`), after `gpgv` has verified their signature against the pinned key (`outils/miroir/zimbra-apt.asc`, fingerprint in `apt.py`). If no index is read for a suite, the check fails: it would prove nothing |
 | C6 | nothing that an assembly set aside by rule (`EXCLUDED` of `assembler.py`, empty today, and its `--exclure` options), neither in an index nor in the pool; each assembly carries `EXCLUDED`. The output says whether such a package was offered, then set aside |
 | C7 | with `--precedent <repository>` (the repository of the previous publication): under the same archive number (that of `zimbra-core`), no package of the repository (ours, the archive's, a third party's) outside the installer's `SERVICES` changes version or arrives; the transition empty package of a service goes up with it. The services route updates only `SERVICES`, and the full route refuses an unchanged archive (`same_ga_refusal`): a mailboxd jar or a separate module that changes needs a new archive number. Test: `outils/depot/essais/meme-archive.py` (red: fluid-ng-2fa 0.9.5.2 → 0.9.5.3 under archive 2441, the first form of GA 142) |
-| C8 | with `--precedent` too: no package published under the same name, version and architecture as in the previous publication with other bytes (apt sees no update, and what the old one pins stays: the exact `Pre-Depends` of a transition empty package, for example). Test: `outils/depot/essais/meme-archive.py` (red: `zcs-ng-eas` 0.2.2-zcsng1 rebuilt for a `fluid-ng-eas` in fluidng2) |
+| C8 | with `--precedent` too: no package published under the same name, version and architecture as in the previous publication with other bytes (apt sees no update, and what the old one pins stays: the exact `Pre-Depends` of a transition empty package, for example). Test: `outils/depot/essais/meme-archive.py` (red: `fluid-ng-eas` 0.2.2-zcsng1 rebuilt for a `fluid-ng-eas` in fluidng2) |
 
 The exit code is 0 only if all eight pass (six without `--precedent`).
 
@@ -1618,7 +1618,7 @@ signed fake mirror. The dummy recipes are a git repository. 51 points, passed un
   - lines without a tree: refusal without `--sans-arbre`, without `--arbre-ancien`, or with an unknown tree. Accepted with
     both, and `assemblage.json` carries the reason, the recipes and the `git diff --stat`. `--sans-arbre` is superfluous
     when all the lines have their tree;
-- **the revision**: a chain package in `+zcsng2` and a `paquets/` package without `-zcsng<m>` are refused;
+- **the revision**: a chain package in `+zcsng2` and a `paquets/` package without `-zcsng<m>` or `-fluidng<m>` are refused;
 - **`apt.py --index-seuls`**: from the fake mirror (`file://`), it copies `InRelease` and the indexes, without a pool, and
   `controler.py` passes on that copy. An upstream signed by a key other than the expected one is refused. Run on
   `repo.zimbra.com` (repository `1010`) on 2026-11-08: 604 KB of indexes, signature verified, 365 packages read for jammy and
@@ -1649,8 +1649,8 @@ will be served over https.
 
 **The test machine**, installed in `zimbra-mirror`:
 
-1. In its answers file, set `APT_REPOSITORY=zcs-ng` and `APT_URI=http://<internal address>:<port>`.
-   Run `zcs-ng-installer check`, which reads the repository's `InRelease`, then `zcs-ng-installer configure`. The source
+1. In its answers file, set `APT_REPOSITORY=fluid-ng` and `APT_URI=http://<internal address>:<port>`.
+   Run `fluid-ng-installer check`, which reads the repository's `InRelease`, then `fluid-ng-installer configure`. The source
    and the pin (on the address) are written, and the `zimbra-mirror` source is replaced.
 2. `apt-get -s dist-upgrade`, to be read again: we expect our third-party packages (`+zcsng1`) in place of Zimbra's,
    and nothing removed. If Zimbra's mirror carries an upstream version more recent than that of our chain, the
@@ -1662,7 +1662,7 @@ will be served over https.
 ### Checking an installation
 
 ```sh
-sudo python3 -I essais/apt.py [--mode zcs-ng|miroir-zimbra] [--sans-update]
+sudo python3 -I essais/apt.py [--mode fluid-ng|miroir-zimbra] [--sans-update]
 ```
 
 On the installed server, with no dependency other than the standard library (Python 3.10 and later). The mode is read
@@ -1676,15 +1676,15 @@ from the source. The script writes one `OK` or `ÉCHEC` line per point, and retu
 4. the pin: priority 1001 on the host of our repository; no pin in `miroir-zimbra`;
 5. `apt-get update`: no warning on our source, no signature message;
 6. apt uses our source (`o=zcs-ng`), and no `zimbra.com` address;
-7. the `zimbra-*` and `zcs-ng-*` packages:
-   - in `zcs-ng`, they are ours, at 1001, or at 1002 for those of the installed GA, present in our
+7. the `zimbra-*` and `fluid-ng-*` packages:
+   - in `fluid-ng`, they are ours, at 1001, or at 1002 for those of the installed GA, present in our
      repository;
    - in `miroir-zimbra`, none of ours has a Zimbra mirror version as its candidate;
 8. `apt-get -s dist-upgrade`: nothing of ours is replaced by a version from elsewhere, nothing is removed, and
    nothing of ours is downgraded. A `zimbra-*` installed above our repository, which the pin at 1001 would downgrade,
    is named (`docs/installeur.md`, "Above our repository");
 9. the packages of the installed GA (the installer's list): each at its version, its candidate, at 1002
-   (`docs/installeur.md`, "GA packages: held at their version"). Passes on a server that `zcs-ng-installer` did not set up.
+   (`docs/installeur.md`, "GA packages: held at their version"). Passes on a server that `fluid-ng-installer` did not set up.
 
 In `outils/depot/essais/apt.sh` (step 12, jammy), the script passes its 9 points on the apt set up by
 `zcsngConfigureApt`. That apt is then damaged in three ways:
@@ -1726,7 +1726,7 @@ subkey that is still valid. The servers receive it with the other updates.
   5. revoke the old one and republish the keyring.
 
   A compromised subkey follows the same path, but the attacker can hold the servers back on the old keyring:
-  each one must then be visited, using `zcs-ng-installer configure`.
+  each one must then be visited, using `fluid-ng-installer configure`.
 
 Tests (`outils/depot/essais/`, jammy and noble):
 
@@ -1758,7 +1758,7 @@ Each step has an input, an output and a test. Nothing moves on to the next step 
 | 1. Sources | `outils/conteneur/preparer-sources.sh` | patched repositories, pushed to `src/<repository>.git` | tree verified against `sources/<repository>/<version>/arbre` |
 | 2. Build | `outils/conteneur/construire-archives.sh` | 22.04 and 24.04 archives, checksums, SBOM | build without network; two builds of the same commit give the same bytes |
 | 3. Archive | `essais/archive.py` (to be written) | report | content, owners, routes, no Zimbra address in the repository configuration |
-| 4. Disposable VM | `outils/vm/` | VM installed by `zcs-ng-installer` | `essais/serveur.py`, `essais/exterieur.py`, then `serveur.py --marqueurs` |
+| 4. Disposable VM | `outils/vm/` | VM installed by `fluid-ng-installer` | `essais/serveur.py`, `essais/exterieur.py`, then `serveur.py --marqueurs` |
 | 5. Report | pipeline | JSON reports, summary, artefacts | a single `ÉCHEC` stops the chain |
 | 6. Publication | `outils/depot/depot.py`, by hand | `testing` channel | human signature, outside CI ([maintenance.md](maintenance.md)); `depot.py verifier` before copying to the public server |
 
@@ -1825,7 +1825,7 @@ protections that R0 relies on: two-factor authentication of the administrators, 
   go through the zimbra account, which the second factor exempts. Throwaway administrators do not all have the settings
   that `configure` writes (`ADMIN_ATTRS`): those of S18 to S21 and of S27, made this way
   on purpose:
-  - with `zcs-ng-2fa`, R0 or not, a `configure` run while they exist writes these settings to them: S19, S21 and S27
+  - with `fluid-ng-2fa`, R0 or not, a `configure` run while they exist writes these settings to them: S19, S21 and S27
     break;
   - under R0, they also make `status` fail for the duration of their run; outside R0, `status` reports it as an ALERTE.
 - **S17 and H2**: an administrator without `zimbraFeatureTwoFactorAuthAvailable` and `Required` at TRUE is an ÉCHEC when

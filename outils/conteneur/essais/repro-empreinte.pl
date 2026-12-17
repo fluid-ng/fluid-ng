@@ -1,5 +1,5 @@
 #!/usr/bin/perl
-# Essai de l'empreinte de cache (zcs-ng, reproductibilité mécanisme A), SANS construction complète.
+# Essai de l'empreinte de cache (fluid-ng, reproductibilité mécanisme A), SANS construction complète.
 # Extrait la fonction zcsng_cachebust du pkg-builder.pl PRÉPARÉ (celui qui sera exécuté) et l'exerce sur
 # des « stages » synthétiques. Vérifie :
 #   1. REPRODUCTIBILITÉ : même contenu servi -> même empreinte, même si jetty_base/work (JSP) diffère ;

@@ -1,13 +1,13 @@
 #!/bin/bash
 # Inside a throwaway noble or jammy container, as root (started by installeur/essais/mise-a-jour.sh): install.sh
-# watched by zcs-ng-installer (run_install_sh), and what is checked after it (install_sh_after). A fake install.sh writes a failure line in zmsetup's
+# watched by fluid-ng-installer (run_install_sh), and what is checked after it (install_sh_after). A fake install.sh writes a failure line in zmsetup's
 # journal, then waits for ever on a child run by su, in a session of its own. Also: the bound, the other failure lines, a failure line
 # with code 0, a journal of an earlier run, a signal, the passwords masked in the journal's last lines, mailbox in
 # zmcontrol status, and zimbra's account on MariaDB with its password kept off the command line. The installer's own
 # functions, loaded from it (everything above its command dispatch), with its bounds shortened. Also the APT_CONFIG
 # install.sh runs under, without the Recommends, as the container's own apt-config reads it.
 set -uo pipefail
-I=/w/installeur/zcs-ng-installer
+I=/w/installeur/fluid-ng-installer
 OUT=/w/out
 echec=0
 exec > >(tee "$OUT/essai.log") 2>&1
@@ -192,7 +192,7 @@ menage; echo pendu > /essai/mode
 ( INSTALL_SH_MAX=60; run_install_sh /essai/archive "$ANS" /essai/install.log; echo "$?|$INSTALL_SH_FAILURE" > /essai/signal ) &
 s=$!; sleep 3; kill -TERM "$s"; wait "$s"
 vrai "TERM reçu pendant install.sh : install.sh et son zmprov arrêtés, et l'échec le dit" -- bash -c \
-  "grep -q '|interrupted (signal received by zcs-ng-installer); install.sh stopped' /essai/signal && ! pgrep -f '[s]leep 3601|/essai/archive/[i]nstall.sh'"
+  "grep -q '|interrupted (signal received by fluid-ng-installer); install.sh stopped' /essai/signal && ! pgrep -f '[s]leep 3601|/essai/archive/[i]nstall.sh'"
 
 # 5. journal_tail: a password of the answers masked whatever its length, localconfig's from 6 characters on; and
 # without anything to mask with.
@@ -269,7 +269,7 @@ menage; echo mdb-pendu > /essai/mode
 ( MARIADB_UPGRADE_MAX=60; run_install_sh /essai/archive "$ANS" /essai/install.log; echo "$?|$INSTALL_SH_LEFT|$INSTALL_SH_FAILURE" > /essai/signal ) >> "$OUT/sorties.log" 2>&1 &
 s=$!; sleep 4; kill -TERM "$s"; wait "$s"
 vrai "TERM reçu pendant mariadb-upgrade : rien de tué, et l'échec le dit" -- bash -c \
-  "grep -q \"^1|1|interrupted (signal received by zcs-ng-installer); nothing was stopped: mariadb-upgrade is still running\" /essai/signal" 
+  "grep -q \"^1|1|interrupted (signal received by fluid-ng-installer); nothing was stopped: mariadb-upgrade is still running\" /essai/signal" 
 vrai "… install.sh et ce qu'il lance tournent encore" -- vivants
 menage
 lance mdb-echec >> "$OUT/sorties.log" 2>&1

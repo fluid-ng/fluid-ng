@@ -1,6 +1,6 @@
 #!/bin/bash
 # The removal of the empty packages of transition on a test server, with the real apt and dpkg (docs/installeur.md, "Empty
-# packages of transition"): transition_remove of zcs-ng-installer, run as root, on a server where the nine zcs-ng-<module>
+# packages of transition"): transition_remove of fluid-ng-installer, run as root, on a server where the nine zcs-ng-<module>
 # are installed beside the nine fluid-ng-<module>. It proves three things: the system accounts stay, the settings and
 # the data stay, a second pass changes nothing. Prints only counts, names of our packages and « ok » or « ÉCHEC »: no
 # account name of the server, no address, no content (the sums and the lists stay in the run's directory).

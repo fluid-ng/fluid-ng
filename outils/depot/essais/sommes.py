@@ -99,11 +99,11 @@ def main():
     depot = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(depot)
     t = tempfile.mkdtemp(prefix="sommes.", dir=work)
-    sockets = os.environ.get("GNUPG_SOCKETS") or tempfile.mkdtemp(prefix="zcsng-gpg.", dir="/tmp")
+    sockets = os.environ.get("GNUPG_SOCKETS") or tempfile.mkdtemp(prefix="fluidng-gpg.", dir="/tmp")
     print("depot.py essayé : %s\ntravail : %s" % (path, t), flush=True)
 
     complete, signer = gpg_home(t, sockets, "complete"), gpg_home(t, sockets, "signe")
-    run_gpg(complete, "--quick-gen-key", "zcs-ng essai jetable <essai@localhost>", "ed25519", "cert", "7d")
+    run_gpg(complete, "--quick-gen-key", "fluid-ng essai jetable <essai@localhost>", "ed25519", "cert", "7d")
     primary = fingerprint(complete, "pub")
     run_gpg(complete, "--quick-add-key", primary, "ed25519", "sign", "7d")
     sub = fingerprint(complete, "sub")
@@ -120,7 +120,7 @@ def main():
     def debs(name):
         d = os.path.join(t, "debs-" + name)
         os.makedirs(d)
-        pkg, ver = "zcs-ng-" + name, "1.0-zcsng1"
+        pkg, ver = "fluid-ng-" + name, "1.0-zcsng1"
         subprocess.run([sys.executable, "-I", FAKE_DEB, os.path.join(d, "%s_%s_amd64.deb" % (pkg, ver)), pkg, ver],
                        check=True)
         return d
@@ -342,7 +342,7 @@ def main():
     check("P3 : verifier signale les fichiers non listés (code 1)", rc == 1 and "non listé dans SHA256SUMS" in out, out)
     rc, out = publier(os.path.join(t, "debs-kappa"))
     check("P3 : la publication coupée, rejouée, est publiée de nouveau (code 0)",
-          rc == 0 and "à publier    zcs-ng-kappa" in out and "publié : jammy" in out, out)
+          rc == 0 and "à publier    fluid-ng-kappa" in out and "publié : jammy" in out, out)
     missing = sorted(served() - names())
     check("P3 : plus rien de servi hors de SHA256SUMS, dists/jammy compris", not missing
           and current_release() in names(), "\n".join(missing[:5]))

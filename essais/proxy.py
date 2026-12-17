@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the proxy (Zimbra's nginx) of an installed zcs-ng server, run as root on the server itself.
+"""Tests of the proxy (Zimbra's nginx) of an installed fluid-ng server, run as root on the server itself.
 
     sudo python3 essais/proxy.py [--rapport proxy.json] [--limitation] [--hote NOM] [--ip ADRESSE]
 
@@ -50,7 +50,7 @@ POSTFIX_PORTS = (25, 465, 587)
 LIMIT_ATTRS = ("zimbraReverseProxyIPLoginImapLimit", "zimbraReverseProxyIPLoginImapLimitTime")
 LIMIT = 3
 
-suite = Suite("zcs-ng, essais du proxy")
+suite = Suite("fluid-ng, essais du proxy")
 
 # Same as serveur.py: no command sees the terminal the essay runs in.
 DETACHED = {"start_new_session": True}
@@ -96,7 +96,7 @@ class Context:
         self.tls = tls_context(self.ca)
         self.domain = (zmprov_values("gcf zimbraDefaultDomainName", "zimbraDefaultDomainName") or [self.host])[0]
         self.run_id = "%x" % int(time.time())
-        self.agent = "zcs-ng-essai-proxy-" + self.run_id
+        self.agent = "fluid-ng-essai-proxy-" + self.run_id
         self.limitation = args.limitation
         self.name = self.password = self.token = None
         self.limit_before = None  # the IMAP limit settings while the essay has changed them

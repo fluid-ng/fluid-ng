@@ -177,7 +177,7 @@ Le banc vérifie :
 - **POP3** : CAPA, USER et PASS, XOIP vers le serveur, AUTH PLAIN avec et sans réponse initiale ;
 - **la limitation par adresse** : au-delà de la limite, `* BYE` et le message dès l'accueil ; un compteur par
   protocole, dans memcache ;
-- **les routes des modules**, avec les extraits de `zcs-ng-office` et `zcs-ng-front` tels que leurs outils les
+- **les routes des modules**, avec les extraits de `fluid-ng-office` et `fluid-ng-front` tels que leurs outils les
   écrivent : `/ds` et `/ng` redirigés ; `/ds/healthcheck` passé au relais avec `X-Forwarded-Prefix` ; `/ds/info/` et
   `/ds/<version>/internal/` refusés par le proxy ; WebSocket par `/ds/` (101 puis écho) ; `/ng/` par le socket du
   webmail, et un import de 3 Mo passé en flux.
@@ -191,8 +191,8 @@ gardée ni de HTTP/1.1 vers mailboxd (deux), `keepalive 0` refusé par la 1.24, 
 de la page de connexion sans connexion gardée, puis refusé avec sa ligne `keepalive 0;` (deux), caractère collé après
 un littéral accepté (un). Le reste est conforme, ce qui valide le banc lui-même.
 
-`zcs-ng-convert` n'a pas de route dans nginx : le webmail l'appelle par un socket Unix. Ses aperçus passent par `/ng/`.
-Le relais du Document Server (`zcs-ng-office-ds`) tourne sur le nginx d'Ubuntu, pas sur le nôtre.
+`fluid-ng-convert` n'a pas de route dans nginx : le webmail l'appelle par un socket Unix. Ses aperçus passent par `/ng/`.
+Le relais du Document Server (`fluid-ng-office-ds`) tourne sur le nginx d'Ubuntu, pas sur le nôtre.
 
 Ce que le poste ne montre pas, et que la VM montrera : le vrai mailboxd (Jetty) et sa façon de fermer les connexions ;
 la vraie recherche de route (`NginxLookupExtension`) et memcached ; ProxyConfGen et la configuration complète, avec les

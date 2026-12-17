@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of zcs-ng-installer's upgrade (docs/installeur.md, 'Upgrading an installation'):
+# Essays of fluid-ng-installer's upgrade (docs/installeur.md, 'Upgrading an installation'):
 #   installeur/essais/mise-a-jour.sh <travail>
 # In a throwaway jammy container, as root, against a fake Zimbra and fake packages that dpkg installs for real:
 # prepare-upgrade, upgrade and reopen, their refusals, their failures and their states. nftables is real; the
@@ -25,7 +25,7 @@ programme() {
   fonction "$1" "$2" | sed -n '/awk -v port=/,/END { exit found/p' \
     | sed -e 's/^[[:space:]]*//' -e '1s/^awk -v port="[^"]*" .$//' -e '$s/. <<<.*$//'
 }
-for f in "$G" "$E/mise-a-jour-conteneur.sh" "$I/zcs-ng-installer"; do
+for f in "$G" "$E/mise-a-jour-conteneur.sh" "$I/fluid-ng-installer"; do
   [ -f "$f" ] || { echo "ÉCHEC copies de firewall_closes_7073 : $f absent"; exit 1; }
 done
 if [ -z "$(fonction "$G" firewall_closes_7073)" ] \
@@ -33,7 +33,7 @@ if [ -z "$(fonction "$G" firewall_closes_7073)" ] \
   echo "ÉCHEC firewall_closes_7073 : la copie de mise-a-jour-conteneur.sh n'est plus celle de $G"; exit 1
 fi
 if [ "$(programme "$G" firewall_closes_7073 | wc -l)" -lt 10 ] \
-  || ! cmp -s <(programme "$G" firewall_closes_7073) <(programme "$I/zcs-ng-installer" nft_drops_7073); then
+  || ! cmp -s <(programme "$G" firewall_closes_7073) <(programme "$I/fluid-ng-installer" nft_drops_7073); then
   echo "ÉCHEC nft_drops_7073 : son programme awk n'est plus celui de firewall_closes_7073 ($G)"; exit 1
 fi
 echo "ok    copies de firewall_closes_7073 : celle de l'essai et le programme de nft_drops_7073 conformes à $G"

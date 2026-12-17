@@ -1,35 +1,35 @@
 ---
 # Ce qui est propre au serveur.
-zcs_ng_hostname: mail.exemple.test
-# zcs_ng_ip: 192.0.2.10
+fluid_ng_hostname: mail.exemple.test
+# fluid_ng_ip: 192.0.2.10
 
 # Réseaux qui joignent la console d'administration (7071, 9071) à travers le pare-feu de l'installeur.
-zcs_ng_admin_networks:
+fluid_ng_admin_networks:
   - 192.0.2.0/24
   - 2001:db8::/32
 
 # Répartiteurs de charge devant le proxy, adresses exactes.
-zcs_ng_trusted_proxies: []
+fluid_ng_trusted_proxies: []
 
 # Chaque module Fluid-NG installé sur le serveur. Leurs paquets viennent du dépôt apt (APT_REPOSITORY=fluid-ng), ou de
 # fichiers :
-#   zcs_ng_modules_source: files
-#   zcs_ng_module_files:
+#   fluid_ng_modules_source: files
+#   fluid_ng_module_files:
 #     - src: modules/zcs-ng-admin_0.6.4-zcsng1_amd64.deb
 #       sha256: <empreinte>
-zcs_ng_modules:
+fluid_ng_modules:
   - zcs-ng-2fa
   - zcs-ng-admin
   - zcs-ng-eas
 
 # OnlyOffice (README.md, « OnlyOffice »), le Document Server sur la machine office : zcs-ng-convert, zcs-ng-front et
-# zcs-ng-office dans zcs_ng_modules, et office-jwt et le certificat du relais copiés depuis elle avant configure.
-# zcs_ng_office: distant
-# zcs_ng_office_url: https://office.exemple.test/
+# zcs-ng-office dans fluid_ng_modules, et office-jwt et le certificat du relais copiés depuis elle avant configure.
+# fluid_ng_office: distant
+# fluid_ng_office_url: https://office.exemple.test/
 
 # Migration d'un serveur zcsplus seulement (README.md, « Variables ») : les zimlets déployés qu'aucun paquet ne porte.
 # remove (retirer) : upgrade retire ceux que prepare-upgrade a listés ; keep (garder) : ils restent. Vide,
 # prepare-upgrade refuse s'il y en a : le rôle ne lui donne pas de terminal pour poser la question. Se passe aussi
 # au lancement :
-#   -e zcs_ng_step=prepare-upgrade -e zcs_ng_orphan_zimlets=keep
-# zcs_ng_orphan_zimlets: keep
+#   -e fluid_ng_step=prepare-upgrade -e fluid_ng_orphan_zimlets=keep
+# fluid_ng_orphan_zimlets: keep

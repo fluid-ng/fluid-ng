@@ -55,7 +55,7 @@ journal() {
 }
 
 server_pids() { pgrep -u "$DBUSER" -x 'mysqld|mariadbd' 2> /dev/null || true; }
-# The Zimbra daemons that zmcontrol stop must have stopped (as zcs-ng-installer lists them).
+# The Zimbra daemons that zmcontrol stop must have stopped (as fluid-ng-installer lists them).
 zimbra_daemons() { pgrep -u "$DBUSER" -l -x 'slapd|mysqld|mariadbd|java|nginx|memcached|clamd|freshclam|opendkim' 2> /dev/null || true; }
 # The same, without MariaDB's own server, which runs during the migration (abandon checks the rest are down).
 zimbra_daemons_hors_db() { zimbra_daemons | grep -vE ' (mysqld|mariadbd)$' || true; }
@@ -349,7 +349,7 @@ check_base() {
     && echo "connexion $DBACCOUNT : 1" || fail "le compte $DBACCOUNT n'entre plus avec le mot de passe du localconfig"
 }
 
-# The mark that zcs-ng-installer upgrade asks for (docs/installeur.md, 'MariaDB from one major version to the next').
+# The mark that fluid-ng-installer upgrade asks for (docs/installeur.md, 'MariaDB from one major version to the next').
 # KEY=value lines, MDB_FORMAT=1 first, no secret. Written last, through a temporary file of the same directory then
 # mv, so it is never read half written.
 mark_write() { # $1 tables version, $2 end of the slow shutdown (UTC)

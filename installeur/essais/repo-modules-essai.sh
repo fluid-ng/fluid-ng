@@ -1,16 +1,16 @@
 #!/bin/bash
 # Essay of the installer's reading of our packages under both generations of names (D.1, the review of the GA 134): the
-# functions read from zcs-ng-installer itself, with fakes of dpkg-query and apt-cache that honour the globs they are given.
+# functions read from fluid-ng-installer itself, with fakes of dpkg-query and apt-cache that honour the globs they are given.
 # What is checked: a module under the renaming's name (fluid-ng-<module>) is seen like one under the name of before.
 #  - repo_versions: a fluid-ng-* behind our repository is said (the route of the repository would not name it otherwise);
 #  - repo_up_modules: it is brought up, with the zcs-ng-* of a server that has not moved, and the zimbra-* are not;
 #  - selected_for_removal: a fluid-ng-* dpkg has selected for removal is seen.
 #   bash installeur/essais/repo-modules-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/repo-modules-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/repo-modules-essai.sh        (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « repo-modules-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT

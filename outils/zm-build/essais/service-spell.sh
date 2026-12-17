@@ -97,7 +97,7 @@ check "arbre, zimbra-spell installé : pas de message" '! grep -q "zimbra-spell 
 check "arbre et base, zimbra-spell installé : mêmes écritures" \
   'joue garde-base base "$avec" "$ldap" "$ldap" > /dev/null; cmp -s "$T/garde.out" "$T/garde-base.out"'
 
-echo "--- spell déjà retiré de LDAP (zcs-ng-spell-config install) : rien ne change"
+echo "--- spell déjà retiré de LDAP (fluid-ng-spell-config install) : rien ne change"
 joue retire arbre "$sans" "stats ldap mta mailbox" "stats ldap mta mailbox"
 check "arbre et base, sans spell nulle part : mêmes écritures, pas de message" \
   'joue retire-base base "$sans" "stats ldap mta mailbox" "stats ldap mta mailbox" > /dev/null; cmp -s "$T/retire.out" "$T/retire-base.out" && ! grep -q "not installed" "$T/retire.err"'

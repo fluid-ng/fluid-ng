@@ -1,6 +1,6 @@
 #!/bin/bash
 # Essays of the systemd units in failure, read before and after an upgrade: survey_failed and failed_check of
-# zcs-ng-installer (the line of upgrade's checks), and the units part of compare_readings in
+# fluid-ng-installer (the line of upgrade's checks), and the units part of compare_readings in
 # outils/mariadb/mdb-commun.sh (the MariaDB migration), on stub lists. The installer's functions are read from the
 # script itself (all before its dispatch); mdb-commun.sh is sourced; systemctl is a fake. Played by mise-a-jour.sh in
 # a throwaway container, as root: survey_failed asks for /run/systemd/system, created here when absent.
@@ -10,14 +10,14 @@
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=$R/installeur/zcs-ng-installer; MDB=$R/outils/mariadb/mdb-commun.sh
+INST=$R/installeur/fluid-ng-installer; MDB=$R/outils/mariadb/mdb-commun.sh
 [ "$(id -u)" = 0 ] || { echo "ÉCHEC must be run as root, dans un conteneur jetable"; exit 1; }
 for f in "$INST" "$MDB"; do [ -f "$f" ] || { echo "ÉCHEC $f absent"; exit 1; }; done
 SD=/run/systemd/system; MADE=""
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"; [ -z "$MADE" ] || rmdir "$SD"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 
 ok=0; ko=0

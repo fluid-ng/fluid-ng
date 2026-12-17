@@ -113,7 +113,7 @@ container run --rm --volume <jars>:/w:ro docker.io/library/eclipse-temurin@sha25
 
 ```sh
 git clone --depth 1 --branch 10.1.20 https://github.com/Zimbra/zm-mailbox.git
-cd zm-mailbox && git am ../zcs-ng/sources/zm-mailbox/10.1.21/*.patch
+cd zm-mailbox && git am ../fluid-ng/sources/zm-mailbox/10.1.21/*.patch
 git rev-parse HEAD^{tree}      # 9a908b8f37f17f1edccd842aaad91bc1fed67b27
 ```
 

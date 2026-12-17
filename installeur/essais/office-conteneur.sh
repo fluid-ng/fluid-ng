@@ -1,10 +1,10 @@
 #!/bin/bash
-# Inside a throwaway jammy container, as root (started by installeur/essais/office.sh): zcs-ng-installer's OnlyOffice
+# Inside a throwaway jammy container, as root (started by installeur/essais/office.sh): fluid-ng-installer's OnlyOffice
 # path. First the office machine (ROLE=office), then a fake mail server (OFFICE=local, then distant). The fakes
 # (systemctl, the modules' -config, zmcontrol, zmprov) keep their state and their calls in /essai/monde; the packages
 # are empty but dpkg installs them for real, from a file repository.
 set -uo pipefail
-I=/w/installeur/zcs-ng-installer
+I=/w/installeur/fluid-ng-installer
 OUT=/w/out
 M=/essai/monde
 P=/essai/paquets
@@ -262,7 +262,7 @@ DROPIN=/etc/systemd/system/zcs-ng-office-ds.service.d/fluid-ng-egress.conf
 # The drop-in as the installer writes it, for the clients given and the name servers above.
 dropin_attendu() {
   local a
-  echo "# Written by zcs-ng-installer (ROLE=office). Do not edit: rerun the installer with your answers file."
+  echo "# Written by fluid-ng-installer (ROLE=office). Do not edit: rerun the installer with your answers file."
   echo "# The Document Server (docservice and each x2t) reaches only the loopback (its relay, systemd-resolved), the"
   echo "# mail servers (OFFICE_CLIENTS, OFFICE_DS_ALLOW) and the name servers of resolv.conf, with or without the firewall."
   echo "[Service]"; echo "IPAddressDeny=any"; echo "IPAddressAllow=localhost"

@@ -1,9 +1,9 @@
 #!/bin/bash
-# Inside a throwaway jammy container, as root (started by installeur/essais/mise-a-jour.sh): zcs-ng-installer's
+# Inside a throwaway jammy container, as root (started by installeur/essais/mise-a-jour.sh): fluid-ng-installer's
 # upgrade against a fake Zimbra. The fakes (zmcontrol, zmprov, ldapsearch, zmzimletctl, ldap, zcs-ng-2fa-config,
 # install.sh, systemctl) keep their state in /essai/monde; the GA packages are empty but dpkg installs them for real.
 set -uo pipefail
-I=/w/installeur/zcs-ng-installer
+I=/w/installeur/fluid-ng-installer
 OUT=/w/out
 M=/essai/monde
 P=/essai/paquets
@@ -135,7 +135,7 @@ case ${!#} in
       [ ! -e /essai/monde/localconfig-ajout ] || cat /essai/monde/localconfig-ajout ;;
 esac
 EOF
-# The MariaDB client, as zcs-ng-installer calls it after install.sh: zimbra's password in an options file read from a
+# The MariaDB client, as fluid-ng-installer calls it after install.sh: zimbra's password in an options file read from a
 # pipe, never among the arguments.
 outil /opt/zimbra/common/bin/mysql <<'EOF'
 #!/bin/bash
@@ -565,7 +565,7 @@ for i in $(seq 1 20); do
   sleep 0.5
 done
 
-# The fake install.sh: what the real one does, as far as zcs-ng-installer sees it.
+# The fake install.sh: what the real one does, as far as fluid-ng-installer sees it.
 outil /essai/install.sh <<'EOF'
 #!/bin/bash
 set -u
@@ -1825,9 +1825,9 @@ vrai "… le relevé d'avant gardé, plus de drop-in, l'unité toujours inactive
 vrai "échec de la double authentification : mailboxd arrêté, personne n'entre" -- \
   bash -c "[ '$(etat)' = failed-2fa ] && grep -q 'zmmailboxdctl stop' $M/journal && nft list table inet fluid_ng_maintenance | grep -q 'dport { 25' && ! nft list table inet fluid_ng_maintenance | grep -q saddr"
 vrai "échec de la double authentification : le message dit de relancer upgrade, sans install.sh" -- grep -qF \
-  "access still closed. After the fix, rerun /w/installeur/zcs-ng-installer upgrade /essai/ga4.conf: install.sh will not be replayed" \
+  "access still closed. After the fix, rerun /w/installeur/fluid-ng-installer upgrade /essai/ga4.conf: install.sh will not be replayed" \
   <(section "upgrade : zcs-ng-2fa ne se charge plus")
-attendu "reopen refuse après failed-2fa" 1 "did not complete. After the fix, rerun /w/installeur/zcs-ng-installer upgrade /essai/ga4.conf: install.sh will not be replayed" -- \
+attendu "reopen refuse après failed-2fa" 1 "did not complete. After the fix, rerun /w/installeur/fluid-ng-installer upgrade /essai/ga4.conf: install.sh will not be replayed" -- \
   "$I" reopen /essai/ga4.conf
 rm -f "$M/apres-2fa"; touch "$M/2fa-reparable"
 attendu "upgrade reprend après correction, sans relancer install.sh" 0 "loaded at the second try" -- "$I" upgrade /essai/ga4.conf
@@ -1947,14 +1947,14 @@ vrai "… et apt prend toujours les fichiers d'une archive, comme install.sh" --
 mv "$GA_PIN" /tmp/pin.de-cote
 vrai "témoin : sans le pin, apt upgrade prendrait la GA suivante du dépôt" -- bash -c "LC_ALL=C apt-get -s upgrade | grep -q '^Inst zimbra-nouveau \\[$G4\\] (10.1.21.GA.9'"
 attendu "status sans le pin : une alerte, avec la commande, sans en faire un défaut" 0 \
-  "ALERT GA pin: /etc/apt/preferences.d/00-fluid-ng-ga missing; '/w/installeur/zcs-ng-installer configure /essai/ga4.conf' sets it" -- "$I" status /essai/ga4.conf
+  "ALERT GA pin: /etc/apt/preferences.d/00-fluid-ng-ga missing; '/w/installeur/fluid-ng-installer configure /essai/ga4.conf' sets it" -- "$I" status /essai/ga4.conf
 attendu "configure : le pin reposé" 0 "GA pin: 11 package\\(s\\) held at their version \\(/etc/apt/preferences.d/00-fluid-ng-ga\\)" -- "$I" configure /essai/ga4.conf
 vrai "… le même qu'avant" -- cmp -s "$GA_PIN" /tmp/pin.de-cote
 attendu "configure rejoué : le pin déjà à jour" 0 "GA pin: 11 package\\(s\\) held at their version, already up to date" -- "$I" configure /essai/ga4.conf
 awk '{ if (prev == "Package: zimbra-proxy" && $1 == "Pin:") print "Pin: version 10.1.21.GA.3.UBUNTU22.64"; else print; prev = $0 }' \
   "$GA_PIN" > /tmp/pin.derive && cat /tmp/pin.derive > "$GA_PIN"
 attendu "status, le pin en dérive : il nomme le paquet et la commande" 0 \
-  "ALERT GA pin: drifting: zimbra-proxy \\(installed $G4RE, held 10.1.21.GA.3.UBUNTU22.64\\); '/w/installeur/zcs-ng-installer configure /essai/ga4.conf' rewrites it" -- \
+  "ALERT GA pin: drifting: zimbra-proxy \\(installed $G4RE, held 10.1.21.GA.3.UBUNTU22.64\\); '/w/installeur/fluid-ng-installer configure /essai/ga4.conf' rewrites it" -- \
   "$I" status /essai/ga4.conf
 attendu "configure : le pin réécrit" 0 "GA pin: 11 package\\(s\\) held at their version \\(" -- "$I" configure /essai/ga4.conf
 vrai "… comme avant la dérive" -- cmp -s "$GA_PIN" /tmp/pin.de-cote
@@ -1962,7 +1962,7 @@ vrai "… comme avant la dérive" -- cmp -s "$GA_PIN" /tmp/pin.de-cote
 # with its checksum, in ARCHIVE: an alert, and no pin.
 mv "$GA_LIST" /tmp/liste.de-cote; rm -f "$GA_PIN"
 attendu "status sans la liste : une alerte, avec la commande" 0 \
-  "ALERT GA pin: the list of the installed GA's packages is missing, no pin; '/w/installeur/zcs-ng-installer configure /essai/ga4.conf' takes it from ARCHIVE" -- \
+  "ALERT GA pin: the list of the installed GA's packages is missing, no pin; '/w/installeur/fluid-ng-installer configure /essai/ga4.conf' takes it from ARCHIVE" -- \
   "$I" status /essai/ga4.conf
 vrai "… et sans la liste, nos paquets en retard ne sont pas comptés : zimbra-nouveau, de l'archive, n'y passe pas" -- bash -c \
   "grep -q 'repository packages: not counted, without the GA.s package list' <(sed -n '/^== status sans la liste : une alerte/,/^== /p' $OUT/sorties.log) && ! sed -n '/^== status sans la liste : une alerte/,/^== /p' $OUT/sorties.log | grep -q 'ALERT repository packages'"
@@ -2068,7 +2068,7 @@ vrai "… la sonde n'a créé aucun verrou absent (ouvert en lecture, sans créa
 apt-get -q install -y "zimbra-nouveau=$G9" > "$OUT/hors-install.log" 2>&1
 vrai "hors d'install.sh : zimbra-nouveau passé en GA.9, version donnée à apt-get" -- bash -c "dpkg-query -W -f='\${Version}' zimbra-nouveau | grep -qxF '$G9'"
 attendu "status : en dérive, la commande nommée" 0 \
-  "ALERT GA pin: drifting: zimbra-nouveau \\(installed $G9RE, held $G4RE\\); '/w/installeur/zcs-ng-installer configure /essai/ga4.conf' rewrites it" -- \
+  "ALERT GA pin: drifting: zimbra-nouveau \\(installed $G9RE, held $G4RE\\); '/w/installeur/fluid-ng-installer configure /essai/ga4.conf' rewrites it" -- \
   "$I" status /essai/ga4.conf
 attendu "configure : tenu quand même à sa version installée, une alerte qui dit que la liste ne colle plus" 0 \
   "ALERT GA pin: the list no longer matches dpkg, held anyway at their installed version: zimbra-nouveau \\(installed $G9RE, the GA: $G4RE\\)\\. install and upgrade redo the list" -- \
@@ -2454,7 +2454,7 @@ section "FIREWALL absent, au terminal : configure demande" > /tmp/zfq
 vrai "… les trois valeurs, la réponse inconnue dite, deux questions en tout" -- bash -c \
   "grep -q '^  FIREWALL=external ' /tmp/zfq && grep -qxF 'FIREWALL: answer '\''peut-etre'\'' not understood: yes or no' /tmp/zfq && [ \$(grep -c '\[yes/no\]' /tmp/zfq) = 2 ]"
 vrai "… le fichier : ses lignes d'avant, la fin de ligne qui manquait, le commentaire, puis FIREWALL=oui" -- \
-  python3 -I -c 'import re, sys; a, b = (open(p, encoding="utf-8").read() for p in sys.argv[1:]); sys.exit(re.fullmatch(re.escape(a) + r"\n# Added by zcs-ng-installer on \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC, answer typed at the terminal:\nFIREWALL=yes\n", b) is None)' \
+  python3 -I -c 'import re, sys; a, b = (open(p, encoding="utf-8").read() for p in sys.argv[1:]); sys.exit(re.fullmatch(re.escape(a) + r"\n# Added by fluid-ng-installer on \d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC, answer typed at the terminal:\nFIREWALL=yes\n", b) is None)' \
   /essai/fw-question.avant /essai/fw-question.conf
 vrai "… configure va jusqu'au bout avec : la table, posée juste avant, déjà à jour et pas retirée" -- \
   dit "FIREWALL absent, au terminal : configure demande" "firewall: already up to date"
@@ -2902,7 +2902,7 @@ attendu "console rate limit: console refermée" 0 \
 # all, none with no. Both files compared whole.
 RESERVEE="Zimbra's administration console reserved for ADMIN_NETWORKS, 403 elsewhere"
 cat > /tmp/lg-ngadmin <<'EOF'
-# Written by zcs-ng-installer: the console's port (9071) bounded per client address. Do not edit: rerun the installer.
+# Written by fluid-ng-installer: the console's port (9071) bounded per client address. Do not edit: rerun the installer.
 limit_req_zone $zcsng_client_addr zone=zcsng_admin:10m rate=10r/s;
 limit_conn_zone $zcsng_client_addr zone=zcsng_admin_conn:10m;
 # OPEN_CONSOLE=ngadmin: Zimbra's administration console to ADMIN_NETWORKS and the loopback only.
@@ -2921,7 +2921,7 @@ map "$zcsng_admin_net:$uri" $zcsng_classic_block {
 }
 EOF
 cat > /tmp/la-ngadmin <<'EOF'
-# Written by zcs-ng-installer: the bounds of zcs-ng-console.global.conf, in the administration port's server blocks. Do not edit: rerun the installer.
+# Written by fluid-ng-installer: the bounds of zcs-ng-console.global.conf, in the administration port's server blocks. Do not edit: rerun the installer.
 limit_req zone=zcsng_admin burst=300 nodelay;
 limit_req_status 429;
 limit_conn zcsng_admin_conn 100;
@@ -3039,7 +3039,7 @@ vrai "… la purge et le refus au journal du passage" -- bash -c \
 vrai "Recommends : jugés par upgrade juste après les paquets obsolètes, avant configure, et dits au résumé" -- bash -c \
   "a=\$(grep -n '^  - obsolete packages: ' /tmp/obsu | cut -d: -f1) && b=\$(grep -n '^  - Recommends: ' /tmp/obsu | cut -d: -f1) && [ -n \"\$a\" ] && [ \"\$b\" = \$((a + 1)) ]"
 vrai "le résumé : HTTPS au bout de 10 s, reopen, attributs inchangés hors version" -- bash -c \
-  "sed -n '/^== upgrade d.une traite/,/^== /p' $OUT/sorties.log > /tmp/resume && grep -q 'HTTPS 200 after 1[0-9] s (3 tries)' /tmp/resume && grep -q 'zcs-ng-installer reopen /essai/ga6.conf' /tmp/resume && grep -q 'unchanged' /tmp/resume"
+  "sed -n '/^== upgrade d.une traite/,/^== /p' $OUT/sorties.log > /tmp/resume && grep -q 'HTTPS 200 after 1[0-9] s (3 tries)' /tmp/resume && grep -q 'fluid-ng-installer reopen /essai/ga6.conf' /tmp/resume && grep -q 'unchanged' /tmp/resume"
 vrai "seul l'ordre des valeurs a changé (neuf passé en tête) : attributs inchangés" -- bash -c \
   "[ \"\$(grep -m1 '^zimbraServiceEnabled: ' $M/attr.s.$FQDN)\" = 'zimbraServiceEnabled: neuf' ] && grep -q 'attributes of the server, of the global configuration and of the domain: unchanged' /tmp/resume"
 rm -f "$M/ordre"
@@ -3117,7 +3117,7 @@ attendu "reopen après zcs-ng-spell" 0 "reopened" -- "$I" reopen /essai/ga7-corr
 attendu "GA.6, qui a encore zimbra-spell : pas de garde" 0 "checks: ok" -- "$I" check /essai/ga6.conf
 dpkg --purge zcs-ng-spell > /dev/null 2>&1; rm -f /usr/sbin/zcs-ng-spell-config
 
-# --- The webmail in MODULES (zcs-ng-front, docs/zcs-ng-front.md « Installeur et rôle ») ------------------------------
+# --- The webmail in MODULES (zcs-ng-front, docs/fluid-ng-front.md « Installeur et rôle ») ------------------------------
 # Its package missing, then a route under /ng/ left by a webmail set up by hand, then the server's name also on
 # 127.0.1.1 in /etc/hosts; then configure, the console first and the webmail's install without argument.
 # IP given: without it, the resolver may sort the loopback address first, and check refuses it as before (« hors
@@ -3168,7 +3168,7 @@ vrai "… configure rejoué : il a attendu Zimbra, qui a répondu après deux 50
   grep -q "^modules: Zimbra answers after [0-9]* s$" <(section "webmail: configure l'installe")
 vrai "… après la console, que MODULES nomme après lui, et sans argument" -- bash -c \
   "tail -n +$((n_j + 1)) $M/journal > /tmp/jf && a=\$(grep -n '^zcs-ng-admin-config install' /tmp/jf | head -n 1 | cut -d: -f1) && f=\$(grep -n '^zcs-ng-front-config ' /tmp/jf | head -n 1 | cut -d: -f1) && [ -n \"\$a\" ] && [ -n \"\$f\" ] && [ \"\$a\" -lt \"\$f\" ] && grep -qx 'zcs-ng-front-config install' /tmp/jf"
-# The webmail as Classic's login page (docs/zcs-ng-front.md, 'Login page'): zimbraWebClientLoginURL and
+# The webmail as Classic's login page (docs/fluid-ng-front.md, 'Login page'): zimbraWebClientLoginURL and
 # zimbraWebClientLogoutURL at /ng/ in the global configuration, after the webmail's install. Classic's page takes
 # them when mailboxd starts (page-servie, as on a test VM): when they change, configure's one restart of mailboxd
 # comes after them, and the root then sends to /ng/.
@@ -3390,7 +3390,7 @@ attendu "conversion: status, le socket ouvert et l'aperçu en place" 0 "module z
 vrai "… sans ALERT de conversion" -- sans "conversion: status, le socket ouvert et l'aperçu en place" "ALERT conversion"
 dpkg --purge zcs-ng-convert zcs-ng-front > /dev/null 2>&1; rm -f /usr/sbin/zcs-ng-convert-config /usr/sbin/zcs-ng-front-config
 
-# --- zcs-ng-gateway in MODULES (docs/installeur.md, 'zcs-ng-gateway, the MCP gateway') ------------------------
+# --- zcs-ng-gateway in MODULES (docs/installeur.md, 'fluid-ng-gateway, the MCP gateway') ------------------------
 # Refused before anything with FIREWALL=non, and without zcs-ng-2fa (neither in MODULES nor installed), by check and
 # by configure; configure installs it after the conversion and before the webmail, whatever the order of MODULES.
 # Without the console: its own refusals would come first. With FIREWALL=externe, accepted: see below.
@@ -3525,7 +3525,7 @@ attendu "passerelle avec FIREWALL=oui : configure réactive l'unité" 0 "^firewa
   "$I" configure /essai/ga6-gateway.conf
 vrai "… l'unité activée" -- unite_activee
 vrai "… et son status voit 7073 fermé" -- dit "passerelle avec FIREWALL=oui : configure réactive l'unité" "$EN_PLACE"
-# FIREWALL=externe (docs/installeur.md, 'Firewall' and 'zcs-ng-gateway, the MCP gateway'): accepted. configure
+# FIREWALL=externe (docs/installeur.md, 'Firewall' and 'fluid-ng-gateway, the MCP gateway'): accepted. configure
 # replaces the table of the internal ports by one that holds the loopback and 7073 alone, before the modules, and the
 # gateway's install takes 7073 for closed. status reads that table and its unit, and is at fault without them;
 # configure puts them back. The gateway out of MODULES but still there, installed or removed without purge (rc), keeps
@@ -4088,7 +4088,7 @@ paquet "$RP" essai-sur-rabbitmq 1.0 zimbra-rabbitmq-server
 #   - zcsplus's zimbra-onlyoffice: a version outside +zcsng, with the scripts of ours.
 # The module again at the same version, its postrm changed by a comment; and another module, without scripts.
 MOD=zcsplus-essai-module; MOD_V=1:2.0-1zcsplus1; MOD_DIR=/opt/zimbra/zcsplus-essai; MOD_DONNEES=$MOD_DIR/donnees
-OO_Z=9.4.0.129; IR=/essai/zcs-ng-installer-lu
+OO_Z=9.4.0.129; IR=/essai/fluid-ng-installer-lu
 mkdir -p "$TREES/module/DEBIAN" "$TREES/module$MOD_DIR"
 echo "fichier du module" > "$TREES/module$MOD_DIR/module.txt"
 for s in prerm postrm; do

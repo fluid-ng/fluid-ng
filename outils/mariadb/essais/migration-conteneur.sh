@@ -289,7 +289,7 @@ apt-get update -q > "$O/apt-update.txt" 2>&1 || { tail -n 5 "$O/apt-update.txt";
 check "candidat d'apt : zimbra-mariadb $TARGET" \
   '[ "$(LC_ALL=C apt-cache policy zimbra-mariadb | awk '"'"'$1 == "Candidate:" {print $2}'"'"')" = "$TARGET" ]'
 GATE=0
-if [ -s "$IN/installeur-fonctions.sh" ]; then GATE=1; else skipped "contrôle de l'installeur : zcs-ng-installer sans mariadb_mark_ok"; fi
+if [ -s "$IN/installeur-fonctions.sh" ]; then GATE=1; else skipped "contrôle de l'installeur : fluid-ng-installer sans mariadb_mark_ok"; fi
 gate() { # gate <name>: the installer's MariaDB check before upgrade; prints PASSE, REFUS, SANS SAUT or ILLISIBLE
   (
     ZIMBRA=$Z LOG=$O/installeur.log ARCHIVE_DIR=/w/archive MDB_MARK=$MARK

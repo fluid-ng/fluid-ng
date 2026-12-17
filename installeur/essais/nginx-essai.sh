@@ -1,6 +1,6 @@
 #!/bin/bash
 # Essays of the nginx include directory and the installer's files in it (D.1, step S5b of the renaming): the choice of the
-# generation by what zimbra-proxy provides, and nginx_old_files_drop, of zcs-ng-installer, the text read from the script
+# generation by what zimbra-proxy provides, and nginx_old_files_drop, of fluid-ng-installer, the text read from the script
 # itself (all before its dispatch), with fakes. What is checked:
 #  - the proxy of before the renaming (no capability): the old directory, the old names (zcs-ng-installer.trusted-proxies,
 #    zcs-ng-console.{global,admin}.conf), nothing removed;
@@ -9,17 +9,17 @@
 #  - nothing to remove: nothing said, no reload owed.
 # Any user, no network, nothing written outside a temporary directory:
 #   bash installeur/essais/nginx-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/nginx-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/nginx-essai.sh        (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « nginx-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }

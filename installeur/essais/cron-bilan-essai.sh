@@ -11,17 +11,17 @@
 #     the installer's text (the rest of status needs a whole Zimbra: mise-a-jour-conteneur.sh plays it).
 # Any user, no network, nothing written outside a temporary directory:
 #   bash installeur/essais/cron-bilan-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/cron-bilan-essai.sh      (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/cron-bilan-essai.sh      (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « cron-bilan-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 B=$T/bin; U=$T/unites; J=$T/journal; S=$T/etat; D=$T/dropins
 mkdir -p "$B" "$U" "$S" "$D"; : > "$J"

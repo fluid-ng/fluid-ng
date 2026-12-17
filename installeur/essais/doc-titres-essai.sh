@@ -301,7 +301,7 @@ if os.path.isdir(frdir):
 
 # D10: the docs say the names the installer writes now, not those of before the renaming (the *_OLD constants of the
 # installer): a line that talks of the renaming may name them
-inst = os.path.join(root, 'installeur', 'zcs-ng-installer')
+inst = os.path.join(root, 'installeur', 'fluid-ng-installer')
 if os.path.isfile(inst):
     with open(inst, encoding='utf-8') as fh:
         code = fh.read()
@@ -312,7 +312,7 @@ if os.path.isfile(inst):
                       ('NFT_TABLE_OLD', 'table'), ('NFT_MAINT_OLD', 'table')):
         m = re.search(r'^%s=(\S+)$' % var, code, re.M)
         if not m:
-            fails.append("D10 installeur/zcs-ng-installer: %s not found" % var)
+            fails.append("D10 installeur/fluid-ng-installer: %s not found" % var)
             continue
         v = m.group(1)
         if mode == 'table':
@@ -338,6 +338,13 @@ if os.path.isfile(inst):
         with open(p, encoding='utf-8') as fh:
             lines = fh.read().split('\n')
         said = [bool(re.search(r'renam|renomm', l)) for l in lines]
+        # the section « Former names » / « Anciens noms » lists the names of before the renaming: it may name them all
+        inold = False
+        for n, l in enumerate(lines):
+            if l.startswith('#'):
+                inold = bool(re.match(r'#+\s*(Former names|Anciens noms)\b', l))
+            if inold:
+                said[n] = True
         for var, rx in olds:
             bad = [n for n, l in enumerate(lines, 1) if rx.search(l) and not (said[n - 1] or (n > 1 and said[n - 2]) or (n < len(lines) and said[n]))]
             check(not bad, "D10 %s: %d line(s) name %s of before the renaming (%s), first at line %d, all: %s" % (rel, len(bad), rx.pattern.replace('\\', ''), var, bad[0] if bad else 0, ' '.join(map(str, bad[:12]))))

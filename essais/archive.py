@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of a zcs-ng installation archive, before anything is installed.
+"""Tests of a fluid-ng installation archive, before anything is installed.
 
     python3 essais/archive.py zcs-10.1.21_GA_3.UBUNTU24_64.<stamp>.tgz [--sha256 <empreinte>] [--rapport archive.json]
 
@@ -23,7 +23,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from commun import Fail, Skip, Suite, fatal  # noqa: E402
 
-suite = Suite("zcs-ng, essais de l'archive")
+suite = Suite("fluid-ng, essais de l'archive")
 
 # What our patches put into the proxy templates (sources/zm-nginx-conf/<version>/).
 PROXY_EXPECTED = {
@@ -352,7 +352,7 @@ UPSTREAM_HOSTS = ("repo.zimbra.com", "files.zimbra.com", "keyserver.ubuntu.com",
 PACKAGE_FETCH_HOSTS = ("repo.zimbra.com", "files.zimbra.com", "keyserver.ubuntu.com")
 PACKAGE_SCAN_SKIP = ("opt/zimbra/docs/",)
 PACKAGE_SCAN_MAX = 8 << 20
-# Files that name an upstream host but never reach it on zcs-ng: why, and the file whose absence proves it.
+# Files that name an upstream host but never reach it on fluid-ng: why, and the file whose absence proves it.
 UPSTREAM_EXCEPTIONS = {
     "opt/zimbra/bin/zmonlyofficeinstall": ("Network seulement : s'arrête d'emblée sans zmbackupquery",
                                            "opt/zimbra/bin/zmbackupquery"),
@@ -365,7 +365,7 @@ OUR_KEYS = {"zcs-ng-apt.asc": os.path.join(HERE, "..", "outils", "depot", "zcs-n
 class Context:
     def __init__(self, args):
         self.path, self.expected_sha = args.archive, args.sha256
-        self.work = tempfile.mkdtemp(prefix="zcs-ng-archive.")
+        self.work = tempfile.mkdtemp(prefix="fluid-ng-archive.")
         with tarfile.open(self.path) as t:
             t.extractall(self.work, filter="data")
         tops = [d for d in os.listdir(self.work) if d.startswith("zcs-")]
@@ -689,7 +689,7 @@ def core_localconfig(ctx):
 
 @suite.test("A14", "archive", "zimbra-core : ni zmspellctl ni zmapachectl, zmrcd sans eux, zmsetup sans zimbra-apache",
             "un service spell resté activé dans LDAP : zmcontrol dit « Starting spell...Done. » pour un correcteur "
-            "disparu, ou lance le httpd d'un zimbra-httpd resté sur *:7780, le port de zcs-ng-spell")
+            "disparu, ou lance le httpd d'un zimbra-httpd resté sur *:7780, le port de fluid-ng-spell")
 def core_spell(ctx):
     problems = core_markers(ctx, CORE_SPELL)
     root = ctx.unpack(next(d for d in ctx.debs if os.path.basename(d).startswith("zimbra-core_")))

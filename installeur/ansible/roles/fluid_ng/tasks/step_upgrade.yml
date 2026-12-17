@@ -1,0 +1,50 @@
+---
+# upgrade runs install.sh of the new archive: only after prepare-upgrade, and once the operator says the snapshot is
+# taken. Done ("done"), it changes nothing. Any other state is the installer's to refuse, with its own words.
+- name: Server
+  ansible.builtin.include_tasks: facts.yml
+
+- name: Upgrade already done
+  ansible.builtin.debug:
+    msg:
+      - "Done on {{ fluid_ng__upgrade | regex_findall('(?m)^DONE_AT=(.*)$') | last | default('?') }}: nothing runs again."
+      - "Access: {{ fluid_ng__upgrade | regex_findall('(?m)^ACCESS=(.*)$') | last | default(\"closed until reopen; status says who gets in\") }}."
+      - "After the tests: -e fluid_ng_step=reopen"
+  when: fluid_ng__state == 'done'
+
+- name: Upgrade
+  when: fluid_ng__state != 'done'
+  block:
+    - name: Snapshot taken
+      ansible.builtin.assert:
+        that:
+          - fluid_ng_snapshot_taken | bool
+        fail_msg: >-
+          upgrade runs install.sh: take the machine's snapshot first, Zimbra stopped, then play again with
+          -e fluid_ng_snapshot_taken=true
+        quiet: true
+      when: fluid_ng__state in fluid_ng__upgrade_runnable
+
+    - name: Installer
+      ansible.builtin.include_tasks: installer.yml
+
+    - name: Archive
+      ansible.builtin.include_tasks: archive.yml
+      when: fluid_ng__state in ['prepared', 'failed-removal']
+
+    - name: Answers file
+      ansible.builtin.include_tasks: answers.yml
+      when: fluid_ng__state in fluid_ng__upgrade_runnable
+
+    - name: install.sh of the new archive, checks
+      ansible.builtin.include_tasks: run.yml
+      vars:
+        fluid_ng__command: upgrade
+        fluid_ng__changes: always
+
+    - name: Next
+      ansible.builtin.debug:
+        msg:
+          - "Upgrade done. Access: {{ fluid_ng__run.stdout | default('') | regex_findall('(?m)^(?:  - )?(?:accès :|access:) (.*)$') | last | default(\"closed until reopen; status says who gets in\") }}."
+          - "Tests (docs/installeur.md, \"Modules\"), then: -e fluid_ng_step=reopen"
+      when: not ansible_check_mode

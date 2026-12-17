@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of zcs-ng-installer's OnlyOffice path (docs/installeur.md, 'OnlyOffice: two packages' and « La machine office »):
+# Essays of fluid-ng-installer's OnlyOffice path (docs/installeur.md, 'OnlyOffice: two packages' and « La machine office »):
 #   installeur/essais/office.sh <travail>
 # On the host: the key the installer writes on the office machine is outils/depot/zcs-ng-apt.asc as it is. Then, in a
 # throwaway jammy container, as root: ROLE=office (check, install, configure, status, upgrade and their refusals) against
@@ -14,7 +14,7 @@ MOTEUR=${MOTEUR:-$(command -v container > /dev/null && echo container || echo po
 IMAGE_JAMMY=${IMAGE_JAMMY:-zcsng-build:jammy-amd64}
 rc=0
 # The block of office_apt_key, between the key's own markers.
-if sed -n '/^office_apt_key() {/,/^}/p' "$I/zcs-ng-installer" | sed -n '/^-----BEGIN PGP/,/^-----END PGP/p' \
+if sed -n '/^office_apt_key() {/,/^}/p' "$I/fluid-ng-installer" | sed -n '/^-----BEGIN PGP/,/^-----END PGP/p' \
      | cmp -s - "$R/outils/depot/zcs-ng-apt.asc"; then
   echo "ok    clé du dépôt dans l'installeur : outils/depot/zcs-ng-apt.asc telle quelle"
 else

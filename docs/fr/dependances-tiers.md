@@ -1,6 +1,6 @@
 # Dépendances déclarées entre les paquets tiers (shlibs, Depends)
 
-Étude du 2026-11-08, sans patch. La question : quand un paquet de zcs-ng charge une bibliothèque d'un autre (par
+Étude du 2026-11-08, sans patch. La question : quand un paquet de Fluid-NG charge une bibliothèque d'un autre (par
 son RUNPATH `/opt/zimbra/common/lib`), apt le sait-il ?
 
 ## Sources

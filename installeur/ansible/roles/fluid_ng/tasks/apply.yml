@@ -1,0 +1,14 @@
+---
+# The modules' packages, the answers file with every module, then configure: the end of an installation, and the
+# configure step.
+- name: Module packages
+  ansible.builtin.include_tasks: modules.yml
+
+- name: Answers file, with the modules
+  ansible.builtin.include_tasks: answers.yml
+
+- name: Settings and modules
+  ansible.builtin.include_tasks: run.yml
+  vars:
+    fluid_ng__command: configure
+    fluid_ng__changes: "{{ fluid_ng__configure_changes }}"

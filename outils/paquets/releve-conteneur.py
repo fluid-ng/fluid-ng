@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 # Not starting with @, + or -: make would take them for a recipe prefix and strip them.
-MARK = "ZCSNG_PKG_EXTRACT_MARK"
+MARK = "FLUIDNG_PKG_EXTRACT_MARK"
 STOP = {"&&", "||", ";", "|", "\\", ")", "fi", "then", "else"}
 
 

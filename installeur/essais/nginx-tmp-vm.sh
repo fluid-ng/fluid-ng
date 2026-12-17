@@ -8,13 +8,13 @@
 #  - the owners of before are put back at the end.
 # Run as root, on the server, from the tree that holds the installer:
 #   bash installeur/essais/nginx-tmp-vm.sh               (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/nginx-tmp-vm.sh      (the red run, on the base: the function is missing)
+#   INST=<another fluid-ng-installer> bash installeur/essais/nginx-tmp-vm.sh      (the red run, on the base: the function is missing)
 # One line per check, « ok … » or « ÉCHEC … », then « nginx-tmp-vm : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 [ "$(id -u)" = 0 ] || { echo "ÉCHEC must be run as root, sur un serveur Zimbra"; exit 1; }
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 Z=/opt/zimbra; D=$Z/data/tmp/nginx; LOG=$Z/log/nginx.log
 [ -d "$D/client" ] && [ -f "$LOG" ] || { echo "ÉCHEC $D ou $LOG absent : pas un serveur Zimbra avec son proxy"; exit 1; }
 T=$(mktemp -d)

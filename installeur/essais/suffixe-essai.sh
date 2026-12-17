@@ -1,10 +1,10 @@
 #!/bin/bash
-# Essays of the two generations of version suffixes in zcs-ng-installer (D.2): own_version reads +zcsng<n> and +fluidng<n>
+# Essays of the two generations of version suffixes in fluid-ng-installer (D.2): own_version reads +zcsng<n> and +fluidng<n>
 # and, with a hyphen, -zcsng<n> and -fluidng<n> (zimbra-onlyoffice's 10.0.0.169-zcsng5), and nothing else; text read from the script itself (all before its dispatch).
-#   bash installeur/essais/suffixe-essai.sh ; INST=<another zcs-ng-installer> for the red run on the base.
+#   bash installeur/essais/suffixe-essai.sh ; INST=<another fluid-ng-installer> for the red run on the base.
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 T=$(mktemp -d); trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
 head -n $((n - 1)) "$INST" > "$T/f.sh"

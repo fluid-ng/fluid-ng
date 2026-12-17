@@ -27,7 +27,7 @@ block of the investigation module planned in `docs/maintenance.md` ("Reacting to
   - Erlang/OTP 25 and RabbitMQ 3.10, the OnlyOffice stack;
   - MariaDB 10.1, Heimdal 1.5, net-snmp 5.8.
 - **To remove rather than upgrade**: httpd 2.4.62 (42 severe), PHP 8.3.0 (29), apr and apr-util. They serve only the
-  spell checker, which the `correcteur` branch of zcs-ng-front replaces with a Go service (`docs/correcteur.md`).
+  spell checker, which the `correcteur` branch of fluid-ng-front replaces with a Go service (`docs/correcteur.md`).
 - **Blind spots**: the Perl modules (OSV has no CPAN ecosystem), twenty of which decompose received mail;
   OpenJDK, which the tool does not find (see the table); altermime and policyd, with no repository or CPE, assessed
   by hand ("Family 5").
@@ -55,7 +55,7 @@ The proposed version is the closest one that fixes all severe CVEs, published mo
 | **Jetty** 9.4.57 | HTTP server of mailboxd | 3: CVE-2025-5115 (HTTP/2, 7.5), CVE-2026-2332 (7.4), CVE-2026-10050 (7.0) | 9.4.58 (2025-08-14) fixes only the first. The other two are fixed in 9.4.60 and 9.4.63, which are not on Maven Central: the public 9.4 stops there | 9.4.58 is safe to do. Beyond that, Jetty 12 (ee8, javax) is needed: it is a project of its own on mailboxd. |
 | **amavisd** 2.13.0 | decomposes every received mail | CVE-2024-28054 (7.4, MIME boundary ambiguity) | 2.13.1 (2024-03-07); latest 2.15.0 (2026-09-02) | Perl, no dependents. 2.13.1 only fixes. |
 | **aspell** 0.60.8 | spell checker | CVE-2019-25051 (7.8) | fixed by 0009 (Debian fix) | None. 0057 (2026-11-09) moves to 0.60.8.3, which contains this fix and fixes CVE-2026-75818, CVE-2026-75819, CVE-2026-75820 and CVE-2026-103658. |
-| **httpd** 2.4.62, **PHP** 8.3.0, **apr** 1.5.2, **apr-util** 1.6.1 | spell checker: port 7780, open without authentication | httpd 42 (8 critical), PHP 29 (12 critical), apr CVE-2017-12613, apr-util 5 | httpd 2.4.69, PHP 8.3.36 | To be removed with the Go spell checker. Otherwise, upgrade within the same branch. Removed on 2026-11-09: `zcs-ng-spell` answers in their place, 0058 takes them out of `build-order`, and zm-build 0010 purges them on upgrade. |
+| **httpd** 2.4.62, **PHP** 8.3.0, **apr** 1.5.2, **apr-util** 1.6.1 | spell checker: port 7780, open without authentication | httpd 42 (8 critical), PHP 29 (12 critical), apr CVE-2017-12613, apr-util 5 | httpd 2.4.69, PHP 8.3.36 | To be removed with the Go spell checker. Otherwise, upgrade within the same branch. Removed on 2026-11-09: `fluid-ng-spell` answers in their place, 0058 takes them out of `build-order`, and zm-build 0010 purges them on upgrade. |
 
 **What the tool does not see**
 - **OpenJDK 17.0.19** (2026-04-22), the machine of mailboxd. The NVD CPE does not find it, but the version
@@ -198,7 +198,7 @@ the rest.
   - **saslauthd**: `xmlReadMemory`, `xmlNewDoc`, `xmlXPathEvalExpression`… are still there.
   - **PHP 8.3.0 does not build** with libxml2 2.13 or later (php-src GH-14563, fixed in 8.3.10). Either
     PHP goes up in the same batch (8.3.36, of 2026-10-21, also fixes its 29 severe CVEs), or it is removed with
-    the spell checker it serves (`docs/correcteur.md` of zcs-ng-front). The removal remains to be decided. Meanwhile,
+    the spell checker it serves (`docs/correcteur.md` of fluid-ng-front). The removal remains to be decided. Meanwhile,
     patch 0022 moves PHP to 8.3.36. All the libxml2 functions and constants that its XML
     extensions call (libxml, dom, simplexml, xml, xmlreader, xmlwriter) exist in 2.15.4 (**established**, in the
     sources). Its configure line does not change.

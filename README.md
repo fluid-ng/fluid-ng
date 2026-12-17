@@ -20,7 +20,7 @@ For Ubuntu 22.04 or 24.04, amd64, a single server with at least 8 GB of memory:
      SHA-256 `5b655000c5bf583be93923257d3b546b2ca0649696f36137d4d538d018f37dbf`;
    - Ubuntu 24.04: <https://apt.eyona.com/archives/zcs-10.1.21_GA_2444.UBUNTU24_64.20261214213517.tgz>,
      SHA-256 `959b088e83df5ea15ed664ff7550dfc73c34c07979cd7b0dee8b326aa3c433ad`.
-2. Run the installer, `installeur/zcs-ng-installer`: it checks the machine (`check`), installs the archive without
+2. Run the installer, `installeur/fluid-ng-installer`: it checks the machine (`check`), installs the archive without
    interaction and applies the settings the archive does not apply. The steps, the settings and the upgrade path are
    in [docs/installeur.md](docs/installeur.md).
 3. The packages that are not in the archive (OpenSSL, nginx, OpenLDAP, Postfix, MariaDB, OpenJDK, the Fluid-NG

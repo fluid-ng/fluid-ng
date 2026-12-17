@@ -1,6 +1,6 @@
 #!/bin/bash
 # Essays of the drop-ins' new names (D.1, step S3b of the renaming): timer_dropins_migrate and the names of the drop-ins in
-# zcs-ng-installer, the functions read from the script itself (all before its dispatch), on temporary directories. What is checked:
+# fluid-ng-installer, the functions read from the script itself (all before its dispatch), on temporary directories. What is checked:
 #  - the new names: fluid-ng-installer.conf (the suspensions of the apt timers, cron and zimbra during an upgrade's window)
 #    and fluid-ng-egress.conf (the Document Server's sorties);
 #  - a suspension an installer of before the renaming left in a window is rewritten under the new name, content and path:
@@ -9,17 +9,17 @@
 #  - the egress drop-in's temporary file and its old name in the text: the old one is removed when the new is laid.
 # Any user, no network, nothing written outside a temporary directory:
 #   bash installeur/essais/dropins-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/dropins-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/dropins-essai.sh        (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « dropins-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }
@@ -42,7 +42,7 @@ vrai "son ancien nom connu, pour l'ôter" bash -c "[[ '${OFFICE_EGRESS_DROPIN_OL
 echo "== 2. une suspension laissée par un installeur d'avant le renommage"
 rm -rf "$SYSTEMD_DIR"; mkdir -p "$SYSTEMD_DIR/cron.service.d" "$SYSTEMD_DIR/zimbra.service.d"
 for u in cron.service zimbra.service; do
-    printf '# zcs-ng-installer: %s suspended\n[Unit]\nConditionPathExists=!%s/%s.d/%s\n' "$u" "$SYSTEMD_DIR" "$u" "$OLD" > "$SYSTEMD_DIR/$u.d/$OLD"
+    printf '# fluid-ng-installer: %s suspended\n[Unit]\nConditionPathExists=!%s/%s.d/%s\n' "$u" "$SYSTEMD_DIR" "$u" "$OLD" > "$SYSTEMD_DIR/$u.d/$OLD"
 done
 timer_dropins_migrate > "$T/out" 2>&1
 vrai "cron : sous le nom neuf, l'ancien ôté" bash -c "[ -f '$SYSTEMD_DIR/cron.service.d/$NEW' ] && [ ! -e '$SYSTEMD_DIR/cron.service.d/$OLD' ]"

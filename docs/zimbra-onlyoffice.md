@@ -1,4 +1,4 @@
-# zimbra-onlyoffice (zcs-ng)
+# zimbra-onlyoffice (Fluid-NG)
 
 ## Why this package
 
@@ -42,9 +42,9 @@ Findings from the analysis of 2026-11-02 (official packages 9.4.0 and 10.0.0, zc
 `zmonlyofficectl` comes either from `zimbra-core` or, when installed, from `zimbra-onlyoffice-patch`.
 The two versions differ only by the call to `zmonlyofficeconfig update-certificate`, absent from the one in
 `zimbra-core`. Its `stop` sets `innodb_max_dirty_pages_pct` to 0 on Zimbra's MariaDB without restoring it,
-then waits up to 10 minutes: the zcs-ng scripts call it only if `docservice` or `converter` are running.
+then waits up to 10 minutes: the Fluid-NG scripts call it only if `docservice` or `converter` are running.
 
-`zimbra-onlyoffice-patch` is a separate package, which zcs-ng does not replace:
+`zimbra-onlyoffice-patch` is a separate package, which Fluid-NG does not replace:
 - `zmonlyofficectl` starts `docservice` and `converter` with `NODE_ENV=onlyofficeconfig` and
   `NODE_CONFIG_DIR=…/server/Common/config/`, and keeps the PIDs in `bin/process_id.json`;
 - it reads `bin/jq`, a hard-coded path, and calls `zmonlyofficeconfig update-certificate` at
@@ -52,9 +52,9 @@ then waits up to 10 minutes: the zcs-ng scripts call it only if `docservice` or 
 - `zmsetup.pl` calls `zmonlyofficeconfig install`;
 - the package depends on `zimbra-onlyoffice (>= 1.0.1789472096-1.u24)`.
 
-## What zcs-ng does
+## What Fluid-NG does
 
-| Item | zcsplus 9.4.0.129 | zcs-ng 10.0.0.169-zcsng1 |
+| Item | zcsplus 9.4.0.129 | Fluid-NG 10.0.0.169-zcsng5 |
 |---|---|---|
 | Binaries | recompiled | official, byte for byte |
 | HTTPS on 7084 | native docservice listener (patch) | Zimbra nginx relay → `127.0.0.1:8000` |
@@ -92,7 +92,7 @@ rather than allowing all private ranges.
 ## Compatibility
 
 - Paths identical to zcsplus: `zmonlyofficectl` and `zmsetup.pl` remain unchanged.
-- Version `10.0.0.169-zcsng1`, higher than `9.4.0.129.1779141600-1.u24`. It satisfies the
+- Version `10.0.0.169-zcsng5`, higher than `9.4.0.129.1779141600-1.u24`. It satisfies the
   `zimbra-onlyoffice-patch` dependency.
 - MySQL schema identical between 9.4 and 10.0.
 - All the keys that zcsplus wrote exist in 10.0, except `ssl.*`, specific to their patch.
@@ -111,6 +111,6 @@ rather than allowing all private ranges.
    it answers 502 and exposes nothing.
 7. Rollback: reinstall the original zcsplus version, `9.4.0.129.1779141600-1.u22` or `-1.u24` depending on the
    distribution (`apt-cache policy zimbra-onlyoffice`), with `--allow-downgrades`. It is better to keep its
-   .deb (`apt-get download`) before installing the zcs-ng one.
+   .deb (`apt-get download`) before installing the Fluid-NG one.
    Our `prerm` stops and disables the relay, which frees 7084 for the zcsplus `docservice`.
    Then turn OnlyOffice off if 9.4 must not be put back into service.

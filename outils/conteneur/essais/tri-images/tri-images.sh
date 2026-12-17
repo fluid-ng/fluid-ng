@@ -17,8 +17,8 @@
 #     it shows) is the same before and after, in both orders, and the same as in a build given as argument; a control
 #     CSS where one rule wins in place of another is seen as different.
 #
-#   <run> --rm --tmpfs /banc -v <zcs-ng>:<zcs-ng>:ro -v <repos>:<repos>:ro -v <out>:<out> <build image> \
-#     bash <zcs-ng>/outils/conteneur/essais/tri-images/tri-images.sh <repos> <gifencoder.jar> <out> [<webapps>]
+#   <run> --rm --tmpfs /banc -v <fluid-ng>:<fluid-ng>:ro -v <repos>:<repos>:ro -v <out>:<out> <build image> \
+#     bash <fluid-ng>/outils/conteneur/essais/tri-images/tri-images.sh <repos> <gifencoder.jar> <out> [<webapps>]
 #
 # <repos>: a directory with zm-ajax, zm-admin-ajax, zm-web-client and zm-admin-console (git repositories, bare or not,
 # <name> or <name>.git) holding the base-commit of each. <gifencoder.jar>: the jar the build's ivy takes from
@@ -29,7 +29,7 @@
 # then « tri-images : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 REPOS=${1:?dépôts}; GIF=${2:?gifencoder.jar}; OUT=${3:?sortie}; WEBAPPS=${4:-}
-HERE=$(cd "$(dirname "$0")" && pwd); ZCSNG=$(cd "$HERE/../../../.." && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd); FLUIDNG=$(cd "$HERE/../../../.." && pwd)
 T=${BANC_TMPFS:-/banc}
 GIF_SHA256=eb8318fa578fa0501e65bb0fc28140f44f630b0b5d136325d8e7e9af3d5e1c64
 ANT=/usr/share/ant/lib/ant.jar:/usr/share/ant/lib/ant-launcher.jar
@@ -64,7 +64,7 @@ copy_ordered() {
 
 # 1. The four repositories, as preparer-sources.sh prepares them.
 for repo in zm-ajax zm-admin-ajax zm-web-client zm-admin-console; do
-    d=$ZCSNG/sources/$repo/10.1.21
+    d=$FLUIDNG/sources/$repo/10.1.21
     src=$REPOS/$repo; [ -e "$src" ] || src=$REPOS/$repo.git
     git clone -q --no-checkout "$src" "$T/git/$repo" 2> /dev/null || stop "$repo : clone de $src en échec"
     base=$(cat "$d/base-commit"); want=$(cat "$d/arbre")
@@ -81,7 +81,7 @@ done
 for app in web admin; do
     case $app in web) ajax=zm-ajax ;; admin) ajax=zm-admin-ajax ;; esac
     for v in avant apres; do
-        case $v in avant) rev=$(cat "$ZCSNG/sources/$ajax/10.1.21/base-commit") ;; apres) rev=HEAD ;; esac
+        case $v in avant) rev=$(cat "$FLUIDNG/sources/$ajax/10.1.21/base-commit") ;; apres) rev=HEAD ;; esac
         s=$T/src/$app-$v; c=$T/classes-$app-$v
         mkdir -p "$s" "$c"
         git -C "$T/git/$ajax" archive "$rev" src/com/zimbra/kabuki/tools/img src/com/zimbra/kabuki/util | tar -x -C "$s"

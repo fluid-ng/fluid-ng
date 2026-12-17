@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""zcs-ng-2fa on a real Zimbra: docs/zcs-ng-2fa.md, « Procédure d'essai sur la VM FOSS GA.3 », steps 1 to 3 and 5 to 7.
+"""fluid-ng-2fa on a real Zimbra: docs/fluid-ng-2fa.md, « Procédure d'essai sur la VM FOSS GA.3 », steps 1 to 3 and 5 to 7.
 
-    python3 -I essais/deux-facteurs.py --vm-jetable --paquet zcs-ng-2fa_0.9.5-zcsng1_all.deb
+    python3 -I essais/deux-facteurs.py --vm-jetable --paquet fluid-ng-2fa_0.9.5-zcsng1_all.deb
                                        [--temoin zetatwofactorauth-0.9.5-temoin-sans-correctif.jar]
                                        [--points 1,2,3,5,6,7]
 
@@ -22,7 +22,7 @@ Edition) needs the fleet: not here.
 Point 8 (--points 8, without --paquet): the lockout, on the two counters (wrong codes, wrong passwords), on some
 twenty throwaway accounts of its own: the code threshold at 3, the password one at 0 or 3, lockout and failure
 lifetimes of 60 s where a case needs them, delegated administrators for 7071 and 9071, application passwords for
-IMAP, POP, the MTA's port and EAS (when zcs-ng-eas is installed). Each line gives the status and the counts read in
+IMAP, POP, the MTA's port and EAS (when fluid-ng-eas is installed). Each line gives the status and the counts read in
 LDAP; a line that says HARNAIS proves nothing either way. About 15 minutes.
 
 Across an upgrade (docs/installeur.md, 'Upgrading an installation'), no package handled:
@@ -58,11 +58,11 @@ from commun import request, tls_context  # noqa: E402
 ZIMBRA = "/opt/zimbra"
 CA = ZIMBRA + "/conf/ca/ca.pem"
 MAILBOX_LOG = ZIMBRA + "/log/mailbox.log"
-EXT_DIR = ZIMBRA + "/lib/ext/zcs-ng-2fa"
+EXT_DIR = ZIMBRA + "/lib/ext/fluid-ng-2fa"
 LINK = EXT_DIR + "/zetatwofactorauth.jar"
-JAR = "/usr/lib/zcs-ng-2fa/zetatwofactorauth.jar"
-CONFIG = "/usr/sbin/zcs-ng-2fa-config"
-WITNESS_DIR = "/usr/lib/zcs-ng-2fa-temoin"
+JAR = "/usr/lib/fluid-ng-2fa/zetatwofactorauth.jar"
+CONFIG = "/usr/sbin/fluid-ng-2fa-config"
+WITNESS_DIR = "/usr/lib/fluid-ng-2fa-temoin"
 WITNESS = WITNESS_DIR + "/zetatwofactorauth.jar"
 EXTENSION_LINE = "Initialized extension twofactorauth"
 PROBE = (b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
@@ -367,7 +367,7 @@ def enable_app(name, password, session=None):
     if not secret or not (temp or session):
         raise RuntimeError("1re étape : ni secret ni jeton provisoire")
     if temp:
-        # session is None on zcs-ng-2fa, so the call is unchanged there; the Network extension wants it here too.
+        # session is None on fluid-ng-2fa, so the call is unchanged there; the Network extension wants it here too.
         res, code, why = soap("EnableTwoFactorAuthRequest", {"name": el(name), "authToken": {"_content": temp, "verifyAccount": "1"},
                                                              "twoFactorCode": el(fresh_totp(secret)), "method": el("app")},
                               session)
@@ -492,7 +492,7 @@ def readlink(path):
 
 
 def installed():
-    rc, out = sh(["dpkg-query", "-W", "-f=${Status}", "zcs-ng-2fa"])
+    rc, out = sh(["dpkg-query", "-W", "-f=${Status}", "fluid-ng-2fa"])
     return "install ok installed" in out
 
 
@@ -501,7 +501,7 @@ def ensure_package_mode():
     if readlink(LINK) == JAR and probe() == "oui":
         return True
     if not installed():
-        raise SystemExit("zcs-ng-2fa n'est pas installé : lancer aussi les points 1 et 2, ou dpkg -i")
+        raise SystemExit("fluid-ng-2fa n'est pas installé : lancer aussi les points 1 et 2, ou dpkg -i")
     rc, out = config("install")
     return rc == 0 and wait_probe("oui")
 
@@ -518,7 +518,7 @@ def step1(deb):
     else:
         say("empreinte %s (pas de SHA256SUMS à côté)" % digest)
     if installed():
-        rc, out = sudo("dpkg", "--purge", "zcs-ng-2fa")
+        rc, out = sudo("dpkg", "--purge", "fluid-ng-2fa")
         say("déjà installé : purgé d'abord (code %d)" % rc)
     before = extension_starts()
     rc, out = sudo("dpkg", "-i", deb)
@@ -684,7 +684,7 @@ def step5(witness, mailbox):
         sudo("rm", "-rf", WITNESS_DIR)
         say("paquet remis : install code %d, lien -> %s" % (rc, readlink(LINK)))
     ensure_package_mode()
-    print("\n######## MODE PAQUET : zcs-ng-2fa installé, lien -> %s, chargé : %s ########"
+    print("\n######## MODE PAQUET : fluid-ng-2fa installé, lien -> %s, chargé : %s ########"
           % (readlink(LINK), "oui" if probe() == "oui" else "NON"))
     defects("paquet", mailbox)
 
@@ -718,18 +718,18 @@ def step7(deb):
     pid2 = mailboxd_pid()
     note("7 dpkg -i du même paquet relance mailboxd", rc == 0 and pid2 and pid2 != pid and probe() == "oui",
          "code %d ; mailboxd %s" % (rc, "relancé" if pid2 != pid else "PAS relancé"))
-    rc, out = sudo("env", "ZCSNG_2FA_SANS_REDEMARRAGE=1", "dpkg", "-i", deb)
+    rc, out = sudo("env", "FLUIDNG_2FA_SANS_REDEMARRAGE=1", "dpkg", "-i", deb)
     pid3 = mailboxd_pid()
-    note("7 ZCSNG_2FA_SANS_REDEMARRAGE=1 : pas de relance", rc == 0 and pid3 == pid2,
+    note("7 FLUIDNG_2FA_SANS_REDEMARRAGE=1 : pas de relance", rc == 0 and pid3 == pid2,
          "code %d ; mailboxd %s" % (rc, "non relancé" if pid3 == pid2 else "RELANCÉ"))
-    kept = sudo("sh", "-c", "[ -n \"$(ls -A /var/lib/zcs-ng-2fa/ecartes 2>/dev/null)\" ]")[0] == 0
-    rc, out = sudo("dpkg", "--purge", "zcs-ng-2fa")
-    gone_conf = sudo("test", "-e", "/etc/zcs-ng-2fa")[0] != 0
+    kept = sudo("sh", "-c", "[ -n \"$(ls -A /var/lib/fluid-ng-2fa/ecartes 2>/dev/null)\" ]")[0] == 0
+    rc, out = sudo("dpkg", "--purge", "fluid-ng-2fa")
+    gone_conf = sudo("test", "-e", "/etc/fluid-ng-2fa")[0] != 0
     gone_jar = sudo("test", "-e", JAR)[0] != 0
     gone_link = readlink(LINK) is None
-    state = sudo("test", "-d", "/var/lib/zcs-ng-2fa/ecartes")[0] == 0
+    state = sudo("test", "-d", "/var/lib/fluid-ng-2fa/ecartes")[0] == 0
     note("7 dpkg --purge", rc == 0 and gone_conf and gone_jar and gone_link and state == kept and probe() == "non",
-         "code %d ; /etc/zcs-ng-2fa retiré : %s ; jar et lien retirés : %s ; écartés %s (%s avant) ; extension absente : %s" % (
+         "code %d ; /etc/fluid-ng-2fa retiré : %s ; jar et lien retirés : %s ; écartés %s (%s avant) ; extension absente : %s" % (
              rc, yes(gone_conf), yes(gone_jar and gone_link), "gardés" if state else "absents", "non vides" if kept else "vides",
              yes(probe() == "non")))
     rc, _ = sudo("dpkg", "-i", deb)
@@ -982,12 +982,12 @@ def p5():
 
 def app_ways(case):
     """The ways an application password signs in: IMAP, POP, the MTA's (named by zimbra_url's port), and EAS when
-    zcs-ng-eas is installed (else said). Without a readable zimbra_url, the case says HARNAIS."""
+    fluid-ng-eas is installed (else said). Without a readable zimbra_url, the case says HARNAIS."""
     ways = [("IMAP", imap_login), ("POP", pop_login), (str(mta_url()[0]), mta_login)]
-    if sh(["dpkg-query", "-W", "-f=${Status}", "zcs-ng-eas"])[1].startswith("install ok installed"):
+    if sh(["dpkg-query", "-W", "-f=${Status}", "fluid-ng-eas"])[1].startswith("install ok installed"):
         ways.append(("EAS", eas_login))
     else:
-        say("%s EAS : zcs-ng-eas n'est pas installé, sans objet" % case)
+        say("%s EAS : fluid-ng-eas n'est pas installé, sans objet" % case)
     return ways
 
 
@@ -1314,7 +1314,7 @@ def after_upgrade(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--vm-jetable", action="store_true", help="obligatoire : la VM est jetable")
-    ap.add_argument("--paquet", help="zcs-ng-2fa_<version>_all.deb (points 1 et 7)")
+    ap.add_argument("--paquet", help="fluid-ng-2fa_<version>_all.deb (points 1 et 7)")
     ap.add_argument("--temoin", help="jar sans correctif : le point 5 tourne d'abord avec lui")
     ap.add_argument("--points", default="1,2,3,5,6,7")
     ap.add_argument("--avant-maj", metavar="ETAT", help="enrôle un compte gardé pour une mise à jour ; ETAT reçoit ses secrets")
@@ -1334,7 +1334,7 @@ def main():
                 after_upgrade(args.apres_maj)
         finally:
             cleanup()
-        print("\nzcs-ng-2fa et mise à jour : %d OK, %d ÉCHEC" % (results.count(True), results.count(False)))
+        print("\nfluid-ng-2fa et mise à jour : %d OK, %d ÉCHEC" % (results.count(True), results.count(False)))
         return 0 if results and all(results) else 1
     points = set(args.points.split(","))
     if points & {"1", "7"} and not args.paquet:
@@ -1363,7 +1363,7 @@ def main():
             step8()
     finally:
         cleanup()
-    print("\nzcs-ng-2fa sur Zimbra réel : %d OK, %d ÉCHEC%s" % (results.count(True), results.count(False),
+    print("\nfluid-ng-2fa sur Zimbra réel : %d OK, %d ÉCHEC%s" % (results.count(True), results.count(False),
                                                             ", %d HARNAIS" % len(harnessed) if harnessed else ""))
     return 0 if results and all(results) and not harnessed else 1
 

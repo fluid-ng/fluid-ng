@@ -26,7 +26,7 @@ versions.def is shared by every recipe: a change of its blob alone is reported, 
 without that record (built before chaine.py wrote it) is accepted only with --sans-arbre <raison>, and one
 --arbre-ancien or more: those recipes, the reason, and git diff --stat from each old tree to the final one go into
 assemblage.json, for the check made by hand.
-Each package goes through the very checks of depot.py publier (name zimbra-* or zcs-ng-*, our revision
+Each package goes through the very checks of depot.py publier (name zimbra-*, fluid-ng-* or zcs-ng-*, our revision
 +zcsng<n> or -zcsng<n>, no epoch, amd64 or all, no mark of the other Ubuntu release): what would be refused
 there is refused here, and listed. What we build (--chaine, --pool, --archive) must carry this build's
 +zcsng<n>, n being sources/revision-zcsng; a package of paquets/ (--paquet) its own -zcsng<m>.
@@ -48,7 +48,7 @@ Writes into <sortie>, which must be new or empty: the .deb files under their can
 possible, else copied and checked; assemblage.json (inputs and their SHA-256, counts per origin, kept,
 duplicates, refused, excluded); sbom.json (CycloneDX: one component per package, with the components of
 its own SBOM when <paquet>.sbom.json lies next to it).
-The dependencies on zimbra-* and zcs-ng-* (Depends, Pre-Depends, Provides included) must be satisfied within
+The dependencies on zimbra-*, fluid-ng-* and zcs-ng-* (Depends, Pre-Depends, Provides included) must be satisfied within
 the set: those that are not are listed, and --exiger-dependances makes them fatal (the full set of a
 publication). Versions are compared as dpkg does.
 Exit code 0, or 1 if a package is refused (unless --tolerer-refus), two differ under the same name, or a recipe
@@ -75,7 +75,7 @@ sys.path.insert(1, os.path.join(HERE, "..", "paquets"))
 import chaine  # noqa: E402  (order: build-order read as the chain reads it)
 
 # Left out whatever the inputs. Putting one in or taking one out of this list is a decision, made in the code, not on
-# the command line. Empty since zcs-ng-2fa entered the v1 (decided 2026-11-12).
+# the command line. Empty since fluid-ng-2fa entered the v1 (decided 2026-11-12).
 EXCLUDED = {}
 # Recipes of build-order that legitimately build no package for a suite, with the reason. Never guessed: a recipe
 # is listed here by a decision, made in the code. For a listed recipe, its last build must have succeeded with no
@@ -89,7 +89,7 @@ NO_PACKAGE = {
 # listed here that build-order still names is refused: the list is no longer right. Never guessed: a recipe is listed
 # here by a decision, made in the code.
 RETIRED = {
-    **{r: "recettes 0058 : le correcteur sans httpd ni PHP (zcs-ng-spell)"
+    **{r: "recettes 0058 : le correcteur sans httpd ni PHP (fluid-ng-spell)"
        for r in ("thirdparty/apr", "thirdparty/apr-util", "thirdparty/httpd", "thirdparty/php", "zimbra/apache-base",
                  "zimbra/apache-components")},
     **{r: "recettes 0114 : plus de zimbra-dnscache, la résolution des noms est au système"
@@ -413,7 +413,7 @@ OURS = ("zimbra-", "zcs-ng-", "fluid-ng-")
 
 
 def unresolved(kept, controls):
-    """Dependencies on zimbra-* or zcs-ng-* that no package of the set satisfies (Depends, Pre-Depends). An
+    """Dependencies on zimbra-*, fluid-ng-* or zcs-ng-* that no package of the set satisfies (Depends, Pre-Depends). An
     alternative that names another package is left to Ubuntu."""
     have = {}
     for (name, version, arch), fields in controls.items():
@@ -609,7 +609,7 @@ def main():
     ap.add_argument("--exclure", action="append", default=[], help="un paquet de plus à laisser de côté")
     ap.add_argument("--tolerer-refus", action="store_true", help="code 0 même avec des paquets refusés")
     ap.add_argument("--exiger-dependances", action="store_true",
-                    help="code 1 si une dépendance zimbra-* ou zcs-ng-* n'est pas satisfaite dans l'ensemble")
+                    help="code 1 si une dépendance zimbra-*, fluid-ng-* ou zcs-ng-* n'est pas satisfaite dans l'ensemble")
     args = ap.parse_args()
     if not (bool(args.chaine) == bool(args.recettes) == bool(args.info)):
         ap.error("--chaine, --recettes et --info vont ensemble")

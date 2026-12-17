@@ -1,6 +1,6 @@
 #!/bin/bash
 # Essays of the nftables tables' new names (D.1, step S4 of the renaming): firewall_rules, office_firewall_rules and the
-# retirement of the old unit, file and table of zcs-ng-installer, the functions read from the script itself (all before its
+# retirement of the old unit, file and table of fluid-ng-installer, the functions read from the script itself (all before its
 # dispatch). What is checked:
 #  - the tables are fluid_ng and fluid_ng_maintenance (inet), the units fluid-ng-pare-feu and fluid-ng-maintenance;
 #  - the rules file declares and deletes the OLD table, then the new one, in the one file that nft loads in one transaction:
@@ -11,12 +11,12 @@
 #  - the retirement of the old unit, its file and its table happens only once the new table is loaded, or with « force ».
 # Any user, no network, nothing written outside a temporary directory:
 #   bash installeur/essais/nft-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/nft-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/nft-essai.sh        (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « nft-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 BASE=${BASE_REV:-d11e09f}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
@@ -26,7 +26,7 @@ fonctions() { # fonctions <installer> <out>: the text before the dispatch
     [ -n "$n" ] || return 1
     head -n $((n - 1)) "$1" > "$2"
 }
-fonctions "$INST" "$T/neuf.sh" || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+fonctions "$INST" "$T/neuf.sh" || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }
 nok() { nb=$((nb + 1)); ko=$((ko + 1)); echo "ÉCHEC $1"; }
@@ -62,8 +62,8 @@ for spec in "mail oui" "mail externe" "office non"; do
 done
 
 echo "== 3. aucune règle ne manque entre l'ancien et le nouveau"
-if git -C "$R" cat-file -e "$BASE:installeur/zcs-ng-installer" 2> /dev/null; then
-    git -C "$R" show "$BASE:installeur/zcs-ng-installer" > "$T/base-complet.sh"
+if git -C "$R" cat-file -e "$BASE:installeur/fluid-ng-installer" 2> /dev/null; then
+    git -C "$R" show "$BASE:installeur/fluid-ng-installer" > "$T/base-complet.sh"
     fonctions "$T/base-complet.sh" "$T/ancien.sh"
     for spec in "mail oui" "mail externe" "office non"; do
         set -- $spec

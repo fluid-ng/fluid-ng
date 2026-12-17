@@ -1,0 +1,150 @@
+---
+# The role was called zcs_ng, its variables zcs_ng_*: the renamed role does not read them. A half-renamed inventory would
+# fall back on the defaults without a word, so any of them is refused, and named.
+- name: No variable of the former name zcs_ng_*
+  vars:
+    fluid_ng__former_names: "{{ query('ansible.builtin.varnames', '^zcs_ng_') | sort }}"
+  ansible.builtin.assert:
+    that:
+      - fluid_ng__former_names | length == 0
+    fail_msg: >-
+      {{ fluid_ng__former_names | join(', ') }}: the role is called fluid_ng and its variables fluid_ng_*; rename
+      them (zcs_ng_ becomes fluid_ng_), the former names are not read, and the inventory group zcs_ng becomes fluid_ng
+    quiet: true
+
+# What the installer could not read as meant: it reads its answers line by line, and "#" starts a comment there.
+- name: 'Answers file values with no line break, "#" or double quote'
+  ansible.builtin.assert:
+    that:
+      - item.value is not search('[\r\n#"]')
+    fail_msg: "{{ item.key }}: no line break, no \"#\", no double quote (fluid-ng-installer reads its file line by line)"
+    quiet: true
+  loop: "{{ fluid_ng__answers | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: List items without spaces
+  ansible.builtin.assert:
+    that:
+      - item is match('^[^\s#"]+$')
+    fail_msg: "\"{{ item }}\": an item of fluid_ng_modules, fluid_ng_trusted_proxies or fluid_ng_admin_networks, without spaces"
+    quiet: true
+  loop: "{{ fluid_ng_modules + fluid_ng_trusted_proxies + fluid_ng_admin_networks }}"
+
+- name: Test key with our repository only
+  ansible.builtin.assert:
+    that:
+      - fluid_ng_apt_repository in ['fluid-ng', 'zcs-ng']
+    fail_msg: "fluid_ng_apt_key (APT_KEY, tests only): with fluid_ng_apt_repository: fluid-ng (or zcs-ng, its former name), the key of our repository"
+    quiet: true
+  when: fluid_ng_apt_key | length > 0
+
+# OnlyOffice: what the installer's office_answers and office_problems refuse, refused before anything is written or
+# installed (the packages of fluid_ng_modules come before configure, fluid-ng-office-ds with them). The keywords are
+# compared in English, whatever language the inventory wrote them in (fluid_ng__office, fluid_ng__convert).
+- name: OnlyOffice, OFFICE_URL and OFFICE_CA with fluid_ng_office remote only
+  ansible.builtin.assert:
+    that:
+      - fluid_ng_office_url | length == 0
+      - fluid_ng_office_ca | length == 0
+    fail_msg: >-
+      fluid_ng_office_url and fluid_ng_office_ca go with fluid_ng_office: remote, not with fluid_ng_office:
+      {{ fluid_ng_office or '(empty)' }} (the installer refuses OFFICE_URL and OFFICE_CA without OFFICE=remote)
+    quiet: true
+  when: fluid_ng__office != 'remote'
+
+- name: OnlyOffice, the address of the office machine's relay
+  ansible.builtin.assert:
+    that:
+      - fluid_ng_office_url is match('^https://[A-Za-z0-9][A-Za-z0-9.-]{0,252}(:[0-9]{1,5})?/?$')
+    fail_msg: >-
+      fluid_ng_office_url: https://<office machine>[:port]/, the name as the installer takes it (letters, digits,
+      dots, hyphens), not "{{ fluid_ng_office_url }}"
+    quiet: true
+  when: fluid_ng__office == 'remote'
+
+- name: OnlyOffice, the relay's certificate
+  ansible.builtin.assert:
+    that:
+      - >-
+        fluid_ng__office_ca in ['', 'system']
+        or (fluid_ng_office_ca is match('^/[A-Za-z0-9._/-]+$') and '..' not in fluid_ng_office_ca)
+    fail_msg: >-
+      fluid_ng_office_ca: an absolute path on the server, empty (the installer's default,
+      /root/fluid-ng-installer/office-ca.pem) or system (the system's authorities), not "{{ fluid_ng_office_ca }}"
+    quiet: true
+  when: fluid_ng__office == 'remote'
+
+- name: OnlyOffice, the modules that go with it
+  vars:
+    fluid_ng__office_modules: "{{ ['fluid-ng-office', 'fluid-ng-office-ds'] | select('in', fluid_ng__modules_norm) | list }}"
+    fluid_ng__office_wanted:
+      "": []
+      local: [fluid-ng-office, fluid-ng-office-ds]
+      remote: [fluid-ng-office]
+  ansible.builtin.assert:
+    that:
+      - fluid_ng__office_modules == fluid_ng__office_wanted[fluid_ng__office]
+      - fluid_ng_office | length == 0 or ('fluid-ng-convert' in fluid_ng__modules_norm and fluid_ng__convert != 'no')
+      - fluid_ng_office | length == 0 or 'fluid-ng-front' in fluid_ng__modules_norm
+    fail_msg: >-
+      fluid_ng_office: {{ fluid_ng_office or '(empty)' }} needs, in fluid_ng_modules,
+      {{ (fluid_ng__office_wanted[fluid_ng__office] | join(' and ') or 'neither fluid-ng-office nor fluid-ng-office-ds')
+         ~ (', and fluid-ng-convert (fluid_ng_convert not no) and fluid-ng-front' if fluid_ng_office | length > 0 else '') }}.
+      fluid_ng_modules: {{ fluid_ng_modules | join(' ') or '(empty)' }}
+    quiet: true
+
+- name: Domain and server name
+  ansible.builtin.assert:
+    that:
+      - fluid_ng_domain | length > 0
+      - fluid_ng_hostname | length > 0
+    fail_msg: fluid_ng_domain and fluid_ng_hostname are required
+    quiet: true
+
+- name: Archive hash, when given
+  ansible.builtin.assert:
+    that:
+      - fluid_ng_archive_sha256 is match('^[0-9a-f]{64}$')
+    fail_msg: "fluid_ng_archive_sha256: 64 lowercase hexadecimal digits, the line of archives.sha256"
+    quiet: true
+  when: fluid_ng_archive_sha256 | length > 0
+
+- name: A single source for the archive
+  ansible.builtin.assert:
+    that:
+      - fluid_ng_archive_url | length == 0 or fluid_ng_archive_local | length == 0
+    fail_msg: fluid_ng_archive_url or fluid_ng_archive_local, not both
+    quiet: true
+
+- name: Module packages given as files
+  ansible.builtin.assert:
+    that:
+      - item.sha256 is match('^[0-9a-f]{64}$')
+      - (item.src | basename).split('_')[0] | regex_replace('^zcs-ng-', 'fluid-ng-') in fluid_ng__modules_norm
+    fail_msg: >-
+      {{ item.src | basename }}: a lowercase SHA-256 hash, and a package that fluid_ng_modules names (otherwise
+      configure would not check it again after an upgrade)
+    quiet: true
+  loop: "{{ fluid_ng_module_files }}"
+  loop_control:
+    label: "{{ item.src | basename }}"
+
+# The password goes into Zimbra's answers file, which install.sh reads with the shell and zmsetup hands to a
+# command between quotes: no character that either would take for its own. The check runs under no_log; only its
+# outcome is shown.
+- name: Administrator password, characters
+  ansible.builtin.set_fact:
+    fluid_ng__password_ok: >-
+      {{ fluid_ng_admin_password is match('^[A-Za-z0-9._,:@%+=~^/!?*-]{12,128}$')
+         and fluid_ng_admin_password == fluid_ng_admin_password | trim }}
+  no_log: true
+  when: fluid_ng_admin_password is defined
+
+- name: Administrator password, valid
+  ansible.builtin.assert:
+    that:
+      - fluid_ng__password_ok | bool
+    fail_msg: "fluid_ng_admin_password: 12 to 128 characters, among letters, digits and ._,:@%+=~^/!?*-"
+    quiet: true
+  when: fluid_ng_admin_password is defined

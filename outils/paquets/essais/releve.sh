@@ -19,7 +19,7 @@ printf '#!/bin/sh\necho UBUNTU22_64\n' > "$R/zimbra-package-stub/bin/get_plat_ta
 # alpha: one name only on Ubuntu 22.04 and 24.04, as the recipes' UBUNTU.def and $(BUILD_PLATFORM) give them.
 cat > "$P/thirdparty/alpha/Makefile" <<'EOF'
 include ../../package.def
-extra = $(if $(filter UBUNTU22_64 UBUNTU24_64,$(BUILD_PLATFORM)),zcsng-essai-absent-a)$(if $(filter RHEL9_64,$(BUILD_PLATFORM)),zcsng-essai-rhel)
+extra = $(if $(filter UBUNTU22_64 UBUNTU24_64,$(BUILD_PLATFORM)),fluidng-essai-absent-a)$(if $(filter RHEL9_64,$(BUILD_PLATFORM)),fluidng-essai-rhel)
 build: pkgadd
 	echo construit
 pkgadd:
@@ -28,10 +28,10 @@ pkgadd:
 EOF
 # beta: no install of its own; its control declares, in the source paragraph only.
 printf 'build:\n\techo construit\n' > "$P/thirdparty/beta/Makefile"
-printf 'Source: zimbra-beta\nBuild-Depends: make, zimbra-base, awk | zcsng-essai-absent-c\nBuild-Depends-Indep: zcsng-essai-absent-b (>= 1.0) [amd64],\n perl\n  \nPackage: zimbra-beta\nBuild-Depends-Arch: zcsng-essai-binaire\n' \
+printf 'Source: zimbra-beta\nBuild-Depends: make, zimbra-base, awk | fluidng-essai-absent-c\nBuild-Depends-Indep: fluidng-essai-absent-b (>= 1.0) [amd64],\n perl\n  \nPackage: zimbra-beta\nBuild-Depends-Arch: fluidng-essai-binaire\n' \
   > "$P/thirdparty/beta/zimbra-beta/debian/control"
-printf 'build:\n\t$(PKG_EXTRACT) zcsng-essai-rhel6\n' > "$P/thirdparty/rhel/Makefile"
-printf 'ARG DEPENDANCES="make perl \\\n zcsng-essai-inutile"\nARG EN_COURS="zcsng-essai-absent-a"\nARG EXECUTION="zcsng-essai-execution"\n' \
+printf 'build:\n\t$(PKG_EXTRACT) fluidng-essai-rhel6\n' > "$P/thirdparty/rhel/Makefile"
+printf 'ARG DEPENDANCES="make perl \\\n fluidng-essai-inutile"\nARG EN_COURS="fluidng-essai-absent-a"\nARG EXECUTION="fluidng-essai-execution"\n' \
   > "$T/Containerfile"
 python3 -I "$Z/outils/paquets/releve.py" --image "$IMAGE" --recettes "$R" --containerfile "$T/Containerfile" \
   --rapport "$T/releve.json" > "$T/sortie.txt" 2>&1
@@ -50,15 +50,15 @@ def check(label, cond):
 check("deux recettes (chaine.order), la section RHEL6 écartée", r["nombre"] == 2 and sorted(lines) == ["thirdparty/alpha", "thirdparty/beta"])
 a, b = lines["thirdparty/alpha"], lines["thirdparty/beta"]
 check("alpha : make -n, variable de plateforme, ligne continuée, préfixe @",
-      a["pkg_extract"] == ["make", "zcsng-essai-absent-a"] and a["zimbra_pkg_extract"] == ["zimbra-perl-base"])
+      a["pkg_extract"] == ["fluidng-essai-absent-a", "make"] and a["zimbra_pkg_extract"] == ["zimbra-perl-base"])
 check("alpha : manque ce que l'image n'a pas, même listé dans EN_COURS",
-      a["manquants"] == [{"nom": "zcsng-essai-absent-a", "source": "PKG_EXTRACT"}])
+      a["manquants"] == [{"nom": "fluidng-essai-absent-a", "source": "PKG_EXTRACT"}])
 check("beta : paragraphe source seul, Build-Depends-Indep sur deux lignes, zimbra-* écartés",
-      b["build_depends"] == ["awk | zcsng-essai-absent-c", "make", "perl", "zcsng-essai-absent-b"])
-check("beta : une alternative fournie (awk, par mawk) suffit ; manque zcsng-essai-absent-b",
-      b["manquants"] == [{"nom": "zcsng-essai-absent-b", "source": "Build-Depends-Indep"}])
-check("à ajouter : les deux, rien de plus", r["a_ajouter"] == ["zcsng-essai-absent-a", "zcsng-essai-absent-b"])
-check("demandé par aucune recette : zcsng-essai-inutile (EXECUTION n'est pas relevé)", r["inutiles"] == ["zcsng-essai-inutile"])
+      b["build_depends"] == ["awk | fluidng-essai-absent-c", "fluidng-essai-absent-b", "make", "perl"])
+check("beta : une alternative fournie (awk, par mawk) suffit ; manque fluidng-essai-absent-b",
+      b["manquants"] == [{"nom": "fluidng-essai-absent-b", "source": "Build-Depends-Indep"}])
+check("à ajouter : les deux, rien de plus", r["a_ajouter"] == ["fluidng-essai-absent-a", "fluidng-essai-absent-b"])
+check("demandé par aucune recette : fluidng-essai-inutile (EXECUTION n'est pas relevé)", r["inutiles"] == ["fluidng-essai-inutile"])
 check("sortie : une ligne par recette à qui l'image manque", "2 recette(s) à qui l'image manque" in out)
 sys.exit(0 if ok else 1)
 EOF

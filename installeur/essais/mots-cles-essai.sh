@@ -1,22 +1,22 @@
 #!/bin/bash
-# Essays of the answers-file keywords of zcs-ng-installer: FIREWALL, HSTS, SPELL, CONVERT, OFFICE, APT_REPOSITORY
+# Essays of the answers-file keywords of fluid-ng-installer: FIREWALL, HSTS, SPELL, CONVERT, OFFICE, APT_REPOSITORY
 # and ROLE are kept in English inside (yes|no|external, auto, local|remote, fluid-ng|zimbra-mirror|no, all|office), and
 # both languages are read: oui, non, externe, distant, miroir-zimbra, tout. For each one: the English form, the French form,
 # a word that neither language knows (refused, the variable named), and the default where there is one.
 # The functions are read from the script itself (all before its dispatch). Any user, no network, nothing written outside a
 # temporary directory. On the build machine, not on the Mac:
 #   bash installeur/essais/mots-cles-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/mots-cles-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/mots-cles-essai.sh        (the red run, on the base)
 # One line per check, "ok ..." or "FAIL ...", then "mots-cles-essai: N ok, M FAIL"; code 0 only without FAIL.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "FAIL $INST missing"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "FAIL the dispatch of zcs-ng-installer is not found"; exit 1; }
+[ -n "$n" ] || { echo "FAIL the dispatch of fluid-ng-installer is not found"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/functions.sh"
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }

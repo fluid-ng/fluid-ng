@@ -1,9 +1,0 @@
----
-- name: Installer, of the same commit as the role
-  ansible.builtin.copy:
-    src: "{{ zcs_ng_installer_src }}"
-    dest: "{{ zcs_ng_installer_path }}"
-    owner: root
-    group: root
-    mode: "0700"
-  when: not (zcs_ng_archive_folder | bool)

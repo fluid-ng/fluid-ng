@@ -7,7 +7,7 @@
 # The old installer is a file, INST_OLD, or the GA 141's tag in the git clone around this script (ga141). Without either,
 # the essay says so and ends 0 (a build machine has no clone: send the file).
 # Any user, no network, nothing written outside a temporary directory. On the build machine, not on the Mac:
-#   INST_OLD=<the GA 141's zcs-ng-installer> bash installeur/essais/ancien-installeur-essai.sh
+#   INST_OLD=<the GA 141's fluid-ng-installer> bash installeur/essais/ancien-installeur-essai.sh
 # One line per check, "ok ..." or "FAIL ...", then "ancien-installeur-essai: N ok, M FAIL"; code 0 only without FAIL.
 set -u
 umask 077
@@ -16,7 +16,7 @@ T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 OLD=${INST_OLD:-}
 if [ -z "$OLD" ] && git -C "$R" rev-parse --verify -q ga141 > /dev/null 2>&1; then
-    git -C "$R" show ga141:installeur/zcs-ng-installer > "$T/old-installer" && OLD=$T/old-installer
+    git -C "$R" show ga141:installeur/fluid-ng-installer > "$T/old-installer" && OLD=$T/old-installer
 fi
 [ -n "$OLD" ] && [ -f "$OLD" ] || { echo "SKIP no installer of the GA 141 (INST_OLD, or the tag ga141 in a git clone)"; echo "ancien-installeur-essai: 0 ok, 0 FAIL"; exit 0; }
 nb=0; ko=0

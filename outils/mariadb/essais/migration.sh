@@ -5,13 +5,13 @@
 # directory (zm-db-conf's schema, eight mailboxes, accented text), our mysql.server, mysqladmin, mysql and zminiutil,
 # then check, before, after, abandon and cleanup of outils/mariadb/migration-11.4.sh. Between before and after, the
 # 11.4 packages by dpkg, then zmupgrade's startSql and doMysqlUpgrade, taken as they are from zm-build. Around them,
-# the installer's check of the mark (zcs-ng-installer, extracted as it is): refused without a mark, passed with one,
+# the installer's check of the mark (fluid-ng-installer, extracted as it is): refused without a mark, passed with one,
 # refused once the data directory has changed since, no longer asked for after the migration.
 # <paquets 10.1>: zimbra-mariadb and zimbra-mariadb-lib 10.1.25, zimbra-base, zimbra-openssl-lib,
 # zimbra-tcmalloc-lib (and libaio1 if the image lacks it). <paquets 11.4>: zimbra-mariadb and zimbra-mariadb-lib,
 # with zimbra-openssl-lib of the same GA and libpcre2-posix3 if the image lacks them; without them, everything up to
 # upgrade only. Trees, with our series applied (sources/<repo>/<version>):
-# ZM_CORE_UTILS, ZM_BUILD, ZM_DB_CONF. INSTALLEUR: zcs-ng-installer (installeur/ of this repository by default).
+# ZM_CORE_UTILS, ZM_BUILD, ZM_DB_CONF. INSTALLEUR: fluid-ng-installer (installeur/ of this repository by default).
 # MOTEUR: container (macOS, by default when present) or podman. IMAGE: zcsng-build:jammy-amd64 by default.
 set -uo pipefail
 [ $# -ge 2 ] && [ $# -le 3 ] || { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 2; }
@@ -21,7 +21,7 @@ D10=$(cd "$2" && pwd) || exit 2
 D11=${3:-}; [ -z "$D11" ] || D11=$(cd "$D11" && pwd) || exit 2
 MOTEUR=${MOTEUR:-$(command -v container > /dev/null && echo container || echo podman)}
 IMAGE=${IMAGE:-zcsng-build:jammy-amd64}
-INSTALLEUR=${INSTALLEUR:-$R/installeur/zcs-ng-installer}
+INSTALLEUR=${INSTALLEUR:-$R/installeur/fluid-ng-installer}
 for v in ZM_CORE_UTILS ZM_BUILD ZM_DB_CONF; do [ -d "${!v:-}" ] || { echo "$v : l'arbre manque"; exit 2; }; done
 CU=$ZM_CORE_UTILS/src; [ -d "$CU/bin" ] || CU=$ZM_CORE_UTILS
 U=$ZM_BUILD/rpmconf/Upgrade/zmupgrade.pm; S=$ZM_BUILD/rpmconf/Install/zmsetup.pl

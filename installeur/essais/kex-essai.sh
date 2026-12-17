@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the TLS settings of the GA 131 (profile 1): kex_settings and kex_attr of zcs-ng-installer, on
+# Essays of the TLS settings of the GA 131 (profile 1): kex_settings and kex_attr of fluid-ng-installer, on
 # fakes (zmprov, zmlocalconfig, zmmtactl, postconf), the functions read from the script itself (all before its
 # dispatch). The fakes keep their state in files of a temporary directory. What is checked:
 #  - a configure on the defaults of Zimbra sets the six attributes, lays the seven marks (GA 133: the Postfix exclusions have a second mark), owes the proxy a rewrite,
@@ -11,17 +11,17 @@
 #  - no Postfix: nothing fails.
 # Any user, no network, nothing written outside a temporary directory:
 #   bash installeur/essais/kex-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/kex-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/kex-essai.sh        (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « kex-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }

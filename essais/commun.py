@@ -1,4 +1,4 @@
-"""Shared pieces of the zcs-ng test suites: registry, results, TLS, HTTP and SOAP.
+"""Shared pieces of the fluid-ng test suites: registry, results, TLS, HTTP and SOAP.
 
 Standard library only: the suites run on a freshly installed server and on any machine next to
 it, with nothing to install. Nothing secret is ever printed: passwords are drawn here, travel by

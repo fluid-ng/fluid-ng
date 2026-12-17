@@ -22,7 +22,7 @@
 # Needs bash and python3. Code 0 only without ÉCHEC.
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${CONFIGURE_GEN_INSTALLER:-$R/installeur/zcs-ng-installer}
+INST=${CONFIGURE_GEN_INSTALLER:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 command -v python3 >/dev/null || { echo "ÉCHEC python3 absent"; exit 1; }
 python3 -I - "$INST" "${1:-}" <<'EOF'

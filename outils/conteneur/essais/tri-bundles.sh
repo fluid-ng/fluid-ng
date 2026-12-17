@@ -16,17 +16,17 @@
 #     before, sorted byte by byte, and the same Depends entries, those of the template first and in the same order;
 #     the other control fields, the maintainer scripts and data.tar are those of before.
 #
-#   <run> --rm --tmpfs /banc -v <zcs-ng>:<zcs-ng>:ro -v <repos>:<repos>:ro -v <out>:<out> <build image> \
-#     bash <zcs-ng>/outils/conteneur/essais/tri-bundles.sh <repos> <out>
+#   <run> --rm --tmpfs /banc -v <fluid-ng>:<fluid-ng>:ro -v <repos>:<repos>:ro -v <out>:<out> <build image> \
+#     bash <fluid-ng>/outils/conteneur/essais/tri-bundles.sh <repos> <out>
 #
 # <repos>: a directory with zm-build (a git repository, bare or not, zm-build or zm-build.git) holding its base-commit.
 # <out>: outputs (the .deb, md5sums and control of each case). BANC_TMPFS: the tmpfs (default /banc). One line per
 # check, « ok … » or « ÉCHEC … », then « tri-bundles : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 REPOS=${1:?dépôts}; OUT=${2:?sortie}
-HERE=$(cd "$(dirname "$0")" && pwd); ZCSNG=$(cd "$HERE/../../.." && pwd)
+HERE=$(cd "$(dirname "$0")" && pwd); FLUIDNG=$(cd "$HERE/../../.." && pwd)
 T=${BANC_TMPFS:-/banc}
-D=$ZCSNG/sources/zm-build/10.1.21
+D=$FLUIDNG/sources/zm-build/10.1.21
 BUNDLES="core dnscache imapd ldap mta proxy snmp store"
 SDE=1794421126
 ok=0; ko=0

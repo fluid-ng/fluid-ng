@@ -2,7 +2,7 @@
 # Inside a throwaway jammy container, as root (started by outils/zm-build/essais/selection-purge.sh): install.sh's
 # purge of the old spell checker (removeUnsupportedPackagesIfInstalled), with empty packages that dpkg installs for
 # real.
-#   1. today's server: zimbra-spell-components 2.0.24 without httpd nor PHP, and zcs-ng-spell that depends on it. It
+#   1. today's server: zimbra-spell-components 2.0.24 without httpd nor PHP, and fluid-ng-spell that depends on it. It
 #      must stay installed, and not be selected for purge;
 #   2. upstream's server: zimbra-spell-components 2.0.23 holds zimbra-httpd and zimbra-php. Everything is purged;
 #   3. a package of the list that another installed package still depends on: dpkg refuses the purge, and the
@@ -35,11 +35,11 @@ etat() { dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null | tr -d ' '; }
 # Installed packages that dpkg has selected for removal: a purge it refused leaves this.
 a_retirer() { dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 2>/dev/null | awk '$1 ~ /^[pr]i/ { print $2 }' | paste -sd' ' -; }
 
-echo "--- 1. zimbra-spell-components 2.0.24, sans httpd ni PHP, et zcs-ng-spell qui en dépend"
+echo "--- 1. zimbra-spell-components 2.0.24, sans httpd ni PHP, et fluid-ng-spell qui en dépend"
 paquet zimbra-httpd 2.4.62-1zimbra8.7b1.22.04
 paquet zimbra-php 8.3.36-1zimbra8.7b1.22.04
 paquet zimbra-spell-components 2.0.24-1zimbra8.8b1.22.04+zcsng1
-paquet zcs-ng-spell 0.1.0-zcsng4 'zimbra-spell-components (>= 2.0.24)'
+paquet fluid-ng-spell 0.1.0-zcsng4 'zimbra-spell-components (>= 2.0.24)'
 paquet zimbra-spell 10.1.21.GA.6.UBUNTU22.64+zcsng1 'zimbra-spell-components, zimbra-httpd, zimbra-php'
 removeUnsupportedPackagesIfInstalled > "$OUT/cas1.txt" 2>&1
 for p in zimbra-spell zimbra-httpd zimbra-php; do
@@ -47,13 +47,13 @@ for p in zimbra-spell zimbra-httpd zimbra-php; do
 done
 [ "$(etat zimbra-spell-components)" = ii ] && ok "zimbra-spell-components gardé, en ii" \
   || ko "zimbra-spell-components : état $(etat zimbra-spell-components), attendu ii"
-[ "$(etat zcs-ng-spell)" = ii ] && ok "zcs-ng-spell en ii" || ko "zcs-ng-spell : état $(etat zcs-ng-spell)"
+[ "$(etat fluid-ng-spell)" = ii ] && ok "fluid-ng-spell en ii" || ko "fluid-ng-spell : état $(etat fluid-ng-spell)"
 r=$(a_retirer); [ -z "$r" ] && ok "aucun paquet installé marqué à retirer" || ko "marqués à retirer : $r"
 grep -q 'zimbra-spell-components FOUND, kept' "$OUT/cas1.txt" && ok "install.sh le dit : kept" \
   || ko "pas de ligne « kept » : $(grep -A3 'Remove zimbra-spell-components' "$OUT/cas1.txt" | tr '\n' ' ')"
 
 echo "--- 2. zimbra-spell-components 2.0.23 de l'amont, qui tient httpd et PHP"
-dpkg --purge zcs-ng-spell zimbra-spell-components >> "$OUT/dpkg.log" 2>&1
+dpkg --purge fluid-ng-spell zimbra-spell-components >> "$OUT/dpkg.log" 2>&1
 paquet zimbra-httpd 2.4.62-1zimbra8.7b1.22.04
 paquet zimbra-php 8.3.36-1zimbra8.7b1.22.04
 paquet zimbra-spell-components 2.0.23-1zimbra8.8b1.22.04 'zimbra-httpd, zimbra-php'

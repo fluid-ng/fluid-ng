@@ -1,5 +1,5 @@
 #!/bin/bash
-# The route services of zcs-ng-installer full-upgrade (docs/installeur.md, 'The services route'), on fakes: the choice
+# The route services of fluid-ng-installer full-upgrade (docs/installeur.md, 'The services route'), on fakes: the choice
 # of step 0, line by line of its conditions; the refusals, one a check of the .deb of apt's cache among them; S1 to S5
 # and the return; a launch cut in its unit, and the closure of its trace by the next one, or by the end of the route
 # complète; configure-gen, written by configure, install and upgrade, never after a failure.
@@ -19,7 +19,7 @@
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=$R/installeur/zcs-ng-installer
+INST=$R/installeur/fluid-ng-installer
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 for c in flock dpkg-deb dpkg tar; do command -v $c > /dev/null || { echo "ÉCHEC $c absent"; exit 1; }; done
 REAL_DPKG=$(command -v dpkg); REAL_DF=$(command -v df)
@@ -27,7 +27,7 @@ T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 export ESSAI_T=$T
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 W=$T/w; B=$T/bin; S=$T/etat-installeur; D=$T/debs
 FAUX=$B/faux-installeur; MIG=$B/fausse-migration; CONF=$T/zcs-ng.conf
@@ -736,7 +736,7 @@ rm -f "$T/autre.tgz"; sha256sum "$T/archive.tgz" | cut -d' ' -f1 > "$T/archive.s
 # The end of the route complète (from step 5, the report alone), with the trace of a launch cut before.
 unit5() {
     local u=$S/full-upgrade/20261128-999999
-    mkdir -p "$u" "$S/maj"; echo 5 > "$u/depart"; echo zcs-ng-full-upgrade-essai > "$u/unite"
+    mkdir -p "$u" "$S/maj"; echo 5 > "$u/depart"; echo fluid-ng-full-upgrade-essai > "$u/unite"
     printf '%s\n' ETAT=fait FERME=hier "DIR=$S/maj/p1" > "$S/maj/etat"
     FLUIDNG_FULL_UPGRADE_DIR=$u bash -c '. "$1/fonctions.sh"; . "$1/reglages.sh"; full_upgrade_unit' "$FAUX" "$T" > "$T/out" 2>&1
     RC=$?; U5=$u

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Essays of the system's change of series (do-release-upgrade 22.04 to 24.04): prepare_release_upgrade,
-# release_holds_lift, release_lift_decide and held_check of zcs-ng-installer, the functions read from the script itself (all
+# release_holds_lift, release_lift_decide and held_check of fluid-ng-installer, the functions read from the script itself (all
 # before its dispatch), with fakes of dpkg-query, apt-mark, the free room and the system's series. What is checked:
 #  - prepare-release-upgrade holds every zimbra-*, fluid-ng-* and zcs-ng-* installed, keeps the list, leaves a hold of
 #    someone else as it is and says so; refuses a server whose series is not the system's, a series with no step, and a disk
@@ -13,17 +13,17 @@
 #    rehearsal on the copy of a server (docs/installeur.md, 'The system upgrade').
 # Any user, no network, nothing written outside a temporary directory:
 #   bash installeur/essais/release-upgrade-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/release-upgrade-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/release-upgrade-essai.sh        (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « release-upgrade-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }

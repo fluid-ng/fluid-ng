@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Repacks a Zimbra archive with the installer at its top (GA 150a).
 
-Usage: python3 -I outils/conteneur/reemballer.py <archive zcs-10.1.21_GA_<n>.UBUNTU<22|24>_64.<date>.tgz> <name> <output directory>
+Usage: python3 -I outils/conteneur/reemballer.py <archive zcs-10.1.21_GA_<n>.UBUNTU<22|24>_64.<date>.tgz> <name> <output directory> [<tree>]
+       <tree> is the tree the installer, the example of settings and the MariaDB migration are taken from: the public one (default: this one).
        <name> is fluid-ng-ga150a-ubuntu<22|24>-amd64: the archive's folder and the file <name>.tgz.
 
 The folder is the archive's own content (install.sh, packages/, util/…), unchanged, renamed to <name>, with at its top:
-  zcs-ng-installer        the installer (installeur/zcs-ng-installer), 0755
+  fluid-ng-installer        the installer (installeur/fluid-ng-installer), 0755
   fluid-ng.conf.example   the example of settings
   FLUID-NG-README.txt     the first commands (the archive has a README.txt of its own)
+  outils/mariadb/         migration-11.4.sh and mdb-commun.sh, which full-upgrade runs (beside the installer, as in the tree)
   FLUID_NG_ARCHIVE        the name of the archive it was made from (its GA number is read there)
   MANIFEST.sha256         the SHA-256 of every other file of the folder, in the order of the tar: the installer checks it
-Same inputs, same bytes: members in the archive's order then ours in a fixed order, owners 0:0, dates of the archive's
+Same inputs, same bytes: members in the archive's order then ours in a fixed order, owners 0:0, no write bit for the group nor
+the others (the installer, run as root, refuses a folder that someone else could change), dates of the archive's
 members kept and SOURCE_DATE_EPOCH (mandatory) for ours, gzip without name nor date.
 """
 import gzip
@@ -27,19 +30,20 @@ README = """Fluid-NG, GA 150a: Zimbra 10.1.21 with its installer.
 
 You are in the extracted archive. Everything is done as root, on one server.
 
-  cp fluid-ng.conf.example /root/zcs-ng.conf      # then fill it in: HOSTNAME, DOMAIN, FIREWALL
-  ./zcs-ng-installer check   /root/zcs-ng.conf    # changes nothing
-  ./zcs-ng-installer install /root/zcs-ng.conf    # 25 to 30 minutes
+  ./fluid-ng-installer init                         # three questions: the server's name, the mail domain, the firewall
+  ./fluid-ng-installer check                        # changes nothing
+  ./fluid-ng-installer install                      # 25 to 30 minutes
 
 The installer reads this folder: there is no archive to name and no sum to give. Keep the folder where apt can read it
-(under /var/tmp or /opt, not under /root). The reference: docs/installeur.md of https://github.com/fluid-ng/fluid-ng.
+(under /opt, not under /root nor /var/tmp). The reference: docs/installeur.md of https://github.com/fluid-ng/fluid-ng.
 """
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         raise SystemExit(__doc__)
     src, name, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+    root = Path(sys.argv[4]).resolve() if len(sys.argv) == 5 else ROOT
     if "SOURCE_DATE_EPOCH" not in os.environ:
         raise SystemExit("SOURCE_DATE_EPOCH is mandatory (the date of the files we add)")
     sde = int(os.environ["SOURCE_DATE_EPOCH"])
@@ -62,6 +66,7 @@ def main():
                 m.linkname = name + "/" + m.linkname.split("/", 1)[1]
             m.uid = m.gid = 0
             m.uname = m.gname = ""
+            m.mode &= ~0o022  # no write for the group nor the others: the installer refuses such a folder (run as root)
             if m.isfile():
                 data = old.extractfile(m).read()
                 manifest.append((hashlib.sha256(data).hexdigest(), m.name[len(name) + 1:]))
@@ -71,15 +76,26 @@ def main():
         if top is None:
             raise SystemExit("empty archive")
         added = [
-            ("zcs-ng-installer", (ROOT / "installeur" / "zcs-ng-installer").read_bytes(), 0o755),
-            ("fluid-ng.conf.example", (ROOT / "installeur" / "fluid-ng.conf.example").read_bytes(), 0o644),
+            ("fluid-ng-installer", (root / "installeur" / "fluid-ng-installer").read_bytes(), 0o755),
+            ("fluid-ng.conf.example", (root / "installeur" / "fluid-ng.conf.example").read_bytes(), 0o644),
+            ("outils/mariadb/migration-11.4.sh", (root / "outils" / "mariadb" / "migration-11.4.sh").read_bytes(), 0o755),
+            ("outils/mariadb/mdb-commun.sh", (root / "outils" / "mariadb" / "mdb-commun.sh").read_bytes(), 0o644),
             ("FLUID-NG-README.txt", README.encode(), 0o644),
             ("FLUID_NG_ARCHIVE", (src.name + "\n").encode(), 0o644),
         ]
         taken = {rel for _, rel in manifest}
+        made = set()
         for rel, data, mode in added:
             if rel in taken:
                 raise SystemExit(f"{rel}: already in the archive, not replaced")
+            parent = ""
+            for part in rel.split("/")[:-1]:  # the directories above, explicit and 0755 (an implicit one would take the umask)
+                parent = parent + "/" + part if parent else part
+                if parent not in made:
+                    made.add(parent)
+                    d = tarfile.TarInfo(f"{name}/{parent}")
+                    d.type, d.mode, d.mtime = tarfile.DIRTYPE, 0o755, sde
+                    new.addfile(d)
             info = tarfile.TarInfo(f"{name}/{rel}")
             info.size, info.mode, info.mtime = len(data), mode, sde
             new.addfile(info, io.BytesIO(data))

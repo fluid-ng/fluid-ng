@@ -73,7 +73,7 @@ def listing(org):
     repos, refused, page = [], [], 1
     while True:
         req = urllib.request.Request(API % (org, page), headers={"Accept": "application/vnd.github+json",
-                                                               "User-Agent": "zcs-ng-miroir"})
+                                                               "User-Agent": "fluid-ng-miroir"})
         with urllib.request.urlopen(req, timeout=60) as r:
             batch = json.load(r)
         if not batch:

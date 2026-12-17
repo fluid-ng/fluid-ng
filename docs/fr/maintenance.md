@@ -1,6 +1,6 @@
-# Maintenance de zcs-ng : correctifs de sécurité et montées de version
+# Maintenance de Fluid-NG : correctifs de sécurité et montées de version
 
-Document de conception, 2026-11-05. Il décrit comment zcs-ng suit l'amont et publie ses
+Document de conception, 2026-11-05. Il décrit comment Fluid-NG suit l'amont et publie ses
 correctifs. Le déploiement sur un parc donné relève de son exploitant et n'est pas décrit ici.
 
 ## Décisions
@@ -44,7 +44,7 @@ version publiée depuis plus de 8 jours.
 - Images épinglées par digest et `SOURCE_DATE_EPOCH` : deux constructions du même commit doivent donner les mêmes
   octets.
 - Chaque construction sort les paquets, leurs empreintes et une SBOM.
-- Versions : pour les paquets de `paquets/`, celle de l'amont plus une révision zcs-ng (`10.0.0.169-zcsng4`) ;
+- Versions : pour les paquets de `paquets/`, celle de l'amont plus une révision Fluid-NG (`10.0.0.169-zcsng4`) ;
   pour ceux de zm-build et des recettes tierces, celle de l'amont suivie de `+zcsng<n>`
   ([fabrication.md](fabrication.md), « Versions »).
 
@@ -67,7 +67,7 @@ serveur pilote, qui n'héberge pas d'utilisateurs extérieurs.
 ## Trois circuits
 
 - **Urgence** : une faille exploitée ou facile à exploiter sur une partie exposée. Voir « Réagir à une faille ».
-- **Correctif de sécurité** : on reporte le ou les commits sur la branche zcs-ng de la version en cours, on ne
+- **Correctif de sécurité** : on reporte le ou les commits sur la branche Fluid-NG de la version en cours, on ne
   reconstruit que les paquets touchés, et on monte la révision. Pour l'essai d'installation complète, la criticité
   décide. **Pour un paquet de l'archive, ce circuit ne sert pas encore : `apt-get upgrade` ne corrige pas un paquet
   de la GA.** L'installeur tient les paquets de la GA installée à leur version (`docs/installeur.md`, « Les paquets
@@ -77,7 +77,7 @@ serveur pilote, qui n'héberge pas d'utilisateurs extérieurs.
   Un correctif d'un paquet tiers (une recette) n'est pas concerné : il passe par apt. Une mise à jour par
   l'installeur ne laisse aucun de nos paquets en retard sur le dépôt (règle du mainteneur, 2026-11-09 ;
   `docs/installeur.md`, « Nos paquets à jour »). La même montée, simulée, les `zimbra-*` Zimbra arrêté puis les
-  `zcs-ng-*`, servira ce circuit entre deux GA ; elle n'a pas encore de commande à elle.
+  `fluid-ng-*`, servira ce circuit entre deux GA ; elle n'a pas encore de commande à elle.
 - **Montée de version** : passage complet, VM jetable obligatoire, et quelques jours sur le pilote avant `stable`.
 
 ## Réagir à une faille
@@ -98,7 +98,7 @@ si le correctif n'est pas prêt.
    - une règle côté MTA quand la faille passe par le mail.
 
    Chaque contre-mesure a un test qui montre le blocage, un retour arrière, et une note de ce qu'elle coupe pour les
-   utilisateurs. Elle part dans un petit paquet `zcs-ng-contre-mesures`, avec une date de revue.
+   utilisateurs. Elle part dans un petit paquet `fluid-ng-contre-mesures`, avec une date de revue.
 3. **Corriger.** Le plus petit report possible, avec un essai qui rejoue l'attaque et reste dans la suite. On vérifie la
    licence avant de reprendre le code d'un autre projet. Si elle ne convient pas, on réécrit à partir du comportement.
 4. **Livrer.** Seuls les paquets touchés sont reconstruits. Les essais 1 et 2 ne se sautent jamais. La VM jetable et le
@@ -112,7 +112,7 @@ Ce circuit se répète à blanc, par exemple sur ZS-176 et ZS-177 : le chronomè
 
 ## Chaque module, dès sa création
 
-Un module (`zcs-ng-front`, `zcs-ng-eas`…) ne se conçoit pas sans sa maintenance. Dès le premier paquet :
+Un module (`fluid-ng-front`, `fluid-ng-eas`…) ne se conçoit pas sans sa maintenance. Dès le premier paquet :
 - son CI : essais, `govulncheck` ou l'équivalent de son langage, SBOM, construction reproductible ;
 - ses sources dans la veille : l'amont dont il s'inspire, et ses dépendances ;
 - sa commande `install|status|remove`, rejouable, dont `remove` sert aussi de coupure d'urgence ;
@@ -155,7 +155,7 @@ que les correctifs de sécurité identifiés par leur ticket.
 
 ## Questions ouvertes
 
-- D'autres parcs que le nôtre consommeront-ils zcs-ng ? Si oui, il faut des canaux et une documentation
+- D'autres parcs que le nôtre consommeront-ils Fluid-NG ? Si oui, il faut des canaux et une documentation
   d'exploitation pensés pour eux dès le départ.
 - La source des jars NE (voir plus haut).
 - La signature humaine en urgence : qui signe quand la personne habituelle n'est pas joignable ?

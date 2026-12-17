@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the messages of zcs-ng-installer, in English. What is checked:
+# Essays of the messages of fluid-ng-installer, in English. What is checked:
 #  - M1: no character outside ASCII on a line of code or of text said (a comment is free), except the lines that read
 #    the output of another tool in its own language (the words are listed in KEPT below);
 #  - M2: no French word of the list in a text said (say, fail, echo, info, printf, a string given to them), with the
@@ -12,7 +12,7 @@
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "FAIL $INST missing"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT

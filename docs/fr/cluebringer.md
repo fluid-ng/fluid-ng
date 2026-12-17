@@ -108,7 +108,7 @@ Chacun suit la politique qui correspond à l'expéditeur, au destinataire et à 
 
 1. **Le garder éteint, et ne pas le proposer** à une nouvelle installation. C'est déjà le cas : rien à changer.
 2. **Le garder dans les paquets** pour l'instant. Un serveur Zimbra qui l'emploie, avec ses politiques, doit
-   continuer à fonctionner après la mise à jour vers zcs-ng. Le retirer casserait sa chaîne Postfix, à cause des trois
+   continuer à fonctionner après la mise à jour vers Fluid-NG. Le retirer casserait sa chaîne Postfix, à cause des trois
    `check_policy_service`.
 3. **Pour les besoins courants, renvoyer à Postfix et à SpamAssassin**, dans la documentation de l'exploitant :
    restrictions HELO, tables d'accès, `anvil` pour le débit par client, SPF par SpamAssassin, postscreen. Ce sont des

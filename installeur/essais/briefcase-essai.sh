@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the copy of zcsplus's documents in zcs-ng-installer (docs/migration-zcsplus.md, 'The zcsplus documents'): briefcase_scan, briefcase_plan (prepare-upgrade), briefcase_copy and briefcase_clear (upgrade: the copy,
+# Essays of the copy of zcsplus's documents in fluid-ng-installer (docs/migration-zcsplus.md, 'The zcsplus documents'): briefcase_scan, briefcase_plan (prepare-upgrade), briefcase_copy and briefcase_clear (upgrade: the copy,
 # then the erasing of what the volume holds the same), on zcsplus's route and off it, on small trees of a work
 # directory, with the real rsync. The installer's functions are read from the script itself (all before its dispatch);
 # $ZIMBRA, the owner, zmlocalconfig and the state's ZCSPLUS are moved into the work directory. Then mutants of the
@@ -13,13 +13,13 @@
 set -u
 umask 022
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=$R/installeur/zcs-ng-installer
+INST=$R/installeur/fluid-ng-installer
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 command -v rsync > /dev/null || { echo "ÉCHEC rsync absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 O=$T/opt; S=$O/store; B=$O/store-briefcase; B2=$O/store-briefcase2; D=$T/passage; W=$T/w; J=$T/passage/documents-zcsplus.log
 ME=$(id -un); MG=$(id -gn)

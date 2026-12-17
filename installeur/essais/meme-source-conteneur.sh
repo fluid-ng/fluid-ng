@@ -9,7 +9,7 @@
 # installed version its candidate, and is what stops it. jammy's apt (2.4) does not do it: there, the same essays
 # say so. The installer's own functions, loaded from it (everything above its command dispatch), on this apt.
 set -uo pipefail
-I=/w/installeur/zcs-ng-installer
+I=/w/installeur/fluid-ng-installer
 OUT=/w/out
 echec=0
 exec > >(tee "$OUT/essai.log") 2>&1

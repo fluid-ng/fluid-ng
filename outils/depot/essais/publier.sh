@@ -10,7 +10,7 @@
 #   publier.sh <travail>     writes <travail>/essai.XXXX/{cles,depot}, its path in <travail>/dernier-essai.txt
 set -uo pipefail
 L=$(cd "$1" && pwd); D=$L/debs; DEPOT=$(cd "$(dirname "$0")/.." && pwd)/depot.py
-S=${GNUPG_SOCKETS:-$(mktemp -d /tmp/zcsng-gpg.XXXX)}
+S=${GNUPG_SOCKETS:-$(mktemp -d /tmp/fluidng-gpg.XXXX)}
 RUN=$(mktemp -d "$L/essai.XXXX"); echo "$RUN" > "$L/dernier-essai.txt"
 K=$RUN/cles; R=$RUN/depot
 mkdir -p "$K"
@@ -31,7 +31,7 @@ home() { # home <name>: a GnuPG home with redirected sockets
 }
 G=(--batch --passphrase '' --pinentry-mode loopback)
 C=$(home complete); SIG=$(home signe); A=$(home autre)
-gpg --homedir "$C" "${G[@]}" --quick-gen-key 'zcs-ng essai jetable <essai@localhost>' ed25519 cert 7d 2>/dev/null
+gpg --homedir "$C" "${G[@]}" --quick-gen-key 'fluid-ng essai jetable <essai@localhost>' ed25519 cert 7d 2>/dev/null
 P=$(gpg --homedir "$C" --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
 gpg --homedir "$C" "${G[@]}" --quick-add-key "$P" ed25519 sign 7d 2>/dev/null
 SUB=$(gpg --homedir "$C" --with-colons --list-keys 2>/dev/null | awk -F: '/^sub/{s=1} s&&/^fpr/{print $10; exit}')

@@ -1,0 +1,10 @@
+---
+# One step of fluid-ng-installer on each server of the group, one server at a time (README.md):
+#   ansible-playbook -i <inventaire> fluid-ng.yml -e fluid_ng_step=<étape>
+- name: Serveur fluid-ng
+  hosts: fluid_ng
+  become: true
+  gather_facts: false
+  serial: 1
+  roles:
+    - role: fluid_ng

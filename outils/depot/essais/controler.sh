@@ -11,7 +11,7 @@ PY=${PYTHON:-python3}
 A=$Z/outils/depot/assembler.py; D=$Z/outils/depot/depot.py; C=$Z/outils/depot/controler.py; F=$E/faux-deb.py
 N=$(cat "$Z/sources/revision-zcsng")
 T=$(mktemp -d "$W/essai.XXXX"); K=$T/cles; mkdir -p "$K"
-S=${GNUPG_SOCKETS:-$(mktemp -d /tmp/zcsng-gpg.XXXX)}
+S=${GNUPG_SOCKETS:-$(mktemp -d /tmp/fluidng-gpg.XXXX)}
 echec=0
 attendu() { # attendu <libellé> <code> <motif> -- commande…
   local label=$1 want=$2 pattern=$3; shift 4
@@ -29,7 +29,7 @@ home() { # home <name>: a GnuPG home with redirected sockets (a socket path has 
 }
 G=(--batch --passphrase '' --pinentry-mode loopback)
 CG=$(home complete); SIG=$(home signe); AM=$(home amont); AU=$(home autre)
-gpg --homedir "$CG" "${G[@]}" --quick-gen-key 'zcs-ng essai jetable <essai@localhost>' ed25519 cert 7d 2>/dev/null
+gpg --homedir "$CG" "${G[@]}" --quick-gen-key 'fluid-ng essai jetable <essai@localhost>' ed25519 cert 7d 2>/dev/null
 P=$(gpg --homedir "$CG" --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
 gpg --homedir "$CG" "${G[@]}" --quick-add-key "$P" ed25519 sign 7d 2>/dev/null
 SUB=$(gpg --homedir "$CG" --with-colons --list-keys 2>/dev/null | awk -F: '/^sub/{s=1} s&&/^fpr/{print $10; exit}')
@@ -98,14 +98,14 @@ deb "$P1" thirdparty/gamma zimbra-gamma "3.0-$V" --depends "zimbra-alpha (>= 1.0
 ligne "$P1" thirdparty/gamma 0 "zimbra-gamma_3.0-${V}_amd64.deb"
 info "$R" "$T/info.jsonl"; I=(--info "$T/info.jsonl")
 M=$T/modules; mkdir -p "$M"
-"$PY" -I "$F" "$M/zcs-ng-essai_1.0-zcsng3_all.deb" zcs-ng-essai 1.0-zcsng3 --architecture all --depends "zimbra-gamma"
-"$PY" -I "$F" "$M/zcs-ng-exclu_1.0-zcsng1_amd64.deb" zcs-ng-exclu 1.0-zcsng1
+"$PY" -I "$F" "$M/fluid-ng-essai_1.0-zcsng3_all.deb" fluid-ng-essai 1.0-zcsng3 --architecture all --depends "zimbra-gamma"
+"$PY" -I "$F" "$M/fluid-ng-exclu_1.0-zcsng1_amd64.deb" fluid-ng-exclu 1.0-zcsng1
 variante() { rm -rf "$T/v"; cp -R "$P1" "$T/v"; }
 
-attendu "assembler.py : EXCLUDED vide, zcs-ng-2fa n'est plus écarté par règle" 0 "^EXCLUDED \{\}$" -- \
+attendu "assembler.py : EXCLUDED vide, fluid-ng-2fa n'est plus écarté par règle" 0 "^EXCLUDED \{\}$" -- \
   "$PY" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import assembler; print("EXCLUDED", assembler.EXCLUDED)' "$Z/outils/depot"
-attendu "passe entière : 4 retenus, -dbg et zcs-ng-exclu (--exclure) exclus" 0 "jammy : 4 paquet\(s\) prêts .* 0 refusé\(s\), 2 exclu\(s\), 0 dépendance" -- \
-  "$PY" -I "$A" "$T/jammy" jammy --chaine "$P1" --recettes "$R" "${I[@]}" --paquet "$M" --exiger-dependances --exclure zcs-ng-exclu
+attendu "passe entière : 4 retenus, -dbg et fluid-ng-exclu (--exclure) exclus" 0 "jammy : 4 paquet\(s\) prêts .* 0 refusé\(s\), 2 exclu\(s\), 0 dépendance" -- \
+  "$PY" -I "$A" "$T/jammy" jammy --chaine "$P1" --recettes "$R" "${I[@]}" --paquet "$M" --exiger-dependances --exclure fluid-ng-exclu
 attendu "assemblage.json : la passe, 3 recettes, beta reconstruite prise" 0 "^3 thirdparty/alpha,thirdparty/beta,thirdparty/gamma zimbra-beta_2.0" -- \
   "$PY" -I -c 'import json, sys
 r = json.load(open(sys.argv[1]))
@@ -178,8 +178,8 @@ variante; rm "$T/v/sorties/thirdparty_gamma/"*.deb; deb "$T/v" thirdparty/gamma 
 ligne "$T/v" thirdparty/gamma 0 "zimbra-gamma_3.0-1zimbra8.7b1.22.04+zcsng$((N + 1))_amd64.deb"
 attendu "paquet de la chaîne sans le +zcsng$N de la construction : refusé" 1 "REFUSÉ .*zimbra-gamma.*sans le \+zcsng$N de cette construction" -- \
   "$PY" -I "$A" "$T/revision" jammy --chaine "$T/v" --recettes "$R" "${I[@]}"
-mkdir -p "$T/m2"; "$PY" -I "$F" "$T/m2/zcs-ng-plus_1.0+zcsng1_all.deb" zcs-ng-plus 1.0+zcsng1 --architecture all
-attendu "paquet de paquets/ sans -zcsng<m> : refusé" 1 "REFUSÉ .*zcs-ng-plus.*sans révision -zcsng<m>" -- \
+mkdir -p "$T/m2"; "$PY" -I "$F" "$T/m2/fluid-ng-plus_1.0+zcsng1_all.deb" fluid-ng-plus 1.0+zcsng1 --architecture all
+attendu "paquet de paquets/ sans -zcsng<m> : refusé" 1 "REFUSÉ .*fluid-ng-plus.*sans révision -zcsng<m>" -- \
   "$PY" -I "$A" "$T/module" jammy --paquet "$T/m2"
 attendu "--chaine sans --recettes : refus d'usage" 2 "vont ensemble" -- "$PY" -I "$A" "$T/usage" jammy --chaine "$P1"
 attendu "--chaine sans --info : refus d'usage" 2 "vont ensemble" -- "$PY" -I "$A" "$T/usage" jammy --chaine "$P1" --recettes "$R"
@@ -253,7 +253,7 @@ CTL=("$PY" -I "$C" "$T/depot" --cle-publique "$K/pub.asc" --cle-amont "$K/amont.
 attendu "controler : tout passe" 0 "6 contrôle\(s\), 0 en échec : le dépôt peut être servi" -- "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont"
 attendu "controler : C5 lit l'amont (1010, 87 sans jammy)" 0 "3 paquets de l'amont lus \(1010\), 2 des nôtres portent un nom de l'amont" -- \
   "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont"
-attendu "controler : C6 dit zcs-ng-exclu offert et écarté (--exclure)" 0 "offerts et écartés à l'assemblage : jammy zcs-ng-exclu 1\.0-zcsng1" -- \
+attendu "controler : C6 dit fluid-ng-exclu offert et écarté (--exclure)" 0 "offerts et écartés à l'assemblage : jammy fluid-ng-exclu 1\.0-zcsng1" -- \
   "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont"
 AMF=$(gpg --homedir "$AM" --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
 attendu "apt.py --index-seuls : les index signés de l'amont, aucun fichier du pool" 0 "passe .* : 0 nouveaux fichiers" -- \
@@ -281,7 +281,7 @@ attendu "C5 : aucun index de l'amont pour la suite" 1 "aucun index de l'amont lu
 amont "$T/amont-autre" "$AU" "zimbra-autre=5.0"
 attendu "C5 : amont signé par une autre clé" 1 "signature refusée" -- "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont-autre"
 "$PY" -I "$A" "$T/moins" jammy --chaine "$P1" --recettes "$R" "${I[@]}" > /dev/null
-attendu "C3 : index autre que l'assemblage" 1 "zcs-ng-essai 1.0-zcsng3 all publié, absent de l'assemblage" -- \
+attendu "C3 : index autre que l'assemblage" 1 "fluid-ng-essai 1.0-zcsng3 all publié, absent de l'assemblage" -- \
   "${CTL[@]}" --assemblage "$T/moins" --amont "$T/amont"
 "$PY" -I "$A" "$T/sans-chaine" jammy --pool "$P1/sorties" --paquet "$M" > /dev/null
 attendu "C3 : assemblage sans --chaine" 1 "assemblage sans --chaine, pas une publication entière" -- \
@@ -291,9 +291,9 @@ r = json.load(open(sys.argv[1])); r["revision_zcsng"] += 1; json.dump(r, open(sy
   "$T/jammy/assemblage.json" "$T/autre-rev/assemblage.json"
 attendu "C4 : assemblé avec une autre révision" 1 "jammy : assemblé avec \+zcsng$((N + 1)), sources/revision-zcsng dit $N" -- \
   "${CTL[@]}" --assemblage "$T/autre-rev" --amont "$T/amont"
-cp -RP "$T/depot" "$T/depot-exclu"; mkdir -p "$T/depot-exclu/pool/jammy/z/zcs-ng-exclu"
-cp "$M/zcs-ng-exclu_1.0-zcsng1_amd64.deb" "$T/depot-exclu/pool/jammy/z/zcs-ng-exclu/"
-attendu "C6 : zcs-ng-exclu, écarté par --exclure, déposé dans le pool" 1 "pool/jammy/z/zcs-ng-exclu/zcs-ng-exclu_1.0-zcsng1_amd64.deb dans le pool" -- \
+cp -RP "$T/depot" "$T/depot-exclu"; mkdir -p "$T/depot-exclu/pool/jammy/f/fluid-ng-exclu"
+cp "$M/fluid-ng-exclu_1.0-zcsng1_amd64.deb" "$T/depot-exclu/pool/jammy/f/fluid-ng-exclu/"
+attendu "C6 : fluid-ng-exclu, écarté par --exclure, déposé dans le pool" 1 "pool/jammy/f/fluid-ng-exclu/fluid-ng-exclu_1.0-zcsng1_amd64.deb dans le pool" -- \
   "$PY" -I "$C" "$T/depot-exclu" --cle-publique "$K/pub.asc" --cle-amont "$K/amont.asc" --assemblage "$T/jammy" --amont "$T/amont"
 cp -RP "$T/depot" "$T/depot-altere"; printf 'X' | dd of="$(ls "$T/depot-altere/pool/jammy/z/zimbra-beta/"*.deb)" bs=1 seek=100 conv=notrunc 2>/dev/null
 attendu "C1 : un octet changé dans le pool" 1 "ÉCHEC +C1 " -- \

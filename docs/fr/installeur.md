@@ -1,7 +1,7 @@
-# Installeur zcs-ng
+# Installeur Fluid-NG
 
 Zimbra ne publie plus d'installeur FOSS pour la 10.x. Nous construisons l'archive depuis les sources
-(`outils/conteneur/`), et `installeur/zcs-ng-installer` l'installe sans interaction sur un serveur
+(`outils/conteneur/`), et `installeur/fluid-ng-installer` l'installe sans interaction sur un serveur
 seul, puis pose les réglages que l'archive ne pose pas.
 
 ## Ce qu'il faut
@@ -18,12 +18,12 @@ seul, puis pose les réglages que l'archive ne pose pas.
   seul », sous « Mise à jour d'une installation »).
 - L'archive `zcs-10.1.21_GA_<n>.UBUNTU<22|24>_64.<date>.tgz` et son empreinte SHA-256.
 - Les ports 25, 80, 110, 143, 389, 443, 465, 587, 993, 995 et 7071 libres.
-- Pour le correcteur orthographique de Classic, le module `zcs-ng-spell`. Son paquet s'installe une fois Zimbra en
+- Pour le correcteur orthographique de Classic, le module `fluid-ng-spell`. Son paquet s'installe une fois Zimbra en
   place, après `install`, puisqu'il dépend de `zimbra-proxy` et de `zimbra-store`. On le nomme ensuite dans `MODULES`,
-  puis on lance `configure`. zimbra-spell n'est plus dans l'archive (zm-build 0010) : sans `zcs-ng-spell`, Classic
+  puis on lance `configure`. zimbra-spell n'est plus dans l'archive (zm-build 0010) : sans `fluid-ng-spell`, Classic
   n'a pas de correcteur, et `check` le dit. L'installeur ne pose aucun paquet de module ; le rôle Ansible pose
-  `zcs-ng-spell` par défaut.
-- Pour l'aperçu et l'index des pièces jointes sans OnlyOffice, le module `zcs-ng-convert`, nommé dans `MODULES` comme
+  `fluid-ng-spell` par défaut.
+- Pour l'aperçu et l'index des pièces jointes sans OnlyOffice, le module `fluid-ng-convert`, nommé dans `MODULES` comme
   le correcteur. Il prend LibreOffice (writer, calc, impress, math), poppler-utils et poppler-data dans l'archive
   d'Ubuntu, que la sécurité d'Ubuntu tient à jour : le serveur doit la joindre, ou un miroir. `APT_REPOSITORY` ne
   touche pas aux sources d'Ubuntu. Sans lui dans `MODULES`, `check` le dit, sauf avec `CONVERT=non`. Son service est
@@ -33,13 +33,13 @@ seul, puis pose les réglages que l'archive ne pose pas.
 ## Utilisation
 
 ```sh
-cp installeur/fluid-ng.conf.example /root/zcs-ng.conf    # puis le remplir
-installeur/zcs-ng-installer check   /root/zcs-ng.conf   # ne change rien
-installeur/zcs-ng-installer install /root/zcs-ng.conf   # 25 à 30 minutes
-installeur/zcs-ng-installer status  /root/zcs-ng.conf
+cp installeur/fluid-ng.conf.example /root/fluid-ng.conf    # puis le remplir
+installeur/fluid-ng-installer check   /root/fluid-ng.conf   # ne change rien
+installeur/fluid-ng-installer install /root/fluid-ng.conf   # 25 à 30 minutes
+installeur/fluid-ng-installer status  /root/fluid-ng.conf
 ```
 
-Un module (`zcs-ng-admin`, `zcs-ng-eas`, `zcs-ng-spell`, `zcs-ng-convert`, `zcs-ng-gateway`, `zcs-ng-front`) se pose après `install` : son paquet par
+Un module (`fluid-ng-admin`, `fluid-ng-eas`, `fluid-ng-spell`, `fluid-ng-convert`, `fluid-ng-gateway`, `fluid-ng-front`) se pose après `install` : son paquet par
 apt, sans ses Recommends (`apt-get install --no-install-recommends <module>`, « Les Recommends des modules »), puis son
 nom dans `MODULES`, puis `configure`. `check` refuse un module de `MODULES` dont le paquet n'est pas
 installé. Le rôle Ansible, lui, pose ce paquet à son étape `configure`, après son `check` : il nomme ces modules à
@@ -48,12 +48,12 @@ contrôles (ceux du webmail). Avant de les installer, `configure` attend que Zim
 trois minutes au plus : l'installation du webmail vérifie que Zimbra lui répond, et mailboxd peut être encore en train
 de démarrer.
 
-Dans ce document, « la console » est le module `zcs-ng-admin`, servi sur le port d'administration du proxy (9071).
+Dans ce document, « la console » est le module `fluid-ng-admin`, servi sur le port d'administration du proxy (9071).
 Celle de Zimbra, sur 7071, est appelée « la console d'administration de Zimbra ». Le pare-feu ouvre les deux ports
 ensemble à `ADMIN_NETWORKS` ; `OPEN_CONSOLE` ouvre 9071 seul à tout le réseau (« Console ouverte au réseau »).
 
 Pour passer à la GA suivante, voir « Mise à jour d'une installation » : `full-upgrade`, puis `reopen`. Le rôle Ansible
-`zcs_ng` ([installeur/ansible/README.md](../../installeur/ansible/README.md)) lance les mêmes commandes, la mise à jour en
+`fluid_ng` ([installeur/ansible/README.md](../../installeur/ansible/README.md)) lance les mêmes commandes, la mise à jour en
 trois étapes (`prepare-upgrade`, `upgrade`, `reopen`).
 
 Le fichier de réponses est lu comme des données (`CLÉ=valeur`, clés connues seulement) : il
@@ -82,11 +82,11 @@ contient est effacé après l'installation : Zimbra garde ce dont il a besoin da
 | `zimbraMtaSmtpdTlsProtocols`, `zimbraMtaSmtpdTlsMandatoryProtocols`, `zimbraMtaSmtpTlsProtocols` (global) | `!SSLv2, !SSLv3, !TLSv1, !TLSv1.1` (avant : `!SSLv2, !SSLv3`) | TLS 1.0 et 1.1 restent fermés sur Postfix. Sous une marque, chacun la sienne |
 | `zimbraMtaSmtpdTlsExcludeCiphers` (global) | `ARIA, CAMELLIA` (avant : vide ; les GA 131 et 132 posaient `aNULL, ARIA, CAMELLIA`) | ni ARIA ni CAMELLIA sur Postfix. Les suites anonymes (`aNULL`) restent offertes sur le port 25 : les MX d'un serveur les proposent encore à ses correspondants. Sous deux marques : voir « Les réglages TLS et leur marque » |
 | `tls_eecdh_auto_curves`, `tls_ffdhe_auto_groups` (`main.cf` de Postfix) | vides | Postfix prend les listes d'OpenSSL, avec l'échange hybride. Pas de marque : voir plus bas |
-| `zimbraReverseProxyAdminEnabled` (serveur) | `TRUE`, quand `MODULES` nomme `zcs-ng-admin` | la console passe par le port d'administration du proxy (9071) ; voir « Routes des modules » |
-| modules | `MODULES` | `/usr/sbin/<module>-config install` pour chacun ; la console (`zcs-ng-admin`) d'abord, quel que soit l'ordre de `MODULES` : son paquet crée le groupe `zcs-ng-admin`. Deux installations en ont besoin pour ouvrir un socket à la console : `zcs-ng-eas-config install`, le socket de la console d'EAS, et `zcs-ng-front-config install`, le socket de santé du webmail (`zcs-ng-front-sante.socket`). `configure` rejoue l'installation de chaque module à chaque passage : une console ajoutée plus tard à `MODULES` a ses deux sockets au `configure` suivant. `zcs-ng-convert` vient juste après la console, avant le webmail qui l'appelle, puis `zcs-ng-gateway`, dont le webmail prend le socket à son installation (voir « zcs-ng-gateway, la passerelle MCP ») ; les autres dans l'ordre de `MODULES`. Le fichier de réponses n'est pas réécrit |
-| `zimbraFeatureTwoFactorAuthAvailable`, `zimbraFeatureTwoFactorAuthRequired`, `zimbraPasswordLockoutEnabled` ; `zimbraPasswordLockoutMaxFailures` ; `zimbraTwoFactorAuthLockoutMaxFailures` (chaque compte d'administration) | `TRUE` ; `0` ; `10`, avec `zcs-ng-2fa` | global, de domaine ou délégué, hors comptes système ; à chaque passage, après les modules. Voir « Second facteur des administrateurs » et « Verrouillage sur le second facteur » |
-| `zimbraWebClientLoginURL`, `zimbraWebClientLogoutURL` (global) | `/ng/` quand `MODULES` nomme `zcs-ng-front`, posés après les modules ; vidés quand il en sort | le webmail est la page de connexion, et ouvre Classic pour qui le choisit. Le client web seul les lit. Une valeur de l'administrateur, ni vide ni `/ng/`, est laissée, avec une ALERTE. mailboxd redémarre une fois après eux, le redémarrage unique du passage : la page de connexion de Classic les prend à son démarrage. Voir [zcs-ng-front.md](zcs-ng-front.md), « Page de connexion » |
-| `/etc/fluid-ng/nginx.d/fluid-ng-console.global.conf`, `fluid-ng-console.admin.conf` | quand `MODULES` nomme `zcs-ng-admin` ; retirés sinon | le débit de 9071 borné par adresse du client, au proxy. Voir « Débit de la console » |
+| `zimbraReverseProxyAdminEnabled` (serveur) | `TRUE`, quand `MODULES` nomme `fluid-ng-admin` | la console passe par le port d'administration du proxy (9071) ; voir « Routes des modules » |
+| modules | `MODULES` | `/usr/sbin/<module>-config install` pour chacun ; la console (`fluid-ng-admin`) d'abord, quel que soit l'ordre de `MODULES` : son paquet crée le groupe `fluid-ng-admin`. Deux installations en ont besoin pour ouvrir un socket à la console : `fluid-ng-eas-config install`, le socket de la console d'EAS, et `fluid-ng-front-config install`, le socket de santé du webmail (`fluid-ng-front-sante.socket`). `configure` rejoue l'installation de chaque module à chaque passage : une console ajoutée plus tard à `MODULES` a ses deux sockets au `configure` suivant. `fluid-ng-convert` vient juste après la console, avant le webmail qui l'appelle, puis `fluid-ng-gateway`, dont le webmail prend le socket à son installation (voir « fluid-ng-gateway, la passerelle MCP ») ; les autres dans l'ordre de `MODULES`. Le fichier de réponses n'est pas réécrit |
+| `zimbraFeatureTwoFactorAuthAvailable`, `zimbraFeatureTwoFactorAuthRequired`, `zimbraPasswordLockoutEnabled` ; `zimbraPasswordLockoutMaxFailures` ; `zimbraTwoFactorAuthLockoutMaxFailures` (chaque compte d'administration) | `TRUE` ; `0` ; `10`, avec `fluid-ng-2fa` | global, de domaine ou délégué, hors comptes système ; à chaque passage, après les modules. Voir « Second facteur des administrateurs » et « Verrouillage sur le second facteur » |
+| `zimbraWebClientLoginURL`, `zimbraWebClientLogoutURL` (global) | `/ng/` quand `MODULES` nomme `fluid-ng-front`, posés après les modules ; vidés quand il en sort | le webmail est la page de connexion, et ouvre Classic pour qui le choisit. Le client web seul les lit. Une valeur de l'administrateur, ni vide ni `/ng/`, est laissée, avec une ALERTE. mailboxd redémarre une fois après eux, le redémarrage unique du passage : la page de connexion de Classic les prend à son démarrage. Voir [fluid-ng-front.md](fluid-ng-front.md), « Page de connexion » |
+| `/etc/fluid-ng/nginx.d/fluid-ng-console.global.conf`, `fluid-ng-console.admin.conf` | quand `MODULES` nomme `fluid-ng-admin` ; retirés sinon | le débit de 9071 borné par adresse du client, au proxy. Voir « Débit de la console » |
 | source apt, clé, pin | `APT_REPOSITORY`, `APT_URI` ; `APT_KEY` pour les essais | voir « Dépôt apt » |
 
 ### Les réglages TLS et leur marque
@@ -128,7 +128,7 @@ viennent d'un dépôt apt. `install.sh` en pose la source, avec la clé que l'ar
 
 | `APT_REPOSITORY` | Source | Clé | Pin |
 |---|---|---|---|
-| `zcs-ng` | notre dépôt, `APT_URI` (`https://apt.eyona.com` par défaut), composant `main` | la nôtre (`zcs-ng-apt.asc`) | priorité 1001 sur l'hôte du dépôt |
+| `fluid-ng` | notre dépôt, `APT_URI` (`https://apt.eyona.com` par défaut), composant `main` | la nôtre (`zcs-ng-apt.asc`) | priorité 1001 sur l'hôte du dépôt |
 | `miroir-zimbra` (par défaut, tant que le nôtre n'est pas en ligne) | les dépôts FOSS de Zimbra (`87`, `1000`, `1010`) servis par notre miroir, `APT_URI` (`https://miroir.eyona.com/apt-zimbra` par défaut) | celle de Zimbra (`zimbra-apt.asc`), épinglée | aucun, et celui qui existerait est retiré |
 | `non` | rien n'est touché, l'administrateur gère apt lui-même | | |
 
@@ -208,7 +208,7 @@ L'installeur tient donc chaque paquet de l'archive installée à sa version :
   `install.sh` fini. Elle n'est jamais déduite de dpkg.
 - **Le pin** : `/etc/apt/preferences.d/00-fluid-ng-ga` (0644), un paragraphe par paquet, `Pin: version <installée>`,
   `Pin-Priority: 1002`. Il passe devant le 1001 de notre dépôt, et le candidat d'apt reste la version installée.
-  Son nom passe avant `zcs-ng`, le pin de notre dépôt (voir « L'ordre des fichiers » plus bas). `configure` l'écrit,
+  Son nom passe avant `fluid-ng`, le pin de notre dépôt (voir « L'ordre des fichiers » plus bas). `configure` l'écrit,
   donc aussi `install` et `upgrade`, une fois `zimbra-core` vérifié. Il l'écrit **avant** le pin du dépôt
   (`apt_repository`) : il n'y a pas d'instant où le dépôt est préféré sans que la GA soit tenue. Il ne réécrit rien
   quand tout est en place.
@@ -226,7 +226,7 @@ L'installeur tient donc chaque paquet de l'archive installée à sa version :
   une `ALERTE`.
 - **Ce qui ne change pas** :
   - dpkg garde ses paquets en `ii` : pas de `hold`. zmsetup, `install.sh` et l'installeur les lisent comme avant ;
-  - un module (`zcs-ng-*`) dont la dépendance tient s'installe comme avant ;
+  - un module (`fluid-ng-*`) dont la dépendance tient s'installe comme avant ;
   - `prepare-upgrade` garde le pin. `install.sh` installe les fichiers de l'archive, qu'apt (`apt-get install
     ./x.deb`) et dpkg prennent malgré lui, et sa purge passe ;
   - `reopen`, après une préparation abandonnée, le laisse : les versions qu'il tient sont toujours installées.
@@ -238,7 +238,7 @@ L'installeur tient donc chaque paquet de l'archive installée à sa version :
   ceux-là seuls. C'est le cas d'un serveur en GA.7, sans liste, quand `ARCHIVE` est déjà la GA.8 : alerte, et le pin
   vient avec la mise à jour.
 - **`status`** le dit, sans en faire un défaut : le nombre de paquets tenus, ou une `ALERTE` qui nomme les paquets
-  en dérive et la commande qui réécrit le pin (`zcs-ng-installer configure <fichier>`). Il le redit tant que la
+  en dérive et la commande qui réécrit le pin (`fluid-ng-installer configure <fichier>`). Il le redit tant que la
   liste ou le pin manque. Il juge aussi l'effet, et non le seul fichier : un `apt-cache policy` des paquets tenus,
   dont chacun doit avoir sa version installée pour candidat, en 1002. Sinon, une `ALERTE` nomme les paquets et les
   fichiers de preferences lus avant `00-fluid-ng-ga` qui ont une entrée pour eux. `install`, `configure` et
@@ -252,14 +252,14 @@ L'installeur tient donc chaque paquet de l'archive installée à sa version :
 - **Ce que cela bloque** : **`apt-get upgrade` ne corrige pas un paquet de la GA.** Un correctif d'un paquet de
   l'archive, livré par apt à la révision suivante, n'est plus candidat ([maintenance.md](../maintenance.md), « Trois
   circuits »). Comment le laisser passer reste à décider. Les paquets du dépôt hors de l'archive (les
-  `*-components`, les modules `zcs-ng-*`) ne sont pas tenus, et apt les met à jour comme avant.
+  `*-components`, les modules `fluid-ng-*`) ne sont pas tenus, et apt les met à jour comme avant.
 - **Retour arrière** : effacer `/etc/apt/preferences.d/00-fluid-ng-ga`. On revient au comportement d'avant, et `status`
   le signale.
 
 **L'ordre des fichiers.** apt_preferences(5), jammy (apt 2.4) comme noble (apt 2.8) : « The first specific-form
 record matching an available package version determines the priority of the package version ». La forme
 générale (`Package: *`) ne compte qu'à défaut. Les fichiers de `preferences.d` sont lus « in alphanumeric ascending
-order », et seulement ceux sans extension ou en `.pref`. Notre pin de dépôt (`Package: zimbra-* zcs-ng-*`, écrit
+order », et seulement ceux sans extension ou en `.pref`. Notre pin de dépôt (`Package: zimbra-* fluid-ng-*`, écrit
 par `zcsngConfigureApt`, patch 0005 de zm-build) est de forme spécifique, comme celui de la GA. Les deux
 correspondent à la version installée, qui est aussi dans notre dépôt : c'est le premier lu qui la classe. Mesuré
 en conteneur (2026-11-09), jammy et noble à l'identique, sur un paquet installé en GA.8 que le dépôt porte avec la
@@ -267,16 +267,16 @@ GA.9 :
 
 | Devant `00-fluid-ng-ga` | Version installée | Candidat |
 |---|---|---|
-| rien (`zcs-ng` après lui, l'ordre de l'installeur) | 1002 | la GA.8, installée |
-| le pin nommé `zcs-ng-ga`, donc après `zcs-ng` | 1001 | la GA.9 |
-| un `0-zcs-ng`, copie du pin du dépôt | 1001 | la GA.9 |
+| rien (`fluid-ng` après lui, l'ordre de l'installeur) | 1002 | la GA.8, installée |
+| le pin nommé `fluid-ng-ga`, donc après `fluid-ng` | 1001 | la GA.9 |
+| un `0-fluid-ng`, copie du pin du dépôt | 1001 | la GA.9 |
 | le pin du dépôt dans `/etc/apt/preferences`, lu avant `preferences.d` | 1001 | la GA.9 |
-| un `0-zcs-ng.pref` ; un `0-regex` avec `Package: /^zimbra-c/` | 1001 | la GA.9 |
+| un `0-fluid-ng.pref` ; un `0-regex` avec `Package: /^zimbra-c/` | 1001 | la GA.9 |
 | un `0-tout` avec `Package: *` (forme générale) | 1002 | la GA.8 |
-| un `0-zcs-ng.list` (extension qu'apt ignore) | 1002 | la GA.8 |
+| un `0-fluid-ng.list` (extension qu'apt ignore) | 1002 | la GA.8 |
 
 Le nom `00-fluid-ng-ga` tient donc par l'ordre, et cet ordre lie deux codes : l'installeur et zm-build 0005, qui
-nomme le pin du dépôt `zcs-ng`. Un nom qui trierait avant `00-fluid-ng-ga`, chez nous ou chez l'exploitant, ferait
+nomme le pin du dépôt `fluid-ng`. Un nom qui trierait avant `00-fluid-ng-ga`, chez nous ou chez l'exploitant, ferait
 tomber le pin : c'est pourquoi `status` et `configure` en jugent l'effet par `apt-cache policy`, et nomment le
 fichier qui passe devant.
 
@@ -330,7 +330,7 @@ n'a été trouvé à l'écoute que par l'essai.
 **La ligne `FIREWALL`, sans valeur par défaut.** Le fichier de réponses la porte, sur le serveur de courrier comme sur
 la machine office. Sans elle, au terminal, l'installeur montre les trois valeurs, puis demande « Installer un pare-feu
 local, la table nftables de l'installeur ? » : `oui` ou `non`, trois fois au plus. La réponse est écrite à la fin du
-fichier, sous un commentaire qui le dit (« # Ajouté par zcs-ng-installer le <date> UTC, réponse tapée
+fichier, sous un commentaire qui le dit (« # Ajouté par fluid-ng-installer le <date> UTC, réponse tapée
 au terminal : »), puis redite. `externe` ne se tape pas : il déclare un pare-feu en amont, et s'écrit dans le fichier.
 La question vient quelle que soit la commande, `check` et `status` compris, qui ne changent toujours rien d'autre :
 seule la ligne s'ajoute au fichier de réponses. Sans terminal (Ansible, cron, l'unité de `full-upgrade`), ou sortie
@@ -343,7 +343,7 @@ cette ligne prenait `oui` jusqu'à la GA 111 : il est refusé tant qu'on n'y éc
 - **`non`** : aucune table. Une table et une unité déjà posées sont retirées (« pare-feu : retiré (FIREWALL=non) »).
   Les ports internes restent joignables du réseau, à moins que l'hôte ne les ferme lui-même. La console et la
   passerelle MCP sont refusées, et la passerelle l'est encore sortie de `MODULES`, tant que son paquet est sur le
-  serveur (« zcs-ng-gateway, la passerelle MCP »).
+  serveur (« fluid-ng-gateway, la passerelle MCP »).
   `status` le redit à chaque fois, et le bilan de `full-upgrade` avec lui. La liste est celle que ferme la table de
   `FIREWALL=oui` ; la suite, ce que cette table ouvre et à qui, est la fin de la ligne d'`externe`, tirée de la même
   fonction : 7071 et 9071 à `ADMIN_NETWORKS` (« à personne (ADMIN_NETWORKS vide) » sans eux), ou 9071 à tous avec
@@ -367,7 +367,7 @@ cette ligne prenait `oui` jusqu'à la GA 111 : il est refusé tant qu'on n'y éc
   jamais la compter en défaut. Si le pare-feu en amont ne fait pas ce qu'elle dit, les ports internes sont ouverts à
   tout ce qui le traverse. Sans la passerelle MCP, `externe` ne pose aucune table.
 
-**`externe` avec la passerelle MCP** (`zcs-ng-gateway` dans `MODULES`, ou son paquet encore installé) : l'installeur
+**`externe` avec la passerelle MCP** (`fluid-ng-gateway` dans `MODULES`, ou son paquet encore installé) : l'installeur
 pose quand même une table `inet fluid_ng`, minimale, dans le même fichier (`/etc/fluid-ng/pare-feu.nft`) et chargée par la
 même unité. Elle accepte la boucle locale, jette 7073 d'où qu'il vienne, et laisse passer tout le reste (`policy
 accept`) :
@@ -383,11 +383,11 @@ table inet fluid_ng {
 ```
 
 Pourquoi ce port : 7073 (l'authentification MTA de mailboxd) doit être filtré par le pare-feu ; c'est le port que
-l'installation de la passerelle (`zcs-ng-gateway-config install`) exige fermé au réseau. Or un pare-feu en amont
+l'installation de la passerelle (`fluid-ng-gateway-config install`) exige fermé au réseau. Or un pare-feu en amont
 mutualisé ne filtre souvent pas entre les VM d'un même réseau : une autre VM y arriverait. La table ne ferme que 7073,
 le port qu'exige la passerelle ; les autres ports internes, mailboxd en direct compris (8443, 7143…), restent
 l'affaire du pare-feu en amont, et `FIREWALL=oui` reste le choix qui les ferme tous sur la machine. L'installation de
-la passerelle ne voit, elle, que cette table (« zcs-ng-gateway, la passerelle MCP »). Ce que disent `configure` et
+la passerelle ne voit, elle, que cette table (« fluid-ng-gateway, la passerelle MCP »). Ce que disent `configure` et
 `status` :
 - `configure` charge la table avant les modules, la passerelle comprise, et le dit, puis redit la ligne déclarée :
 
@@ -411,7 +411,7 @@ la passerelle ne voit, elle, que cette table (« zcs-ng-gateway, la passerelle M
   filtré par le pare-feu. « … configure … » la réactive » ;
 - la passerelle sortie de `MODULES` mais toujours là, installée ou retirée sans purge (`rc`), garde la table :
   `configure` ne retire aucun module, et un paquet retiré sans purge garde ses autorisations, chacune avec le mot de
-  passe qu'elle a scellé. `FIREWALL=non` est alors refusé (« zcs-ng-gateway, la passerelle MCP »). Une fois le paquet
+  passe qu'elle a scellé. `FIREWALL=non` est alors refusé (« fluid-ng-gateway, la passerelle MCP »). Une fois le paquet
   purgé, `configure` retire la table, l'unité et le fichier, sur sa propre ligne :
 
   ```
@@ -488,8 +488,8 @@ Les gabarits nginx de notre `zm-nginx-conf` incluent les fichiers d'un répertoi
 | `/etc/fluid-ng/nginx.d/*.global.conf` | contexte `http` : `upstream`, `map` d'un module |
 | `/etc/fluid-ng/nginx.d/*.trusted-proxies` | entrées de la `map` des répartiteurs de confiance |
 
-`*.admin.conf` est à part de `*.https.conf` : une route pour les administrateurs (la console `zcs-ng-admin`,
-`docs/zcs-ng-admin.md`) n'arrive jamais sur le port 443, et une route du webmail jamais sur 9071, que le pare-feu
+`*.admin.conf` est à part de `*.https.conf` : une route pour les administrateurs (la console `fluid-ng-admin`,
+`docs/fluid-ng-admin.md`) n'arrive jamais sur le port 443, et une route du webmail jamais sur 9071, que le pare-feu
 n'ouvre qu'à `ADMIN_NETWORKS`. Ces blocs n'existent que si le port d'administration du proxy est ouvert
 (`zimbraReverseProxyAdminEnabled`). Sur les ports 80 et 443, le chemin de la console (`/ngadmin/`, `/ngadmin`) s'arrête
 au proxy, qui répond 404 lui-même (patch 0008) : ni la requête ni les cookies de la console n'arrivent à mailboxd, et
@@ -498,7 +498,7 @@ déjà 403 à tout sauf `/certauth`, sans rien mener à mailboxd (essai
 `outils/zm-nginx-conf/essais/ngadmin-hors-proxy.sh`, F11 de `essais/serveur.py`, A5 d'`essais/archive.py`).
 
 **Le port d'administration et la console.** `configure` pose `zimbraReverseProxyAdminEnabled` quand `MODULES` nomme
-`zcs-ng-admin` ; `zcs-ng-admin-config` ne le pose jamais, il refuse et dit les deux voies. La raison : 9071 mène aussi
+`fluid-ng-admin` ; `fluid-ng-admin-config` ne le pose jamais, il refuse et dit les deux voies. La raison : 9071 mène aussi
 à la console d'administration de Zimbra (`location /` vers 7071), et seul un pare-feu le réserve à `ADMIN_NETWORKS` :
 celui de l'installeur (`FIREWALL=oui`), ou un pare-feu en amont que l'administrateur déclare (`FIREWALL=externe`).
 D'où :
@@ -510,9 +510,9 @@ D'où :
   est ouverte à tout ce qui le traverse ;
 - **`ADMIN_NETWORKS` vide**, avec le pare-feu : 9071 reste fermé au réseau, et la console ne se joint que depuis le
   serveur. Ce n'est pas une faute : `check`, `prepare-upgrade` et `configure` le disent sur une ligne ;
-- **la console sans `zcs-ng-2fa`**, ni dans `MODULES` ni installé : `check`, `prepare-upgrade` et `configure`
-  refusent, en le disant, et ne posent rien. La console exige un second facteur, que seul `zcs-ng-2fa` donne à une
-  Zimbra FOSS : sans lui, elle ne s'ouvrirait à personne. Un `zcs-ng-2fa` déjà installé à la main suffit ;
+- **la console sans `fluid-ng-2fa`**, ni dans `MODULES` ni installé : `check`, `prepare-upgrade` et `configure`
+  refusent, en le disant, et ne posent rien. La console exige un second facteur, que seul `fluid-ng-2fa` donne à une
+  Zimbra FOSS : sans lui, elle ne s'ouvrirait à personne. Un `fluid-ng-2fa` déjà installé à la main suffit ;
 - **l'ordre** dans `configure` : le pare-feu d'abord, puis le réglage, puis la régénération du proxy
   (`zmproxyconfgen`, `nginx -t`, `zmproxyctl reload`), enfin l'installation des modules. Le port ne s'ouvre jamais
   avant que le pare-feu soit en place ; avec `FIREWALL=externe`, le pare-feu en amont doit l'être avant le premier
@@ -521,8 +521,8 @@ D'où :
   aucun privilège. Vu le 2026-11-08 avec le nginx 1.18 de jammy (le port ajouté écoute après `nginx -s reload`) ; pas
   essayé sur le nginx de Zimbra, que `zmproxyctl` démarre et recharge en tant que zimbra ;
 - `check` et `prepare-upgrade` disent dès le départ ce que `configure` posera, sans refuser : sinon, l'écart se
-  découvre après une demi-heure d'`install.sh`. Sur la VM noble (GA.4 vers GA.5, `MODULES="zcs-ng-eas zcs-ng-admin"`),
-  `configure` s'arrêtait sur le refus de `zcs-ng-admin-config`, personne n'ayant posé le réglage ;
+  découvre après une demi-heure d'`install.sh`. Sur la VM noble (GA.4 vers GA.5, `MODULES="fluid-ng-eas fluid-ng-admin"`),
+  `configure` s'arrêtait sur le refus de `fluid-ng-admin-config`, personne n'ayant posé le réglage ;
 - `status` vérifie que le proxy écoute sur le port (`zimbraAdminProxyPort`, 9071 par défaut), et que le pare-feu
   ouvre 7071 et 9071 à `ADMIN_NETWORKS`, 9071 à tous avec `OPEN_CONSOLE` (avec `FIREWALL=oui` ; avec `externe`, il
   redit la ligne déclarée). Un `zimbraAdminProxyPort` autre que 9071 donne une alerte : le pare-feu n'ouvre que 9071.
@@ -538,19 +538,19 @@ Pourquoi root : `zmfixperms` rend `/opt/zimbra/conf` à zimbra, alors que les ou
 écrivent ici en root. Le processus maître de nginx, lui, tourne sous zimbra et ouvre les ports
 bas grâce à une capacité.
 
-**Le webmail** (`zcs-ng-front`) pose `zcs-ng-front.https.conf`, qui sert `= /ng` et `^~ /ng/` sur le port 443
-([zcs-ng-front.md](zcs-ng-front.md)). Avec `zcs-ng-front` dans `MODULES`, `check` refuse tout autre fichier de
+**Le webmail** (`fluid-ng-front`) pose `fluid-ng-front.https.conf`, qui sert `= /ng` et `^~ /ng/` sur le port 443
+([fluid-ng-front.md](fluid-ng-front.md)). Avec `fluid-ng-front` dans `MODULES`, `check` refuse tout autre fichier de
 `nginx.d` qui sert `/ng/` ou `= /ng`, commentaires mis à part. Un webmail posé à la main en laisse un, et `nginx -t`
 refuserait les deux routes : l'installation du paquet s'arrêterait alors (code 4).
 
-### zcs-ng-gateway, la passerelle MCP
+### fluid-ng-gateway, la passerelle MCP
 
-`zcs-ng-gateway` sert `/mcp` sur le port 443 : un client MCP y présente le jeton qu'une autorisation lui a donné, et
+`fluid-ng-gateway` sert `/mcp` sur le port 443 : un client MCP y présente le jeton qu'une autorisation lui a donné, et
 cherche et lit le courrier d'une seule boîte, sans rien écrire ni envoyer. Sa documentation est celle du paquet,
-`/usr/share/doc/zcs-ng-gateway/README.zcs-ng`. Elle vient de zcs-ng-front (`cmd/zcs-ng-gateway`), au commit du
-webmail. Avec `zcs-ng-gateway` dans `MODULES` :
+`/usr/share/doc/fluid-ng-gateway/README.fluid-ng`. Elle vient de fluid-ng-front (`cmd/zcs-ng-gateway`), au commit du
+webmail. Avec `fluid-ng-gateway` dans `MODULES` :
 - **`FIREWALL=non`** : `check`, `prepare-upgrade` et `configure` refusent, en le disant, et ne posent rien. Le
-  port 7073 de mailboxd doit être filtré par le pare-feu. `zcs-ng-gateway-config install` le vérifie de son côté : il refuse (code 3)
+  port 7073 de mailboxd doit être filtré par le pare-feu. `fluid-ng-gateway-config install` le vérifie de son côté : il refuse (code 3)
   tant que 7073 se joint du réseau. Il ne tient 7073 pour fermé que dans deux cas : il n'écoute que sur la boucle
   locale, ou la table `inet fluid_ng` de l'installeur le jette, son unité activée. Un pare-feu en amont lui échappe ;
 - **`FIREWALL=oui`** : la table des ports internes jette 7073 (7000-7999) ;
@@ -566,26 +566,26 @@ webmail. Avec `zcs-ng-gateway` dans `MODULES` :
   table reste, et `check` et `configure` refusent `FIREWALL=non`, qui retirerait la table sous ses autorisations :
 
   ```
-  la passerelle MCP (zcs-ng-gateway) est encore sur ce serveur, hors de MODULES (installée, ou retirée sans purge) : ses autorisations restent, le port 7073 de mailboxd doit être filtré par le pare-feu, et FIREWALL=non retirerait la table qui ferme ce port. Purger d'abord la passerelle (apt purge zcs-ng-gateway), ou garder FIREWALL=oui ou externe
+  la passerelle MCP (fluid-ng-gateway) est encore sur ce serveur, hors de MODULES (installée, ou retirée sans purge) : ses autorisations restent, le port 7073 de mailboxd doit être filtré par le pare-feu, et FIREWALL=non retirerait la table qui ferme ce port. Purger d'abord la passerelle (apt purge fluid-ng-gateway), ou garder FIREWALL=oui ou externe
   ```
 
-- **sans `zcs-ng-2fa`**, ni dans `MODULES` ni installé : les mêmes refus. Les mots de passe d'application viennent de
-  `zcs-ng-2fa`, le seul module qui les donne à une Zimbra FOSS ; sans lui, aucune autorisation ne se donne. Un
-  `zcs-ng-2fa` déjà installé à la main suffit, comme pour la console ;
-- **l'ordre** dans `configure` : la passerelle après `zcs-ng-convert` et avant le webmail, quel que soit l'ordre de
-  `MODULES`. Son `install` n'ouvre le socket du webmail (`/run/zcs-ng-gateway/front.sock`) que si le compte du
+- **sans `fluid-ng-2fa`**, ni dans `MODULES` ni installé : les mêmes refus. Les mots de passe d'application viennent de
+  `fluid-ng-2fa`, le seul module qui les donne à une Zimbra FOSS ; sans lui, aucune autorisation ne se donne. Un
+  `fluid-ng-2fa` déjà installé à la main suffit, comme pour la console ;
+- **l'ordre** dans `configure` : la passerelle après `fluid-ng-convert` et avant le webmail, quel que soit l'ordre de
+  `MODULES`. Son `install` n'ouvre le socket du webmail (`/run/fluid-ng-gateway/front.sock`) que si le compte du
   webmail existe, et son paquet le crée ; le `install` du webmail ne prend ce socket que s'il est ouvert à ce moment
   (`FRONT_PASSERELLE=auto`). Dans l'autre ordre, le `status` du webmail dirait `passerelle=a_rejouer` ;
 - **rien ne s'ouvre aux clients** : `install` pose la route et démarre le service, mais aucune autorisation n'existe,
-  et la porte est fermée à tous les domaines et à tous les comptes jusqu'à `zcs-ng-gateway mcp open`. Les
-  autorisations se donnent en root, dans une session interactive (`zcs-ng-gateway mcp grant`, qui demande le mot de
+  et la porte est fermée à tous les domaines et à tous les comptes jusqu'à `fluid-ng-gateway mcp open`. Les
+  autorisations se donnent en root, dans une session interactive (`fluid-ng-gateway mcp grant`, qui demande le mot de
   passe et le code du second facteur de la boîte, puis montre le jeton une seule fois). L'installeur n'en donne
   aucune, et n'ouvre pas la porte ;
 - `install` reçoit le nom du certificat de Zimbra par défaut : celui de sa configuration, sinon
   `zimbra_server_hostname`. `status` passe par le `status` de la passerelle, comme pour les autres modules.
 
-Ce que la passerelle écoute et joint : deux sockets Unix tenus par systemd, `/run/zcs-ng-gateway/mcp.sock` pour
-nginx (groupe zimbra) et `/run/zcs-ng-gateway/front.sock` pour le webmail seul. Elle ne joint que la boucle locale :
+Ce que la passerelle écoute et joint : deux sockets Unix tenus par systemd, `/run/fluid-ng-gateway/mcp.sock` pour
+nginx (groupe zimbra) et `/run/fluid-ng-gateway/front.sock` pour le webmail seul. Elle ne joint que la boucle locale :
 le proxy (443) et le port 7073 de mailboxd, sur 127.0.0.1. Elle n'ouvre aucun port réseau.
 
 ## Second facteur des administrateurs
@@ -624,26 +624,26 @@ ce vidage n'ajoute rien, mais ne coûte rien non plus, et reste. La ligne de `co
 « administrateurs : N compte(s) réglé(s) : second facteur exigé, verrouillage après 10 codes faux », un changement pour
 le rôle Ansible ; rien quand il n'y a rien à régler.
 
-**Seulement avec `zcs-ng-2fa`** (dans `MODULES`, ou installé) : sans lui, aucun compte ne peut enrôler de second
+**Seulement avec `fluid-ng-2fa`** (dans `MODULES`, ou installé) : sans lui, aucun compte ne peut enrôler de second
 facteur, et un second facteur exigé fermerait la porte à tous les administrateurs. `configure` ne pose rien. `check`,
 `configure` et `status` le disent en ALERTE, sans refus ni faute (choix du 2026-11-21 : ALERTE seulement) :
-« ALERTE administrateurs : second facteur non imposé, zcs-ng-2fa absent (sans lui, personne ne peut en enrôler un) ».
+« ALERTE administrateurs : second facteur non imposé, fluid-ng-2fa absent (sans lui, personne ne peut en enrôler un) ».
 
-Sur la route de zcsplus ([migration-zcsplus.md](migration-zcsplus.md)), `zcs-ng-2fa` peut manquer avant `upgrade` et
+Sur la route de zcsplus ([migration-zcsplus.md](migration-zcsplus.md)), `fluid-ng-2fa` peut manquer avant `upgrade` et
 venir quand même. L'extension Network enrôle jusqu'à `upgrade`. Quand des comptes y sont enrôlés, `upgrade` pose
-`zcs-ng-2fa` depuis notre dépôt juste après `install.sh`, puis `configure` impose le second facteur. `check` et
+`fluid-ng-2fa` depuis notre dépôt juste après `install.sh`, puis `configure` impose le second facteur. `check` et
 `status` gardent l'ALERTE, complétée par ce qu'`upgrade` fera : « ALERTE administrateurs : second facteur non imposé,
-zcs-ng-2fa absent ; route de zcsplus, N compte(s) enrôlé(s) sous l'extension Network : upgrade pose zcs-ng-2fa juste
+fluid-ng-2fa absent ; route de zcsplus, N compte(s) enrôlé(s) sous l'extension Network : upgrade pose fluid-ng-2fa juste
 après install.sh, puis l'impose par configure ».
 - Avant la fenêtre, ils lisent la route dans les paquets installés, par la même règle que `prepare-upgrade`, et les
   comptes enrôlés dans l'annuaire.
 - Pendant la fenêtre, Zimbra arrêté, ils lisent l'état de la mise à jour, qui ne garde pas le nombre de comptes : la
-  ligne dit « zcs-ng-2fa attendu d'après /root/fluid-ng-installer/maj/etat » à sa place.
+  ligne dit « fluid-ng-2fa attendu d'après /root/fluid-ng-installer/maj/etat » à sa place.
 - Sur la route sans compte enrôlé, l'ALERTE dit ce qui le poserait : « ALERTE administrateurs : second facteur non
-  imposé, zcs-ng-2fa absent (sans lui, après upgrade, personne ne peut en enrôler un) ; route de zcsplus : upgrade ne
+  imposé, fluid-ng-2fa absent (sans lui, après upgrade, personne ne peut en enrôler un) ; route de zcsplus : upgrade ne
   le pose que si MODULES le nomme à prepare-upgrade ».
 - Si l'annuaire ne se lit pas, hors de la route, ou une fois la mise à jour faite, l'ALERTE reste telle quelle.
-`configure` la garde aussi telle quelle : sur la route, `upgrade` le lance une fois `zcs-ng-2fa` posé.
+`configure` la garde aussi telle quelle : sur la route, `upgrade` le lance une fois `fluid-ng-2fa` posé.
 
 **Ce que dit `status`, en nombres, jamais en noms** :
 - « administrateurs : N compte(s), à chacun : second facteur exigé, verrouillage après 10 codes faux », ou une ALERTE
@@ -652,11 +652,11 @@ après install.sh, puis l'impose par configure ».
 - les non enrôlés : « administrateurs : U sur N sans second facteur enrôlé : chacun l'enrôle par le webmail ; d'ici
   là, qui a son mot de passe peut l'enrôler à sa place ». Enrôlé veut dire `zimbraTwoFactorAuthEnabled` à TRUE **et**
   un secret TOTP présent. La présence se teste par le filtre LDAP (`zimbraTwoFactorAuthSecret=*`), dans l'annuaire :
-  la valeur, chiffrée mais réversible (docs/zcs-ng-2fa.md), n'en sort jamais. Un secret sans activation (un enrôlement
+  la valeur, chiffrée mais réversible (docs/fluid-ng-2fa.md), n'en sort jamais. Un secret sans activation (un enrôlement
   commencé, pas fini) compte comme non enrôlé, et un compte enrôlé par le seul code par courriel aussi ;
 - « ALERTE administrateurs : S compte(s) système avec un drapeau d'administration, hors de ceux de Zimbra et de
-  zcs-ng-exporter : exemptés du second facteur, leur mot de passe seul ouvre leurs droits ». Le compte de l'exporteur
-  (`zcs-ng-exporter@`, délégué, quelques droits de lecture) est le seul attendu : il est système par conception, et
+  fluid-ng-exporter : exemptés du second facteur, leur mot de passe seul ouvre leurs droits ». Le compte de l'exporteur
+  (`fluid-ng-exporter@`, délégué, quelques droits de lecture) est le seul attendu : il est système par conception, et
   personne n'y saisit de code.
 
 Aucune de ces lignes n'est une faute de `status` : un administrateur créé entre deux `configure` n'a pas encore le
@@ -664,7 +664,7 @@ réglage. La console ouverte au réseau, les deux ALERTE en deviennent une (« C
 non-enrôlés, jamais.
 
 **Enrôler, puis ouvrir.** Avec le second facteur exigé et sans secret, la connexion répond `TWO_FACTOR_SETUP_REQUIRED`,
-et la console d'administration de Zimbra comme la console `zcs-ng-admin` restent fermées au compte tant qu'il n'a pas
+et la console d'administration de Zimbra comme la console `fluid-ng-admin` restent fermées au compte tant qu'il n'a pas
 enrôlé. Or l'enrôlement (`EnableTwoFactorAuthRequest`, sur le 443 public) se fait alors avec le mot de passe seul :
 qui détient le mot de passe d'un administrateur non enrôlé peut enrôler son propre téléphone à sa place. À
 l'installation, le mot de passe d'`ADMIN` n'est connu que de root (`/root/fluid-ng-installer/admin-password`) : la
@@ -710,12 +710,12 @@ les demande) :
 - la durée écoulée, le mot de passe juste par 7071 : `service.PERM_DENIED`, toujours `lockout` ; une connexion par le
   webmail : `active`, les deux compteurs vides.
 
-L'exporteur (`zcs-ng-exporter@`) n'est pas concerné : compte système, hors des administrateurs comptés, il garde le
+L'exporteur (`fluid-ng-exporter@`) n'est pas concerné : compte système, hors des administrateurs comptés, il garde le
 verrouillage coupé, comme le prévoit sa conception (personne n'y saisit de code).
 
 ## Console ouverte au réseau
 
-La console (`zcs-ng-admin`, 9071) peut s'ouvrir à tout le réseau, Internet compris, pour des administrateurs sans
+La console (`fluid-ng-admin`, 9071) peut s'ouvrir à tout le réseau, Internet compris, pour des administrateurs sans
 adresse fixe ni VPN : clé `OPEN_CONSOLE`. 7071, la console d'administration de Zimbra en direct, reste à
 `ADMIN_NETWORKS` quelle que soit la valeur, et la fermeture de mise à jour ne change pas (9071 fermé au reste du
 réseau jusqu'à `reopen`).
@@ -728,12 +728,12 @@ réseau jusqu'à `reopen`).
 
 Le mot français est lu comme l'anglais, que l'installeur garde. Toute autre valeur arrête la lecture du fichier :
 « OPEN_CONSOLE : no, ngadmin ou all (ou non, ngadmin, tout), pas « … » ». La machine office la refuse, sans objet.
-Par Ansible : `zcs_ng_open_console` ([installeur/ansible/README.md](../../installeur/ansible/README.md)).
+Par Ansible : `fluid_ng_open_console` ([installeur/ansible/README.md](../../installeur/ansible/README.md)).
 
 **Refus.** `check`, `prepare-upgrade` et `configure` refusent, et ne posent rien, une valeur autre que `no` :
-- sans la console dans `MODULES` (« OPEN_CONSOLE=… ouvre au réseau le port de la console (zcs-ng-admin), qui n'est
+- sans la console dans `MODULES` (« OPEN_CONSOLE=… ouvre au réseau le port de la console (fluid-ng-admin), qui n'est
   pas dans MODULES ») ;
-- sans `zcs-ng-2fa`, ni dans `MODULES` ni installé : le second facteur est la seule barrière de 9071 ;
+- sans `fluid-ng-2fa`, ni dans `MODULES` ni installé : le second facteur est la seule barrière de 9071 ;
 - avec `FIREWALL=non` : seul un pare-feu garde 7071 et les ports internes fermés quand 9071 s'ouvre. `externe` est
   admis : la ligne déclarée dit au pare-feu en amont d'ouvrir 9071 à tous et 7071 à `ADMIN_NETWORKS` seulement
   (« Pare-feu »), et l'installeur ne vérifie rien en amont.
@@ -754,7 +754,7 @@ tcp dport 9071 accept », jusqu'au `configure` suivant, qui la retire.
 
 **Ouvert à la fin seulement, ses protections vérifiées.** `configure` n'ouvre 9071 à tout le réseau qu'à sa fin,
 après les modules et le second facteur des administrateurs, quand trois conditions tiennent :
-- `zcs-ng-2fa` en marche (`zcs-ng-2fa-config status`) ;
+- `fluid-ng-2fa` en marche (`fluid-ng-2fa-config status`) ;
 - chaque administrateur avec « second facteur exigé, verrouillage après 10 codes faux », lu dans LDAP : un LDAP
   illisible ne vaut pas un accord ;
 - les fichiers du débit de la console tels que l'installeur les écrit (« Débit de la console ») : avec `ngadmin`, ce
@@ -764,13 +764,13 @@ Jusque-là, la table garde 9071 à `ADMIN_NETWORKS` : « pare-feu : ports intern
 9071 gardé fermé au reste du réseau tant que ses protections ne sont pas vérifiées (OPEN_CONSOLE=…) ». Un `configure`
 arrêté en route, `nginx -t` qui refuse les fichiers du débit par exemple, laisse donc 9071 fermé au reste du réseau. À
 la fin, les trois conditions réunies, `configure` repose la table, 9071 ouvert. Une qui manque : 9071 reste fermé, sur
-une ligne ALERTE qui dit laquelle (« ALERTE console : zcs-ng-2fa n'est pas en marche (…) : 9071 fermé au réseau, sauf
+une ligne ALERTE qui dit laquelle (« ALERTE console : fluid-ng-2fa n'est pas en marche (…) : 9071 fermé au réseau, sauf
 depuis ADMIN_NETWORKS (OPEN_CONSOLE=…) ; « … configure … » l'ouvrira, ceci réglé »), et `status` est en défaut : la
 table n'est pas celle des réponses, et la ligne de la condition manquante le dit aussi.
 
 Déjà ouvert, toutes les conditions réunies au début de `configure`, 9071 reste tel quel, rien n'est rechargé :
 « pare-feu : déjà à jour ». Ouvert alors qu'une condition manque (un administrateur créé depuis le dernier passage,
-`zcs-ng-2fa` arrêté, un fichier du débit retouché), `configure` le referme dès le début, et le dit : « ALERTE console :
+`fluid-ng-2fa` arrêté, un fichier du débit retouché), `configure` le referme dès le début, et le dit : « ALERTE console :
 9071 était ouvert à tout le réseau alors que … : refermé au réseau, sauf depuis ADMIN_NETWORKS ; configure le rouvre à
 la fin, ses protections vérifiées ». Si une condition tombe pendant le passage, la fin le referme de même. Refermer ne
 touche que 9071, pour le reste du réseau : `ADMIN_NETWORKS` le garde, les connexions établies aussi, et aucun autre port
@@ -812,7 +812,7 @@ enrôler par le webmail avant tout.
 chargée (`FIREWALL=oui`), toujours sur une ligne ALERTE, sans faute de plus :
 - la règle de 9071 chargée : la ligne ci-dessus ;
 - 9071 tenu fermé, une protection manquante : « ALERTE console : 9071 tenu fermé au réseau, sauf depuis ADMIN_NETWORKS
-  (OPEN_CONSOLE=…) : zcs-ng-2fa n'est pas en marche (…) ; « … configure … » l'ouvrira, ceci réglé » ;
+  (OPEN_CONSOLE=…) : fluid-ng-2fa n'est pas en marche (…) ; « … configure … » l'ouvrira, ceci réglé » ;
 - 9071 fermé alors que ses protections sont là, la règle retirée à la main par exemple : « ALERTE console : 9071 ouvert
   seulement à ADMIN_NETWORKS (OPEN_CONSOLE=…) : ses protections sont là, mais la règle qui l'ouvre à tout le réseau
   n'est pas chargée ; « … configure … » la pose » ;
@@ -831,7 +831,7 @@ avant l'authentification, joignable de partout au lieu des seuls `ADMIN_NETWORKS
 `no` reste le choix sûr ; `ngadmin` vaut mieux que `all`.
 
 **Enrôler, puis ouvrir.** L'ordre, sur une installation neuve comme sur un parc migré :
-1. `OPEN_CONSOLE=no`, la console et `zcs-ng-2fa` dans `MODULES`, puis `configure` : le second facteur est exigé de
+1. `OPEN_CONSOLE=no`, la console et `fluid-ng-2fa` dans `MODULES`, puis `configure` : le second facteur est exigé de
    chaque administrateur (« Second facteur des administrateurs ») ;
 2. chaque administrateur l'enrôle par le webmail (443) ; `ADMIN` avec le mot de passe de
    `/root/fluid-ng-installer/admin-password` ;
@@ -851,11 +851,11 @@ ALERTE ADMIN_NETWORKS : 0.0.0.0/0 ::/0 laisse entrer tout le réseau sur 7071, l
 
 **Ce que `status` exige de plus, la console ouverte** (`OPEN_CONSOLE` autre que `no`). Le second facteur est alors la
 seule barrière sur 9071, et ce qui la contourne ou l'affaiblit est une faute de `status`, sur une ligne ALERTE :
-- `zcs-ng-2fa` qui n'est pas en marche (`zcs-ng-2fa-config status` autre que 0) : sans l'extension, le mot de passe
-  seul ouvre la console d'administration de Zimbra (« ALERTE console ouverte : zcs-ng-2fa n'est pas en marche … ») ;
+- `fluid-ng-2fa` qui n'est pas en marche (`fluid-ng-2fa-config status` autre que 0) : sans l'extension, le mot de passe
+  seul ouvre la console d'administration de Zimbra (« ALERTE console ouverte : fluid-ng-2fa n'est pas en marche … ») ;
   la ligne dit d'où, comme le pare-feu le tient à l'instant : « à tout le réseau », ou « depuis ADMIN_NETWORKS ; 9071
   tenu fermé au reste du réseau » quand la table `inet fluid_ng` est chargée sans la règle qui ouvre 9071 ; de même pour
-  la clé de préauthentification ci-dessous ; la console fermée, la même panne reste la ligne « module zcs-ng-2fa : en
+  la clé de préauthentification ci-dessous ; la console fermée, la même panne reste la ligne « module fluid-ng-2fa : en
   défaut », sans faute ;
 - un domaine qui porte une clé de préauthentification (`zimbraPreAuthKey`) : `/service/preauth` avec `admin=1` donne
   un jeton d'administrateur sans second facteur. Les domaines sont comptés par un filtre LDAP sur la présence de la clé
@@ -871,7 +871,7 @@ seule barrière sur 9071, et ce qui la contourne ou l'affaiblit est une faute de
 
 ## Débit de la console
 
-Avec `zcs-ng-admin` dans `MODULES`, `configure` borne le débit de 9071 par adresse du client, au proxy, que la console
+Avec `fluid-ng-admin` dans `MODULES`, `configure` borne le débit de 9071 par adresse du client, au proxy, que la console
 soit ouverte au réseau ou non. Deux fichiers de `/etc/fluid-ng/nginx.d`, root, 0644, qui portent aussi, avec
 `OPEN_CONSOLE=ngadmin`, la console d'administration de Zimbra réservée à `ADMIN_NETWORKS` (« Console ouverte au
 réseau ») :
@@ -890,7 +890,7 @@ répartiteur.
 
 Le débit arrête les inondations, pas la devinette : 10 requêtes par seconde laissent des centaines de milliers d'essais
 par jour. La devinette, ce sont le verrouillage (« Verrouillage sur le second facteur ») et, sur `/ngadmin/`, le
-limiteur des connexions de la console ([zcs-ng-admin.md](../zcs-ng-admin.md)).
+limiteur des connexions de la console ([fluid-ng-admin.md](../fluid-ng-admin.md)).
 
 **`configure`** écrit les deux fichiers après `zmproxyconfgen`, puis `nginx -t` les lit avec le reste, et le proxy est
 rechargé : « réglage : débit de la console borné par adresse (9071 : 10 requêtes/s, rafale de 300, 100 requêtes en
@@ -926,9 +926,9 @@ Derrière un répartiteur de charge, il faut donc le déclarer (`TRUSTED_PROXIES
 Sans cette déclaration, c'est son adresse qui apparaît comme celle du client.
 
 Le serveur lui-même (127.0.0.1, ::1 et son adresse) est toujours déclaré, comme mailboxd le fait
-dans `zimbraMailTrustedIP`. Les modules zcs-ng appellent Zimbra par le proxy, et transmettent
+dans `zimbraMailTrustedIP`. Les modules Fluid-NG appellent Zimbra par le proxy, et transmettent
 l'adresse de leur propre client. Sans cette déclaration, le proxy la remplaçait par celle du
-serveur : essai du 2026-11-07, `zcs-ng-eas` montrait pour `oip` l'adresse du serveur, pour un client qui venait
+serveur : essai du 2026-11-07, `fluid-ng-eas` montrait pour `oip` l'adresse du serveur, pour un client qui venait
 d'ailleurs. Seul un processus local peut se présenter avec ces adresses.
 
 ## `install.sh` surveillé
@@ -1006,7 +1006,7 @@ l'arrêt habituel reprend ; la borne de 90 minutes, après lui, sans son temps ;
 `mariadb-upgrade` (une minute), `reopen` et `configure` refusés, `install.sh` qui finit seul, puis la reprise qui
 le juge, une fois sur une ligne d'échec (`echec-install`), une fois pendant qu'il tourne encore, jusqu'à la mise à
 jour faite. `mise-a-jour.sh` le lance après les autres essais. Le cas de la ligne d'échec
-passe aussi en entier par `zcs-ng-installer install`, dans `mise-a-jour-conteneur.sh`.
+passe aussi en entier par `fluid-ng-installer install`, dans `mise-a-jour-conteneur.sh`.
 
 ## La file du courrier
 
@@ -1037,11 +1037,11 @@ Le 2026-11-07, sur une VM Ubuntu 24.04 vierge (4 vCPU, 8 Go), avec l'archive
 - `X-Forwarded-For` envoyé par un client : `oip` est l'adresse réelle. Depuis un répartiteur déclaré, `X-Forwarded-For: 6.6.6.6, 1.2.3.4`
   donne la dernière adresse de l'en-tête comme adresse du client. Une plage dans `TRUSTED_PROXIES` est refusée dès la lecture du fichier ;
 - `/zdocument/x/docbuilder` (ZS-177) : 403, quelles que soient la casse et l'encodage ;
-- module `zcs-ng-eas` par `MODULES` : `check` refuse tant que le paquet manque. Une fois le paquet
+- module `fluid-ng-eas` par `MODULES` : `check` refuse tant que le paquet manque. Une fois le paquet
   installé, la route répond (401 sans identifiants), sur le domaine par défaut comme sur un domaine
   à nom virtuel ;
 - `zmfixperms -extended` laisse `/etc/fluid-ng` à root ;
-- par `zcs-ng-eas` (zcsng3) comme par SOAP, depuis une autre machine : l'adresse du client est celle de cette machine. Une fois la machine déclarée répartiteur, c'est
+- par `fluid-ng-eas` (zcsng3) comme par SOAP, depuis une autre machine : l'adresse du client est celle de cette machine. Une fois la machine déclarée répartiteur, c'est
   la dernière adresse de son en-tête.
 
 L'archive 22.04 est construite avec les mêmes contrôles de paquets, mais son installation n'est
@@ -1060,19 +1060,39 @@ Pièges rencontrés :
 - juste après le démarrage d'une machine, `apt-daily-upgrade` peut tenir le verrou d'apt :
   l'installeur attend qu'il soit libre (voir « Apt pendant l'installation et la mise à jour »).
 
+## Anciens noms
+
+Le projet s'appelait zcs-ng avant de s'appeler Fluid-NG. Un serveur installé sous l'ancien nom continue de marcher, et
+l'installeur lit ce qu'il a laissé. Ce que les noms neufs remplacent :
+
+| Ancien nom | Nom aujourd'hui |
+|---|---|
+| `zcs-ng-installer` | `fluid-ng-installer` |
+| `/root/zcs-ng.conf` (le fichier de réponses) | `/root/fluid-ng.conf` ; un ancien fichier est encore lu quand il est seul, et l'installeur le dit une fois |
+| `/root/zcs-ng-installer` (l'état de l'installeur) | `/root/fluid-ng-installer`, déplacé une fois par la première commande qui change quelque chose |
+| `/etc/zcs-ng` | `/etc/fluid-ng` |
+| `APT_REPOSITORY=zcs-ng` | `APT_REPOSITORY=fluid-ng` ; l'ancienne valeur est lue comme la nouvelle |
+| les paquets `zcs-ng-<module>` | `fluid-ng-<module>` ; un paquet vide à l'ancien nom reste à côté de chaque module, et tire le neuf |
+| le rôle Ansible `zcs_ng` | `fluid_ng` |
+| les variables Ansible `zcs_ng_*` | `fluid_ng_*` ; le rôle refuse toute variable `zcs_ng_*`, avec un message qui dit de la renommer : il n'y a pas de repli |
+| le playbook `installeur/ansible/zcs-ng.yml` | `fluid-ng.yml` |
+| le groupe d'inventaire `zcs_ng` (et son `group_vars/zcs_ng/`) | `fluid_ng` |
+
+Ce que la 150a ne change pas, et qu'un administrateur voit : les noms des paquets de Zimbra, avec leur suffixe `+zcsng`, et de l'archive de Zimbra elle-même ; la source d'apt et son pin (`sources.list.d/zcs-ng.sources`, `preferences.d/zcs-ng`, origine `zcs-ng`) ; le fichier de clé (`zcs-ng-apt.asc`) ; le paquet du trousseau de clés (`zcs-ng-archive-keyring`, renommé à la GA suivante).
+
 ## Mise à jour d'une installation
 
 On passe à la GA suivante par **`full-upgrade`** : une seule commande, de la lecture du serveur aux contrôles d'après.
 Elle laisse l'accès fermé ; `reopen`, lancé à part après les essais, ouvre à tous.
 
 ```sh
-# 0. d'abord l'arbre zcs-ng de la GA visée sur le serveur : l'installeur lancé est le sien
+# 0. d'abord l'arbre fluid-ng de la GA visée sur le serveur : l'installeur lancé est le sien
 # 1. ARCHIVE et ARCHIVE_SHA256 de la nouvelle GA, et la ligne FIREWALL, dans le fichier de réponses
 # 2. instantané de la machine, VM allumée avec sa mémoire (ou éteinte : la rallumer, attendre que Zimbra réponde)
 # 3. au terminal, en root :
-installeur/zcs-ng-installer full-upgrade /root/zcs-ng.conf      # lit tout, demande « oui », puis va au bilan
+installeur/fluid-ng-installer full-upgrade /root/fluid-ng.conf      # lit tout, demande « oui », puis va au bilan
 # 4. essais depuis ADMIN_NETWORKS, puis décision : point de non-retour
-installeur/zcs-ng-installer reopen /root/zcs-ng.conf            # ouvre à tous
+installeur/fluid-ng-installer reopen /root/fluid-ng.conf            # ouvre à tous
 ```
 
 - **La ligne `FIREWALL`.** Un fichier de réponses d'une GA d'avant la 112 peut ne pas la porter ; elle n'a plus de
@@ -1081,7 +1101,7 @@ installeur/zcs-ng-installer reopen /root/zcs-ng.conf            # ouvre à tous
 - **L'ALERTE lue.** Si `full-upgrade` s'arrête au pas 1 sur une ALERTE que le pas 0 n'avait pas dite, l'accès est fermé
   et Zimbra arrêté. On la lit, puis `full-upgrade --lu` continue, ou `reopen` abandonne (« Une seule commande :
   `full-upgrade` »).
-- **Universe.** Depuis la GA 112, `zcs-ng-office-ds` demande ses polices par `Depends` : l'archive `universe` d'Ubuntu,
+- **Universe.** Depuis la GA 112, `fluid-ng-office-ds` demande ses polices par `Depends` : l'archive `universe` d'Ubuntu,
   ou un miroir, doit être joignable avec ce module (Carlito et Caladea en 22.04, les trois en 24.04). Sans elle, apt
   refuse de poser le module au lieu de s'en passer en silence.
 
@@ -1114,10 +1134,10 @@ jour hors de cet installeur ; la prendre en charge est un chantier à part.
 | Passage | Par quoi | Pourquoi |
 |---|---|---|
 | Correctif dans une même GA (une révision `+zcsng<n>` de quelques paquets) | apt, depuis notre dépôt ([maintenance.md](../maintenance.md), « Trois circuits ») | ni schéma, ni zmsetup : `install.sh` n'apporterait rien, et il purgerait tout (voir plus bas) |
-| GA suivante (GA.3 vers GA.4) | `zcs-ng-installer full-upgrade`, puis `reopen` (en annexe : `prepare-upgrade`, `upgrade`, `reopen`) | `install.sh` de la nouvelle archive, puis `zmsetup` en mise à jour, comme l'amont |
-| GA suivante qui ne change que nos services séparés (webmail, console, EAS, passerelle) | `zcs-ng-installer full-upgrade` seul : son pas 0 prend la route services (« La route services », plus bas) | ni arrêt de Zimbra, ni fermeture, ni instantané : apt monte ces paquets, le webmail, la console, EAS et la passerelle redémarrent, leur santé est jugée, et les paquets d'avant reviennent si elle ne revient pas |
+| GA suivante (GA.3 vers GA.4) | `fluid-ng-installer full-upgrade`, puis `reopen` (en annexe : `prepare-upgrade`, `upgrade`, `reopen`) | `install.sh` de la nouvelle archive, puis `zmsetup` en mise à jour, comme l'amont |
+| GA suivante qui ne change que nos services séparés (webmail, console, EAS, passerelle) | `fluid-ng-installer full-upgrade` seul : son pas 0 prend la route services (« La route services », plus bas) | ni arrêt de Zimbra, ni fermeture, ni instantané : apt monte ces paquets, le webmail, la console, EAS et la passerelle redémarrent, leur santé est jugée, et les paquets d'avant reviennent si elle ne revient pas |
 | GA suivante qui change la version majeure de MariaDB (GA.10 vers v1 : 10.1 vers 11.4) | les mêmes : `full-upgrade` joue les parties `before` et `after` de [migration-mariadb-11.4.md](migration-mariadb-11.4.md) ; par l'annexe, on les joue à la main, entre l'instantané et `upgrade`, puis avant `reopen` | `upgrade` refuse le saut sans la marque de `before` : un arrêt lent de la 10.1 et sa copie froide vérifiée |
-| zcsplus vers zcs-ng | les mêmes, qui reconnaissent zcsplus et suivent sa route ([migration-zcsplus.md](migration-zcsplus.md), § 6) | Network vers FOSS : ses paquets retirés avant `install.sh`, avec notre `zimbra-onlyoffice`, RabbitMQ et Erlang, `zcs-ng-2fa` juste après, puis ce qu'ils laissent (client par défaut, zimlets, `lib/ext`) ; les choix |
+| zcsplus vers Fluid-NG | les mêmes, qui reconnaissent zcsplus et suivent sa route ([migration-zcsplus.md](migration-zcsplus.md), § 6) | Network vers FOSS : ses paquets retirés avant `install.sh`, avec notre `zimbra-onlyoffice`, RabbitMQ et Erlang, `fluid-ng-2fa` juste après, puis ce qu'ils laissent (client par défaut, zimlets, `lib/ext`) ; les choix |
 
 `upgrade` refuse les autres cas : même numéro de GA, version plus basse, installation Network (`zmbackupquery`), ou
 paquets Network hors de la route de zcsplus (`zimbra-network-*`, `zcsplus-*`, `nalp*`). `check` refuse avant eux une
@@ -1143,8 +1163,8 @@ serveur ; les vôtres dépendent de la taille des bases et du réseau. Les comma
 et le rôle Ansible garde ses trois étapes.
 
 ```sh
-sudo installeur/zcs-ng-installer full-upgrade /root/zcs-ng.conf   # tout, sauf rouvrir
-sudo installeur/zcs-ng-installer reopen /root/zcs-ng.conf         # à part, après les essais : point de non-retour
+sudo installeur/fluid-ng-installer full-upgrade /root/fluid-ng.conf   # tout, sauf rouvrir
+sudo installeur/fluid-ng-installer reopen /root/fluid-ng.conf         # à part, après les essais : point de non-retour
 ```
 
 **Deux routes.** Hors d'une fenêtre, le pas 0 choisit d'abord la route. Quand la GA ne change que nos services
@@ -1153,7 +1173,7 @@ ni instantané, et `reopen` n'a pas lieu d'être. Sinon, c'est la route complèt
 pourquoi (« route complète : l'archive change … »). Pour choisir, le pas 0 peut relire les listes d'apt
 (`apt-get update`) et clore la trace d'un lancement coupé de la route services ; il ne change rien d'autre.
 
-Avant de lancer : l'archive, l'arbre zcs-ng de la GA visée et le fichier de réponses sont sur le serveur, et
+Avant de lancer : l'archive, l'arbre Fluid-NG de la GA visée et le fichier de réponses sont sur le serveur, et
 l'instantané est pris, VM allumée avec sa mémoire (ou éteinte). La commande trouve `outils/mariadb/migration-11.4.sh` à côté d'elle, dans l'arbre.
 L'instantané est le retour de cette route : y revenir perd tout ce que les comptes ont fait entre lui et la fermeture
 (courrier reçu et envoyé, agenda, réglages, mots de passe). Les messages des commandes disent « l'instantané pris après
@@ -1223,7 +1243,7 @@ code (tuée, refusée au verrou) n'est pas touchée. Si `reset-failed` est refus
 `install.sh` ; après les quatre autres, une reprise où `install.sh` n'est pas rejoué.
 
 **Tourner seule sur le serveur.** Les pas 0 à 0c tournent au terminal. Après « oui », la commande se relance dans une
-unité systemd transitoire, `zcs-ng-full-upgrade-<AAAAMMJJ-HHMMSS>` : `--service-type=exec`, `KillMode=process`
+unité systemd transitoire, `fluid-ng-full-upgrade-<AAAAMMJJ-HHMMSS>` : `--service-type=exec`, `KillMode=process`
 (`attente-install` laisse `install.sh` tourner après son pas), entrée fermée, PATH, LANG et HOME fixés.
 - L'unité tient le verrou de l'installeur du pas 1 au pas 4. Les commandes qu'elle lance passent
   (FLUIDNG_INSTALLER_VERROU=1) ; un `configure` à côté est refusé.
@@ -1269,7 +1289,7 @@ sous cette ALERTE est à regarder.
 
 ### La montée du système (Ubuntu 22.04 vers 24.04)
 
-La GA de zcs-ng se pose pour une série d'Ubuntu (zimbra-core `…UBUNTU22.64…` ou `…UBUNTU24.64…`). Changer de série, par
+La GA de Fluid-NG se pose pour une série d'Ubuntu (zimbra-core `…UBUNTU22.64…` ou `…UBUNTU24.64…`). Changer de série, par
 `do-release-upgrade`, est un geste du système, pas de l'installeur ; l'installeur le prépare et le suit.
 
 **Pourquoi tenir nos paquets.** Essayé sur la copie d'un serveur en service passée en GA 134 : sans rien tenir,
@@ -1279,9 +1299,9 @@ bibliothèques jammy qu'ils déclarent (libssl3, libcurl4… que 24.04 renomme e
 est tourne sur 24.04** (tous ses services, les modules, aucune bibliothèque manquante sur les programmes de Zimbra), jusqu'à ce
 que la GA pour 24.04 soit posée.
 
-1. **`zcs-ng-installer prepare-release-upgrade <réponses>`** : vérifie que le serveur est sur la série de son système (zimbra-core
+1. **`fluid-ng-installer prepare-release-upgrade <réponses>`** : vérifie que le serveur est sur la série de son système (zimbra-core
    posé en UBUNTU22, système en 22.04), que la série suivante est prise en charge (`SERIES_STEPS`, aujourd'hui 22 vers 24) et
-   qu'il y a au moins 3 Go libres sous `/` (la montée en a pris environ 2) ; tient tous les zimbra-*, fluid-ng-* et zcs-ng-*
+   qu'il y a au moins 3 Go libres sous `/` (la montée en a pris environ 2) ; tient tous les zimbra-*, fluid-ng-* et zcs-ng-* (l'ancien nom)
    posés ; garde leur liste dans l'état (`montee-systeme`, clé `TENUS`) ; dit les deux gestes suivants. Un paquet déjà tenu par
    ailleurs reste tenu, et il est dit. Rien d'autre ne change : ni Zimbra, ni les sources d'apt.
 2. **À la main**, Zimbra arrêtée : `zmcontrol stop`, `systemctl stop zimbra`, puis `do-release-upgrade` (garder les fichiers de
@@ -1311,12 +1331,12 @@ revient pas, tous les services changés reprennent leur version d'avant. Le pas 
 la même :
 
 ```sh
-sudo installeur/zcs-ng-installer full-upgrade /root/zcs-ng.conf
+sudo installeur/fluid-ng-installer full-upgrade /root/fluid-ng.conf
 ```
 
-**Les services** (`SERVICES`, liste fermée de l'installeur) : `zcs-ng-front` (le webmail), `zcs-ng-admin` (la
-console), `zcs-ng-eas` et `zcs-ng-gateway`. Ce que charge mailboxd (`zcs-ng-2fa`, `zcs-ng-office`) n'y est pas, ni
-`zcs-ng-convert`, `zcs-ng-spell` ou `zcs-ng-office-ds` : ils restent sur la route complète. Un module n'entre dans la
+**Les services** (`SERVICES`, liste fermée de l'installeur) : `fluid-ng-front` (le webmail), `fluid-ng-admin` (la
+console), `fluid-ng-eas` et `fluid-ng-gateway`. Ce que charge mailboxd (`fluid-ng-2fa`, `fluid-ng-office`) n'y est pas, ni
+`fluid-ng-convert`, `fluid-ng-spell` ou `fluid-ng-office-ds` : ils restent sur la route complète. Un module n'entre dans la
 liste que par un lot à lui.
 
 **Le paquet vide de transition.** Un serveur passé aux noms Fluid-NG garde, à côté de chaque service, le paquet vide
@@ -1381,7 +1401,7 @@ bloqués.
 
 | pas | ce qu'il fait | s'il échoue |
 |---|---|---|
-| S1 | écrit la trace `/root/fluid-ng-installer/services-en-cours` (« DIR=<lancement> ») ; copie les .deb d'avant dans `paquets-avant/` et revérifie leur somme contre celle du pas 0 ; pour EAS et la passerelle, arrête ce qui tourne de leur service et de leurs sockets (noté dans `arretes`), pour qu'aucune connexion ne relance le service, et copie leur état (`/var/lib/zcs-ng-eas`, `/var/lib/zcs-ng-gateway`) dans `etat-avant/` par `cp -a`, sans le lire ni le dire | arrêt : unités relancées, copies et trace effacées, rien de monté, code 1 |
+| S1 | écrit la trace `/root/fluid-ng-installer/services-en-cours` (« DIR=<lancement> ») ; copie les .deb d'avant dans `paquets-avant/` et revérifie leur somme contre celle du pas 0 ; pour EAS et la passerelle, arrête ce qui tourne de leur service et de leurs sockets (noté dans `arretes`), pour qu'aucune connexion ne relance le service, et copie leur état (`/var/lib/fluid-ng-eas`, `/var/lib/fluid-ng-gateway`) dans `etat-avant/` par `cp -a`, sans le lire ni le dire | arrêt : unités relancées, copies et trace effacées, rien de monté, code 1 |
 | S2 | un seul `apt-get install --no-install-recommends --only-upgrade` des services changés, sans question, avec `NEEDRESTART_SUSPEND=1` (needrestart ne relance rien d'autre), et jusqu'à 10 min d'attente du verrou de dpkg (`DPkg::Lock::Timeout=600`), qu'un unattended-upgrades parti entre-temps peut tenir ; leur postinst rejoue `<module>-config install`, dans l'ordre de dpkg ; puis les unités de `arretes` sont relancées ; puis, chaque paquet à sa nouvelle version, l'install des services est rejouée dans l'ordre de `configure` (« Le rejeu des installs ») | apt en erreur, un paquet pas à sa nouvelle version, ou un install rejoué en échec : S4 |
 | S3 | la santé : `<module>-config status` à 0 pour chaque service changé et chaque service rejoué, jusqu'à 60 s. Le code d'apt ne suffit pas : un postinst avale l'échec de son `install` | S4 |
 | S4 | le retour de **tous** les services changés, sains ou non : pour EAS et la passerelle, toutes leurs unités arrêtées et leur état remis depuis `etat-avant/` ; un seul `apt-get install --allow-downgrades` des .deb d'avant, avec la même attente du verrou ; les unités de `arretes` relancées ; les versions d'avant revenues, l'install des services rejouée comme en S2 ; versions et santé rejugées, pour les services changés et rejoués | ALERTE de tête « retour manqué » |
@@ -1409,7 +1429,7 @@ service :
 Les services d'avant, dans cet ordre, ne lisent rien qui ait changé. Chaque sortie va dans `services.log` du lancement,
 et une ligne dit les services rejoués. Le rejeu coûte un redémarrage de plus, y compris pour un service non changé qui
 suit dans l'ordre : le pas 0c le nomme. Les modules hors de SERVICES ne sont pas rejoués : la route n'en change aucun,
-et un module dont l'install lirait un service de la liste entre dans la liste par un lot à lui. `zcs-ng-office`
+et un module dont l'install lirait un service de la liste entre dans la liste par un lot à lui. `fluid-ng-office`
 écrit ses réglages dans `options.conf` du webmail, que l'install du webmail relit : rejouée, elle ne les défait pas.
 
 **Ce qu'un retour perd.** L'état d'EAS et de la passerelle (état de synchro des appareils, autorisations données, clé
@@ -1497,8 +1517,8 @@ est celle de la GA 117.
   - **numéros différents** (3 contre 4 ; lus dans la version de `zimbra-core`, `10.1.21.GA.4.UBUNTU22.64+zcsng1`) :
     mise à jour sur place, `dpkg -i --auto-deconfigure` des paquets de l'archive, `apt-get install -y` des autres ;
   - **même numéro** : `apt-get purge zimbra-*`, puis réinstallation. Apt retire avec eux tout ce qui en dépend :
-    `zcs-ng-2fa` et les autres modules. C'est pourquoi `upgrade` refuse une même GA.
-  - Ce numéro est celui de l'archive Zimbra. Une GA de zcs-ng peut garder l'archive de la précédente (la 110 garde
+    `fluid-ng-2fa` et les autres modules. C'est pourquoi `upgrade` refuse une même GA.
+  - Ce numéro est celui de l'archive Zimbra. Une GA de Fluid-NG peut garder l'archive de la précédente (la 110 garde
     celle de la 109) : sur une 110, le refus dit « GA 109 », avec la version de `zimbra-core` installée.
 - **Après les paquets** : `restoreExistingConfig` et `restoreCerts`, puis `zmsetup.pl -c <réponses>`.
 - **`zmsetup` en mise à jour** : `.install_history` lui dit qu'il ne s'agit pas d'une installation neuve.
@@ -1515,8 +1535,8 @@ est celle de la GA 117.
   - Après lui, un service installé et inactif avant `install.sh`, actif après, est remis inactif (retiré de
     `zimbraServiceEnabled`, arrêté par le script que `zmcontrol` lui associe), d'après le relevé du serveur pris par
     `prepare-upgrade`.
-- **Ce que rien ne touche** dans `install.sh`, `zmsetup` et `zmupgrade` : `/opt/zimbra/lib/ext/zcs-ng-2fa`,
-  `/etc/fluid-ng`, la table `inet fluid_ng`, `/root/fluid-ng-installer`. Les paquets `zcs-ng-*` ne sont pas touchés non
+- **Ce que rien ne touche** dans `install.sh`, `zmsetup` et `zmupgrade` : `/opt/zimbra/lib/ext/fluid-ng-2fa`,
+  `/etc/fluid-ng`, la table `inet fluid_ng`, `/root/fluid-ng-installer`. Les paquets `fluid-ng-*` ne sont pas touchés non
   plus, hors le cas de la purge. `zmiptables -u` n'est appelé que s'il existe : la FOSS ne le livre pas.
 
 ### Ce qu'on garde
@@ -1528,8 +1548,8 @@ est celle de la GA 117.
 | Nos réglages (`zimbraMailTrustedIP`, `zimbraPublicService*`, `zimbraVersionCheckInterval`, HSTS, la page de connexion du webmail) | dans LDAP ; `configure`, rejoué après `zmsetup`, les remet s'ils ont bougé. **Pas les réglages TLS** (marque : « Les réglages TLS et leur marque »), dont les deux clés vides de `main.cf` sont remises à chaque `configure` |
 | Routes des modules (`/etc/fluid-ng/nginx.d/*`) | fichiers sans paquet, dans un répertoire de `zimbra-proxy` : dpkg les laisse ; `zmsetup` régénère nginx, qui les inclut |
 | Gabarits nginx | **réécrits** par le nouveau `zimbra-proxy`, comme chez l'amont : une retouche à la main se perd |
-| Modules `zcs-ng-*` | paquets inchangés ; `configure` rejoue `<module>-config install` |
-| Lien de `zcs-ng-2fa` | inchangé ; vérifié après le démarrage (plus bas) |
+| Modules `fluid-ng-*` | paquets inchangés ; `configure` rejoue `<module>-config install` |
+| Lien de `fluid-ng-2fa` | inchangé ; vérifié après le démarrage (plus bas) |
 | Pare-feu | `/etc/fluid-ng/pare-feu.nft` et son unité, hors de `/opt/zimbra` |
 | Réglages de l'installeur | `/root/fluid-ng-installer` et le fichier de réponses, inchangés |
 | Source apt, clé, pin | réécrits par `zcsngConfigureApt` de la nouvelle archive, à l'identique si `APT_REPOSITORY` ne change pas ; avec `APT_KEY`, la clé d'essai à la place de celle de l'archive |
@@ -1579,8 +1599,8 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
      zcsplus ;
    - les autres jars qu'aucun paquet ne possède, un niveau sous `lib/ext`, là où mailboxd charge ses extensions :
      une ALERTE, pas un refus, pour ne pas arrêter un serveur sur un reste que personne n'a vu. Elle nomme chaque
-     répertoire, avec son nombre de jars : mailboxd de la v1 les chargera. Les répertoires `zcs-ng-*` en sont exclus,
-     puisque le lien `zcs-ng-2fa/zetatwofactorauth.jar`, posé par `zcs-ng-2fa-config`, n'a pas de paquet. Un
+     répertoire, avec son nombre de jars : mailboxd de la v1 les chargera. Les répertoires `fluid-ng-*` en sont exclus,
+     puisque le lien `fluid-ng-2fa/zetatwofactorauth.jar`, posé par `fluid-ng-2fa-config`, n'a pas de paquet. Un
      `zm-ssdb-ephemeral-store-*.jar` de `com_zimbra_ssdb_ephemeral_store`, laissé par une version plus ancienne, est
      dit sur une ligne d'information, sans ALERTE : `zimbra-core` le remplace à la mise à jour. Ce répertoire et ce nom
      seulement : tout autre jar sans paquet garde l'ALERTE ;
@@ -1589,7 +1609,7 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
    - MariaDB : le fichier d'état (`mariadb_upgrade_info`, sinon `mysql_upgrade_info`), s'il existe, porte la
      version du serveur (« MariaDB et `mysql_upgrade` »).
 2. **Versions** : aucun paquet de l'archive plus bas que celui qui est installé.
-3. **Double authentification** : l'état de `zcs-ng-2fa-config status` est relevé, et `upgrade` exigera le même.
+3. **Double authentification** : l'état de `fluid-ng-2fa-config status` est relevé, et `upgrade` exigera le même.
    `0` veut dire attendue ; `3` (absente) avec des comptes enrôlés (`zimbraTwoFactorAuthEnabled=TRUE`) donne une
    alerte. Tout autre code est refusé.
 4. **Source apt et simulation** : la source, la clé et le pin d'avant sont copiés. Les minuteries d'apt sont
@@ -1620,7 +1640,7 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
    - **nos paquets en retard sur le dépôt**, que `upgrade` montera (« Nos paquets à jour », plus bas), hors des
      paquets de la nouvelle archive, dans l'ordre d'`upgrade`. Nos `zimbra-*` sur la GA installée, puisqu'ils
      montent avant `install.sh` : `apt-get -s install --only-upgrade`, refusé sur une descente ou un retrait, gardé
-     dans `simulation-paquets`. Nos modules (`zcs-ng-*`) avec la simulation d'`install.sh` ci-dessus, puisqu'ils
+     dans `simulation-paquets`. Nos modules (`fluid-ng-*`) avec la simulation d'`install.sh` ci-dessus, puisqu'ils
      montent après : les fichiers de la nouvelle archive, qu'apt prend au-dessus du pin de la GA, puis nos `zimbra-*`
      en retard et les modules. C'est gardé dans `simulation-paquets-modules`, et refusé sur un retrait ou sur une
      descente que la simulation d'`install.sh` n'accepte pas. Un module qui demanderait un paquet de la nouvelle
@@ -1692,7 +1712,7 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
    le serveur et son fichier d'état (`mariadb_upgrade_info`) doivent être à la nouvelle version : sinon,
    `mariadb-upgrade` n'a pas fini, et `upgrade` s'arrête en le nommant.
 6. **Nos paquets à jour** : le pin de la GA posé, ce qui reste de nos paquets en retard sur le dépôt monte, les
-   `zimbra-*` Zimbra arrêté le temps de les monter, puis les `zcs-ng-*` Zimbra en marche. Rien des nôtres ne doit
+   `zimbra-*` Zimbra arrêté le temps de les monter, puis les `fluid-ng-*` Zimbra en marche. Rien des nôtres ne doit
    rester en retard, sauf un paquet tenu par l'administrateur (« Nos paquets à jour », plus bas). Aucun ne doit
    rester au-dessus du dépôt à la même version amont ; ceux qui sont gardés sont redits en ALERTE et comptés dans
    le résumé (« Au-dessus de notre dépôt », plus bas). Un échec donne
@@ -1733,7 +1753,7 @@ retrait rejoué, puis `install.sh`.
   minuteries d'apt ;
 - après `prepare` ou `preparation` (abandon avant `upgrade`) : le drop-in de `zimbra.service` retiré, puis
   `zmcontrol start`, les mêmes vérifications, puis la fermeture est retirée et les minuteries remises. Sur la route de zcsplus, apt est d'abord remis comme avant
-  `prepare-upgrade` (« zcsplus vers zcs-ng ») ;
+  `prepare-upgrade` (« zcsplus vers Fluid-NG ») ;
 - après `attente-install` : refus ; le message dit de relancer `upgrade`, qui attend `install.sh` et le juge ;
 - après `en-cours` ou `echec-*` : refus, voir « Retour arrière ». Le message dit la suite : après `echec-retrait`,
   relancer `upgrade`, qui rejoue le retrait des paquets de zcsplus, ou l'instantané ; après `echec-controle`,
@@ -1773,7 +1793,7 @@ de nos paquets en retard sur notre dépôt. Sur la VM GA.6 → GA.7, sans elle, 
 le dépôt (et 10 d'Ubuntu), dont l'aspell 0.60.8 de Zimbra : rien ne demandait la 0.60.8.3 du patch 0057 de nos
 recettes, et `install.sh` ne demande au dépôt que les composants que nomment les paquets de l'archive.
 
-**Nos paquets** : les `zimbra-*` et `zcs-ng-*` installés dont le candidat est plus haut et vient de notre dépôt
+**Nos paquets** : les `zimbra-*` et `fluid-ng-*` installés dont le candidat est plus haut et vient de notre dépôt
 (priorité 1001, le pin de `zcsngConfigureApt`). Ceux de la GA restent hors du compte : le pin de la GA les tient à
 leur version, et `install.sh` les apporte. Un paquet en « pi » ou « ri » compte, `apt-get install` le remet à install.
 Un paquet tenu (`apt-mark hold`, « hi ») est une décision de l'administrateur : il est nommé (« tenus par
@@ -1791,7 +1811,7 @@ la voie d'Ubuntu (`unattended-upgrades`, ou l'administrateur).
   Zimbra est déjà arrêté par `prepare-upgrade`, et ce sont des bibliothèques qu'il emploie. C'est un arrêt et une
   relance de moins qu'après `install.sh`, et `install.sh` trouve les composants qu'il demande déjà à notre version ;
 - après `install.sh` et le pin de la GA, ce qui reste en retard monte : les `zimbra-*` Zimbra arrêté puis relancé
-  (`zmcontrol stop`, apt, `zmcontrol start`), puis les `zcs-ng-*` Zimbra en marche, parce que le postinst d'un
+  (`zmcontrol stop`, apt, `zmcontrol start`), puis les `fluid-ng-*` Zimbra en marche, parce que le postinst d'un
   module actif le reconfigure. `configure`, qui suit, rejoue l'installation de chaque module à sa nouvelle version ;
 - chaque montée est simulée d'abord, refusée sur une descente ou un retrait, et faite par `apt-get install
   --only-upgrade`, sans question (`--force-confdef --force-confold`). Le journal est `paquets-depot.log`, dans le
@@ -1803,7 +1823,7 @@ la voie d'Ubuntu (`unattended-upgrades`, ou l'administrateur).
 premiers noms. Sans la liste des paquets de la GA (un serveur installé avant elle), il ne compte pas : ceux de
 l'archive passeraient pour en retard, alors qu'apt n'est pas leur voie.
 
-La même montée (`repo_up` dans l'installeur : simulation, `zimbra-*` puis `zcs-ng-*`, recomptage) servira la
+La même montée (`repo_up` dans l'installeur : simulation, `zimbra-*` puis `fluid-ng-*`, recomptage) servira la
 maintenance entre deux GA, les correctifs de sécurité des tiers ([maintenance.md](../maintenance.md)). Elle n'a pas
 encore de commande à elle.
 
@@ -1824,7 +1844,7 @@ pin de notre dépôt (1001) le désigne quand même : `apt-get upgrade` le desce
   format de leurs fichiers. Gardés, avec une ALERTE. La liste est fermée : rien d'autre n'y entre sans preuve ;
 - les paquets de la GA restent hors du compte : le pin de la GA (1002) les tient à leur version installée, qui
   reste leur candidat ;
-- les `zcs-ng-*` aussi : un module installé d'un fichier au-dessus du dépôt est le choix de l'administrateur.
+- les `fluid-ng-*` aussi : un module installé d'un fichier au-dessus du dépôt est le choix de l'administrateur.
 
 **Comment** :
 - `prepare-upgrade` simule l'alignement (`apt-get -s install --allow-downgrades paquet=version…`, gardé dans
@@ -1892,7 +1912,7 @@ arrive avec des paquets de Zimbra plus récents que les nôtres ([migration-zcsp
 
 Un serveur installé en Zimbra 8.7 garde des paquets que plus rien ne porte : des outils de journaux et des
 bibliothèques de 2016, sans mise à jour possible, dans `/opt/zimbra/common`. Aucune archive ni aucune source de
-zcs-ng ne les a plus, et une installation neuve ne les pose pas. La mise à jour les purge, sur une **liste fermée**
+Fluid-NG ne les a plus, et une installation neuve ne les pose pas. La mise à jour les purge, sur une **liste fermée**
 (`OBSOLETE_PACKAGES` de l'installeur, jamais un motif), jugée dans cet ordre :
 `zimbra-amavis-logwatch`, `zimbra-postfix-logwatch`, `zimbra-prepflog`, `zimbra-freetype-lib`, `zimbra-libart-lib`,
 `zimbra-libpng-lib`. freetype passe avant la libpng qu'il demande.
@@ -1920,7 +1940,7 @@ de la mise à jour dit « paquets obsolètes : N purgé(s), M gardé(s) ».
 **`status`** dit, plus largement, chaque `zimbra-*` installé qu'aucune source apt ne porte, hors des paquets de la
 GA installée (son archive les a apportés) : « ALERTE paquets sans source : … ». `prepare-upgrade` le dit aussi,
 avant de rien fermer, hors de la nouvelle archive, des paquets obsolètes et de ce que la route de zcsplus retire
-(« zcsplus vers zcs-ng ») : un RabbitMQ ou un Erlang qu'elle garde, parce qu'un autre paquet en dépend, y reste
+(« zcsplus vers Fluid-NG ») : un RabbitMQ ou un Erlang qu'elle garde, parce qu'un autre paquet en dépend, y reste
 nommé. La liste fermée ne grandit que sur
 ce qu'on y voit sur un vrai serveur. Sans la liste des paquets de la GA, rien n'est dit : ceux de l'archive y
 seraient. `essais/apt.py`, point 7, nomme de même tous les paquets hors de notre dépôt, sans en tronquer la liste.
@@ -1928,7 +1948,7 @@ seraient. `essais/apt.py`, point 7, nomme de même tous les paquets hors de notr
 ### Les Recommends des modules
 
 Les GA 110 et 111 posaient les modules avec les `Recommends` d'apt, le réglage par défaut d'Ubuntu. Le LibreOffice de
-`zcs-ng-convert` en tirait une chaîne dont un serveur de courrier n'a que faire : `libreoffice-common` recommande
+`fluid-ng-convert` en tirait une chaîne dont un serveur de courrier n'a que faire : `libreoffice-common` recommande
 `xdg-utils`, qui recommande `libfile-mimeinfo-perl` ; une dépendance de celui-ci recommande un terminal, `tilix`, qui
 tire GTK 3 ; avec eux viennent mesa, `x11-utils` et une pile Perl web. Sur une copie d'un serveur jammy passée en
 GA 111 : 135 paquets que seul un `Recommends` tient, tous posés par l'`apt-get` des modules.
@@ -1944,19 +1964,19 @@ GA 111 : 135 paquets que seul un `Recommends` tient, tous posés par l'`apt-get`
 
 Ce dont un module a besoin va dans ses `Depends`, pas dans ses `Recommends` : les trois polices du Document Server
 (`fonts-crosextra-carlito`, `fonts-crosextra-caladea`, `fonts-liberation2`, les métriques de Calibri, Cambria, Arial,
-Times New Roman et Courier New) sont dans ceux de `zcs-ng-office-ds` depuis 10.0.0.169-zcsng5, et restent posées sur
+Times New Roman et Courier New) sont dans ceux de `fluid-ng-office-ds` depuis 10.0.0.169-zcsng5, et restent posées sur
 la machine office.
 
 **`upgrade` retire ce qui reste**, après les paquets obsolètes, avant `configure`. Un paquet ne part qu'à quatre
 conditions :
 - il est dans la **liste fermée** de sa série (`RECOMMENDS_GONE_JAMMY` de l'installeur : les 135 de la copie, moins
-  les deux que la conversion de `zcs-ng-convert` demande, `libreoffice-math` pour une formule d'un document Writer et
+  les deux que la conversion de `fluid-ng-convert` demande, `libreoffice-math` pour une formule d'un document Writer et
   `poppler-data` pour le texte CJK d'un PDF, dans ses `Depends` depuis 0.1.4-zcsng3 ; 133). noble n'a pas encore de
   liste : rien n'y est retiré ;
 - il est installé, et **seul un `Recommends` le tient** : il est parmi les `Remv` de
   `apt-get -s -o APT::AutoRemove::RecommendsImportant=0 autoremove`. Un paquet qu'un autre demande par `Depends` n'y
   est pas ;
-- **une transaction d'apt qui posait un `zcs-ng-*` l'a installé**, d'après l'historique d'apt (`history.log` et ses
+- **une transaction d'apt qui posait un `fluid-ng-*` l'a installé**, d'après l'historique d'apt (`history.log` et ses
   rotations). Un paquet de la liste posé avant, par l'administrateur ou par Ubuntu, reste, et c'est dit. Sans
   historique lisible, ou sans transaction de nos modules, rien ne part, et une ALERTE nomme ce qui serait parti
   (« Pour la faire taire », plus bas) ;
@@ -2052,7 +2072,7 @@ lequel, et sans rien avoir changé. Il suffit de le relancer quand apt a fini.
 
 **Les minuteries d'apt sont suspendues** pendant la fenêtre (`apt-daily.timer` pour les listes,
 `apt-daily-upgrade.timer` pour unattended-upgrades) :
-- par un drop-in de l'installeur, `/etc/systemd/system/<minuterie>.d/zcs-ng-installer.conf`, puis
+- par un drop-in de l'installeur, `/etc/systemd/system/<minuterie>.d/fluid-ng-installer.conf`, puis
   `systemctl stop`. Le drop-in porte `ConditionPathExists=!` sur lui-même : tant qu'il est là, systemd saute la
   minuterie, au démarrage comme à un `systemctl start`. Un redémarrage la garde donc arrêtée, comme la fermeture.
   Ce n'est plus un masque (jusqu'à la GA 107, `systemctl mask --now`) : l'activation et un masque restent à
@@ -2077,7 +2097,7 @@ lequel, et sans rien avoir changé. Il suffit de le relancer quand apt a fini.
 tâches cron du système, celles de zimbra comprises, ne tournent pas tant que Zimbra est arrêté ou en cours de
 configuration. Le crontab de zimbra n'est pas l'endroit pour le faire : `zmsetup` le réécrit pendant l'installation. Le
 démon est donc suspendu avec les minuteries d'apt, sur le même modèle :
-- un drop-in `/etc/systemd/system/cron.service.d/zcs-ng-installer.conf` (`ConditionPathExists=!` sur lui-même), puis
+- un drop-in `/etc/systemd/system/cron.service.d/fluid-ng-installer.conf` (`ConditionPathExists=!` sur lui-même), puis
   `systemctl stop cron.service` ; un redémarrage ne la relance pas. `crontab -u zimbra`, que `zmsetup` tape, n'a pas
   besoin du démon ;
 - ce qu'elle était est noté une fois, dans le même relevé que les minuteries : `CRON_UNIT=active` (ou `inactive`,
@@ -2089,7 +2109,7 @@ démon est donc suspendu avec les minuteries d'apt, sur le même modèle :
   endroit que les minuteries : drop-in retiré, cron relancée si elle tournait et si l'administrateur ne l'a pas masquée
   ou désactivée pendant la fenêtre (elle reste alors arrêtée, et c'est dit). `install` la remet à sa fin
   (`install_done`) ;
-- un échec laisse la ligne « à remettre » avec la commande : `rm -f /etc/systemd/system/cron.service.d/zcs-ng-installer.conf
+- un échec laisse la ligne « à remettre » avec la commande : `rm -f /etc/systemd/system/cron.service.d/fluid-ng-installer.conf
   && systemctl daemon-reload && systemctl start cron.service`. `status` dit cron suspendue tant que le relevé et le
   drop-in sont là. Une remise que `reopen` n'obtient pas laisse la ligne d'ALERTE de `reopen`, avec cette commande ;
 - **lancé par une tâche cron**, l'installeur est dans le groupe de contrôle de `cron.service`. Son `KillMode` est
@@ -2110,7 +2130,7 @@ lit, tout de suite. Au pire, LDAP muet : dix secondes de plus par lecture, quatr
 un instantané à froid pris après `prepare-upgrade`, relancerait l'ancien Zimbra derrière la fermeture, et `upgrade`
 refuserait (« tourne de nouveau »). L'unité est donc sautée pendant ce temps, comme les minuteries :
 - `prepare-upgrade` pose, juste avant `zmcontrol stop`, le drop-in
-  `/etc/systemd/system/zimbra.service.d/zcs-ng-installer.conf`, qui porte `ConditionPathExists=!` sur lui-même, puis
+  `/etc/systemd/system/zimbra.service.d/fluid-ng-installer.conf`, qui porte `ConditionPathExists=!` sur lui-même, puis
   `daemon-reload`. Tant qu'il est là, systemd saute l'unité, au démarrage comme à un `systemctl start zimbra` : ni
   l'un ni l'autre ne démarre Zimbra. `zmcontrol start` et `/etc/init.d/zimbra start` lancés à la main ne sont pas
   touchés, et `upgrade` refuse toujours un Zimbra démarré à la main ;
@@ -2124,7 +2144,7 @@ refuserait (« tourne de nouveau »). L'unité est donc sautée pendant ce temps
 - le drop-in est retiré par `upgrade`, juste avant `install.sh` : c'est une étape nommée, dont l'échec donne
   `echec-install` et le retour à l'instantané. Il l'est aussi par `reopen` après `prepare` ou `preparation`, avant
   `zmcontrol start`, et par `reopen` sans état, s'il en reste un. À la main :
-  `rm -f /etc/systemd/system/zimbra.service.d/zcs-ng-installer.conf && systemctl daemon-reload`. `upgrade` ne le
+  `rm -f /etc/systemd/system/zimbra.service.d/fluid-ng-installer.conf && systemctl daemon-reload`. `upgrade` ne le
   repose que depuis `prepare` (`echec-retrait` compris) : ses reprises d'après `install.sh` n'y touchent plus, et
   Zimbra doit revenir avec la machine ;
 - une unité sautée à un démarrage reste inactive, même une fois Zimbra lancé hors d'elle, par `install.sh` ou
@@ -2157,23 +2177,23 @@ remet, juste avant que le rôle n'installe les modules ; dpkg, que le module apt
 ### Double authentification
 
 Sans l'extension, le cœur FOSS laisse entrer au seul mot de passe, y compris les comptes où elle est imposée. Le
-module de double authentification, `zcs-ng-2fa`, est publié avec la v1 (décision du mainteneur du 2026-11-12) et se nomme
+module de double authentification, `fluid-ng-2fa`, est publié avec la v1 (décision du mainteneur du 2026-11-12) et se nomme
 dans `MODULES` comme les autres : `configure` rejoue son install à chaque passe, sans relancer mailboxd quand rien ne
-change (docs/zcs-ng-2fa.md). L'extension doit être en place avant que mailboxd ne démarre.
-- **D'une GA à la suivante**, c'est vrai par construction : le lien `lib/ext/zcs-ng-2fa` survit, puisque rien ne
+change (docs/fluid-ng-2fa.md). L'extension doit être en place avant que mailboxd ne démarre.
+- **D'une GA à la suivante**, c'est vrai par construction : le lien `lib/ext/fluid-ng-2fa` survit, puisque rien ne
   le touche (voir plus haut), et `zmsetup` démarre mailboxd avec lui. Le seul risque est un jar qui ne se charge
   plus contre le nouveau `zimbra-store`.
-- **Contrôle** après `install.sh`, si `prepare-upgrade` l'a relevée active : `zcs-ng-2fa-config status` doit
+- **Contrôle** après `install.sh`, si `prepare-upgrade` l'a relevée active : `fluid-ng-2fa-config status` doit
   rendre `0` (la sonde SOAP de 7071, sur la boucle locale). Sinon :
-  1. `zcs-ng-2fa-config install`, qui repose le lien, relance mailboxd et sonde de nouveau ;
+  1. `fluid-ng-2fa-config install`, qui repose le lien, relance mailboxd et sonde de nouveau ;
   2. toujours pas `0` : `zmmailboxdctl stop`, `etat` passe à `echec-2fa`, et la fermeture reste en place.
   C'est un échec fermé : personne n'entre sans second facteur, pas même depuis `ADMIN_NETWORKS`.
-- **Changement de version de base** (10.1.21 vers 10.1.22) : le jar de Maldua devra être reconstruit. `zcs-ng-2fa`
+- **Changement de version de base** (10.1.21 vers 10.1.22) : le jar de Maldua devra être reconstruit. `fluid-ng-2fa`
   déclare la base pour laquelle il est construit, `Depends: zimbra-store (>= 10.1.21~), zimbra-store (<< 10.1.22~)`
   (depuis la `0.9.5-zcsng2`). Une base nouvelle fait alors apparaître un `Remv` à la simulation de `prepare-upgrade`,
   avant tout arrêt, au lieu d'un échec de dpkg au milieu de la mise à jour.
-- **zcsplus vers zcs-ng** : l'extension Network part avec le `zimbra-store` de zcsplus. `prepare-upgrade` compte les
-  comptes enrôlés dans l'annuaire : s'il y en a, la double authentification est attendue. `upgrade` pose `zcs-ng-2fa`
+- **zcsplus vers Fluid-NG** : l'extension Network part avec le `zimbra-store` de zcsplus. `prepare-upgrade` compte les
+  comptes enrôlés dans l'annuaire : s'il y en a, la double authentification est attendue. `upgrade` pose `fluid-ng-2fa`
   juste après `install.sh` (`install --ecarter-autre`, qui relance mailboxd et sonde), et `reopen` refuse tant qu'il
   n'est pas chargé. Il ne peut pas venir avant le premier démarrage : il dépend du `zimbra-store` de l'archive, et
   `install.sh` démarre mailboxd (`STARTSERVERS`, plus bas). Ces quelques minutes passent derrière la fermeture de
@@ -2182,7 +2202,7 @@ change (docs/zcs-ng-2fa.md). L'extension doit être en place avant que mailboxd 
 
 ### Modules
 
-La console `zcs-ng-admin`, ActiveSync `zcs-ng-eas` et les autres paquets `zcs-ng-*` traversent une mise à jour de GA
+La console `fluid-ng-admin`, ActiveSync `fluid-ng-eas` et les autres paquets `fluid-ng-*` traversent une mise à jour de GA
 sans être réinstallés.
 - **Paquets** : ils ne sont pas dans l'archive, et `install.sh` n'y touche pas (sauf la purge d'une même GA, refusée).
   Leurs dépendances (`zimbra-proxy`, `zimbra-store`, sans version) tiennent avec la nouvelle GA. La simulation apt
@@ -2191,13 +2211,13 @@ sans être réinstallés.
   `zimbra-proxy` réécrit ses gabarits, qui les incluent : `zm-nginx-conf` 0002 pour 80 et 443, 0006 pour le port
   d'administration.
   - Une GA construite sans 0006 laisse la route de la console posée mais injoignable sur 9071.
-  - `zcs-ng-admin-config install` le détecte et sort en 3. `essais/archive.py` A5 le voit dès l'archive.
+  - `fluid-ng-admin-config install` le détecte et sort en 3. `essais/archive.py` A5 le voit dès l'archive.
 - **Services** : unités systemd et sockets ouverts au groupe zimbra. Ils tournent pendant la mise à jour, hors de
   Zimbra, puis retrouvent mailboxd après son redémarrage. La fermeture couvre la fenêtre où ils ne joignent rien.
 - **`configure`**, rejoué par `upgrade`, relance `<module>-config install` pour chaque module de `MODULES`. La route
   est reposée, nginx vérifié, le service redémarré et sondé. Un échec donne `echec-configure`, l'accès restant fermé.
   - Un module installé hors de `MODULES` n'est pas revérifié. `prepare-upgrade` le signale par une alerte
-    (`zcs-ng-2fa` a son propre contrôle, plus haut).
+    (`fluid-ng-2fa` a son propre contrôle, plus haut).
 - **`status`** dit, pour chaque module de `MODULES`, « module <module> : en marche » ou « en défaut », d'après
   `<module>-config status`, sans en faire une faute. Il ne le lance que s'il est là. Sur la route de zcsplus, le
   paquet vient avec `upgrade`, après `install.sh`, et la ligne le dit : « module <module> : paquet absent ; route de
@@ -2208,19 +2228,19 @@ sans être réinstallés.
 - **Le correcteur.** Une archive sans zimbra-spell (zm-build 0010) fait purger par `install.sh` le correcteur de
   Zimbra : zimbra-spell, zimbra-apache, leurs composants, httpd, PHP, apr et apr-util, et depuis la GA.8 (zm-build
   0013) leurs bibliothèques zimbra-apr-lib et zimbra-apr-util-lib, qui tenaient zimbra-apache-base.
-  zimbra-spell-components 2.0.24, qui garde les dictionnaires, reste : `zcs-ng-spell` en dépend, et depuis 0013
+  zimbra-spell-components 2.0.24, qui garde les dictionnaires, reste : `fluid-ng-spell` en dépend, et depuis 0013
   `install.sh` ne le propose pas à la purge. Depuis 0013 aussi, un paquet dont dpkg refuse la purge reste
   sélectionné à install, et `install.log` nomme ce qui le tient. `configure`, que lancent `install` et `upgrade`,
-  remet à install tout zimbra-\* ou zcs-ng-\* installé mais marqué à retirer (« pi », « ri »), une ligne chacun : un
+  remet à install tout zimbra-\* ou fluid-ng-\* installé mais marqué à retirer (« pi », « ri »), une ligne chacun : un
   serveur passé en GA.7 peut en garder, et un outil qui suit les sélections (`dselect-upgrade`, aptitude) les
   retirerait, avec ce qui en dépend. `status` dit une ALERTE s'il en reste. `zmsetup` oublie alors le service
-  spell, et `zcs-ng-spell-config install`, rejoué par `configure`, pose sa propre URL. Depuis la GA.8, `zimbra-core`
+  spell, et `fluid-ng-spell-config install`, rejoué par `configure`, pose sa propre URL. Depuis la GA.8, `zimbra-core`
   n'a plus `zmspellctl` ni `zmapachectl` (zm-core-utils 0007, zm-build 0012) : `zmcontrol` saute un service spell
   resté dans LDAP. Pour qu'un serveur ne perde pas son correcteur sans le savoir, `prepare-upgrade` refuse quand
-  zimbra-spell est installé, que l'archive ne l'a plus et que `zcs-ng-spell` n'est ni installé ni dans `MODULES`. Il
-  dit quoi faire : installer `zcs-ng-spell` et l'ajouter à `MODULES`, ou poser `SPELL=non` pour y renoncer.
+  zimbra-spell est installé, que l'archive ne l'a plus et que `fluid-ng-spell` n'est ni installé ni dans `MODULES`. Il
+  dit quoi faire : installer `fluid-ng-spell` et l'ajouter à `MODULES`, ou poser `SPELL=non` pour y renoncer.
   **Depuis la GA 133**, `configure` ôte le service « spell » de l'entrée du serveur (`zimbraServiceInstalled` et
-  `zimbraServiceEnabled`), une fois et avec une ligne, quand `zmspellctl` n'existe plus, que `zcs-ng-spell` est actif
+  `zimbraServiceEnabled`), une fois et avec une ligne, quand `zmspellctl` n'existe plus, que `fluid-ng-spell` est actif
   (son fichier de réglage est là) et que `zimbraSpellCheckURL` est posée : `zmcontrol start` ne dit plus « zmspellctl missing
   or not executable » ; `zmcontrol stop` l'écrit encore, sans effet sur le service (sa liste d'arrêt est celle de l'archive :
   correction à faire dans la GA de renommage). Le module faisait déjà ce retrait à son installation, rejoué par
@@ -2228,17 +2248,17 @@ sans être réinstallés.
   dit ; si `zmprov` échoue, une ALERTE le dit. `status` dit une ALERTE tant que le service y est. Essai :
   `installeur/essais/spell-essai.sh` (rouge sur la base, vert sur la GA 133, sur des faux) ; sur la copie, avec le service
   remis dans l'entrée, `status` dit l'ALERTE, la fonction le retire, puis `status` se tait.
-- **La conversion** (`zcs-ng-convert`) a son paquet, sur le contrat des autres modules. Son service a deux sockets :
-  l'un au groupe zimbra, pour mailboxd ; l'autre au groupe zcs-ng-front, pour le webmail, que
-  `zcs-ng-convert-config install` n'ouvre que si ce groupe existe. Le paquet du webmail le crée, et tous les paquets
+- **La conversion** (`fluid-ng-convert`) a son paquet, sur le contrat des autres modules. Son service a deux sockets :
+  l'un au groupe zimbra, pour mailboxd ; l'autre au groupe fluid-ng-front, pour le webmail, que
+  `fluid-ng-convert-config install` n'ouvre que si ce groupe existe. Le paquet du webmail le crée, et tous les paquets
   de modules sont posés avant `configure`, qui rejoue chaque installation : un webmail ajouté plus tard a son socket
   au `configure` suivant. Le webmail n'entre jamais dans le groupe zimbra. Avec le webmail dans `MODULES`, `status`
-  attend `front=actif` de `zcs-ng-convert-config status` et `apercu=oui` (ou `document_server`) de
-  `zcs-ng-front-config status`, et le dit par une ALERTE sinon. `apercu=a_rejouer` : la conversion est arrivée après
+  attend `front=actif` de `fluid-ng-convert-config status` et `apercu=oui` (ou `document_server`) de
+  `fluid-ng-front-config status`, et le dit par une ALERTE sinon. `apercu=a_rejouer` : la conversion est arrivée après
   l'installation du webmail, et `configure`, qui rejoue le webmail après elle, le règle. Son état, pour la console,
-  est dans `/var/lib/zcs-ng-convert/etat.json`.
-  Son extension pour mailboxd, liée dans `lib/ext` par `zcs-ng-convert-config install`, ne se charge qu'au démarrage
-  de mailboxd. `configure` lance cette installation sans relance (`ZCS_NG_CONVERT_SANS_RELANCE=1`), puis, une fois
+  est dans `/var/lib/fluid-ng-convert/etat.json`.
+  Son extension pour mailboxd, liée dans `lib/ext` par `fluid-ng-convert-config install`, ne se charge qu'au démarrage
+  de mailboxd. `configure` lance cette installation sans relance (`FLUID_NG_CONVERT_SANS_RELANCE=1`), puis, une fois
   tous les modules posés, ne redémarre mailboxd que si le `status` de la conversion dit `ext=non`. Une seule relance,
   et aucune quand l'extension est déjà chargée : `upgrade` rejoue `configure`. Quand `configure` redémarre déjà
   mailboxd dans le passage (ses réglages, la route de zcsplus, la page de connexion de Classic), ce redémarrage unique
@@ -2249,8 +2269,8 @@ sans être réinstallés.
   l'extension ne se charge toujours pas, une ALERTE, sans échec. Tout autre état
   (`ext=inconnu` : la sonde n'a pas pu trancher) ne relance rien, et est dit par une ALERTE : une sonde qui ne lirait
   pas le PID de mailboxd le ferait sinon redémarrer à chaque `configure`.
-- **Le webmail** (`zcs-ng-front`) a son paquet, sur le contrat des autres modules ; ce que l'installeur et le rôle
-  doivent en faire est dans [zcs-ng-front.md](zcs-ng-front.md), « Installeur et rôle ». Un webmail posé à la main,
+- **Le webmail** (`fluid-ng-front`) a son paquet, sur le contrat des autres modules ; ce que l'installeur et le rôle
+  doivent en faire est dans [fluid-ng-front.md](fluid-ng-front.md), « Installeur et rôle ». Un webmail posé à la main,
   hors du paquet, n'est revérifié par aucune commande : `essais/serveur.py` F9 le fait.
 
 Ce qu'il faut vérifier après `upgrade`, avant `reopen` :
@@ -2391,7 +2411,7 @@ place. Ces copies servent à une réparation ciblée et à la comparaison, pas �
   (0600, sous `/root`). Les relevés `zmprov -l gs` et `gacf` aussi ;
 - `/opt/zimbra/conf` (le `localconfig` et ses mots de passe), `/opt/zimbra/ssl`, `/opt/zimbra/conf/ca` ;
 - `/etc/fluid-ng`, la source, la clé et le pin apt, la crontab de zimbra, `.install_history` ;
-- l'inventaire des paquets (`zimbra-*`, `zcs-ng-*`, avec leurs versions) et `dpkg -V` ;
+- l'inventaire des paquets (`zimbra-*`, `fluid-ng-*`, avec leurs versions) et `dpkg -V` ;
 - le relevé comparé à la fin d'`upgrade` : les nombres, plus `zmprov -l gs`, `gcf` et `gd` du domaine, et les
   unités systemd en échec.
 
@@ -2414,14 +2434,14 @@ automatiquement. Chaque passage dit la place prise.
     sautée, et `upgrade` se relance de là.
 - **Après `reopen`** : on corrige en avant. Revenir à l'instantané perdrait tout ce qui est arrivé depuis.
 
-### zcsplus vers zcs-ng
+### zcsplus vers Fluid-NG
 
 Pas de commande à part : `full-upgrade` et les commandes qu'elle enchaîne, puis `reopen`, reconnaissent un serveur
 zcsplus (des paquets Network, tous dans la liste de la route, ou un module de zcsplus) et ajoutent ses étapes à la mise
 à jour de GA, avec la même fermeture, le même état et la même reprise. Le détail, dans l'ordre, est au § 6 de
 [migration-zcsplus.md](migration-zcsplus.md) :
 - `prepare-upgrade` met de côté la source apt de zcsplus, simule le retrait de ses paquets, planifie les modules
-  (`MODULES` absents, et `zcs-ng-2fa` si des comptes sont enrôlés), et ne retire rien : l'instantané garde les
+  (`MODULES` absents, et `fluid-ng-2fa` si des comptes sont enrôlés), et ne retire rien : l'instantané garde les
   paquets de zcsplus, avec l'apt de `prepare-upgrade` ; celui d'avant est dans `systeme.tgz`. Le retrait comprend
   notre `zimbra-onlyoffice` en `+zcsng`, même tenu (`hi`), et `zimbra-rabbitmq-server` et `zimbra-erlang` tant
   qu'aucun autre paquet installé n'en dépend. Un autre `zimbra-onlyoffice`, celui de zcsplus, suit la règle des
@@ -2438,14 +2458,14 @@ zcsplus (des paquets Network, tous dans la liste de la route, ou un module de zc
   a plus rien à retirer. Il pose ensuite les deux paquets que zcsplus a construits au-dessus des nôtres à la version
   de l'archive (`dpkg -i`). Un échec jusque-là, ce `dpkg -i` compris, donne `echec-retrait`, avant `install.sh` :
   `upgrade` relancé rejoue le retrait, les paquets déjà partis sautés ; sinon, l'instantané. Le message dit si
-  l'annuaire a déjà changé alors que le paquet reste. Puis il lance `install.sh`, pose `zcs-ng-2fa` aussitôt après,
+  l'annuaire a déjà changé alors que le paquet reste. Puis il lance `install.sh`, pose `fluid-ng-2fa` aussitôt après,
   puis les autres modules. Il corrige ensuite ce que ces paquets laissent derrière eux (client par défaut `modern`,
   interface moderne, zimlets, `lib/ext` et `lib/ext-common`), avant `configure`. La base `onlyoffice` reste dans la
   MariaDB de Zimbra : il le dit, avec la commande pour la retirer à la main. Il ne dit rien de la ligne de droits de
   zimbra sur elle, ni de `/opt/zimbra/onlyoffice`, avec la configuration et le cache du Document Server de zcsplus.
   Il n'en retire rien, et l'administrateur décide ([migration-zcsplus.md](migration-zcsplus.md), § 6, étape 6) ;
-- `reopen` exige `zcs-ng-2fa` chargé si la double authentification est attendue. Le relais de `zimbra-onlyoffice`
-  (`zcs-ng-onlyoffice-relais.service`), arrêté par `prepare-upgrade`, est parti avec le paquet : `reopen` le dit,
+- `reopen` exige `fluid-ng-2fa` chargé si la double authentification est attendue. Le relais de `zimbra-onlyoffice`
+  (`fluid-ng-onlyoffice-relais.service`), arrêté par `prepare-upgrade`, est parti avec le paquet : `reopen` le dit,
   sans ALERTE ; une unité de ce nom revenue entre-temps est démarrée, et dite en ALERTE si elle ne repart pas. S'il
   abandonne, avant `upgrade`, il remet d'abord apt comme avant `prepare-upgrade`, depuis `systeme.tgz`, et le
   vérifie ; un `prepare-upgrade` refusé avant la fermeture le fait aussitôt (migration-zcsplus.md, § 8). Rien n'est
@@ -2470,7 +2490,7 @@ choix fait »). Si `prepare-upgrade` ne lit aucun zimlet dans l'annuaire, il le 
 par l'administrateur. Hors de la route, `ORPHAN_ZIMLETS` est ignoré, et `prepare-upgrade` le dit. `upgrade` ne
 le lit pas : une valeur autre que le choix de `prepare-upgrade` y est dite ignorée (« ORPHAN_ZIMLETS=keep ignoré :
 prepare-upgrade a fixé remove ; refaire prepare-upgrade pour changer »). Avec le rôle Ansible, c'est
-`zcs_ng_orphan_zimlets`, à passer à `prepare-upgrade` (`-e zcs_ng_orphan_zimlets=keep`, ou dans l'inventaire), pas
+`fluid_ng_orphan_zimlets`, à passer à `prepare-upgrade` (`-e fluid_ng_orphan_zimlets=keep`, ou dans l'inventaire), pas
 à `upgrade` : voir [installeur/ansible/README.md](../../installeur/ansible/README.md).
 
 `ZCSPLUS_ADDONS`, dans le fichier de réponses, ne sert aussi qu'à cette route. Il confirme d'avance le retrait des
@@ -2510,15 +2530,15 @@ Les commandes que `full-upgrade` enchaîne, à taper quand elle ne convient pas 
 - sur la machine office (`ROLE=office`), où `upgrade` suffit.
 
 ```sh
-# d'abord l'arbre zcs-ng de la GA visée sur le serveur : l'installeur lancé est le sien
+# d'abord l'arbre fluid-ng de la GA visée sur le serveur : l'installeur lancé est le sien
 # ARCHIVE, ARCHIVE_SHA256 et FIREWALL dans le fichier de réponses, puis, dans tmux ou screen :
-installeur/zcs-ng-installer check /root/zcs-ng.conf             # ne change rien
-installeur/zcs-ng-installer prepare-upgrade /root/zcs-ng.conf   # contrôles, fermeture, sauvegardes, arrêt
+installeur/fluid-ng-installer check /root/fluid-ng.conf             # ne change rien
+installeur/fluid-ng-installer prepare-upgrade /root/fluid-ng.conf   # contrôles, fermeture, sauvegardes, arrêt
 # instantané de la machine, Zimbra arrêté ; si MariaDB change de version majeure, la première partie de la
 # migration ensuite, sans redémarrer (« MariaDB d'une version majeure à l'autre »)
-installeur/zcs-ng-installer upgrade /root/zcs-ng.conf           # une demi-heure ; l'accès reste fermé
+installeur/fluid-ng-installer upgrade /root/fluid-ng.conf           # une demi-heure ; l'accès reste fermé
 # essais depuis ADMIN_NETWORKS, puis décision
-installeur/zcs-ng-installer reopen /root/zcs-ng.conf            # ouvre à tous
+installeur/fluid-ng-installer reopen /root/fluid-ng.conf            # ouvre à tous
 ```
 
 `prepare-upgrade` s'arrête avant `upgrade` pour que l'instantané se prenne entre les deux, Zimbra arrêté. Une mise à
@@ -2528,7 +2548,7 @@ jour commencée par elles se finit par elles.
 
 **En conteneur**, `installeur/essais/mise-a-jour.sh <travail>` : une jammy jetable, en root, sans Zimbra.
 - Les factices : `zmcontrol`, `zmprov`, `ldapsearch`, `mysql`, `zmslapcat`, `zmzimletctl`, `ldap`,
-  `zcs-ng-2fa-config`, `systemctl` et `install.sh`. Les paquets GA.3 à GA.6 sont vides, mais dpkg les installe pour de bon. Un proxy factice répond 302
+  `fluid-ng-2fa-config`, `systemctl` et `install.sh`. Les paquets GA.3 à GA.6 sont vides, mais dpkg les installe pour de bon. Un proxy factice répond 302
   sur 80, et 504 puis 200 sur 443. Le faux `systemctl` tient l'état des minuteries et des services d'apt (activée
   ou non, en marche ou non, masquée ou non, le masque gardant l'activation dessous). Il saute, comme systemd, le
   `start` d'une unité dont un drop-in porte une `ConditionPathExists=!` sur un fichier présent, et répond à
@@ -2548,7 +2568,7 @@ jour commencée par elles se finit par elles.
     qui manquait ajoutée, la question posée deux fois en tout (la relance sous flock lit la ligne), et la table reste
     ; trois réponses inconnues, « externe » compris : refus, le fichier inchangé ;
   - les refus : même GA, GA plus basse, archive 24.04 sur 22.04, empreinte, base 10.1.22 qui retirerait
-    `zcs-ng-2fa` (simulation apt), double authentification dans un état partiel, `mysql_upgrade_info` d'une autre
+    `fluid-ng-2fa` (simulation apt), double authentification dans un état partiel, `mysql_upgrade_info` d'une autre
     version que le serveur, Zimbra relancé depuis `prepare`. Aucun ne laisse d'état ni de fermeture ;
   - les composants, contre un dépôt en fichiers épinglé à 1001 comme le nôtre :
     - refus d'un composant plus bas que l'installé (« descendrait zimbra-store-components (2.0 → 1.0+zcsng1) »),
@@ -2661,7 +2681,7 @@ jour commencée par elles se finit par elles.
       le repose à l'identique ;
     - un serveur sans la liste : alerte et aucun pin avec une archive d'une autre empreinte, ou d'une autre GA, même
       quand elle porte un paquet à la version installée ; avec la bonne, la même liste et le même pin ;
-    - l'ordre cassé exprès : un `0-zcs-ng` devant, puis le pin du dépôt dans `/etc/apt/preferences`. `status` et
+    - l'ordre cassé exprès : un `0-fluid-ng` devant, puis le pin du dépôt dans `/etc/apt/preferences`. `status` et
       `configure` disent le pin sans effet sur le paquet que le dépôt porte, et nomment le fichier. Un `Package: *`
       devant, ou un fichier en `.list`, ne le défont pas ;
     - une doublure d'`apt-cache` qui ne répond qu'à la lecture du pin : en erreur (code 100), muette, puis sans la
@@ -2684,14 +2704,14 @@ jour commencée par elles se finit par elles.
   - un `zmcontrol status` muet ;
   - les attributs comparés triés : un attribut à plusieurs valeurs rendu dans un autre ordre donne « inchangés »,
     une valeur de plus, « 1 ensemble(s) changé(s) » ;
-  - un module factice, `zcs-ng-essai`, qui dépend de `zimbra-proxy` : alerte tant qu'il est hors de `MODULES`,
+  - un module factice, `fluid-ng-essai`, qui dépend de `zimbra-proxy` : alerte tant qu'il est hors de `MODULES`,
     puis son `install` est rejoué par `configure` une fois dans `MODULES`. La console est installée avant lui, alors
     que `MODULES` la nomme après ;
   - une GA.7 sans zimbra-spell ni zimbra-apache, depuis la GA.6 qui les a :
-    - `prepare-upgrade` refuse sans `zcs-ng-spell` ni `SPELL=non`, sans état ni fermeture ;
-    - il passe avec `SPELL=non`, en le disant, et avec `zcs-ng-spell` dans `MODULES`, sans rien dire ;
+    - `prepare-upgrade` refuse sans `fluid-ng-spell` ni `SPELL=non`, sans état ni fermeture ;
+    - il passe avec `SPELL=non`, en le disant, et avec `fluid-ng-spell` dans `MODULES`, sans rien dire ;
     - une valeur de `SPELL` inconnue est refusée ;
-    - `check` dit l'absence de `zcs-ng-spell` dans `MODULES`, sans refuser, et la GA.6, qui a encore zimbra-spell,
+    - `check` dit l'absence de `fluid-ng-spell` dans `MODULES`, sans refuser, et la GA.6, qui a encore zimbra-spell,
       n'a pas de garde ;
   - `zmcontrol -v` factice qui répond comme le vrai, avec des points (le faux d'avant écrivait `_GA_`, et cachait
     le défaut vu sur la VM) ;
@@ -2741,12 +2761,12 @@ jour commencée par elles se finit par elles.
     `configure` attend mailboxd, puis les quatre administrateurs ont chacun les cinq attributs, posés sans `-l`.
     Aucun secret demandé à LDAP, aucune valeur dite. Un compte système inconnu avec un drapeau : une ALERTE ; `zmprov`
     qui refuse : une ALERTE, sans ligne de réglage, son erreur dans `administrateurs.log` (0600) ; un seuil de
-    mots de passe faux remis à la main : compté à régler, remis à 0 ; sans `zcs-ng-2fa` : rien d'imposé, et
+    mots de passe faux remis à la main : compté à régler, remis à 0 ; sans `fluid-ng-2fa` : rien d'imposé, et
     l'ALERTE le dit dans `configure`, `check` et `status`, sans refus ni faute ;
   - la console ouverte au réseau (`OPEN_CONSOLE`), sur le même annuaire réduit à un administrateur enrôlé et un
     autre pas :
     - une valeur inconnue refusée ; sans la console dans `MODULES`, `check` et `configure` refusent, rien changé ; avec
-      `FIREWALL=non`, `check` et `prepare-upgrade` refusent ; sans `zcs-ng-2fa`, `check` refuse ;
+      `FIREWALL=non`, `check` et `prepare-upgrade` refusent ; sans `fluid-ng-2fa`, `check` refuse ;
     - `check` passe avec l'ALERTE, qui compte 1 administrateur sur 2 sans second facteur ; `ADMIN_NETWORKS` vide, pas
       de ligne « ADMIN_NETWORKS vide » ;
     - `nginx -t` qui refuse le premier `ngadmin` : `configure` s'arrête, la règle sans adresse absente de la table
@@ -2758,16 +2778,16 @@ jour commencée par elles se finit par elles.
       `ADMIN_NETWORKS`, `configure` la garde fermée puis la remet à la fin ; celle des ports internes retirée :
       `status` en défaut, `configure` la remet ; la table entière retirée : l'ALERTE de `status` dit la table non
       chargée, `configure` la repose, 9071 gardé fermé puis ouvert ;
-    - `zcs-ng-2fa` arrêté, puis une clé de préauthentification sur un domaine : `status` en défaut, avec le motif de
+    - `fluid-ng-2fa` arrêté, puis une clé de préauthentification sur un domaine : `status` en défaut, avec le motif de
       `ngadmin` (le 403 hors d'`ADMIN_NETWORKS`), puis celui de `all` (9071 ouvert à tout le réseau), la clé jamais
       demandée à LDAP ni dite ; un administrateur ajouté sans « second facteur exigé » : `status` en défaut, l'ALERTE
       compte 2 sur 3 ; `configure`, dans l'ordre, referme 9071 en le disant, règle l'administrateur, rouvre 9071, puis
       `status` sans faute ;
-    - `zcs-ng-2fa` arrêté sur la console ouverte, puis posé par le même `configure` : 9071 refermé au début, et dit,
+    - `fluid-ng-2fa` arrêté sur la console ouverte, puis posé par le même `configure` : 9071 refermé au début, et dit,
       gardé fermé, le module installé, puis 9071 ouvert, puis l'ALERTE, dans cet ordre ; le module toujours arrêté :
       9071 reste fermé, une ALERTE le dit, `status` en défaut, et le sien comme celui que joue `configure` dit 9071
       tenu fermé, avec la protection qui manque, jamais ouvert à tout le réseau ; les administrateurs illisibles dans
-      LDAP, `zcs-ng-2fa` en marche : 9071 reste fermé, une ALERTE le dit, la règle sans adresse absente ; remis en
+      LDAP, `fluid-ng-2fa` en marche : 9071 reste fermé, une ALERTE le dit, la règle sans adresse absente ; remis en
       marche et lisibles, `configure` ouvre ;
     - `FIREWALL=externe` : la ligne de l'amont ouvre 9071 à tous, 7071 à `ADMIN_NETWORKS` ; l'ALERTE ; la table retirée ;
     - revenu à `no` : « règle en trop : tcp dport 9071 accept » et le fichier en défaut, `configure` retire la règle,
@@ -2790,7 +2810,7 @@ jour commencée par elles se finit par elles.
   - `FIREWALL=externe` : `configure` retire la table, l'unité et les règles, le dit sur sa propre ligne, puis dit ce
     que doit faire le pare-feu en amont, la ligne entière ; rejoué, il ne retire plus rien et la redit ; `status` la
     redit, sans lire de table ni être en défaut ; `FIREWALL=oui` repose la table ;
-  - le webmail dans `MODULES` (un `zcs-ng-front` factice, dont la `-config` note ses appels) :
+  - le webmail dans `MODULES` (un `fluid-ng-front` factice, dont la `-config` note ses appels) :
     - sans son paquet : `check` refuse ;
     - sans son paquet, nommé par `FLUID_NG_MODULES_TO_INSTALL` (le rôle le posera) : `check` le dit et passe ; un autre
       nom dans la variable ne l'en dispense pas ; une route `/ng/` posée à la main est refusée quand même ;
@@ -2801,7 +2821,7 @@ jour commencée par elles se finit par elles.
     - Zimbra qui ne répond pas en trois minutes (le proxy en 504 tout du long) : `configure` s'arrête avant les
       modules, code 1, sans en installer aucun ; rejoué, il attend que Zimbra réponde (deux 504, puis 200), et les
       installe ;
-    - `configure` installe la console d'abord, puis le webmail, par `zcs-ng-front-config install`, sans argument ;
+    - `configure` installe la console d'abord, puis le webmail, par `fluid-ng-front-config install`, sans argument ;
     - la page de connexion : `zimbraWebClientLoginURL` et `zimbraWebClientLogoutURL` à `/ng/` dans la configuration
       globale, posés après l'installation du webmail, puis le seul redémarrage de mailboxd, sans vider ses caches ;
       la racine renvoie alors à `/ng/` (le proxy factice sert la page que mailboxd a lue à son dernier démarrage,
@@ -2811,14 +2831,14 @@ jour commencée par elles se finit par elles.
     - le webmail sorti de `MODULES` : la déconnexion vidée, la page de l'administrateur laissée sans alerte, puis le
       seul redémarrage de mailboxd, et la racine renvoie à la page de l'administrateur ; puis `/ng/` resté sans le
       webmail : `status` le dit, `configure` le vide ;
-  - la conversion (`zcs-ng-convert` factice, dont la `-config` note ses appels et rend `front=` à `status`) :
+  - la conversion (`fluid-ng-convert` factice, dont la `-config` note ses appels et rend `front=` à `status`) :
     - absente de `MODULES` : `check` le dit, sans refuser ; avec `CONVERT=non`, il n'en dit rien ; un `CONVERT`
       qui n'est ni `oui` ni `non` est refusé ;
     - convertd de Network sur disque (`lib/ext/convertd`) : une ALERTE à la place de la ligne, avec `CONVERT=oui`
       comme avec `CONVERT=non`, sans refus ; rien avec la conversion dans `MODULES` ;
     - la mémoire au-dessus de `MIN_RAM_MB`, mais à moins de 2 048 Mo de plus : une alerte, `check` passe ; au-delà,
       rien ;
-    - `configure`, avec `MODULES=zcs-ng-front zcs-ng-convert zcs-ng-admin` : la console, puis la conversion, puis
+    - `configure`, avec `MODULES=fluid-ng-front fluid-ng-convert fluid-ng-admin` : la console, puis la conversion, puis
       le webmail. La conversion s'installe sans relancer mailboxd ; le seul redémarrage, celui de la page de
       connexion, vient après les modules ;
     - l'extension pas encore chargée : une seule relance de mailboxd, après le webmail, puis « extension chargée » ;
@@ -2831,12 +2851,12 @@ jour commencée par elles se finit par elles.
     - `status` avec le webmail : une ALERTE quand la conversion dit `front=absent`, une autre quand le webmail dit
       `apercu=sans_convert` ; avec `apercu=a_rejouer`, l'ALERTE dit de rejouer `configure` ; rien avec `front=actif`
       et `apercu=oui` ;
-  - la console (`zcs-ng-admin`, un `zcs-ng-admin-config` factice qui refuse comme le vrai, code 3, tant que la
+  - la console (`fluid-ng-admin`, un `fluid-ng-admin-config` factice qui refuse comme le vrai, code 3, tant que la
     configuration du proxy n'inclut pas le port d'administration) :
     - refus de `check`, `prepare-upgrade` et `configure` avec `FIREWALL=non`, sans état, sans réglage, sans
       régénération, le pare-feu permanent laissé en place ; pas de refus de `check` avec `FIREWALL=externe` ;
-    - refus des trois sans `zcs-ng-2fa`, ni dans `MODULES` ni installé, sans état, sans réglage, sans régénération ;
-      pas de refus avec `zcs-ng-2fa` dans `MODULES`, ni avec un `zcs-ng-2fa` installé à la main ;
+    - refus des trois sans `fluid-ng-2fa`, ni dans `MODULES` ni installé, sans état, sans réglage, sans régénération ;
+      pas de refus avec `fluid-ng-2fa` dans `MODULES`, ni avec un `fluid-ng-2fa` installé à la main ;
     - avec `ADMIN_NETWORKS` vide, la ligne de `check`, sans refus ;
     - en GA.4 vers GA.5, l'écart dit par `prepare-upgrade`. Puis `configure` pose `zimbraReverseProxyAdminEnabled`,
       régénère et recharge le proxy avant d'installer la console, et `status` voit 9071 en écoute. Le pare-feu
@@ -2845,14 +2865,14 @@ jour commencée par elles se finit par elles.
       déclarée, et `status` voit encore 9071 en écoute ; `FIREWALL=oui` repose la table et la règle de la console ;
     - à la première installation, `check` annonce le réglage, et `configure` le pose : pare-feu d'abord, puis
       réglage et régénération, et 9071 ne s'ouvre qu'après ;
-  - la passerelle (`zcs-ng-gateway` factice, dont l'`install` refuse, code 3, comme la vraie, tant que
+  - la passerelle (`fluid-ng-gateway` factice, dont l'`install` refuse, code 3, comme la vraie, tant que
     `firewall_closes_7073` ne lit pas 7073 fermé dans la table, l'unité activée). Cette fonction y est copiée de
-    `paquets/zcs-ng-gateway/racine/usr/sbin/zcs-ng-gateway-config`, qui fait foi : avant tout essai,
+    `paquets/fluid-ng-gateway/racine/usr/sbin/fluid-ng-gateway-config`, qui fait foi : avant tout essai,
     `mise-a-jour.sh` compare la copie à l'original, et le programme awk de `nft_drops_7073` de l'installeur à celui
     de l'original, et s'arrête au moindre écart. Le faux `systemctl` tient l'activation des unités sans état (le
     pare-feu, la fermeture) par une marque, que posent `enable` et `reenable`, qu'ôte `disable`, et que lit
     `is-enabled` :
-    - refus de `check` et `configure` avec `FIREWALL=non` et sans `zcs-ng-2fa`, sans module installé ni pare-feu
+    - refus de `check` et `configure` avec `FIREWALL=non` et sans `fluid-ng-2fa`, sans module installé ni pare-feu
       retiré ; la table des ports internes (`FIREWALL=oui`) lue par cette fonction ferme 7073 ; `configure`
       l'installe après la conversion et avant le webmail ;
     - avec `FIREWALL=oui` : son `status` voit 7073 fermé. La chaîne vidée à la main (`nft flush chain`), puis
@@ -2862,7 +2882,7 @@ jour commencée par elles se finit par elles.
     - avec `FIREWALL=externe` : `check` passe, sans refus de pare-feu. `configure` remplace la table des ports
       internes par celle de 7073 seul, avant les modules, le dit sur sa ligne, et la passerelle s'installe. La table
       ne tient que `iif "lo" accept` et `tcp dport 7073 counter drop`, en `policy accept`, et la fonction de la
-      passerelle, prise dans la `zcs-ng-gateway-config` installée comme le fait `cmd/gateway-vmtest/essai-vm.sh`,
+      passerelle, prise dans la `fluid-ng-gateway-config` installée comme le fait `cmd/gateway-vmtest/essai-vm.sh`,
       réussit sur la sortie de `nft -n list table inet fluid_ng`. La ligne déclarée est dite par `configure` puis par
       son `status`, qui voit 7073 fermé ; rejoué, « déjà à jour » ;
     - la table retirée à la main, puis la chaîne vidée, puis l'unité désactivée : chaque fois, `status` en défaut,
@@ -2942,7 +2962,7 @@ de l'installeur y sont chargées telles quelles, tout ce qui précède ses comma
   - `status` le dit tenu, et `apt-get upgrade` ne le touche pas.
 - Sur jammy (apt 2.4), le témoin ne descend rien, et le reste passe de même.
 
-`essais/deux-facteurs.py --avant-maj` puis `--apres-maj` (branche `zcs-ng-2fa`) suit un compte enrôlé à
+`essais/deux-facteurs.py --avant-maj` puis `--apres-maj` (branche `fluid-ng-2fa`) suit un compte enrôlé à
 travers la mise à jour :
 - avant : méthode app, codes de secours, mot de passe d'application ;
 - après : le même secret, un code de secours d'avant, le mot de passe d'application en IMAP, et le mot de passe
@@ -3018,7 +3038,7 @@ quatre archives factices, avec un `zimbra-core` qui ne porte que ces quatre fich
 `outils/zm-build/essais/selection-purge.sh <arbre zm-build avec la série>` prend tels quels `isInstalled`,
 `spellComponentsHoldApache`, la boucle et la liste, et les joue en conteneur, sans réseau, avec un vrai dpkg et des
 paquets vides :
-1. zimbra-spell-components 2.0.24 et `zcs-ng-spell` : gardé, en « ii », « FOUND, kept », le reste purgé ;
+1. zimbra-spell-components 2.0.24 et `fluid-ng-spell` : gardé, en « ii », « FOUND, kept », le reste purgé ;
 2. le 2.0.23 de l'amont, qui tient httpd et PHP : tout est purgé ;
 3. un paquet dont un autre dépend encore : gardé, en « ii », « kept » et le dépendant nommé ;
 4. les bibliothèques apr de Zimbra et zimbra-apache-base : les trois purgées.
@@ -3044,7 +3064,7 @@ rotation en gzip. Ce qui est vérifié :
 - la liste de jammy (133, `tilix` dedans, ni `libreoffice-math` ni `poppler-data`), aucune pour noble ;
 - le retrait des seuls paquets qui passent les quatre conditions, avec la liste et les versions ; un paquet posé
   avant nos modules, gardé et dit ; un paquet tenu par `Depends`, ou hors de la liste, pas touché ;
-- sans historique, ou sans transaction qui pose un `zcs-ng-*` (une montée ne compte pas) : rien retiré, et l'ALERTE ;
+- sans historique, ou sans transaction qui pose un `fluid-ng-*` (une montée ne compte pas) : rien retiré, et l'ALERTE ;
 - la garde : un Zimbra, un paquet de la base, une simulation en échec, une installation ; puis les échecs d'apt ;
 - `APT_CONFIG` : rendu quand `apt-config` dit `false` ; refusé quand `apt.conf.d` l'emporte, ou quand il est déjà
   posé.
@@ -3118,7 +3138,7 @@ est vérifié, avec la phrase exacte attendue :
   s'écrire ; les lignes mêmes de l'aiguillage ;
 - la route services : ni trace, ni `etat`, ni arrêt de Zimbra ; `NEEDRESTART_SUSPEND=1` à chaque apt ; le plan ;
   `--suivre` ; trois services à la fois ; les sockets d'EAS et de la passerelle ; « non » au pas 0c ;
-- la route complète pour chaque condition qui y mène : `zcs-ng-2fa` ou `zimbra-core` en retard, archive changée,
+- la route complète pour chaque condition qui y mène : `fluid-ng-2fa` ou `zimbra-core` en retard, archive changée,
   paquet neuf ou retiré par la simulation, accès fermé, archive absente ou d'une autre empreinte (que le pas 0 refuse
   aussitôt, sans instantané demandé) ; « rien à mettre à jour » ;
 - chaque refus : archive illisible, pas la place de la lire, `configure-gen` absent, autre génération, une réponse
@@ -3171,27 +3191,27 @@ table, qui ne doivent pas bouger la somme ; une ligne de code dans `configure`, 
 une ligne hors des fonctions, qui doivent la bouger. Le 2026-11-28 : 21 ok, aucun ÉCHEC, sur le poste et sur la
 machine de construction ; la fermeture prend 262 fonctions sur 402.
 
-## Conception : zcs-ng-convert et OnlyOffice (zcs-ng-office)
+## Conception : fluid-ng-convert et OnlyOffice (fluid-ng-office)
 
-zcs-ng-convert est codé : ce que l'installeur en fait est plus haut (les modules, « La conversion »). OnlyOffice
+fluid-ng-convert est codé : ce que l'installeur en fait est plus haut (les modules, « La conversion »). OnlyOffice
 l'est aussi, côté serveur de courrier (`OFFICE=`) comme côté machine office (`ROLE=office`) : le reste de cette
 section dit ce que l'installeur fait, et « Essais du chemin office » ce qui en est vérifié. Décisions de
-Décision du 2026-11-09 : zcs-ng-convert, l'aperçu et l'index des pièces jointes sans OnlyOffice, est obligatoire en v1 ;
+Décision du 2026-11-09 : fluid-ng-convert, l'aperçu et l'index des pièces jointes sans OnlyOffice, est obligatoire en v1 ;
 OnlyOffice, l'édition, est un module optionnel, « prévu dans l'installer », dont la console affiche les paramètres.
 Le Document Server doit pouvoir aller sur une machine à part, et le multiserveur viendra un jour : rien ici ne
 ferme cette porte.
 
-### zcs-ng-convert, posé par défaut : codé
+### fluid-ng-convert, posé par défaut : codé
 
 Ce qui a été conçu ici est fait : `MODULES` et le rôle le nomment par défaut, `CONVERT=non` y renonce sans alerte,
 l'ordre de `configure` le place après la console, ses deux sockets, la relance unique de mailboxd sur `ext=non` (ou
 le redémarrage unique de `configure`, après les modules, quand il y en a un), et ce que `status` attend avec le
 webmail.
 - **Un serveur qui a convertd de Network** (son extension sous `lib/ext/convertd`, comme sur zcsplus) : ses
-  utilisateurs ont l'aperçu et l'index des pièces jointes, et la mise à jour les leur retire. Sans `zcs-ng-convert`
+  utilisateurs ont l'aperçu et l'index des pièces jointes, et la mise à jour les leur retire. Sans `fluid-ng-convert`
   dans `MODULES`, `check` le dit par une ALERTE, même avec `CONVERT=non`, qui y renonce sur un serveur qui ne les a
   jamais eus. Ce n'est pas un refus.
-- **Le `Recommends` de `zcs-ng-office`** tire `zcs-ng-convert` avec lui. Il n'arrive jamais sans son install :
+- **Le `Recommends` de `fluid-ng-office`** tire `fluid-ng-convert` avec lui. Il n'arrive jamais sans son install :
   `OFFICE` exige la conversion dans `MODULES` et `CONVERT=oui` (« OnlyOffice », plus bas), et `check` comme
   `configure` refusent sinon.
 
@@ -3202,21 +3222,21 @@ Reste ouvert :
 
 ### OnlyOffice : deux paquets, le Document Server ici ou ailleurs
 
-- **`zcs-ng-office-ds`** : le Document Server, binaires officiels non modifiés. Depuis sa 9.4, la Community tourne
+- **`fluid-ng-office-ds`** : le Document Server, binaires officiels non modifiés. Depuis sa 9.4, la Community tourne
   en mémoire : ni base, ni RabbitMQ, ni Redis. L'arbre est à root hors de `/opt/zimbra`, le service sous un
   utilisateur à lui, jamais zimbra : il ouvre des documents venus de l'extérieur, et ne doit voir ni `localconfig`
   ni les boîtes. Il va sur la machine qui porte le Document Server : le serveur de courrier en `local`, la machine
   office en `distant`. Le nom est à nous : la machine office n'a pas de Zimbra, et les scripts d'installation de
   Zimbra réagissent au nom `zimbra-onlyoffice`.
-- **`zcs-ng-office`** : toujours sur le serveur de courrier. La route `/ds/`, le branchement du webmail (son
+- **`fluid-ng-office`** : toujours sur le serveur de courrier. La route `/ds/`, le branchement du webmail (son
   adresse, ses secrets), la sonde et le fichier d'état.
 
 **Fichier de réponses du serveur de courrier** :
 
 | Clé | Valeurs | Effet |
 |---|---|---|
-| `OFFICE` | vide (défaut), `local`, `distant` | vide : pas d'OnlyOffice. `local` : le Document Server sur ce serveur. `distant` : sur une autre machine (« La machine office »). `local` et `distant` exigent `zcs-ng-convert` dans `MODULES` et `CONVERT=oui` (l'aperçu passe d'abord par lui), et le webmail, `zcs-ng-front`, dans lequel l'éditeur s'ouvre |
-| `OFFICE_URL` | `https://<nom>[:port]/`, en `distant` | le relais de la machine office, vu de ce serveur. Le nom doit être dans son certificat, et se résoudre depuis ce serveur (`/etc/hosts` ou DNS) : `configure` le refuse sinon, et la route `/ds/` va à l'adresse qu'il a alors (`docs/zcs-ng-office.md`, « La route ne dépend pas du DNS »). Le relais écoute sur 443 ; un autre port, de 1 à 65535, ne sert que derrière une redirection. Le port est récrit sans zéro en tête (`:09443` devient `:9443`), et `:443` est omis. La barre finale est ajoutée si elle manque |
+| `OFFICE` | vide (défaut), `local`, `distant` | vide : pas d'OnlyOffice. `local` : le Document Server sur ce serveur. `distant` : sur une autre machine (« La machine office »). `local` et `distant` exigent `fluid-ng-convert` dans `MODULES` et `CONVERT=oui` (l'aperçu passe d'abord par lui), et le webmail, `fluid-ng-front`, dans lequel l'éditeur s'ouvre |
+| `OFFICE_URL` | `https://<nom>[:port]/`, en `distant` | le relais de la machine office, vu de ce serveur. Le nom doit être dans son certificat, et se résoudre depuis ce serveur (`/etc/hosts` ou DNS) : `configure` le refuse sinon, et la route `/ds/` va à l'adresse qu'il a alors (`docs/fluid-ng-office.md`, « La route ne dépend pas du DNS »). Le relais écoute sur 443 ; un autre port, de 1 à 65535, ne sert que derrière une redirection. Le port est récrit sans zéro en tête (`:09443` devient `:9443`), et `:443` est omis. La barre finale est ajoutée si elle manque |
 | `OFFICE_CA` | chemin, en `distant` | le certificat du relais de la machine office, épinglé (`proxy_ssl_verify`) par le nginx du serveur de courrier, seul à le lire. Clé absente : `/root/fluid-ng-installer/office-ca.pem`, qui doit exister ; `configure` le remet à root, en 0600, comme le reste de ce répertoire (un certificat copié à la main y arrive souvent en 0644, et `essais/serveur.py` le refuse, I3). Un lien à ce chemin n'est pas suivi : sa cible reste telle quelle, et `check` comme `configure` alertent si elle n'est pas à root en 0600. Un chemin donné ailleurs reste tel quel. Clé vide (`OFFICE_CA=`) : les autorités du système, pour un relais au certificat reconnu |
 
 `OFFICE_URL` et `OFFICE_CA` ne vont qu'avec `OFFICE=distant` : avec `OFFICE` vide ou `local`, la lecture du fichier
@@ -3224,9 +3244,9 @@ les refuse, comme `OFFICE_CLIENTS`, `OFFICE_DS_ALLOW` et `OFFICE_CA_COURRIER`, c
 
 **`MODULES` et `OFFICE`**, que `check` fait concorder, et que `configure` refuse avant tout changement s'ils ne
 concordent pas :
-- vide : ni `zcs-ng-office` ni `zcs-ng-office-ds` dans `MODULES` ;
+- vide : ni `fluid-ng-office` ni `fluid-ng-office-ds` dans `MODULES` ;
 - `local` : les deux ;
-- `distant` : `zcs-ng-office` seul.
+- `distant` : `fluid-ng-office` seul.
 
 **Les secrets** ne vont jamais dans le fichier de réponses, ni sur une ligne de commande, sur le modèle
 d'`admin-password`. Les commandes ne reçoivent que des chemins.
@@ -3235,21 +3255,21 @@ d'`admin-password`. Les commandes ne reçoivent que des chemins.
   Il est dans `/root/fluid-ng-installer/office-jwt` (0600 root). En `distant`, l'administrateur le copie au même
   chemin sur le serveur de courrier (scp, ou le rôle avec ansible-vault). L'installeur refuse un lien, un fichier
   lisible par d'autres que root, de plus d'une ligne, ou qui n'est pas une ligne de 32 à 1 024 caractères parmi
-  `[A-Za-z0-9._~+/=-]`, le jeu de `zcs-ng-office-ds-config`. En `local`, `configure` le tire s'il manque ; en
+  `[A-Za-z0-9._~+/=-]`, le jeu de `fluid-ng-office-ds-config`. En `local`, `configure` le tire s'il manque ; en
   `distant`, `check` et `configure` refusent tant qu'il n'est pas copié ;
 - **la clé de scellement** est propre au webmail. Elle est tirée par `configure` sur le serveur de courrier,
   dans `/root/fluid-ng-installer/office-scellement` (0600), et ne le quitte pas. Elle doit différer du secret JWT
   (`office.New` le refuse sinon) : `configure` compare les deux dans le shell, jamais sur une ligne de commande, et
   refuse avant tout changement quand elles sont égales ;
-- **leurs copies** : `zcs-ng-office-ds-config` recopie le secret JWT dans le réglage du Document Server (0640
-  root:zcs-ng-office-ds) ; `zcs-ng-office-config` recopie les deux dans le réglage du webmail (0640
-  root:zcs-ng-front) ;
+- **leurs copies** : `fluid-ng-office-ds-config` recopie le secret JWT dans le réglage du Document Server (0640
+  root:fluid-ng-office-ds) ; `fluid-ng-office-config` recopie les deux dans le réglage du webmail (0640
+  root:fluid-ng-front) ;
 - **changer de secret** : un nouveau fichier, puis `configure` des deux côtés, la machine office d'abord. Le
   Document Server est alors relancé proprement (« La machine office », `upgrade`, pour ce que l'arrêt fait des
   éditions ouvertes).
 
 **Par où le navigateur joint le Document Server : le proxy de Zimbra sur 443**, sous `/ds/`, une route de
-`/etc/fluid-ng/nginx.d` posée par `zcs-ng-office`, plutôt que le port 7084 :
+`/etc/fluid-ng/nginx.d` posée par `fluid-ng-office`, plutôt que le port 7084 :
 - aucun port public de plus : 7084 est dans la plage 7000-7999, que le pare-feu ferme au réseau exprès ;
 - une seule origine pour le navigateur, webmail et éditeur : ni CORS, ni politique de contenu élargie ;
 - en `distant`, la machine office n'accepte que le ou les serveurs de courrier : le navigateur n'y va jamais.
@@ -3284,7 +3304,7 @@ Ce que l'installeur sait de ce chemin :
 
 En `local`, le Document Server, lui, joint le webmail par le résolveur du système : il télécharge le document et
 rappelle le webmail sous `https://<HOSTNAME>/ng/`. `check` le permet déjà : `HOSTNAME` doit s'y résoudre en une
-adresse que le serveur porte, hors boucle locale (« Ce qu'il faut »). La sonde de `zcs-ng-office-config status` le
+adresse que le serveur porte, hors boucle locale (« Ce qu'il faut »). La sonde de `fluid-ng-office-config status` le
 vérifie (« check, status, mise à jour »).
 
 **Les flux, en `distant`** :
@@ -3299,17 +3319,17 @@ Sur la machine office, le pare-feu n'ouvre 443 qu'aux adresses d'`OFFICE_CLIENTS
 chemins internes que `/ds/`. Le Document Server (8000) reste sur la boucle locale, et ne joint rien d'autre que les
 serveurs de courrier (« Ce que joint le Document Server », plus bas). Sur le serveur de courrier, rien de plus n'est
 ouvert : 443 l'est déjà, et la route y réserve l'API serveur du Document Server à la boucle locale
-(`docs/zcs-ng-office.md`, « L'API serveur, à la boucle locale seulement »). La machine office vérifie le certificat
+(`docs/fluid-ng-office.md`, « L'API serveur, à la boucle locale seulement »). La machine office vérifie le certificat
 du serveur de courrier (`OFFICE_CA_COURRIER`).
 
-### La machine office : `zcs-ng-installer`, avec `ROLE=office`
+### La machine office : `fluid-ng-installer`, avec `ROLE=office`
 
 **Recommandé : le même installeur, avec un rôle**, plutôt que le rôle Ansible seul.
 - Une clé de plus, `ROLE` : `tout` par défaut (le serveur unique d'aujourd'hui), ou `office`.
 - Le même outil sert les deux machines : la même lecture du fichier de réponses, les mêmes commandes (`check`,
   `install`, `configure`, `status`, `upgrade`), le même pare-feu (table `inet fluid_ng`, unité), la même source apt et
   le même pin, le même journal.
-- Le rôle Ansible prend `zcs_ng_role: office`, et appelle l'installeur comme il le fait déjà. Le rôle seul aurait
+- Le rôle Ansible prend `fluid_ng_role: office`, et appelle l'installeur comme il le fait déjà. Le rôle seul aurait
   dupliqué le pare-feu, la source apt et les contrôles, sans chemin hors d'Ansible : la documentation et les essais
   partent de l'installeur.
 - **Le multiserveur** : `ROLE` en est la porte. D'autres rôles viendront (`mta`, `store`, `proxy`…), chacun avec
@@ -3324,7 +3344,7 @@ du serveur de courrier (`OFFICE_CA_COURRIER`).
 | `OFFICE_CLIENTS` | adresses IPv4 ou IPv6, `/préfixe` facultatif, séparées par des espaces | les serveurs de courrier admis : le pare-feu leur ouvre 443, et le relais n'accepte qu'elles. Le Document Server peut aussi les joindre (« Ce que joint le Document Server »). Obligatoire |
 | `OFFICE_DS_ALLOW` | adresses seules, IPv4 (ou `/32`) ou IPv6 (ou `/128`), facultatif | ce que le Document Server peut joindre en plus d'`OFFICE_CLIENTS` : l'adresse où mène le nom annoncé d'un serveur de courrier, quand ce n'est pas celle d'où il vient (NAT, répartiteur). Une plage est refusée. Ni le pare-feu ni le relais n'en tiennent compte |
 | `OFFICE_CA_COURRIER` | chemin, facultatif | l'autorité des certificats des serveurs de courrier, plusieurs dans un même fichier PEM s'il le faut. Le Document Server y télécharge les documents et y rappelle le webmail, en vérifiant le certificat. Sans fichier, les autorités du système |
-| `APT_REPOSITORY` | `zcs-ng` (défaut), `non` | `zcs-ng` : notre dépôt, sa clé et son pin, comme sur un serveur de courrier (plus bas). `non` : apt tel que l'administrateur l'a réglé, qui doit porter `zcs-ng-office-ds` (`check` le vérifie). `miroir-zimbra` est refusé : le miroir de Zimbra n'a pas le Document Server |
+| `APT_REPOSITORY` | `fluid-ng` (défaut), `non` | `fluid-ng` : notre dépôt, sa clé et son pin, comme sur un serveur de courrier (plus bas). `non` : apt tel que l'administrateur l'a réglé, qui doit porter `fluid-ng-office-ds` (`check` le vérifie). `miroir-zimbra` est refusé : le miroir de Zimbra n'a pas le Document Server |
 | `APT_URI`, `FIREWALL` | comme ailleurs | `FIREWALL` obligatoire, sans valeur par défaut (« Pare-feu ») ; `oui`, `non` ou `externe` comme sur un serveur de courrier (« Le pare-feu de la machine office », plus bas) |
 | `APT_KEY` | chemin, facultatif | la clé d'essai, pour les essais seulement, comme sur un serveur de courrier (« Dépôt apt ») : posée à la place de la clé embarquée |
 
@@ -3339,14 +3359,14 @@ forme que `zcsngConfigureApt` sur un serveur de courrier :
   `outils/depot/zcs-ng-apt.asc` telle quelle : une nouvelle clé va dans les deux ;
 - la source, `/etc/apt/sources.list.d/zcs-ng.sources` : `APT_URI`, la série de la machine, `main`, amd64,
   `Signed-By` sur cette clé ;
-- le pin, `/etc/apt/preferences.d/zcs-ng` : `zimbra-*` et `zcs-ng-*` de l'origine d'`APT_URI` en 1001.
+- le pin, `/etc/apt/preferences.d/zcs-ng` : `zimbra-*` et `fluid-ng-*` de l'origine d'`APT_URI` en 1001.
 Chaque fichier n'est réécrit que s'il diffère, à root, en 0644. `apt-get update` suit quand l'un change, ou qu'apt
 n'utilise pas encore la source. Une ligne `W:`, `E:` ou `Err:` d'apt sur notre adresse arrête `install` : une
 signature refusée n'est qu'un avertissement pour `apt-get update`.
 
 **Ce que joint le Document Server.** Il télécharge les documents sur les serveurs de courrier et y rappelle le
 webmail ; rien d'autre sur le réseau ne le concerne. `configure` le borne donc par un drop-in de son unité,
-`/etc/systemd/system/zcs-ng-office-ds.service.d/fluid-ng-egress.conf` : `IPAddressDeny=any`, puis `IPAddressAllow=`
+`/etc/systemd/system/fluid-ng-office-ds.service.d/fluid-ng-egress.conf` : `IPAddressDeny=any`, puis `IPAddressAllow=`
 pour la boucle locale (`localhost` : le relais, le résolveur de systemd), chaque entrée d'`OFFICE_CLIENTS` et
 d'`OFFICE_DS_ALLOW`, et les serveurs de noms de `/etc/resolv.conf` hors boucle (une adresse à zone, `fe80::1%eth0`,
 est laissée : `IPAddressAllow` ne la prend pas). systemd le tient dans le cgroup du service, par des programmes BPF :
@@ -3354,9 +3374,9 @@ docservice et chaque x2t qu'il lance, en entrée comme en sortie, avec ou sans l
 Le pare-feu, lui, ne filtre que l'entrée.
 - Ce que ça coûte : une image insérée par son adresse, ailleurs que sur un serveur de courrier, ne se charge pas.
   L'éditeur affiche son erreur de téléchargement. Le noyau jette la connexion sans rendre d'erreur : avec
-  `zcs-ng-office-ds` 10.0.0.169-zcsng2, l'utilisateur attend 2 min avant l'erreur. Depuis 10.0.0.169-zcsng3, le
+  `fluid-ng-office-ds` 10.0.0.169-zcsng2, l'utilisateur attend 2 min avant l'erreur. Depuis 10.0.0.169-zcsng3, le
   Document Server refuse lui-même toute image demandée par son adresse, aussitôt et quelle que soit l'adresse
-  (`docs/zcs-ng-office-ds.md`, « Les requêtes sortantes ») : le drop-in en est la seconde couche.
+  (`docs/fluid-ng-office-ds.md`, « Les requêtes sortantes ») : le drop-in en est la seconde couche.
 - Les serveurs de noms sont relus à chaque `configure` : un `resolv.conf` changé (DHCP, autre résolveur) demande un
   `configure`, sans quoi les noms ne se résolvent plus. `status` le voit : le drop-in n'est plus celui des réponses.
 - `status` vérifie que le drop-in est celui des réponses, que systemd l'a lu (`NeedDaemonReload`, `IPAddressDeny`),
@@ -3368,7 +3388,7 @@ Le pare-feu, lui, ne filtre que l'entrée.
   - `hostname -f`, un nom complet ;
   - la mémoire : refus sous `OFFICE_MIN_RAM_MB` (« Mémoire et place ») ;
   - la place : refus sous `OFFICE_MIN_DISK_MB` (« Mémoire et place ») ;
-  - 443 libre, sauf s'il est déjà au relais (`zcs-ng-office-ds-relais.service` actif) ;
+  - 443 libre, sauf s'il est déjà au relais (`fluid-ng-office-ds-relais.service` actif) ;
   - `nginx.service` arrêté : un nginx d'Ubuntu déjà en service tiendrait 80 et 443, et `install` le masque ;
   - `OFFICE_CA_COURRIER`, s'il est donné, lisible et en PEM ;
   - le secret JWT, s'il est déjà là, conforme (plus haut) ;
@@ -3376,16 +3396,16 @@ Le pare-feu, lui, ne filtre que l'entrée.
   - `/sys/fs/cgroup` en cgroup v2, celui d'Ubuntu par défaut : sans lui, systemd ne peut pas borner les connexions
     du Document Server. `check` dit ce qu'il joindra ;
   - avec `APT_REPOSITORY=fluid-ng`, l'index de notre dépôt joint ; avec `non`, une source qui porte
-    `zcs-ng-office-ds`, à moins qu'il ne soit déjà installé.
+    `fluid-ng-office-ds`, à moins qu'il ne soit déjà installé.
   `OFFICE_CLIENTS` (non vide, chaque entrée une adresse, préfixe compris), `OFFICE_DS_ALLOW` (des adresses seules) et
   `OFFICE_URL` (sans port) sont vérifiés dès la lecture du fichier.
 - **`install`**, après `check`, dans cet ordre :
   - la source apt, la clé et le pin (avec `APT_REPOSITORY=fluid-ng`) ;
   - `systemctl mask nginx.service`, puis le paquet `nginx` d'Ubuntu, dans cet ordre : le relais est le nginx
-    d'Ubuntu, lancé par l'unité du paquet (`zcs-ng-office-ds-relais.service`), et le masque empêche le
-    `postinst` de nginx d'ouvrir son site par défaut sur 80. `zcs-ng-office-ds` ne fait que le suggérer : sur le
+    d'Ubuntu, lancé par l'unité du paquet (`fluid-ng-office-ds-relais.service`), et le masque empêche le
+    `postinst` de nginx d'ouvrir son site par défaut sur 80. `fluid-ng-office-ds` ne fait que le suggérer : sur le
     serveur de courrier, il se battrait avec le proxy de Zimbra ;
-  - `zcs-ng-office-ds`. Un paquet déjà installé est laissé : `upgrade` le monte ;
+  - `fluid-ng-office-ds`. Un paquet déjà installé est laissé : `upgrade` le monte ;
   - puis les étapes de `configure`, et `status`.
   Ni archive ni `install.sh`.
 - **`configure`** :
@@ -3396,7 +3416,7 @@ Le pare-feu, lui, ne filtre que l'entrée.
   - les sorties du Document Server, avant qu'il démarre (« Ce que joint le Document Server ») : le drop-in, réécrit
     seulement s'il change, puis `systemctl daemon-reload`. Un Document Server déjà en marche est alors relancé, son
     arrêt propre rendant les éditions ouvertes au webmail : systemd attache les listes au démarrage du service ;
-  - `zcs-ng-office-ds-config install --jwt <office-jwt> --distant --nom <nom d'OFFICE_URL> --clients
+  - `fluid-ng-office-ds-config install --jwt <office-jwt> --distant --nom <nom d'OFFICE_URL> --clients
     <office-clients> [--ca-courrier <OFFICE_CA_COURRIER>]`. `--clients` est relu à chaque passage : une liste changée
     recharge le relais, sans relancer le Document Server ;
   - puis `status`.
@@ -3411,17 +3431,17 @@ Le pare-feu, lui, ne filtre que l'entrée.
   `configure` puis `status` disent à chaque passage ce que doit faire le pare-feu en amont, sans le vérifier :
   « pare-feu : externe (déclaré) : en amont, n'ouvrir 443 qu'à OFFICE_CLIENTS (<adresses>) et fermer 8000 au
   réseau ». Le relais garde sa propre liste.
-- **`status`** : celui de `zcs-ng-office-ds-config`, avec le chemin du certificat du relais, son empreinte SHA-256 et
+- **`status`** : celui de `fluid-ng-office-ds-config`, avec le chemin du certificat du relais, son empreinte SHA-256 et
   sa fin de validité. L'administrateur copie ce certificat dans `OFFICE_CA` sur chaque serveur de courrier (à root,
   en 0600), et compare l'empreinte. Il dit aussi ce que joint le Document Server. Un défaut du Document Server, un mode autre que
   `distant`, un pare-feu qui n'ouvre 443 à aucun serveur de courrier, ou des sorties qui ne tiennent pas (le
   drop-in absent ou différent des réponses, pas lu par systemd, ou plus récent que le démarrage du service) font
   échouer `status`.
-- **`upgrade`** : l'index d'apt relu (avec `zcs-ng`, la source, la clé et le pin réécrits s'il le faut), la montée de
-  nos paquets (`repo_up`, écrite pour servir hors d'une GA), puis `status`. Le `postinst` de `zcs-ng-office-ds`
+- **`upgrade`** : l'index d'apt relu (avec `fluid-ng`, la source, la clé et le pin réécrits s'il le faut), la montée de
+  nos paquets (`repo_up`, écrite pour servir hors d'une GA), puis `status`. Le `postinst` de `fluid-ng-office-ds`
   relance le module en service. `repo_up` ne prend que nos paquets dont le candidat est en priorité 1001 ou plus :
   avec `APT_REPOSITORY=non`, il faut une préférence de l'administrateur à ce niveau sur la source qui porte
-  `zcs-ng-office-ds`, sans quoi `upgrade` ne monte rien. Pas de `prepare-upgrade` ni de `reopen`, refusés : le
+  `fluid-ng-office-ds`, sans quoi `upgrade` ne monte rien. Pas de `prepare-upgrade` ni de `reopen`, refusés : le
   Document Server n'a pas de GA. Une co-édition ouverte pendant la montée est
   coupée. L'arrêt propre du Document Server envoie au webmail, pour chaque document ouvert, un rappel de fin d'édition
   (état 2), qui l'enregistre : une trentaine de secondes avec des éditions ouvertes. Un rappel refusé (HTTP 429 ou 5xx)
@@ -3429,13 +3449,13 @@ Le pare-feu, lui, ne filtre que l'entrée.
   réouverture du même document la reprend, et sa fermeture l'enregistre : elle revient d'elle-même au webmail, sauf si
   le webmail la refuse.
 
-**Le certificat du relais** : `zcs-ng-office-ds-config install --distant --nom <nom>` en tire un, autosigné, pour
+**Le certificat du relais** : `fluid-ng-office-ds-config install --distant --nom <nom>` en tire un, autosigné, pour
 ce nom (SAN DNS, ou IP si le nom est une adresse). Il le garde d'une installation à l'autre tant que le nom ne
 change pas. Un certificat fourni par l'administrateur (PKI interne) viendra plus tard.
 
 ### Les paquets office : ce que l'installeur appelle
 
-**`zcs-ng-office-ds-config install|status|remove`**, sur la machine du Document Server :
+**`fluid-ng-office-ds-config install|status|remove`**, sur la machine du Document Server :
 - `install --jwt FICHIER [--distant --nom NOM --clients FICHIER] [--ca-courrier FICHIER]` :
   - `--jwt` : une ligne d'au moins 32 caractères ;
   - `--clients` : une entrée par ligne ; lignes vides et commentaires ignorés. Une entrée invalide, ou aucune :
@@ -3443,9 +3463,9 @@ change pas. Un certificat fourni par l'administrateur (PKI interne) viendra plus
   - `--ca-courrier` : en `local`, l'autorité de Zimbra par défaut ;
 - `status` : `service=actif|inactif`, `sante=oui|non`, `mode=local|distant`, `relais=actif|inactif|absent` ; en
   `distant`, `certificat=<chemin>` et `empreinte=<sha256>` ; `marqueur=oui|non`. Pas de fichier d'état : la console
-  lit celui de `zcs-ng-office`.
+  lit celui de `fluid-ng-office`.
 
-**`zcs-ng-office-config install|status|remove`**, sur le serveur de courrier :
+**`fluid-ng-office-config install|status|remove`**, sur le serveur de courrier :
 - `install --mode local|distant --jwt FICHIER --scellement FICHIER --dial ADRESSE:PORT [--url OFFICE_URL] [--ca
   OFFICE_CA]` :
   - en `local`, `/ds/` mène à 127.0.0.1:8000 ; en `distant`, au relais d'`OFFICE_URL`, à l'adresse que son nom a
@@ -3458,7 +3478,7 @@ change pas. Un certificat fourni par l'administrateur (PKI interne) viendra plus
     `FRONT_OFFICE_DIAL` (son option `-office-dial`), admis seulement avec les autres réglages `FRONT_OFFICE*`. Le
     résultat d'une édition, dont le Document Server donne l'adresse, est téléchargé sur `https://<HOSTNAME>/ds` : le
     webmail n'en garde que le chemin sous `cache/files/` et sa requête. Ainsi il ne joint que cette adresse, quoi
-    que le Document Server écrive. Puis `zcs-ng-office-config` rejoue `zcs-ng-front-config install` : le webmail doit
+    que le Document Server écrive. Puis `fluid-ng-office-config` rejoue `fluid-ng-front-config install` : le webmail doit
     être installé (code 3 sinon) ;
   - un Document Server injoignable, ou qui refuse le secret, ne le fait pas échouer : en `distant`, la machine
     office peut venir après. Il rend 0, le dit, et `status` le porte ;
@@ -3468,7 +3488,7 @@ change pas. Un certificat fourni par l'administrateur (PKI interne) viendra plus
   `distant` : le nom ne mène plus à l'adresse de la route), 3 hors service ;
 - `remove` : les réglages du webmail vidés, la route et les copies des secrets retirées, `installe` à `false`.
 
-**Les codes de sortie**, ceux de `zcs-ng-eas` : 0 fait ou sain, 1 échec ou partiel, 2 usage ou valeur refusée, 3
+**Les codes de sortie**, ceux de `fluid-ng-eas` : 0 fait ou sain, 1 échec ou partiel, 2 usage ou valeur refusée, 3
 prérequis absent ou hors service, 4 nginx refuse (la configuration d'avant remise), 5 le Document Server ne répond
 pas.
 
@@ -3478,21 +3498,21 @@ Avant tout changement, la concordance, en `distant` le nom d'`OFFICE_URL` qui m�
 nommant sinon), le secret JWT (en `distant`, copié et conforme), la clé de scellement si elle est là, et
 `OFFICE_CA` en PEM. Puis les réglages de Zimbra comme sans OnlyOffice, les secrets qui manquent (le JWT en
 `local`, la clé de scellement), `OFFICE_CA` remis à root en 0600 quand c'est le chemin par défaut et qu'il ne l'est
-pas (« OnlyOffice : OFFICE_CA (…) remis à root, en 0600, … (il était …) »), et les modules : la console, zcs-ng-convert, le webmail, puis :
-- en `local`, `zcs-ng-office-ds-config install --jwt <office-jwt>`, pour que la sonde de `zcs-ng-office` dise déjà
+pas (« OnlyOffice : OFFICE_CA (…) remis à root, en 0600, … (il était …) »), et les modules : la console, fluid-ng-convert, le webmail, puis :
+- en `local`, `fluid-ng-office-ds-config install --jwt <office-jwt>`, pour que la sonde de `fluid-ng-office` dise déjà
   « joint » ;
-- `zcs-ng-office-config install --mode <OFFICE> --jwt <office-jwt> --scellement <office-scellement> --dial
+- `fluid-ng-office-config install --mode <OFFICE> --jwt <office-jwt> --scellement <office-scellement> --dial
   127.0.0.1:<port> --nom <HOSTNAME>`, avec `--url <OFFICE_URL> --ca <OFFICE_CA>` en `distant` (`--ca ''` pour
   `OFFICE_CA=`). Le port est `zimbraMailSSLProxyPort` du serveur, 443 par défaut ; ailleurs qu'en 443, `--nom` le
   porte (`<HOSTNAME>:8443`). En `zimbraIPMode=ipv6`, `--dial [::1]:<port>`.
 
-Puis les autres modules, dans l'ordre de `MODULES`. Le webmail passe avant zcs-ng-office, qui écrit ses réglages,
-et après zcs-ng-convert, dont il prend le socket à son installation. Chaque `-config install` tourne en umask 022.
+Puis les autres modules, dans l'ordre de `MODULES`. Le webmail passe avant fluid-ng-office, qui écrit ses réglages,
+et après fluid-ng-convert, dont il prend le socket à son installation. Chaque `-config install` tourne en umask 022.
 
 ### Mémoire et place
 
-Des constantes de l'installeur, pas des clés, comme `CONVERT_RAM_MB` pour zcs-ng-convert :
-- **`OFFICE_RAM_MB=3072`** : le `MemoryMax` du service `zcs-ng-office-ds`. C'est un plafond, pas une réservation.
+Des constantes de l'installeur, pas des clés, comme `CONVERT_RAM_MB` pour fluid-ng-convert :
+- **`OFFICE_RAM_MB=3072`** : le `MemoryMax` du service `fluid-ng-office-ds`. C'est un plafond, pas une réservation.
   Mesuré : 250 à 280 Mo au repos, 680 Mo au plus fort de trois conversions (environ 300 Mo par conversion, polices
   comprises), 976 Mo pour trois documents co-édités. Le plafond fixe le nombre de documents qu'on peut éditer en
   même temps. Le Document Server n'en admet en édition que (tas − 256 Mio) / 37,5 Mio, arrondi en dessous ;
@@ -3507,7 +3527,7 @@ Des constantes de l'installeur, pas des clés, comme `CONVERT_RAM_MB` pour zcs-n
   | 4 Gio | 48 |
 
   Les co-éditeurs d'un même document ne comptent pas. Pour plus, l'administrateur monte le plafond :
-  `systemctl edit zcs-ng-office-ds`, `MemoryMax=…`. Quand la mémoire manque, le noyau tue la conversion en cours
+  `systemctl edit fluid-ng-office-ds`, `MemoryMax=…`. Quand la mémoire manque, le noyau tue la conversion en cours
   (x2t), pas le service : seule cette conversion échoue ;
 - **`OFFICE_MIN_RAM_MB=4096`** : ce plafond, plus 1 Gio pour le système et le relais.
   - en `ROLE=office`, `check` refuse en dessous, comme il refuse sous `MIN_RAM_MB` pour Zimbra ;
@@ -3532,22 +3552,22 @@ Des constantes de l'installeur, pas des clés, comme `CONVERT_RAM_MB` pour zcs-n
     machine office peut venir après ;
   - le secret JWT et la clé de scellement, s'ils sont là, conformes.
 - **`status`**, et le fichier d'état :
-  - `zcs-ng-office-config status` : la route, le webmail réglé, la sonde (`sante`) et la version. La version vient
+  - `fluid-ng-office-config status` : la route, le webmail réglé, la sonde (`sante`) et la version. La version vient
     de `CommandService`, signée du secret JWT : le même appel prouve que les deux côtés ont le même secret. La sonde
     passe par `https://<HOSTNAME>/ds/`. En `local`, si le Document Server répond en direct mais pas par ce nom, une
     ALERTE le dit : il ne joindrait pas le webmail ;
-  - en `local`, `zcs-ng-office-ds-config status` en plus.
+  - en `local`, `fluid-ng-office-ds-config status` en plus.
   L'installeur en redit les lignes `mode`, `route`, `front`, `sante`, `version` et `adresse_relais`, les lignes
   `ALERTE` et `erreur`, et l'empreinte du certificat épinglé. En `local`, un défaut fait échouer `status`, comme
   pour tout module de ce serveur. En `distant`, c'est une ALERTE : le courrier n'en dépend pas. Elle dit « en
-  défaut » quand la machine office n'est pas jointe, « en alerte » quand elle l'est mais que `zcs-ng-office` a une
+  défaut » quand la machine office n'est pas jointe, « en alerte » quand elle l'est mais que `fluid-ng-office` a une
   `ALERTE` à lui.
   Un des deux modules dont `/usr/sbin/<module>-config` manque n'est pas lancé :
   - sur la route de zcsplus, `upgrade` le pose après `install.sh`, et la ligne le dit comme pour les autres modules
     (« module <module> : paquet absent ; route de zcsplus… »), sans faute ;
   - ailleurs, en `local`, « module <module> : en défaut (/usr/sbin/<module>-config manque) » fait échouer `status` ;
-  - en `distant`, c'est l'ALERTE « zcs-ng-office absent (/usr/sbin/zcs-ng-office-config manque) : pas d'édition ».
-- **Mise à jour du serveur de courrier** : `zcs-ng-office-ds` (en `local`) et `zcs-ng-office` sont à nous, dans le
+  - en `distant`, c'est l'ALERTE « fluid-ng-office absent (/usr/sbin/fluid-ng-office-config manque) : pas d'édition ».
+- **Mise à jour du serveur de courrier** : `fluid-ng-office-ds` (en `local`) et `fluid-ng-office` sont à nous, dans le
   dépôt. La montée les prend, et `configure` rejoue leur installation. La machine office se met à jour par son
   propre `upgrade`, dans sa propre fenêtre, avant ou après : le webmail supporte un Document Server absent
   (l'éditeur le dit, rien n'est perdu).
@@ -3559,12 +3579,12 @@ Des constantes de l'installeur, pas des clés, comme `CONVERT_RAM_MB` pour zcs-n
 La console ne sonde que la boucle locale. Les modules écrivent leur état, et elle le lit. En `distant`,
 c'est la sonde du serveur de courrier qui joint la machine office, jamais la console.
 
-- **Un fichier par module** : `/var/lib/<module>/etat.json`, pour `zcs-ng-office` et `zcs-ng-convert`. Il est au
-  groupe zcs-ng-admin, en 0640, et à root ou à l'utilisateur du module. Il est écrit par renommage, pour ne jamais
+- **Un fichier par module** : `/var/lib/<module>/etat.json`, pour `fluid-ng-office` et `fluid-ng-convert`. Il est au
+  groupe fluid-ng-admin, en 0640, et à root ou à l'utilisateur du module. Il est écrit par renommage, pour ne jamais
   être lu à moitié.
-- **Le répertoire est la marque du paquet** : le paquet crée `/var/lib/<module>/`, à root et au groupe zcs-ng-admin,
+- **Le répertoire est la marque du paquet** : le paquet crée `/var/lib/<module>/`, à root et au groupe fluid-ng-admin,
   en 0750 (ou 2750, pour que le fichier hérite du groupe), et son retrait l'efface. La console ne lance pas dpkg : elle regarde le répertoire. Le groupe
-  zcs-ng-admin vient du paquet de la console. Si celui-ci arrive après le module, `<module>-config install`, que
+  fluid-ng-admin vient du paquet de la console. Si celui-ci arrive après le module, `<module>-config install`, que
   `configure` rejoue après la console, rend le groupe au répertoire.
 - **La cadence** : une minuterie du module, toutes les 60 s, et chaque `<module>-config status`. La console affiche
   l'âge (`verifie_a`) et tient pour périmé un état de plus de trois minutes. `sante_depuis` est l'heure du dernier
@@ -3573,7 +3593,7 @@ c'est la sonde du serveur de courrier qui joint la machine office, jamais la con
   seconde, avec `Z` : `2026-11-09T21:04:05Z`. Cela vaut pour `verifie_a`, `sante_depuis` et `derniere_erreur.a`.
   `installe` dit si le module est en service : `true` après `<module>-config install`. `<module>-config remove`
   écrit un dernier fichier, `installe` à `false`, puis arrête la minuterie.
-- **Pour `zcs-ng-office`**, le seul fichier d'OnlyOffice : `zcs-ng-office-ds` n'en tient pas. Sa sonde tourne en
+- **Pour `fluid-ng-office`**, le seul fichier d'OnlyOffice : `fluid-ng-office-ds` n'en tient pas. Sa sonde tourne en
   root sur le serveur de courrier, parce qu'elle signe avec le secret JWT :
   - `mode` : `local` ou `distant` ;
   - `adresse` : `OFFICE_URL`, ou `http://127.0.0.1:8000/` en `local`. Jamais de secret ;
@@ -3587,12 +3607,12 @@ c'est la sonde du serveur de courrier qui joint la machine office, jamais la con
   - `empreinte` : en `distant`, le SHA-256 du certificat épinglé dans `OFFICE_CA`, 64 caractères hexadécimaux en
     minuscules, sans deux-points. L'administrateur la compare à celle que donne `status` sur la machine office. Vide
     en `local`, ou sans `OFFICE_CA` ;
-  - `jwt_present`, `scellement_present` : vrais si la copie que lit le webmail (0640 root:zcs-ng-front) existe, est
+  - `jwt_present`, `scellement_present` : vrais si la copie que lit le webmail (0640 root:fluid-ng-front) existe, est
     lisible et a 32 caractères ou plus. Jamais la valeur, ni une empreinte. Un scellement égal au secret JWT va
     dans `erreur` ;
   - `erreur` : un texte court, ou vide.
   Pas de champ pour la marque du paquet : c'est le répertoire.
-- **Pour `zcs-ng-convert`**, que le module fixe : `en_marche`, `file_attente`, et `derniere_erreur` (`texte`, `a`) ou
+- **Pour `fluid-ng-convert`**, que le module fixe : `en_marche`, `file_attente`, et `derniere_erreur` (`texte`, `a`) ou
   `null`.
 - **Ce que la console en dit** :
   - pas de répertoire : « non installé » ;
@@ -3617,17 +3637,17 @@ d'avant échoue sur les 24 contrôles nouveaux, et sur eux seuls.
     `nginx.service` en marche, Zimbra présent, un secret JWT lisible de tous ou trop court, `OFFICE_CA_COURRIER`
     absent ;
   - `install` avec `APT_REPOSITORY=non` : `nginx.service` masqué avant le `postinst` de nginx, le secret tiré (64
-    caractères hexadécimaux, 0600), la liste des clients, les arguments de `zcs-ng-office-ds-config`, le pare-feu en
+    caractères hexadécimaux, 0600), la liste des clients, les arguments de `fluid-ng-office-ds-config`, le pare-feu en
     place avant lui et ses règles ; le drop-in des sorties du Document Server, mot pour mot, `daemon-reload` avant
-    `zcs-ng-office-ds-config install`, sans relance du service qui n'était pas en marche, les serveurs de noms hors
+    `fluid-ng-office-ds-config install`, sans relance du service qui n'était pas en marche, les serveurs de noms hors
     boucle et sans zone, une fois chacun. Rejoué, rien ne change, le drop-in compris ;
   - `configure` avec un serveur de courrier de plus : le drop-in réécrit, le Document Server en marche relancé avant
-    `zcs-ng-office-ds-config install` ; `status` en marche, puis ses défauts (le Document Server, le mode `local`, le
+    `fluid-ng-office-ds-config install` ; `status` en marche, puis ses défauts (le Document Server, le mode `local`, le
     pare-feu absent ; le drop-in retouché, pas lu par systemd, plus récent que le démarrage du service, absent),
     chacun remis par `configure` ou une relance ; `OFFICE_DS_ALLOW` ajouté au drop-in seul, puis retiré ;
     `FIREWALL=non`, le drop-in gardé ; `FIREWALL=externe`, la table retirée sur sa propre ligne, la ligne déclarée
     dite par `configure` et par `status`, sans faute, le drop-in gardé ; puis de nouveau `oui` ;
-  - `upgrade` : `zcs-ng-office-ds` monté par `repo_up`, son `postinst` lancé en mise à jour ; rejoué, plus rien en
+  - `upgrade` : `fluid-ng-office-ds` monté par `repo_up`, son `postinst` lancé en mise à jour ; rejoué, plus rien en
     retard. `prepare-upgrade` et `reopen` refusés ;
   - `APT_REPOSITORY=fluid-ng`, contre un index non signé servi en http : `check` le joint, `install` écrit la clé, la
     source et le pin, puis s'arrête sur le refus d'apt.
@@ -3641,13 +3661,13 @@ d'avant échoue sur les 24 contrôles nouveaux, et sur eux seuls.
   - `distant` : le secret JWT ou le certificat du relais manquant, puis un nom d'`OFFICE_URL` sans adresse (nommé),
     refusés avant tout changement ; la sonde
     `healthcheck` d'un relais factice, avec `OFFICE_CA`, puis avec `:09443`, récrit `:9443`, et `:65535`, admis ;
-    `--url` normalisée, et aucun appel du Document Server ; un défaut de `zcs-ng-office` qui n'est qu'une alerte ;
+    `--url` normalisée, et aucun appel du Document Server ; un défaut de `fluid-ng-office` qui n'est qu'une alerte ;
     `OFFICE_CA=`, qui donne `--ca ''`, et une sonde sans l'autorité, qui n'est qu'une alerte.
 - Aucun secret dans le journal de l'installeur, dans ce qu'il a dit, ni dans les appels des faux.
 
 L'essai a trouvé un défaut, corrigé : le pare-feu écrivait dans `/etc/fluid-ng` sans le créer. Sur un serveur de
 courrier, `zimbra-proxy` le livre ; la machine office n'en a pas. Reste la VM : les vrais paquets, le relais joint
-depuis le serveur de courrier, l'édition par `/ds/`, et `apt-get -s install zcs-ng-office-ds` sur chaque série.
+depuis le serveur de courrier, l'édition par `/ds/`, et `apt-get -s install fluid-ng-office-ds` sur chaque série.
 
 ### Questions ouvertes
 
@@ -3658,8 +3678,8 @@ depuis le serveur de courrier, l'édition par `/ds/`, et `apt-get -s install zcs
 - **L'installeur** : la source apt et le pin de la machine office sont tranchés (« La source apt de la machine
   office ») ; leur chemin réussi, contre notre dépôt signé, reste à voir sur VM : l'essai en conteneur n'a pas la clé
   privée, et n'y voit que le refus d'un index non signé.
-- **Le rôle Ansible** : `zcs_ng_role: office`, qui appellera l'installeur avec `ROLE=office`, reste à écrire.
-- **Le webmail** : le fichier de réglages OnlyOffice du webmail (les lignes `FRONT_OFFICE*` que `zcs-ng-office-config`
+- **Le rôle Ansible** : `fluid_ng_role: office`, qui appellera l'installeur avec `ROLE=office`, reste à écrire.
+- **Le webmail** : le fichier de réglages OnlyOffice du webmail (les lignes `FRONT_OFFICE*` que `fluid-ng-office-config`
   écrit) : l'adresse `https://<HOSTNAME>/ds`, `FRONT_OFFICE_DIAL`, l'adresse du webmail vue du Document Server,
   les chemins des deux secrets.
 - **À décider** : ouvrir 7084, seulement si le chemin par 443 échoue.
@@ -3668,8 +3688,8 @@ depuis le serveur de courrier, l'édition par `/ds/`, et `apt-get -s install zcs
 
 - signature de l'archive, en plus de l'empreinte ;
 - installation sur plusieurs serveurs ;
-- OnlyOffice : codé et essayé en conteneur (« Conception : zcs-ng-convert et OnlyOffice »), pas encore sur VM ; le
+- OnlyOffice : codé et essayé en conteneur (« Conception : fluid-ng-convert et OnlyOffice »), pas encore sur VM ; le
   rôle Ansible de la machine office reste à écrire ;
 - le certificat : l'installeur garde celui que Zimbra signe lui-même à l'installation. Un certificat reconnu se pose
   par `zmcertmgr`, puis `configure` pour HSTS ;
-- migration depuis zcsplus : la route est écrite (« zcsplus vers zcs-ng »), pas encore essayée.
+- migration depuis zcsplus : la route est écrite (« zcsplus vers Fluid-NG »), pas encore essayée.

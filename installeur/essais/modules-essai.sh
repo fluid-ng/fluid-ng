@@ -1,6 +1,6 @@
 #!/bin/bash
 # Essays of the modules' names (D.1, step S6 of the renaming): module_generation, norm_modules, module_names_refresh of
-# zcs-ng-installer, the text read from the script itself (all before its dispatch), with fakes of dpkg-query and apt-cache.
+# fluid-ng-installer, the text read from the script itself (all before its dispatch), with fakes of dpkg-query and apt-cache.
 # What is checked:
 #  - the generation is the packages': one fluid-ng-<module> installed, or offered by the repository the server has, is the
 #    renaming's (MODULE_PREFIX=fluid-ng); none of either, the old one (zcs-ng); a module of before installed, none of the
@@ -11,17 +11,17 @@
 #  - after the packages moved in a process, module_generation_refresh flips all of it, MODULES included.
 # Any user, no network, nothing written outside a temporary directory:
 #   bash installeur/essais/modules-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/modules-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/modules-essai.sh        (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « modules-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }

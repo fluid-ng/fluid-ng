@@ -1,7 +1,7 @@
 #!/bin/bash
 # Essays of the Ansible role (installeur/ansible/README.md, « Essais »):
 #   installeur/ansible/essais/role.sh <travail>
-# 1. The lines of zcs-ng-installer that the role reads to tell a change are still the installer's.
+# 1. The lines of fluid-ng-installer that the role reads to tell a change are still the installer's.
 # 2. In a throwaway container of SUITE (noble by default, or jammy), as root, the ansible-core of that release plays
 #    every step against faux-installeur (same interface, no Zimbra): guards, refusals, changes, upgrade states, no_log.
 # MOTEUR: container (macOS) or podman; IMAGE: the build image of SUITE.
@@ -16,14 +16,14 @@ IMAGE=${IMAGE:-zcsng-build:$SUITE-amd64}
 echec=0
 
 # --- 1. The installer's lines ------------------------------------------------------------------------------------
-# Each pattern of zcs_ng__configure_change_lines and zcs_ng__reopen_change_lines, as the installer writes it. The
+# Each pattern of fluid_ng__configure_change_lines and fluid_ng__reopen_change_lines, as the installer writes it. The
 # firewall loaded says « pare-feu : $fw_said », fw_said being the mail server's rules (all internal ports, or 7073 alone
 # with FIREWALL=externe and the MCP gateway, MTA_AUTH_TCP=7073) or the office machine's. The
 # access, which step_upgrade relays: « access: » (« accès : » of the installers before) at the start of a line of
 # upgrade (or of its summary), and ACCESS in
 # etat (ACCES in the French state of the installer of before, which the role reads too).
 while IFS= read -r line; do
-    if grep -qF -- "$line" "$I/zcs-ng-installer"; then echo "OK    ligne de l'installeur : $line"
+    if grep -qF -- "$line" "$I/fluid-ng-installer"; then echo "OK    ligne de l'installeur : $line"
     else echo "ÉCHEC ligne de l'installeur absente : $line"; echec=1; fi
 done <<'EOF'
 say "setting: $attr = ${*:-(empty)}"

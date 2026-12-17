@@ -1,6 +1,6 @@
 # Tiers : amavisd 2.15.0 et zeromq 4.3.5
 
-Branche locale `tiers-amavisd-zeromq` de zcs-ng, base **fabrication b4912eb**. Deux tiers en retard remis à jour
+Branche locale `tiers-amavisd-zeromq` de Fluid-NG, base **fabrication b4912eb**. Deux tiers en retard remis à jour
 pour boucher les failles et ne livrer que des composants à jour. Rien de poussé ; inclusion : décision à prendre.
 Patchs packages **0070-0072** (mariadb-114 : 0062-0065 ; nginx-130 : 0066-0069). Arbre packages
 **19c568e3 → e0adf3fc** (reconstruction 0001-0061 + 0070-0072 vérifiée deux fois, dont une indépendante).

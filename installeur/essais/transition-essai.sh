@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the removal of the empty packages of transition in zcs-ng-installer (docs/installeur.md, "Empty packages of
+# Essays of the removal of the empty packages of transition in fluid-ng-installer (docs/installeur.md, "Empty packages of
 # transition"): transition_candidates and transition_remove, called by upgrade after the Recommends and before configure.
 # The installer's functions are read from the script itself (all before its dispatch). The fakes: apt-get, apt-mark and
 # dpkg-query, from files of the work directory (W/installes: « package status version », W/auto: names marked automatic).
@@ -10,12 +10,12 @@
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=$R/installeur/zcs-ng-installer
+INST=$R/installeur/fluid-ng-installer
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 W=$T/w; B=$T/bin; D=$T/d
 mkdir -p "$W" "$B" "$D" "$T/etat" "$T/info"

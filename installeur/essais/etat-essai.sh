@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the installer's state directory (D.1, step S2c of the renaming): state_dir of zcs-ng-installer, the functions
+# Essays of the installer's state directory (D.1, step S2c of the renaming): state_dir of fluid-ng-installer, the functions
 # read from the script itself (all before its dispatch). What is checked, on temporary directories:
 #  - a state left under the old name (/root/zcs-ng-installer) is moved to the new one at the start of a command that changes
 #    something (configure, upgrade, the unit of full-upgrade), with its files intact, and said;
@@ -8,17 +8,17 @@
 #  - both directories present: the new one is used, the old one left, said; neither: nothing happens.
 # Any user, no network, nothing written outside a temporary directory:
 #   bash installeur/essais/etat-essai.sh                 (the installer next to it)
-#   INST=<another zcs-ng-installer> bash installeur/essais/etat-essai.sh        (the red run, on the base)
+#   INST=<another fluid-ng-installer> bash installeur/essais/etat-essai.sh        (the red run, on the base)
 # One line per check, « ok … » or « ÉCHEC … », then « etat-essai : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
 set -u
 umask 077
 R=$(cd "$(dirname "$0")/../.." && pwd)
-INST=${INST:-$R/installeur/zcs-ng-installer}
+INST=${INST:-$R/installeur/fluid-ng-installer}
 [ -f "$INST" ] || { echo "ÉCHEC $INST absent"; exit 1; }
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 n=$(grep -n '^cmd=\${1:-}; conf=\${2:-}$' "$INST" | cut -d: -f1)
-[ -n "$n" ] || { echo "ÉCHEC le dispatch de zcs-ng-installer est introuvable"; exit 1; }
+[ -n "$n" ] || { echo "ÉCHEC le dispatch de fluid-ng-installer est introuvable"; exit 1; }
 head -n $((n - 1)) "$INST" > "$T/fonctions.sh"
 nb=0; ko=0
 ok() { nb=$((nb + 1)); echo "ok    $1"; }

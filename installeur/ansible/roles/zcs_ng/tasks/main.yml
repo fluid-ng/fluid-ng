@@ -1,7 +1,0 @@
----
-# One step per run, named by zcs_ng_step: the role never chains an upgrade on its own.
-- name: Role values
-  ansible.builtin.include_tasks: validate.yml
-
-- name: Step {{ zcs_ng_step }}
-  ansible.builtin.include_tasks: "step_{{ zcs_ng_step | replace('-', '_') }}.yml"

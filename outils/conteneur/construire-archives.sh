@@ -1,7 +1,7 @@
 #!/bin/bash
-# Build the zcs-ng FOSS install archives on a native amd64 Linux host with rootless podman.
+# Build the fluid-ng FOSS install archives on a native amd64 Linux host with rootless podman.
 #
-# Usage: construire-archives.sh <zcs-ng checkout> <work dir> <build no> [noble|jammy]...
+# Usage: construire-archives.sh <fluid-ng checkout> <work dir> <build no> [noble|jammy]...
 #
 # One workspace per distribution (<work dir>/<dist>), each prepared by preparer-sources.sh,
 # then construire-zcs.sh runs in the matching image (Containerfile.noble, Containerfile).
@@ -52,8 +52,8 @@
 # loose object is one request, and a whole build from one address looks like a crawl to the site's
 # protection (2026-11-07: the address was banned).
 set -uo pipefail
-[ $# -ge 3 ] || { echo "usage : construire-archives.sh <arbre zcs-ng> <travail> <n°> [noble|jammy]..." >&2; exit 2; }
-ZCSNG=$(cd "$1" && pwd) || exit 2; DIR=$2; NO=$3; shift 3
+[ $# -ge 3 ] || { echo "usage : construire-archives.sh <arbre fluid-ng> <travail> <n°> [noble|jammy]..." >&2; exit 2; }
+FLUIDNG=$(cd "$1" && pwd) || exit 2; DIR=$2; NO=$3; shift 3
 [ $# -gt 0 ] || set -- noble jammy
 declare -A seen=()
 for dist in "$@"; do
@@ -65,9 +65,9 @@ for dist in "$@"; do
     seen[$dist]=1
 done
 DISTS=("$@")
-C="$ZCSNG/outils/conteneur"
+C="$FLUIDNG/outils/conteneur"
 # One suffix for every Debian version of the build, "+zcsng<n>" (docs/fabrication.md, 'Versions').
-REV=$(cat "$ZCSNG/sources/revision-zcsng" 2>/dev/null) || REV=
+REV=$(cat "$FLUIDNG/sources/revision-zcsng" 2>/dev/null) || REV=
 [[ $REV =~ ^[0-9]+$ ]] || { echo "sources/revision-zcsng : un entier attendu" >&2; exit 2; }
 
 # The mode, from ZCSNG_SERIES or the memory.
@@ -184,7 +184,7 @@ prepare() { # prepare <dist>: the workspace and the image (none when expected); 
         noble) file=Containerfile.noble ;;
         jammy) file=Containerfile ;;
     esac
-    step bash "$C/preparer-sources.sh" "$ZCSNG" "$OUT/$dist" \
+    step bash "$C/preparer-sources.sh" "$FLUIDNG" "$OUT/$dist" \
         && cp "$C/construire-zcs.sh" "$OUT/$dist/construire-zcs.sh" \
         && { [ -n "${ATTENDUE[$dist]:-}" ] || step podman build -q -t "zcsng-build-$dist" -f "$C/$file" "$C" > /dev/null; } \
         || { echo 1 > "$OUT/$dist.fin"; return 1; }

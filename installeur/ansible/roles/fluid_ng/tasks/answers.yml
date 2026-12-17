@@ -1,0 +1,19 @@
+---
+# fluid_ng__modules_in_answers, when given, stands for fluid_ng_modules (a first installation, before the packages).
+# The test key first: the answers name it, and the installer refuses an APT_KEY it cannot read.
+- name: Test key (fluid_ng_apt_key, APT_KEY, tests only)
+  ansible.builtin.copy:
+    src: "{{ fluid_ng_apt_key }}"
+    dest: "{{ fluid_ng__apt_key }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: fluid_ng_apt_key | length > 0
+
+- name: Answers file
+  ansible.builtin.template:
+    src: fluid-ng.conf.j2
+    dest: "{{ fluid_ng_answers_file }}"
+    owner: root
+    group: root
+    mode: "0600"

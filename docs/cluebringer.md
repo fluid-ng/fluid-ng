@@ -108,7 +108,7 @@ Each follows the policy that matches the sender, the recipient and the client ad
 
 1. **Keep it off, and do not offer it** on a new installation. This is already the case: nothing to change.
 2. **Keep it in the packages** for now. A Zimbra server that uses it, with its policies, must
-   keep working after the upgrade to zcs-ng. Removing it would break its Postfix chain, because of the three
+   keep working after the upgrade to Fluid-NG. Removing it would break its Postfix chain, because of the three
    `check_policy_service` entries.
 3. **For common needs, point to Postfix and SpamAssassin**, in the operator's documentation:
    HELO restrictions, access tables, `anvil` for per-client rate, SPF through SpamAssassin, postscreen. These are

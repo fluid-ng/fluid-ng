@@ -2,7 +2,7 @@
 
 La GA.10 tourne sur `zimbra-mariadb` 10.1.25. La v1 apporte la 11.4.13 (voir [mariadb-11.4.md](../mariadb-11.4.md)).
 Sur un nœud de boîtes, la base change donc de version majeure. Cela se fait en place, dans la fenêtre de la mise à
-jour : `zcs-ng-installer upgrade` ne s'y lance pas tant que la première partie de ce document n'est pas faite.
+jour : `fluid-ng-installer upgrade` ne s'y lance pas tant que la première partie de ce document n'est pas faite.
 
 Les scripts sont dans [`outils/mariadb/`](../../outils/mariadb/) :
 - `migration-11.4.sh`, la commande, en root sur le nœud ;
@@ -51,15 +51,15 @@ migration se coupe en deux parties, autour d'`upgrade` :
 | # | Commande | Zimbra | Si cela échoue, ou pour revenir |
 |---|---|---|---|
 | 0 | `migration-11.4.sh check`, les jours d'avant | en marche | rien à défaire |
-| 1 | `zcs-ng-installer prepare-upgrade <réponses>` | arrêté, accès fermé | `zcs-ng-installer reopen` |
+| 1 | `fluid-ng-installer prepare-upgrade <réponses>` | arrêté, accès fermé | `fluid-ng-installer reopen` |
 | 2 | **instantané de la machine** | arrêté | — |
 | 3 | `migration-11.4.sh before` | arrêté ; la 10.1 démarre seule, puis s'arrête lentement | `migration-11.4.sh abandon`, puis `reopen` |
-| 4 | `zcs-ng-installer upgrade <réponses>` | v1 posée, 11.4 mise à niveau, Zimbra redémarré, accès fermé | l'instantané |
+| 4 | `fluid-ng-installer upgrade <réponses>` | v1 posée, 11.4 mise à niveau, Zimbra redémarré, accès fermé | l'instantané |
 | 5 | `migration-11.4.sh after` | arrêté le temps des vérifications, puis redémarré ; accès fermé | l'instantané |
-| 6 | `zcs-ng-installer reopen <réponses>` : **point sans retour** | ouvert | l'instantané, avec des pertes (« Retour arrière ») |
+| 6 | `fluid-ng-installer reopen <réponses>` : **point sans retour** | ouvert | l'instantané, avec des pertes (« Retour arrière ») |
 | 7 | `migration-11.4.sh cleanup`, quelques jours après | en marche | — |
 
-`zcs-ng-installer full-upgrade` joue les lignes 1, 3, 4 et 5 dans cet ordre, en une commande, avec l'instantané pris
+`fluid-ng-installer full-upgrade` joue les lignes 1, 3, 4 et 5 dans cet ordre, en une commande, avec l'instantané pris
 avant elle, machine éteinte ([installeur.md](installeur.md), « Une seule commande : `full-upgrade` »). Le tableau vaut
 quand on les tape une par une, ce qu'il faut si `MDB_WORK` n'est pas celui par défaut.
 
@@ -96,19 +96,19 @@ quand on les tape une par une, ce qu'il faut si `MDB_WORK` n'est pas celui par d
 # 0. Les jours d'avant, Zimbra en marche :
 outils/mariadb/migration-11.4.sh check
 # 1. Le jour J, dans tmux ou screen :
-installeur/zcs-ng-installer prepare-upgrade /root/zcs-ng.conf
+installeur/fluid-ng-installer prepare-upgrade /root/fluid-ng.conf
 #    Il dit : « MariaDB change de version majeure (10.1.25 → 11.4.13-…) : prenez maintenant l'instantané de la
 #    machine, puis jouez la première partie de la migration […], sans redémarrer »
 # 2. L'instantané de la machine.
 # 3.
 outils/mariadb/migration-11.4.sh before          # finit par « ok before : … lancez maintenant … upgrade … »
 # 4. Sans redémarrer la machine :
-installeur/zcs-ng-installer upgrade /root/zcs-ng.conf
+installeur/fluid-ng-installer upgrade /root/fluid-ng.conf
 # 5.
 outils/mariadb/migration-11.4.sh after           # finit par « ok after : … » ; lire chaque ALERTE
 # Les essais depuis ADMIN_NETWORKS, puis la décision :
 # 6.
-installeur/zcs-ng-installer reopen /root/zcs-ng.conf
+installeur/fluid-ng-installer reopen /root/fluid-ng.conf
 # 7. Quelques jours plus tard :
 outils/mariadb/migration-11.4.sh cleanup
 ```
@@ -206,7 +206,7 @@ Sur la 11.4, les clients sont appelés sous leur nom MariaDB (`mariadb`, `mariad
 6. **Zimbra redémarré** par `zmcontrol start`, et tous ses services en marche. Puis, 30 secondes plus tard, les
    erreurs SQL de `mailbox.log` depuis ce démarrage (ALERTE).
 7. Sans ÉCHEC, **la marque est effacée**, et `after` finit par `ok after`. Avec un ÉCHEC, on ne rouvre pas : le
-   retour est l'instantané. La marque reste, et `zcs-ng-installer reopen` refuse tant qu'elle est là.
+   retour est l'instantané. La marque reste, et `fluid-ng-installer reopen` refuse tant qu'elle est là.
 
 ### Ce que le journal de MariaDB montre, et qui est attendu
 
@@ -263,7 +263,7 @@ ses contrôles passés, et `abandon` aussi.
 
 | Quand | Retour | Ce qui est perdu |
 |---|---|---|
-| **Avant `upgrade`** | `migration-11.4.sh abandon` remet `my.cnf` et efface la marque. Il arrête aussi la 10.1, si `before` s'est arrêté en route en la laissant démarrée. Ensuite `zcs-ng-installer reopen` : la GA.10 repart sur la 10.1 | rien |
+| **Avant `upgrade`** | `migration-11.4.sh abandon` remet `my.cnf` et efface la marque. Il arrête aussi la 10.1, si `before` s'est arrêté en route en la laissant démarrée. Ensuite `fluid-ng-installer reopen` : la GA.10 repart sur la 10.1 | rien |
 | **Pendant ou après `upgrade`, avant `reopen`** | **l'instantané** | rien : l'accès était fermé, et le courrier entrant attend chez les expéditeurs |
 | **Après `reopen`** | l'instantané, si la 11.4 est inutilisable ; sinon, on corrige en avant | tout ce qui a été écrit depuis la réouverture (plus bas) |
 

@@ -14,9 +14,9 @@ Deux cas (deux attributs du Tier A, par deux appels admin SOAP) :
 Dans les deux, avec 0032 la valeur rendue est « VALUE-BLOCKED ».
 
 Inventaire de l'admin SOAP (docs/fabrication.md, 'The R0 tests') : ADMIN est un administrateur jetable
-qui se connecte au seul mot de passe, sur 7071. Avec zcs-ng-2fa, R0 ou non, un « zcs-ng-installer configure »
+qui se connecte au seul mot de passe, sur 7071. Avec fluid-ng-2fa, R0 ou non, un « fluid-ng-installer configure »
 passé pendant qu'il existe lui impose le second facteur, et l'essai casse : ne pas le lancer pendant l'essai. Sous R0
-(OPEN_CONSOLE), il met aussi « zcs-ng-installer status » en faute le temps de son passage.
+(OPEN_CONSOLE), il met aussi « fluid-ng-installer status » en faute le temps de son passage.
 
 Correction de la fiche GA 93 (2026-11-10), après son passage sur la GA.9 :
 - la remise du secret global « absent » passait zm(["zmprov", "mcf", attr, ""]) : sudo -i recolle les arguments
