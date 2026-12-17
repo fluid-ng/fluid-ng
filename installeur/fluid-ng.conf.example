@@ -9,9 +9,10 @@ HOSTNAME=mail.example.org
 DOMAIN=example.org
 #ADMIN=admin@example.org
 
-# Installation archive and its SHA-256 fingerprint, mandatory as long as Zimbra is not installed.
-ARCHIVE=/var/tmp/zcs-10.1.21_GA_2.UBUNTU24_64.tgz
-ARCHIVE_SHA256=
+# Installation archive and its SHA-256 fingerprint, only when the installer is run from a repository checkout with a .tgz.
+# Run from the extracted archive of the GA 150a and after (the installer at its top), leave both out: the folder is the archive.
+#ARCHIVE=/var/tmp/zcs-10.1.21_GA_2.UBUNTU24_64.tgz
+#ARCHIVE_SHA256=
 
 # Address of the server, if the resolution of HOSTNAME does not fit.
 #IP=192.0.2.10
@@ -29,33 +30,33 @@ ARCHIVE_SHA256=
 #TRUSTED_PROXIES=192.0.2.2 192.0.2.3
 
 # zcs-ng modules to put in service, packages already installed, separated by spaces.
-# zcs-ng-admin: the administration console, on port 9071, /ngadmin/ (docs/zcs-ng-admin.md). It requires
-# a second factor: zcs-ng-2fa with it (docs/zcs-ng-2fa.md), otherwise the installer refuses.
-# zcs-ng-2fa: two-factor authentication, for the console and for whoever turns it on in the webmail.
-# zcs-ng-spell: the spell checker of Classic (docs/zcs-ng-spell.md). zimbra-spell
-# is no longer in the archive: without zcs-ng-spell, Classic has no spell checker.
-# zcs-ng-convert: preview and index of attachments, without OnlyOffice. It takes LibreOffice
+# fluid-ng-admin: the administration console, on port 9071, /ngadmin/ (docs/zcs-ng-admin.md). It requires
+# a second factor: fluid-ng-2fa with it (docs/zcs-ng-2fa.md), otherwise the installer refuses.
+# fluid-ng-2fa: two-factor authentication, for the console and for whoever turns it on in the webmail.
+# fluid-ng-spell: the spell checker of Classic (docs/zcs-ng-spell.md). zimbra-spell
+# is no longer in the archive: without fluid-ng-spell, Classic has no spell checker.
+# fluid-ng-convert: preview and index of attachments, without OnlyOffice. It takes LibreOffice
 # from Ubuntu's archive, which the server must reach.
-# zcs-ng-gateway: the MCP gateway, under /mcp, read-only (docs/installeur.md). It requires
+# fluid-ng-gateway: the MCP gateway, under /mcp, read-only (docs/installeur.md). It requires
 # FIREWALL=yes or external (with external, the installer still closes 7073 on this server) and
-# zcs-ng-2fa, otherwise the installer refuses; FIREWALL=no stays refused as long as its package is there,
+# fluid-ng-2fa, otherwise the installer refuses; FIREWALL=no stays refused as long as its package is there,
 # even out of MODULES. Its door stays closed until the administrator opens it
-# (zcs-ng-gateway mcp open).
-#MODULES=zcs-ng-spell zcs-ng-convert zcs-ng-eas zcs-ng-2fa zcs-ng-admin
+# (fluid-ng-gateway mcp open).
+#MODULES=fluid-ng-spell fluid-ng-convert fluid-ng-eas fluid-ng-2fa fluid-ng-admin
 # Give up the spell checker (yes by default). An upgrade from an archive that had
-# zimbra-spell refuses to lose it without zcs-ng-spell in MODULES, unless SPELL=no.
+# zimbra-spell refuses to lose it without fluid-ng-spell in MODULES, unless SPELL=no.
 #SPELL=yes
-# Give up zcs-ng-convert without check reporting it (yes by default).
+# Give up fluid-ng-convert without check reporting it (yes by default).
 #CONVERT=yes
 
 # OnlyOffice, the editing of documents in the webmail (docs/installeur.md, 'OnlyOffice: two packages'):
 #   (empty)  no OnlyOffice (default);
-#   local    the Document Server on this server: zcs-ng-office and zcs-ng-office-ds in MODULES;
-#   remote   the Document Server on the office machine (ROLE=office, below): zcs-ng-office alone in MODULES.
-# With OnlyOffice, MODULES also names zcs-ng-convert and zcs-ng-front, and CONVERT stays at yes. Secrets never go
+#   local    the Document Server on this server: fluid-ng-office and fluid-ng-office-ds in MODULES;
+#   remote   the Document Server on the office machine (ROLE=office, below): fluid-ng-office alone in MODULES.
+# With OnlyOffice, MODULES also names fluid-ng-convert and fluid-ng-front, and CONVERT stays at yes. Secrets never go
 # here: configure draws them in /root/fluid-ng-installer (0600). In remote, the office machine's JWT secret is
 # copied there beforehand, to the same path (office-jwt).
-#MODULES=zcs-ng-convert zcs-ng-front zcs-ng-office zcs-ng-office-ds
+#MODULES=fluid-ng-convert fluid-ng-front fluid-ng-office fluid-ng-office-ds
 #OFFICE=local
 # In remote only: the address of the office machine's relay, and its certificate, which "status" gives on it.
 # OFFICE_CA absent: /root/fluid-ng-installer/office-ca.pem; OFFICE_CA empty: the system's authorities.
@@ -72,7 +73,7 @@ ARCHIVE_SHA256=
 # MCP gateway too: with it, the installer sets a table that closes only 7073, which must be
 # filtered by the firewall. A shared firewall often does not filter between the
 # VMs of the same network: yes stays the safe choice, even behind it. Networks allowed to reach the
-# administration console of Zimbra (7071) and that of zcs-ng-admin (9071), addresses or ranges; empty:
+# administration console of Zimbra (7071) and that of fluid-ng-admin (9071), addresses or ranges; empty:
 # both are reachable only from the server itself.
 FIREWALL=yes
 #ADMIN_NETWORKS=192.0.2.0/24 2001:db8::/32
@@ -82,7 +83,7 @@ FIREWALL=yes
 #   ngadmin        9071 to everyone for /ngadmin/ only; Zimbra's administration console, the rest of 9071,
 #                  to ADMIN_NETWORKS only (403 elsewhere, by the proxy);
 #   all (or tout)  9071 to everyone, Zimbra's administration console included.
-# 7071 stays at ADMIN_NETWORKS. Requires zcs-ng-admin and zcs-ng-2fa in MODULES, and FIREWALL=yes or external. The
+# 7071 stays at ADMIN_NETWORKS. Requires fluid-ng-admin and fluid-ng-2fa in MODULES, and FIREWALL=yes or external. The
 # administrators' second factor is then the only barrier: each one enrols it through the webmail, then you open.
 #OPEN_CONSOLE=no
 
@@ -140,5 +141,5 @@ FIREWALL=yes
 # The authority of the mail servers' certificates (PEM); empty: the system's authorities.
 #OFFICE_CA_COURRIER=/root/ca-courrier.pem
 # fluid-ng (default, former name: zcs-ng): our repository, its key and its pin; no: apt as the administrator
-# set it, which must carry zcs-ng-office-ds. Zimbra's mirror does not have it.
+# set it, which must carry fluid-ng-office-ds. Zimbra's mirror does not have it.
 #APT_REPOSITORY=fluid-ng

@@ -44,3 +44,13 @@
     fail_msg: "{{ zcs_ng__archive }} missing: zcs_ng_archive_url or zcs_ng_archive_local, or put it there"
     quiet: true
   when: not ansible_check_mode
+
+- name: Archive extracted, the installer is at the top of its folder
+  ansible.builtin.unarchive:
+    src: "{{ zcs_ng__archive }}"
+    dest: "{{ zcs_ng_archive_dir }}"
+    remote_src: true
+    creates: "{{ zcs_ng__folder }}/MANIFEST.sha256"
+    owner: root
+    group: root
+  when: zcs_ng_archive_folder | bool and not ansible_check_mode

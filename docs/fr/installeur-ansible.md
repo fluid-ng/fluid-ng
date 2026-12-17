@@ -165,6 +165,17 @@ d'`archives.sha256`. Elle vient d'une de trois façons :
 `zcs_ng_archive` vaut par défaut `/var/tmp/<nom du fichier>`. L'installeur vérifie de nouveau l'empreinte avant de
 s'en servir. L'archive reste sur le serveur après l'installation : c'est à l'administrateur de la retirer.
 
+### L'archive en dossier (GA 150a et après)
+
+Avec `zcs_ng_archive_folder: true`, `zcs_ng_archive_url` (ou `_local`, ou `zcs_ng_archive`) nomme
+`fluid-ng-ga150a-ubuntu<22|24>-amd64.tgz`, et `zcs_ng_archive_sha256` est la somme de ce fichier (elle contrôle le téléchargement).
+Le rôle l'extrait sous `zcs_ng_archive_dir` (`/var/tmp` par défaut : un répertoire que `apt` peut lire, pas `/root`) et lance
+l'installeur qui est en haut du dossier extrait. Le fichier de réponses ne porte alors ni `ARCHIVE` ni `ARCHIVE_SHA256` :
+l'installeur prend son propre dossier et le vérifie contre `MANIFEST.sha256`. Le rôle ne pose pas d'installeur à lui
+(`zcs_ng_installer_src` et `zcs_ng_installer_path` ne servent pas), et il reconnaît une montée préparée par la somme de ce
+manifeste. Pour monter à une GA plus récente, donnez au rôle la nouvelle archive : il l'extrait à côté de l'ancien dossier et
+lance le nouvel installeur.
+
 ## Modules
 
 `zcs_ng_modules` nomme chaque module zcs-ng installé sur le serveur, et devient `MODULES`. Le webmail, `zcs-ng-front`,

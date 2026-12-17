@@ -6,3 +6,4 @@
     owner: root
     group: root
     mode: "0700"
+  when: not (zcs_ng_archive_folder | bool)

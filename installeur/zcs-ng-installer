@@ -1,6 +1,7 @@
 #!/bin/bash
 # zcs-ng-installer: unattended installation of a single-server zcs-ng (Zimbra FOSS) host.
 #
+#   zcs-ng-installer init      [<answers file>] three questions: the answers file of a first installation (/root/zcs-ng.conf)
 #   zcs-ng-installer check     <answers file>   checks only, changes nothing
 #   zcs-ng-installer install   <answers file>   check, install Zimbra if absent, configure, modules
 #   zcs-ng-installer configure <answers file>   only the settings and modules, on an installed host
@@ -418,6 +419,47 @@ firewall_answer() {
     say "FIREWALL=$got written at the end of $f"
 }
 
+# The archive as a folder (GA 150a): the installer sits at the top of the extracted archive, with install.sh, packages/ and
+# util/ beside it, and MANIFEST.sha256, written by the build, which lists every file of the folder. Without ARCHIVE in the
+# answers, that folder is the archive: nothing to name, and no checksum to give: the manifest is checked, and its own
+# SHA-256 takes the place of ARCHIVE_SHA256 (the identity that prepare-upgrade and upgrade compare). ARCHIVE in the
+# answers still means a .tgz, checked by ARCHIVE_SHA256, as before.
+INSTALLER_DIR=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
+FOLDER_MODE=
+folder_mode_set() {
+    FOLDER_MODE=
+    [ -z "$ARCHIVE" ] || return 0
+    [ -x "$INSTALLER_DIR/install.sh" ] && [ -d "$INSTALLER_DIR/packages" ] && [ -f "$INSTALLER_DIR/MANIFEST.sha256" ] || return 0
+    FOLDER_MODE=1
+    ARCHIVE_SHA256=$(sha256sum "$INSTALLER_DIR/MANIFEST.sha256" | cut -d' ' -f1)
+}
+# What is wrong with the archive, in one line; nothing printed when it is right. A .tgz: present and of the given sum;
+# a folder: every file as MANIFEST.sha256 says, and readable by apt (it reads the packages as _apt: a folder under a
+# private directory, /root for instance, would make it download as root, unsandboxed, or fail).
+archive_problem() {
+    local out
+    if [ -n "$FOLDER_MODE" ]; then
+        out=$(cd "$INSTALLER_DIR" && sha256sum --check --quiet MANIFEST.sha256 2>&1 | head -n 3 | tr '\n' ' ') || true
+        [ -z "$out" ] || { echo "archive folder $INSTALLER_DIR: a file differs from MANIFEST.sha256 or is missing: ${out:0:300}"; return 0; }
+        if [ "$(id -u)" = 0 ] && command -v runuser > /dev/null && id _apt > /dev/null 2>&1 \
+           && ! runuser -u _apt -- test -r "$INSTALLER_DIR/packages" 2> /dev/null; then
+            echo "archive folder $INSTALLER_DIR: not readable by _apt (a private directory above it, /root for instance): move it, then run the installer from there: mv $INSTALLER_DIR /opt/ && cd /opt/$(basename "$INSTALLER_DIR")"
+        fi
+        return 0
+    fi
+    [ -n "$ARCHIVE" ] && [ -r "$ARCHIVE" ] || { echo "archive missing: ${ARCHIVE:-ARCHIVE not set}"; return 0; }
+    [ -n "$ARCHIVE_SHA256" ] || { echo "ARCHIVE_SHA256 is missing: the archive must be verified"; return 0; }
+    [ "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "$ARCHIVE_SHA256" ] || echo "archive: checksum differs from ARCHIVE_SHA256"
+    return 0
+}
+# The key the archive delivers, on the standard output.
+archive_key_cat() {
+    if [ -n "$FOLDER_MODE" ]; then cat "$INSTALLER_DIR/util/zcs-ng-apt.asc"
+    else tar -xzf "$ARCHIVE" -O --wildcards '*/util/zcs-ng-apt.asc'; fi
+}
+# Where the archive is, for a message.
+archive_where() { if [ -n "$FOLDER_MODE" ]; then echo "$INSTALLER_DIR"; else echo "${ARCHIVE:-ARCHIVE not set}"; fi; }
+
 load_answers() {
     local f=$1
     [ -r "$f" ] || fail "answers file unreadable: $f"
@@ -459,6 +501,7 @@ load_answers() {
     MODULES=$(norm_modules $MODULES)
     [ -z "$old_named" ] || say "MODULES: zcs-ng-... names are read as the fluid-ng-... modules (rename them in the answers file)"
     ARCHIVE=${ARCHIVE:-}; ARCHIVE_SHA256=${ARCHIVE_SHA256:-}
+    folder_mode_set
     MIN_RAM_MB=${MIN_RAM_MB:-7500}
     ADMIN_NETWORKS=${ADMIN_NETWORKS:-}
     firewall_answer "$f" "$seen"
@@ -657,14 +700,14 @@ apt_key_say() {
 # so, rightly. The whole archive is read through (tar finds the file where it is), as long as a checksum.
 delivered_key_say() {
     [ "$APT_REPOSITORY" = fluid-ng ] && [ -z "${APT_KEY:-}" ] || return 0
-    if [ -z "$ARCHIVE" ] || [ ! -r "$ARCHIVE" ]; then
+    if [ -z "$FOLDER_MODE" ] && { [ -z "$ARCHIVE" ] || [ ! -r "$ARCHIVE" ]; }; then
         installed && say "apt repository: delivered key not read, archive missing (${ARCHIVE:-ARCHIVE not set})"
         return 0
     fi
     local t fprs ref primaries subkeys more less
     t=$(mktemp) || { say "apt repository: delivered key not read (mktemp)"; return 0; }
-    if ! tar -xzf "$ARCHIVE" -O --wildcards '*/util/zcs-ng-apt.asc' > "$t" 2>/dev/null || [ ! -s "$t" ]; then
-        rm -f "$t"; say "ALERT apt repository: $ARCHIVE has no readable util/zcs-ng-apt.asc, the key install.sh would set"
+    if ! archive_key_cat > "$t" 2>/dev/null || [ ! -s "$t" ]; then
+        rm -f "$t"; say "ALERT apt repository: $(archive_where) has no readable util/zcs-ng-apt.asc, the key install.sh would set"
         return 0
     fi
     if ! fprs=$(apt_key_fingerprints "$t" 2>&1); then
@@ -1036,14 +1079,10 @@ check() {
     local mem; mem=$(awk '/^MemTotal:/{print int($2/1024)}' /proc/meminfo)
     [ "$mem" -ge "$MIN_RAM_MB" ] || { say "memory: $mem MB, at least $MIN_RAM_MB are needed"; ok=0; }
     if ! installed; then
-        [ -n "$ARCHIVE" ] && [ -r "$ARCHIVE" ] || { say "archive missing: ${ARCHIVE:-ARCHIVE not set}"; ok=0; }
-        if [ -n "$ARCHIVE_SHA256" ] && [ -r "$ARCHIVE" ]; then
-            [ "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "$ARCHIVE_SHA256" ] \
-                && say "archive: checksum matches" \
-                || { say "archive: checksum differs from ARCHIVE_SHA256"; ok=0; }
-        else
-            say "ARCHIVE_SHA256 is missing: the archive must be verified"; ok=0
-        fi
+        local archive_bad; archive_bad=$(archive_problem)
+        if [ -n "$archive_bad" ]; then say "$archive_bad"; ok=0
+        elif [ -n "$FOLDER_MODE" ]; then say "archive: the folder $INSTALLER_DIR, every file as MANIFEST.sha256 says"
+        else say "archive: checksum matches"; fi
         say "calendar: the week will start on ${DAYS[$FIRST_DAY_OF_WEEK]} (FIRST_DAY_OF_WEEK=$FIRST_DAY_OF_WEEK, class of service default)"
         local busy
         busy=$(ss -Hltn | awk '{print $4}' | sed 's/.*://' | grep -xE '25|80|110|143|389|443|465|587|993|995|7071' | sort -un | tr '\n' ' ')
@@ -1666,31 +1705,34 @@ ga_list_record() {
 # archive of the installed GA. Otherwise nothing: a wrong pin is worse than none.
 ga_list_from_archive() {
     local w d v iv
-    if [ -z "$ARCHIVE" ] || [ ! -r "$ARCHIVE" ] || [ -z "$ARCHIVE_SHA256" ] \
-       || [ "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" != "$ARCHIVE_SHA256" ]; then
+    if [ -n "$(archive_problem)" ] || { [ -z "$FOLDER_MODE" ] && [ -z "$ARCHIVE_SHA256" ]; }; then
         say "ALERT GA pin: the list of the installed GA's packages is missing, and ARCHIVE (${ARCHIVE:-not set}) is missing or has another checksum than ARCHIVE_SHA256: no pin set. With the installed GA's archive in ARCHIVE and ARCHIVE_SHA256, configure sets it"
         return 1
     fi
-    need_space /var/tmp $(( $(du -sm "$ARCHIVE" | cut -f1) * 2 )) "les paquets de l'archive" \
-        || { say "ALERT GA pin: not enough space to read the archive, no pin set"; return 1; }
     w=$(mktemp -d /var/tmp/zcs-ng-installer.XXXXXX)
-    if ! tar xzf "$ARCHIVE" -C "$w" --wildcards '*/packages/*.deb' 2>/dev/null; then
-        rm -rf "$w"; say "ALERT GA pin: $ARCHIVE unreadable, no pin set"; return 1
+    if [ -n "$FOLDER_MODE" ]; then
+        d=$INSTALLER_DIR
+    else
+        need_space /var/tmp $(( $(du -sm "$ARCHIVE" | cut -f1) * 2 )) "les paquets de l'archive" \
+            || { rm -rf "$w"; say "ALERT GA pin: not enough space to read the archive, no pin set"; return 1; }
+        if ! tar xzf "$ARCHIVE" -C "$w" --wildcards '*/packages/*.deb' 2>/dev/null; then
+            rm -rf "$w"; say "ALERT GA pin: $ARCHIVE unreadable, no pin set"; return 1
+        fi
+        d=$(find "$w" -mindepth 1 -maxdepth 1 -type d -name 'zcs-*' | head -n 1); d=${d:-$w}
     fi
-    d=$(find "$w" -mindepth 1 -maxdepth 1 -type d -name 'zcs-*' | head -n 1); d=${d:-$w}
     # The archive of the installed GA is the one whose zimbra-core is installed. Another GA can share packages at the
     # same version (those dated by a commit that did not change), and would give a list of them alone.
     v=$(dpkg-deb -f "$(find "$d/packages" -maxdepth 1 -name 'zimbra-core[-_][0-9]*.deb' | head -n 1)" Version 2>/dev/null)
     iv=$(pkg_version zimbra-core)
     if [ -z "$v" ] || [ "$v" != "$iv" ]; then
         rm -rf "$w"
-        say "ALERT GA pin: the list of the installed GA's packages is missing, and $ARCHIVE carries zimbra-core ${v:-?}, the server ${iv:-?}: it is not the installed GA's archive, no pin set"
+        say "ALERT GA pin: the list of the installed GA's packages is missing, and $(archive_where) carries zimbra-core ${v:-?}, the server ${iv:-?}: it is not the installed GA's archive, no pin set"
         return 1
     fi
     ga_list_record "$d"
     rm -rf "$w"
-    [ -s "$GA_LIST" ] || { say "ALERT GA pin: no package of $ARCHIVE is installed at its version (another GA's archive?): no pin set"; return 1; }
-    say "GA pin: list of packages taken from $ARCHIVE"
+    [ -s "$GA_LIST" ] || { say "ALERT GA pin: no package of $(archive_where) is installed at its version (another GA's archive?): no pin set"; return 1; }
+    say "GA pin: list of packages taken from $(archive_where)"
 }
 # A package of the list that dpkg does not have installed (« ii », or « hi » when it is held: pkg_version gives its
 # version): removed since the GA (« rc », or no longer known), which is the administrator's choice, or in another
@@ -1890,6 +1932,14 @@ extract_archive() {
     WORK=$(mktemp -d /var/tmp/zcs-ng-installer.XXXXXX)
     # apt reads the packages as _apt: the extracted archive must not be private.
     chmod 755 "$WORK"
+    if [ -n "$FOLDER_MODE" ]; then
+        # Nothing to extract: the folder of the installer is the archive. WORK stays empty (removed as usual), and the
+        # folder is never removed.
+        [ -z "${APT_KEY:-}" ] || { rm -rf "$WORK"; fail "APT_KEY replaces a file of an archive given by ARCHIVE (tests): not of the folder, which MANIFEST.sha256 checks"; }
+        ARCHIVE_DIR=$INSTALLER_DIR
+        say "$1: the archive is the folder $ARCHIVE_DIR"
+        return 0
+    fi
     say "$1: extracting $(basename "$ARCHIVE")"
     tar xzf "$ARCHIVE" -C "$WORK" || { rm -rf "$WORK"; fail "cannot extract the archive"; }
     ARCHIVE_DIR=$(find "$WORK" -mindepth 1 -maxdepth 1 -type d -name 'zcs-*' | head -1)
@@ -7490,10 +7540,8 @@ prepare_upgrade() {
     busy=$(apt_busy_line)
     [ -z "$busy" ] || fail "apt or dpkg is working ($busy): nothing has been changed, rerun prepare-upgrade once it has finished"
     command -v nft >/dev/null || fail "nft is missing (apt install nftables): the closure during the upgrade requires it"
-    [ -n "$ARCHIVE" ] && [ -r "$ARCHIVE" ] || fail "archive missing: ${ARCHIVE:-ARCHIVE not set}"
-    [ -n "$ARCHIVE_SHA256" ] || fail "ARCHIVE_SHA256 is missing: the archive must be verified"
-    [ "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "$ARCHIVE_SHA256" ] || fail "archive: checksum differs from ARCHIVE_SHA256"
-    need_space /var/tmp $(( $(du -sm "$ARCHIVE" | cut -f1) * 3 )) "extracting the archive" || fail "not enough space"
+    local archive_bad; archive_bad=$(archive_problem); [ -z "$archive_bad" ] || fail "$archive_bad"
+    [ -n "$FOLDER_MODE" ] || need_space /var/tmp $(( $(du -sm "$ARCHIVE" | cut -f1) * 3 )) "extracting the archive" || fail "not enough space"
     extract_archive "preparation"
     trap 'rm -rf "$WORK"' EXIT
     upgrade_checks || fail "upgrade checks failed, nothing has been changed"
@@ -7793,7 +7841,7 @@ upgrade() {
         side_units_stop
         zimbra_down_within "$PREPARE_DOWN_TRIES" "$PREPARE_DOWN_NAP" \
             || fail "Zimbra is running again since prepare-upgrade: $(printf '%s' "$ZIMBRA_DAEMONS_LAST" | tr '\n' ' ')"
-        [ "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "$ARCHIVE_SHA256" ] || fail "archive: checksum differs from ARCHIVE_SHA256"
+        local archive_bad; archive_bad=$(archive_problem); [ -z "$archive_bad" ] || fail "$archive_bad"
         # Another major version of MariaDB: the first part of the migration done in this window, or nothing starts.
         if [ -n "$(state_get MDB)" ]; then
             mariadb_mark_ok "$(state_get CLOSED_AT)" \
@@ -8223,9 +8271,7 @@ fu_step0() {
     else
         say "MariaDB: zimbra-mariadb ${v:-absent}, the check of the migration to 11.4 does not apply"
     fi
-    [ -n "$ARCHIVE" ] && [ -r "$ARCHIVE" ] || fail "archive missing: ${ARCHIVE:-ARCHIVE not set}. Nothing has been changed"
-    [ -n "$ARCHIVE_SHA256" ] || fail "ARCHIVE_SHA256 is missing: the archive must be verified. Nothing has been changed"
-    [ "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "$ARCHIVE_SHA256" ] || fail "archive: checksum differs from ARCHIVE_SHA256. Nothing has been changed"
+    local archive_bad; archive_bad=$(archive_problem); [ -z "$archive_bad" ] || fail "$archive_bad. Nothing has been changed"
     say "archive: checksum matches"
     # 0b (k3): the route of zcsplus asks two questions at a terminal in prepare-upgrade, which runs in the unit.
     if zcsplus_server; then
@@ -8242,6 +8288,8 @@ fu_step0() {
 # through: step 0 and upgrade_checks read the archive's zimbra-core themselves.
 fu_archive_guard() {
     local f=${ARCHIVE##*/}
+    # A folder carries the name of the archive it was made from, in FLUID_NG_ARCHIVE.
+    [ -z "$FOLDER_MODE" ] || f=$(head -n 1 "$INSTALLER_DIR/FLUID_NG_ARCHIVE" 2>/dev/null)
     [[ $f =~ _GA_([0-9]+)\. ]] || return 0
     ! archive_newer_than_installer "${BASH_REMATCH[1]}" || fail "archive newer than the installer, see above. Nothing has been changed"
 }
@@ -8620,14 +8668,17 @@ sv_stopped() { cat "$1/arretes" 2>/dev/null; }
 # removed after. 0; 1 and why, when it changes something; 2 and why, when it cannot be read.
 sv_archive_same() {
     local w deb p v st bad="" core=""
-    [ -n "$ARCHIVE" ] && [ -r "$ARCHIVE" ] || { echo "archive missing: ${ARCHIVE:-ARCHIVE not set}"; return 2; }
-    [ -n "$ARCHIVE_SHA256" ] && [ "$(sha256sum "$ARCHIVE" | cut -d' ' -f1)" = "$ARCHIVE_SHA256" ] \
-        || { echo "archive: ARCHIVE_SHA256 missing, or checksum differs"; return 2; }
-    need_space "$SV_TMP" $(( $(du -sm "$ARCHIVE" | cut -f1) * 2 )) "the archive's packages" >/dev/null \
-        || { echo "space: twice the archive is needed under $SV_TMP to read its packages"; return 2; }
+    local archive_bad; archive_bad=$(archive_problem)
+    [ -z "$archive_bad" ] || { echo "$archive_bad"; return 2; }
     w=$(mktemp -d "$SV_TMP/zcs-ng-installer.XXXXXX")
-    if ! tar xzf "$ARCHIVE" -C "$w" --wildcards '*/packages/*.deb' 2>/dev/null; then
-        rm -rf "$w"; echo "archive unreadable: $ARCHIVE"; return 2
+    if [ -n "$FOLDER_MODE" ]; then
+        ln -s "$INSTALLER_DIR" "$w/folder"
+    else
+        need_space "$SV_TMP" $(( $(du -sm "$ARCHIVE" | cut -f1) * 2 )) "the archive's packages" >/dev/null \
+            || { rm -rf "$w"; echo "space: twice the archive is needed under $SV_TMP to read its packages"; return 2; }
+        if ! tar xzf "$ARCHIVE" -C "$w" --wildcards '*/packages/*.deb' 2>/dev/null; then
+            rm -rf "$w"; echo "archive unreadable: $ARCHIVE"; return 2
+        fi
     fi
     for deb in "$w"/*/packages/*.deb; do
         [ -e "$deb" ] || continue
@@ -9075,7 +9126,45 @@ sv_unit() {
     exit $rc
 }
 
+# init: the answers file of a first installation, from three questions (the name of the server, its mail domain, the
+# firewall) and, as an option, the networks that may reach the consoles. Everything else keeps its default. The questions
+# are read from the standard input (a terminal, or a pipe for the essays) and written to the standard error.
+# init_answers [<file>]: the file is /root/zcs-ng.conf by default, and is never overwritten.
+DEFAULT_ANSWERS=/root/zcs-ng.conf
+init_answers() {
+    local f=${1:-$DEFAULT_ANSWERS} host dom fw nets a
+    [ "$(id -u)" = 0 ] || [ -n "${INIT_ANY_USER:-}" ] || fail "init runs as root"
+    [ ! -e "$f" ] || fail "init: $f exists already: edit it, or remove it to start again"
+    host=$(hostname -f 2>/dev/null)
+    printf 'Full name of this server, as other machines reach it [%s]: ' "$host" >&2
+    IFS= read -r a || a=""; host=${a:-$host}
+    [[ $host =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]] \
+        || fail "init: '$host' is not a full host name (mail.example.org)"
+    dom=${host#*.}
+    printf 'Mail domain, the administrator is admin@<domain> [%s]: ' "$dom" >&2
+    IFS= read -r a || a=""; dom=${a:-$dom}
+    [[ $dom =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]] \
+        || fail "init: '$dom' is not a domain name (example.org)"
+    printf 'Firewall: yes = this installer closes Zimbra'"'"'s internal ports to the network; external = a firewall in front of this\nserver does it; no = none [yes]: ' >&2
+    IFS= read -r a || a=""; fw=${a:-yes}
+    case $fw in yes|no|external) ;; *) fail "init: the firewall is yes, no or external, not '$fw'" ;; esac
+    printf 'Networks that may reach the administration consoles, addresses or ranges separated by spaces; empty: this server only []: ' >&2
+    IFS= read -r a || a=""; nets=$a
+    for a in $nets; do [[ $a =~ ^[0-9A-Fa-f.:]+(/[0-9]{1,3})?$ ]] || fail "init: '$a' is neither an address nor a range"; done
+    {
+        echo "# Written by zcs-ng-installer init on $(date -u '+%F %T') UTC. Every other key keeps its default:"
+        echo "# the whole list, with what each does, is in fluid-ng.conf.example."
+        echo "HOSTNAME=$host"
+        echo "DOMAIN=$dom"
+        echo "FIREWALL=$fw"
+        [ -z "$nets" ] || echo "ADMIN_NETWORKS=$nets"
+    } > "$f" || fail "init: $f could not be written"
+    chmod 600 "$f"
+    say "init: $f written (HOSTNAME=$host, DOMAIN=$dom, FIREWALL=$fw${nets:+, ADMIN_NETWORKS=$nets})"
+    say "next: $(readlink -f "$0") check"
+}
 cmd=${1:-}; conf=${2:-}
+[ "$cmd" != init ] || { init_answers "$conf"; exit 0; }
 # full-upgrade takes one option before the answers file: --lu, --suivre, or --unite (its own unit). It runs as root,
 # and sets the environment that sudo empties.
 if [ "$cmd" = full-upgrade ]; then
@@ -9083,6 +9172,8 @@ if [ "$cmd" = full-upgrade ]; then
     [ "$(id -u)" = 0 ] || { echo "full-upgrade runs as root: sudo $0 full-upgrade ${FU_OPT:+$FU_OPT }<answers file>"; exit 1; }
     export PATH=$FU_PATH LANG=C.UTF-8 HOME=/root
 fi
+# Without an answers file named, the one init writes, if it is there.
+[ -n "$conf" ] || [ -z "$cmd" ] || [ ! -r "$DEFAULT_ANSWERS" ] || conf=$DEFAULT_ANSWERS
 [ -n "$cmd" ] && [ -n "$conf" ] || { sed -n '4,11p' "$0" | sed 's/^# *//'; exit 2; }
 touch "$LOG" && chmod 600 "$LOG"
 load_answers "$conf"

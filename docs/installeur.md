@@ -16,7 +16,10 @@ server, then applies the settings that the archive does not apply.
   users. Without the webmail, `check` reports it with an alert.
 - A single server: an already installed Zimbra whose directory holds several servers is refused ("A single
   server", under "Upgrading an installation").
-- The archive `zcs-10.1.21_GA_<n>.UBUNTU<22|24>_64.<date>.tgz` and its SHA-256 checksum.
+- The archive. Since the GA 150a it comes with the installer: `fluid-ng-ga150a-ubuntu<22|24>-amd64.tgz`, extracted to a
+  folder that holds the installer, `install.sh`, `packages/` and `util/` side by side (see "Usage"). Its checksum is the
+  one of the file you download, in `https://apt.eyona.com/SHA256SUMS`. The older way still works: the archive
+  `zcs-10.1.21_GA_<n>.UBUNTU<22|24>_64.<date>.tgz`, named by `ARCHIVE`, with its SHA-256 in `ARCHIVE_SHA256`.
 - Ports 25, 80, 110, 143, 389, 443, 465, 587, 993, 995 and 7071 free.
 - For the Classic spell checker, the `zcs-ng-spell` module. Its package is installed once Zimbra is in
   place, after `install`, since it depends on `zimbra-proxy` and `zimbra-store`. It is then named in `MODULES`,
@@ -32,8 +35,27 @@ server, then applies the settings that the archive does not apply.
 
 ## Usage
 
+From the archive (the GA 150a and after): download it, check its checksum, extract it somewhere apt can read (under
+`/var/tmp` or `/opt`, not under `/root`: apt reads the packages as `_apt`), and run the installer from the folder.
+
 ```sh
-cp installeur/fluid-ng.conf.example /root/zcs-ng.conf    # then fill it in
+tar xzf fluid-ng-ga150a-ubuntu24-amd64.tgz -C /var/tmp && cd /var/tmp/fluid-ng-ga150a-ubuntu24-amd64
+cp fluid-ng.conf.example /root/zcs-ng.conf              # then fill it in
+./zcs-ng-installer check   /root/zcs-ng.conf            # changes nothing
+./zcs-ng-installer install /root/zcs-ng.conf            # 25 to 30 minutes
+./zcs-ng-installer status  /root/zcs-ng.conf
+```
+
+There is no `ARCHIVE` and no `ARCHIVE_SHA256` to give: the folder is the archive. `MANIFEST.sha256`, written when the archive
+was made, lists the SHA-256 of every file of the folder: `check`, `install`, `prepare-upgrade` and `upgrade` verify it, and
+refuse a folder where a file differs or is missing. Its own checksum stands for `ARCHIVE_SHA256` where the installer
+compares the archive prepared with the archive upgraded. `FLUID_NG_ARCHIVE` names the Zimbra archive it was made from. To
+upgrade to a newer GA, extract its archive and run the installer of that folder: it is the installer of that GA.
+
+From a repository checkout (a `.tgz` named by `ARCHIVE`, as before):
+
+```sh
+cp installeur/fluid-ng.conf.example /root/zcs-ng.conf    # then fill it in, with ARCHIVE and ARCHIVE_SHA256
 installeur/zcs-ng-installer check   /root/zcs-ng.conf   # changes nothing
 installeur/zcs-ng-installer install /root/zcs-ng.conf   # 25 to 30 minutes
 installeur/zcs-ng-installer status  /root/zcs-ng.conf

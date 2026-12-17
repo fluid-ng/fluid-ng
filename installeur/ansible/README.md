@@ -165,6 +165,16 @@ zcs_ng_admin_password: "{{ vault_zcs_ng_admin_password }}"
 `zcs_ng_archive` defaults to `/var/tmp/<file name>`. The installer checks the checksum again before using it. The
 archive stays on the server after the installation: it is up to the administrator to remove it.
 
+### The archive as a folder (GA 150a and after)
+
+With `zcs_ng_archive_folder: true`, `zcs_ng_archive_url` (or `_local`, or `zcs_ng_archive`) names
+`fluid-ng-ga150a-ubuntu<22|24>-amd64.tgz`, and `zcs_ng_archive_sha256` is the checksum of that file (it checks the download).
+The role extracts it under `zcs_ng_archive_dir` (`/var/tmp` by default: a directory that `apt` can read, not `/root`) and runs the
+installer that is at the top of the extracted folder. The answers file then carries no `ARCHIVE` and no `ARCHIVE_SHA256`: the
+installer takes its own folder, and verifies it against `MANIFEST.sha256`. The role puts no installer of its own
+(`zcs_ng_installer_src` and `zcs_ng_installer_path` are not used), and it recognizes a prepared upgrade by the checksum of that
+manifest. To upgrade to a newer GA, give the role the new archive: it extracts it beside the old folder and runs the new installer.
+
 ## Modules
 
 `zcs_ng_modules` names each zcs-ng module installed on the server, and becomes `MODULES`. The webmail, `zcs-ng-front`,

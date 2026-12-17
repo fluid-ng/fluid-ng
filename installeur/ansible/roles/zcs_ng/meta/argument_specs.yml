@@ -73,6 +73,17 @@ argument_specs:
       zcs_ng_archive_local:
         type: str
         default: ""
+      zcs_ng_archive_folder:
+        type: bool
+        default: false
+        description: >-
+          The archive as a folder (GA 150a): the role extracts the .tgz (zcs_ng_archive_url, zcs_ng_archive_local or
+          zcs_ng_archive; zcs_ng_archive_sha256 is its sum) under zcs_ng_archive_dir and runs the installer at the top
+          of the folder. No ARCHIVE nor ARCHIVE_SHA256 in the answers file, no installer put by the role.
+      zcs_ng_archive_dir:
+        type: str
+        default: /var/tmp
+        description: Where the archive is extracted when zcs_ng_archive_folder is true; a directory apt can read.
       zcs_ng_trusted_proxies:
         type: list
         elements: str

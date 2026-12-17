@@ -59,6 +59,12 @@ zcs_ng__archive: >-
      else ('/var/tmp/' ~ (zcs_ng_archive_url or zcs_ng_archive_local) | basename)
      if (zcs_ng_archive_url or zcs_ng_archive_local) | length > 0 else '' }}
 
+# The archive as a folder: where it is extracted, and the installer that runs (the folder's own, else the role's).
+zcs_ng__folder: >-
+  {{ (zcs_ng_archive_dir ~ '/' ~ (zcs_ng__archive | basename | regex_replace('[.]tgz$', '')))
+     if zcs_ng_archive_folder | bool else '' }}
+zcs_ng__installer: "{{ (zcs_ng__folder ~ '/zcs-ng-installer') if zcs_ng_archive_folder | bool else zcs_ng_installer_path }}"
+
 # Where the test key goes on the server (zcs_ng_apt_key, APT_KEY): root's home, there before the installer runs.
 zcs_ng__apt_key: "{{ '/root/zcs-ng-apt-essai.asc' if zcs_ng_apt_key | length > 0 else '' }}"
 
@@ -67,8 +73,8 @@ zcs_ng__answers:
   HOSTNAME: "{{ zcs_ng_hostname }}"
   DOMAIN: "{{ zcs_ng_domain }}"
   ADMIN: "{{ zcs_ng_admin }}"
-  ARCHIVE: "{{ zcs_ng__archive }}"
-  ARCHIVE_SHA256: "{{ zcs_ng_archive_sha256 }}"
+  ARCHIVE: "{{ '' if zcs_ng_archive_folder | bool else zcs_ng__archive }}"
+  ARCHIVE_SHA256: "{{ '' if zcs_ng_archive_folder | bool else zcs_ng_archive_sha256 }}"
   IP: "{{ zcs_ng_ip }}"
   TIMEZONE: "{{ zcs_ng_timezone }}"
   FIRST_DAY_OF_WEEK: "{{ zcs_ng_first_day_of_week }}"

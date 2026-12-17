@@ -7,7 +7,7 @@
 - name: Command zcs-ng-installer {{ zcs_ng__command }}
   ansible.builtin.command:
     argv:
-      - "{{ zcs_ng_installer_path }}"
+      - "{{ zcs_ng__installer }}"
       - "{{ zcs_ng__command }}"
       - "{{ zcs_ng_answers_file }}"
   environment: "{{ zcs_ng__environment | default({}) }}"

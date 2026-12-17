@@ -30,6 +30,12 @@ zcs_ng_archive: ""
 zcs_ng_archive_sha256: ""
 zcs_ng_archive_url: ""
 zcs_ng_archive_local: ""
+# The archive as a folder (GA 150a and after): zcs_ng_archive_url (or _local, or zcs_ng_archive) names
+# fluid-ng-ga150a-ubuntu<22|24>-amd64.tgz and zcs_ng_archive_sha256 is the sum of that file. The role extracts it under
+# zcs_ng_archive_dir and runs the installer that is at the top of the folder: the answers file carries no ARCHIVE nor
+# ARCHIVE_SHA256, and the role puts no installer of its own (zcs_ng_installer_src, zcs_ng_installer_path are not used).
+zcs_ng_archive_folder: false
+zcs_ng_archive_dir: /var/tmp
 
 # TRUSTED_PROXIES, ADMIN_NETWORKS, MODULES: lists, written separated by spaces. zcs-ng-spell, the spell checker of
 # Classic, is a module since zimbra-spell left the archive: a server the role sets up has it, as Zimbra had its own.

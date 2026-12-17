@@ -18,7 +18,7 @@
 
 - name: Installer on the server
   ansible.builtin.stat:
-    path: "{{ zcs_ng_installer_path }}"
+    path: "{{ zcs_ng__installer }}"
     checksum_algorithm: sha1
   register: zcs_ng__installer_stat
   check_mode: false
@@ -29,5 +29,6 @@
       {{ not zcs_ng__answers_stat.stat.exists
          or (zcs_ng__answers_raw.content | b64decode | trim) != (lookup('ansible.builtin.template', 'zcs-ng.conf.j2') | trim) }}
     zcs_ng__installer_differs: >-
-      {{ not zcs_ng__installer_stat.stat.exists
-         or zcs_ng__installer_stat.stat.checksum != (lookup('ansible.builtin.file', zcs_ng_installer_src, rstrip=false) | hash('sha1')) }}
+      {{ not (zcs_ng_archive_folder | bool)
+         and (not zcs_ng__installer_stat.stat.exists
+              or zcs_ng__installer_stat.stat.checksum != (lookup('ansible.builtin.file', zcs_ng_installer_src, rstrip=false) | hash('sha1'))) }}

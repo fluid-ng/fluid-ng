@@ -19,10 +19,10 @@
       - "Pour abandonner : -e zcs_ng_step=reopen"
   when:
     - zcs_ng__state == 'prepared'
-    - zcs_ng__state_sha256 == zcs_ng_archive_sha256
+    - zcs_ng__state_sha256 == zcs_ng__archive_id
 
 - name: Preparation
-  when: not (zcs_ng__state == 'prepared' and zcs_ng__state_sha256 == zcs_ng_archive_sha256)
+  when: not (zcs_ng__state == 'prepared' and zcs_ng__state_sha256 == zcs_ng__archive_id)
   block:
     - name: Installer
       ansible.builtin.include_tasks: installer.yml
