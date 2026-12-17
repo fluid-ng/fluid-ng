@@ -16,11 +16,11 @@ For Ubuntu 22.04 or 24.04, amd64, a single server with at least 8 GB of memory:
 
 1. Take the archive for your Ubuntu, and check its SHA-256 (the sums are also in the signed list
    <https://apt.eyona.com/SHA256SUMS>, with its signature <https://apt.eyona.com/SHA256SUMS.asc>):
-   - Ubuntu 22.04: <https://apt.eyona.com/archives/zcs-10.1.21_GA_2444.UBUNTU22_64.20261214213517.tgz>,
-     SHA-256 `5b655000c5bf583be93923257d3b546b2ca0649696f36137d4d538d018f37dbf`;
-   - Ubuntu 24.04: <https://apt.eyona.com/archives/zcs-10.1.21_GA_2444.UBUNTU24_64.20261214213517.tgz>,
-     SHA-256 `959b088e83df5ea15ed664ff7550dfc73c34c07979cd7b0dee8b326aa3c433ad`.
-2. Run the installer, `installeur/fluid-ng-installer`: it checks the machine (`check`), installs the archive without
+   - Ubuntu 22.04: <https://apt.eyona.com/archives/fluid-ng-ga150a-ubuntu22-amd64.tgz>,
+     SHA-256 `2f88786fc22ff55708ad7c6ba51b9026523bb05014d5e85b2ce673fb4cb87179`;
+   - Ubuntu 24.04: <https://apt.eyona.com/archives/fluid-ng-ga150a-ubuntu24-amd64.tgz>,
+     SHA-256 `f67a1f8f37316b75926160c147ffb81acaab09e221883ffbfa4574757997d453`.
+2. Extract the archive under `/opt` and run the installer, `fluid-ng-installer`, from the folder it makes: it checks the machine (`check`), installs the archive without
    interaction and applies the settings the archive does not apply. The steps, the settings and the upgrade path are
    in [docs/installeur.md](docs/installeur.md).
 3. The packages that are not in the archive (OpenSSL, nginx, OpenLDAP, Postfix, MariaDB, OpenJDK, the Fluid-NG
@@ -35,6 +35,8 @@ The installer's `check` raises an alert when the key the archive delivers has an
 
 ## Where to find what
 
+- **[docs/installation.md](docs/installation.md)**: installing Fluid-NG, from a fresh Ubuntu to the first login, in
+  seven steps ([in French](docs/fr/installation.md)).
 - **[CHANGELOG.md](CHANGELOG.md)**: what changes in each build (GA), newest first: features, fixes, versions of the
   third-party components and of the modules.
 - **[docs/](docs/)**: the design and the detail: build, installer, maintenance, and one document per component.
