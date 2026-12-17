@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 14:00:00 +0100
+Subject: [PATCH 06/10] upgrade: mysql_upgrade checked, and only when MariaDB
+ changed
+
+mysql_upgrade brings MariaDB's system tables to the version of the
+server and writes that version to mysql_upgrade_info; when the file
+holds it already, it does nothing. zmsetup writes the file after zmmyinit, so the first upgrade of a
+server runs mysql_upgrade only when MariaDB changes. zmupgrade reads
+the exit status of mysql_upgrade and waits for the server that
+mysqld_safe restarts before its next mysql call.
+
+- zmsetup writes mysql_upgrade_info after zmmyinit (markMysqlUpgraded),
+  with the version that mysql_upgrade --version reports, as mysql_upgrade
+  itself does after a run. A file already there is left alone.
+- doMysqlUpgrade checks the exit status, then waits for the server to
+  answer, two minutes at most; either failure stops the upgrade.
+- The root password reaches mysql_upgrade in an options file that only
+  zimbra reads (0600, removed after the run), which includes my.cnf.
+- zmsetup creates its log 0600 (and refuses a symbolic link).
+---
+ rpmconf/Install/zmsetup.pl   | 22 ++++++++++++++++-
+ rpmconf/Upgrade/zmupgrade.pm | 48 ++++++++++++++++++++++++++++++++----
+ 2 files changed, 64 insertions(+), 6 deletions(-)
+
+diff --git a/rpmconf/Install/zmsetup.pl b/rpmconf/Install/zmsetup.pl
+index c86baf41e..258fcc3b9 100755
+--- a/rpmconf/Install/zmsetup.pl
++++ b/rpmconf/Install/zmsetup.pl
+@@ -27,6 +27,7 @@ use IPC::Open3;
+ use Cwd;
+ use Time::localtime qw(ctime);
+ use File::Path qw(make_path);
++use Fcntl qw(O_WRONLY O_CREAT O_TRUNC O_NOFOLLOW);
+ 
+ 
+ $|=1; # don't buffer stdout
+@@ -35,7 +36,9 @@ our $platform = qx(/opt/zimbra/libexec/get_plat_tag.sh);
+ chomp $platform;
+ my $logFileName = "zmsetup.".getDateStamp().".log";
+ my $logfile = "/tmp/".$logFileName;
+-open LOGFILE, ">$logfile" or die "Can't open $logfile: $!\n";
++# Root only from the start, not only after a configuration that ends well: an error can show a password there.
++sysopen(LOGFILE, $logfile, O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW, 0600) or die "Can't open $logfile: $!\n";
++chmod(0600, \*LOGFILE) or die "Can't restrict $logfile: $!\n";
+ unlink("/tmp/zmsetup.log") if (-e "/tmp/zmsetup.log");
+ symlink($logfile, "/tmp/zmsetup.log");
+ 
+@@ -6953,6 +6956,7 @@ sub configInitSql {
+     ) {
+     progress ( "Initializing store sql database..." );
+     runAsZimbra ("/opt/zimbra/libexec/zmmyinit --mysql_memory_percent $config{MYSQLMEMORYPERCENT}");
++    markMysqlUpgraded();
+     progress ( "done.\n" );
+     progress ( "Setting zimbraSmtpHostname for $config{HOSTNAME}..." );
+ 
+@@ -6966,6 +6970,22 @@ sub configInitSql {
+   configLog("configInitSql");
+ }
+ 
++# zmmyinit creates the system tables of the MariaDB in place, but not mysql_upgrade_info, which tells
++# mysql_upgrade the version they are at. Without it, the first upgrade runs mysql_upgrade in full even with the
++# same MariaDB. Write what
++# mysql_upgrade itself writes after a run, the version it was built with.
++sub markMysqlUpgraded {
++  my $info = (getLocalConfig("mysql_data_directory") || "/opt/zimbra/db/data")."/mysql_upgrade_info";
++  return if (-e $info);
++  my ($version) = qx(/opt/zimbra/common/bin/mysql_upgrade --version 2> /dev/null) =~ /\bDistrib ([0-9][0-9A-Za-z.+~-]*),/;
++  if (!$version) {
++    detail("mysql_upgrade_info not written: no version from mysql_upgrade --version");
++    return;
++  }
++  runAsZimbra("printf %s '$version' > $info");
++  detail("mysql_upgrade_info: $version");
++}
++
+ sub configInitLogger {
+ 
+   if ($configStatus{configInitLogger} eq "CONFIGURED") {
+diff --git a/rpmconf/Upgrade/zmupgrade.pm b/rpmconf/Upgrade/zmupgrade.pm
+index e6386102c..c1c847721 100755
+--- a/rpmconf/Upgrade/zmupgrade.pm
++++ b/rpmconf/Upgrade/zmupgrade.pm
+@@ -28,6 +28,7 @@ use IPC::Open3;
+ use FileHandle;
+ use File::Grep qw (fgrep);
+ use File::Path;
++use File::Temp qw(tempfile);
+ use XML::Simple;
+ 
+ my $zmlocalconfig="/opt/zimbra/bin/zmlocalconfig";
+@@ -296,7 +297,7 @@ sub upgrade {
+ 
+   if (main::isInstalled("zimbra-store") || main::isInstalled("zimbra-onlyoffice")) {
+ 
+-    doMysqlUpgrade();
++    if (doMysqlUpgrade()) { return 1; }
+ 
+     doBackupRestoreVersionUpdate($startVersion);
+ 
+@@ -2482,16 +2483,53 @@ sub doMariaDB101Upgrade {
+     main::runAsZimbra("/opt/zimbra/libexec/zminiutil --backup=.pre-${targetVersion}-error-log --section=mysqld_safe --key=log-error --set --value=/opt/zimbra/log/mysqld.log ${mysql_mycnf}");
+ }
+ 
++# mysql_upgrade brings MariaDB's system tables to the version of the server, then writes that version to
++# mysql_upgrade_info in the data directory; when the file holds it already, it does nothing. zmsetup writes the
++# file after zmmyinit (markMysqlUpgraded): between two releases with the same MariaDB, nothing runs.
++# The root password reaches it in an options file that only zimbra reads, which includes my.cnf (the former
++# --defaults-file): neither su, nor the shell, nor mysql_upgrade shows it in its arguments, and the command that
++# runAsZimbra logs holds none of it. mysql_upgrade hands it to mysql and mysqlcheck in a temporary file of its own.
++# A failure stops the upgrade, and
++# the next step waits for the server that mysqld_safe restarts.
+ sub doMysqlUpgrade {
+-    my $db_pass = main::getLocalConfig("mysql_root_password");
+     my $zimbra_tmp = main::getLocalConfig("zimbra_tmp_directory") || "/opt/zimbra/data/tmp";
+     my $mysql_socket = main::getLocalConfig("mysql_socket");
+     my $mysql_mycnf = main::getLocalConfig("mysql_mycnf");
+     my $mysqlUpgrade = "/opt/zimbra/common/bin/mysql_upgrade";
+-    my $cmd = "$mysqlUpgrade --defaults-file=$mysql_mycnf -S $mysql_socket --user=root --password=$db_pass";
++    my $out = "${zimbra_tmp}/mysql_upgrade.out";
++
++    my ($uid, $gid) = (getpwnam("zimbra"))[2,3];
++    my ($fh, $cnf) = eval { tempfile("mysql_upgrade.XXXXXXXX", DIR => $zimbra_tmp, SUFFIX => ".cnf") };
++    if (!$fh || !chown($uid, $gid, $fh)) {
++      main::progress("ERROR: mysql_upgrade: cannot write its options file in $zimbra_tmp\n");
++      unlink($cnf) if ($cnf);
++      return 1;
++    }
++    (my $db_pass = main::getLocalConfig("mysql_root_password")) =~ s/(["\\])/\\$1/g;
++    print $fh "!include $mysql_mycnf\n[mysql_upgrade]\nuser=root\npassword=\"$db_pass\"\n";
++    close($fh);
++
+     main::progress("Running mysql_upgrade...");
+-    main::runAsZimbra("$cmd > ${zimbra_tmp}/mysql_upgrade.out 2>&1");
+-    main::progress("done.\n");
++    my $rc = main::runAsZimbra("$mysqlUpgrade --defaults-file=$cnf -S $mysql_socket > $out 2>&1");
++    unlink($cnf);
++    if ($rc) {
++      main::progress("failed (exit status ".($rc >> 8)."), see $out\n");
++      return 1;
++    }
++    # The schema steps come next: the server must answer, two minutes at most.
++    my $waited = 0;
++    $waited += sleep(5) while (!isSqlRunning() && $waited < 120);
++    if (!isSqlRunning()) {
++      main::progress("failed: mysqld does not answer after it, see $out\n");
++      return 1;
++    }
++    my $done = "done.\n";
++    if (open(my $o, '<', $out)) {
++      while (<$o>) { $done = "not needed, the tables are at $1 already.\n" if (/already upgraded to (\S+?)[.,]?(?:\s|$)/); }
++      close($o);
++    }
++    main::progress($done);
++    return 0;
+ }
+ 
+ sub doBackupRestoreVersionUpdate($) {
+-- 
+2.54.0 (Apple Git-157)
+

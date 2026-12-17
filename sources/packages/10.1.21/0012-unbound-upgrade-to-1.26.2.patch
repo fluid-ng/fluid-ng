@@ -1,0 +1,62 @@
+From dea9e48f05470751db3157ec67c07639359fae42 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] unbound: upgrade to 1.26.2
+
+zimbra-dnscache resolves for the MTA: it reads answers from the
+Internet. 1.17.1 (2023) misses the security releases of three years:
+12 high or critical CVEs in OSV, among them CVE-2026-42960 (10.0),
+CVE-2026-81642 and CVE-2026-82717 (9.8, heap overflows, fixed in
+1.26.1) and CVE-2023-50387 (KeyTrap). 1.26.2 (2026-10-21) fixes five
+more, among them CVE-2026-50106 (insecure NXDOMAIN for a non-existing
+name) and CVE-2026-97206; it is the latest release published more than
+eight days ago.
+
+The library keeps its soname, libunbound.so.8 (current 9, age 1, as in
+1.17.1); nothing in the series links it. log-facility.patch applies as
+is. Every option of Zimbra's unbound.conf.in (interface, verbosity,
+do-tcp, do-udp, tcp-upstream, local-zone, forward-zone) is still
+accepted.
+
+The tarball (www.unbound.net redirects to nlnetlabs.nl) has a good
+signature by the NLnet Labs releases signing key G2,
+231018690C4D903EF419146AA144323DEAACDF45, taken from
+nlnetlabs.nl/downloads/keys/releases-g2.asc, the same key as on
+keyserver.ubuntu.com; its SHA-256 matches the published .sha256.
+---
+ thirdparty/unbound/zimbra-unbound/debian/changelog | 8 ++++++++
+ versions.def                                       | 2 +-
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/unbound/zimbra-unbound/debian/changelog b/thirdparty/unbound/zimbra-unbound/debian/changelog
+index b372a455..c6f6ff1c 100644
+--- a/thirdparty/unbound/zimbra-unbound/debian/changelog
++++ b/thirdparty/unbound/zimbra-unbound/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-unbound (VERSION-1zimbra8.8b1ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded unbound to 1.26.2 (security fixes since 1.17.1, among them
++    CVE-2023-50387, CVE-2026-42960, CVE-2026-81642, CVE-2026-82717 and
++    CVE-2026-50106)
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-unbound (VERSION-1zimbra8.8b1ZAPPEND) unstable; urgency=medium
+ 
+   * ZBUG-3355, Upgraded OpenSSL to 3.0.9 and upgraded unbound to 1.17.1
+diff --git a/versions.def b/versions.def
+index 3163cae0..b9f4ca29 100644
+--- a/versions.def
++++ b/versions.def
+@@ -159,7 +159,7 @@ SNMP_VERSION		:= 5.8
+ 
+ TCMALLOC_VERSION	:= 2.13
+ 
+-UNBOUND_VERSION		:= 1.17.1
++UNBOUND_VERSION		:= 1.26.2
+ 
+ XML_VERSION		:= 2.9.4
+ 
+-- 
+2.54.0 (Apple Git-157)
+

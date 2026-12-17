@@ -1,0 +1,33 @@
+---
+# check changes nothing on Zimbra. It writes what it checks: the answers file, and before an installation the
+# archive. Before an installation, MODULES stays empty, as install has it: the packages of the modules come after
+# Zimbra's.
+- name: Server
+  ansible.builtin.include_tasks: facts.yml
+
+- name: Installer
+  ansible.builtin.include_tasks: installer.yml
+
+- name: Archive, before an installation
+  ansible.builtin.include_tasks: archive.yml
+  when: not zcs_ng__installed
+
+- name: Answers file
+  ansible.builtin.include_tasks: answers.yml
+  vars:
+    zcs_ng__modules_in_answers: "{{ zcs_ng_modules if zcs_ng__installed else [] }}"
+
+# On an installed server, MODULES names every module, and the installer's check wants each package installed. This
+# role installs the missing ones in its configure step (modules.yml): it names them to the check, which says so
+# instead of refusing, and still makes the modules' own checks.
+- name: Modules on the server
+  ansible.builtin.include_tasks: modules_state.yml
+  when: zcs_ng__installed
+
+- name: Checks
+  ansible.builtin.include_tasks: run.yml
+  vars:
+    zcs_ng__command: check
+    zcs_ng__changes: never
+    zcs_ng__environment:
+      FLUID_NG_MODULES_TO_INSTALL: "{{ (zcs_ng__modules_missing | default([])) | join(' ') if zcs_ng__installed else '' }}"

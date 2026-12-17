@@ -1,0 +1,15 @@
+{
+  "paquet_amont": "onlyoffice-documentserver",
+  "version_amont": "10.0.0-169",
+  "publication": "2026-10-12",
+  "url": "https://github.com/ONLYOFFICE/DocumentServer/releases/download/v10.0.0/onlyoffice-documentserver_amd64.deb",
+  "sha256": "c841776e56f4987d38516f5718d7b87b89263436178a03a4bee29fd748a11c20",
+  "revision": "zcsng5",
+  "mainteneur": "Eyona zcs-ng <zcs-ng@eyona.com>",
+  "scripts_adaptes": {
+    "documentserver-flush-cache": "287358871abd69c288e36fe9944aa60977f5b0dd74d1e54d612a1c5550d48d52",
+    "documentserver-generate-allfonts": "13be3ec0cecac52f9148f3677ea914c14e83c99f703d2f9273d9e0a1e5839ec2",
+    "documentserver-pluginsmanager": "abb7aed724aeb7bd86577c4d8ac3a3b90e64e2068d1c41d794daf3e01c599b64",
+    "documentserver-static-gzip": "02542a745c134c6577f70fd75f845ecd9517ec7292016778cd510a04f9fa1df1"
+  }
+}

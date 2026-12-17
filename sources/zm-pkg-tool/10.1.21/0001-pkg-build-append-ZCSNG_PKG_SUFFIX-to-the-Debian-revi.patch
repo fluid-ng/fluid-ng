@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] pkg-build: append ZCSNG_PKG_SUFFIX to the Debian revision
+
+zcs-ng rebuilds packages whose upstream version is also published by
+others (Zimbra, zcsplus): same version string, different content. apt
+never replaces an installed package by another of the same version, pin
+or no pin, so ours would not be installed over theirs.
+
+ZCSNG_PKG_SUFFIX, "+zcsng<n>", is appended to the revision of every
+package (debian/changelog) and to the dependencies that pkg-build tags
+with the OS, which name packages of the same build: an exact dependency
+(=) stays satisfied. A suffix starting with "+" sorts after the same
+version without it. Unset, nothing changes; any other value is refused.
+---
+ default-template/debian/changelog.in |  2 +-
+ pkg-build.pl                         | 12 +++++++++++-
+ 2 files changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/default-template/debian/changelog.in b/default-template/debian/changelog.in
+index 4b80f8e63..38dd3fa64 100644
+--- a/default-template/debian/changelog.in
++++ b/default-template/debian/changelog.in
+@@ -1,4 +1,4 @@
+-@@PKG_NAME@@ (@@PKG_VERSION@@-@@PKG_RELEASE@@.@@PKG_OS_TAG@@) stable; urgency=medium
++@@PKG_NAME@@ (@@PKG_VERSION@@-@@PKG_RELEASE@@.@@PKG_OS_TAG@@@@PKG_SUFFIX@@) stable; urgency=medium
+ 
+   * Release - @@PKG_VERSION@@
+ 
+diff --git a/pkg-build.pl b/pkg-build.pl
+index 811c698e6..8f9891f69 100755
+--- a/pkg-build.pl
++++ b/pkg-build.pl
+@@ -20,6 +20,11 @@ my $GLOBAL_PATH_TO_TOP;
+ my $CWD;
+ my $PKG_CREATION_DATE = `date -R`;
+ 
++# zcs-ng: suffix appended to the Debian revision of every package, "+zcsng<n>". A suffix starting with
++# "+" sorts after the same version without it, so our packages replace those of the same upstream
++# version built elsewhere. Empty outside a zcs-ng build.
++my $PKG_SUFFIX = $ENV{ZCSNG_PKG_SUFFIX} // "";
++
+ my %CFG = ();
+ 
+ BEGIN
+@@ -276,6 +281,9 @@ sub _ValidateOutType($)
+ 
+ sub Init()
+ {
++   Die("ZCSNG_PKG_SUFFIX '$PKG_SUFFIX': expected +zcsng<n> or nothing")
++     if ( $PKG_SUFFIX !~ m/^([+]zcsng[0-9]+)?$/ );
++
+    my %cmd_hash = ();
+ 
+    my @cmd_args = (
+@@ -493,7 +501,8 @@ sub _SanitizePkgList($)
+ 
+                if ( $cmp && $ver )
+                {
+-                  my $tag = ( !$no_add_os_tag && $ver =~ m/[-][^-]*$/ ) ? ".$CFG{PKG_OS_TAG}" : "";
++                  # zcs-ng: a revision tagged with the OS names a package of this build, which carries the suffix.
++                  my $tag = ( !$no_add_os_tag && $ver =~ m/[-][^-]*$/ ) ? ".$CFG{PKG_OS_TAG}" . ( $CFG{PKG_FORMAT} eq "deb" ? $PKG_SUFFIX : "" ) : "";
+ 
+                   if ( $CFG{PKG_FORMAT} eq "deb" )
+                   {
+@@ -591,6 +600,7 @@ sub Build()
+                   $line =~ s/[@][@]PKG_NAME[@][@]/$CFG{PKG_NAME}/g;
+                   $line =~ s/[@][@]PKG_RELEASE[@][@]/$CFG{PKG_RELEASE}/g;
+                   $line =~ s/[@][@]PKG_OS_TAG[@][@]/$CFG{PKG_OS_TAG}/g;
++                  $line =~ s/[@][@]PKG_SUFFIX[@][@]/$PKG_SUFFIX/g;
+                   $line =~ s/[@][@]PKG_VERSION[@][@]/$CFG{PKG_VERSION}/g;
+                   $line =~ s/[@][@]PKG_SUMMARY[@][@]/$CFG{PKG_SUMMARY}/g;
+                   $line =~ s/[@][@]PKG_CREATION_DATE[@][@]/$PKG_CREATION_DATE/g;
+-- 
+2.54.0 (Apple Git-157)
+

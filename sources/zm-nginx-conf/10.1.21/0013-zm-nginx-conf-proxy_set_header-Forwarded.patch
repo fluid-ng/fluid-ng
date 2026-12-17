@@ -1,0 +1,547 @@
+From dc7b3cb62051c0beb4e6693b331c4fab482860c1 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 10 Dec 2026 18:43:49 +0000
+Subject: [PATCH] zm-nginx-conf: proxy_set_header Forwarded "";
+
+---
+ conf/nginx/nginx.conf.chat.common.template       |  2 ++
+ conf/nginx/nginx.conf.onlyoffice.common.template |  4 ++++
+ conf/nginx/nginx.conf.web.admin.default.template |  2 ++
+ conf/nginx/nginx.conf.web.admin.template         |  2 ++
+ conf/nginx/nginx.conf.web.http.default.template  | 13 +++++++++++++
+ conf/nginx/nginx.conf.web.http.template          | 13 +++++++++++++
+ conf/nginx/nginx.conf.web.https.default.template | 13 +++++++++++++
+ conf/nginx/nginx.conf.web.https.template         | 13 +++++++++++++
+ 8 files changed, 62 insertions(+)
+
+diff --git a/conf/nginx/nginx.conf.chat.common.template b/conf/nginx/nginx.conf.chat.common.template
+index fe1097a..f163723 100644
+--- a/conf/nginx/nginx.conf.chat.common.template
++++ b/conf/nginx/nginx.conf.chat.common.template
+@@ -38,6 +38,7 @@ location ~ ^/advanced-chat/([^/]+)/([^/]+)(/.*)?
+     proxy_set_header X-Forwarded-Host $the_host;
+     proxy_set_header X-Forwarded-Proto $the_scheme;
+     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    proxy_set_header Forwarded "";
+     proxy_cookie_domain $http_host $proxy_chat_host;
+ }
+ 
+@@ -56,5 +57,6 @@ location ~  ^/(static|avatar|user_avatars|json|user_uploads|external_content|(ac
+     proxy_set_header X-Forwarded-Host $the_host;
+     proxy_set_header X-Forwarded-Proto $the_scheme;
+     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    proxy_set_header Forwarded "";
+     proxy_cookie_domain $http_host $proxy_chat_host;
+ }
+\ No newline at end of file
+diff --git a/conf/nginx/nginx.conf.onlyoffice.common.template b/conf/nginx/nginx.conf.onlyoffice.common.template
+index 9e78a7e..0ca1b73 100644
+--- a/conf/nginx/nginx.conf.onlyoffice.common.template
++++ b/conf/nginx/nginx.conf.onlyoffice.common.template
+@@ -11,6 +11,7 @@ location ~* ^(/zdocument)\/([^\/]+)?\/(info|internal)(\/.*)$ {
+   proxy_set_header X-Forwarded-Host $the_host/zdocument/$rel_loc;
+   proxy_set_header X-Forwarded-Proto $the_scheme;
+   proxy_set_header X-Forwarded-For $zcsng_client_addr;
++  proxy_set_header Forwarded "";
+ }
+ 
+ 
+@@ -25,6 +26,7 @@ location ~ ^(/zdocument)\/([^\/]+)?(\/doc\/.*) {
+   proxy_set_header X-Forwarded-Host $the_host/zdocument/$rel_loc;
+   proxy_set_header X-Forwarded-Proto $the_scheme;
+   proxy_set_header X-Forwarded-For $zcsng_client_addr;
++  proxy_set_header Forwarded "";
+ }
+ 
+ 
+@@ -38,6 +40,7 @@ location ~ ^(/zdocument)\/([^\/]+)?(\/spellchecker)(\/.*)$ {
+   proxy_set_header X-Forwarded-Host $the_host/zdocument/$rel_loc;
+   proxy_set_header X-Forwarded-Proto $the_scheme;
+   proxy_set_header X-Forwarded-For $zcsng_client_addr;
++  proxy_set_header Forwarded "";
+ }
+ 
+ 
+@@ -59,6 +62,7 @@ location ~ ^(\/zdocument)\/([^\/]+)(\/.*)
+   proxy_set_header X-Forwarded-Host $the_host/zdocument/$rel_loc;
+   proxy_set_header X-Forwarded-Proto $the_scheme;
+   proxy_set_header X-Forwarded-For $zcsng_client_addr;
++  proxy_set_header Forwarded "";
+ 
+   rewrite ^(\/zdocument)(\/[^\/]+)(\/.*) $3  break;
+ }
+diff --git a/conf/nginx/nginx.conf.web.admin.default.template b/conf/nginx/nginx.conf.web.admin.default.template
+index 56c2b82..2f28a72 100644
+--- a/conf/nginx/nginx.conf.web.admin.default.template
++++ b/conf/nginx/nginx.conf.web.admin.default.template
+@@ -33,6 +33,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -57,6 +58,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+diff --git a/conf/nginx/nginx.conf.web.admin.template b/conf/nginx/nginx.conf.web.admin.template
+index 2f0c968..8071bf6 100644
+--- a/conf/nginx/nginx.conf.web.admin.template
++++ b/conf/nginx/nginx.conf.web.admin.template
+@@ -36,6 +36,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -60,6 +61,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+diff --git a/conf/nginx/nginx.conf.web.http.default.template b/conf/nginx/nginx.conf.web.http.default.template
+index add0d6c..d8dbf36 100644
+--- a/conf/nginx/nginx.conf.web.http.default.template
++++ b/conf/nginx/nginx.conf.web.http.default.template
+@@ -43,6 +43,7 @@ server
+     ${web.login.upstream.disable}
+     ${web.login.upstream.disable}     # For audit
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.login.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.login.upstream.disable}
+@@ -71,6 +72,7 @@ server
+     ${web.login.upstream.disable}
+     ${web.login.upstream.disable}     # For audit
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.login.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.login.upstream.disable}
+@@ -118,6 +120,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -169,6 +172,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -186,6 +190,7 @@ server
+     location ^~ /zx/ws-
+     {
+       proxy_set_header X-Forwarded-For $zcsng_client_addr;
++      proxy_set_header Forwarded "";
+       proxy_set_header X-Forwarded-Port "";
+       proxy_set_header X-Forwarded-Proto "";
+       proxy_pass ${web.upstream.zx};
+@@ -198,6 +203,7 @@ server
+     location ^~ /zx/
+     {
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+         proxy_set_header Host $http_host;
+@@ -237,6 +243,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -302,6 +309,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -353,6 +361,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -405,6 +414,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -438,6 +448,7 @@ server
+     ${web.xmpp.bosh.upstream.disable}
+     ${web.xmpp.bosh.upstream.disable}     # For audit
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.xmpp.bosh.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.xmpp.bosh.upstream.disable}
+@@ -458,6 +469,7 @@ server
+     ${web.ews.upstream.disable} 
+     ${web.ews.upstream.disable}     # For audit
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.ews.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.ews.upstream.disable} 
+@@ -510,6 +522,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+diff --git a/conf/nginx/nginx.conf.web.http.template b/conf/nginx/nginx.conf.web.http.template
+index 2091021..3723058 100644
+--- a/conf/nginx/nginx.conf.web.http.template
++++ b/conf/nginx/nginx.conf.web.http.template
+@@ -44,6 +44,7 @@ server
+     ${web.login.upstream.disable}
+     ${web.login.upstream.disable}     # For audit
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.login.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.login.upstream.disable}
+@@ -72,6 +73,7 @@ server
+     ${web.login.upstream.disable}
+     ${web.login.upstream.disable}     # For audit
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.login.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.login.upstream.disable}
+@@ -119,6 +121,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -170,6 +173,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -187,6 +191,7 @@ server
+     location ^~ /zx/ws-
+     {
+       proxy_set_header X-Forwarded-For $zcsng_client_addr;
++      proxy_set_header Forwarded "";
+       proxy_set_header X-Forwarded-Port "";
+       proxy_set_header X-Forwarded-Proto "";
+       proxy_pass ${web.upstream.zx};
+@@ -199,6 +204,7 @@ server
+     location ^~ /zx/
+     {
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+         proxy_set_header Host $http_host;
+@@ -238,6 +244,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -303,6 +310,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -354,6 +362,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -406,6 +415,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -439,6 +449,7 @@ server
+     ${web.xmpp.bosh.upstream.disable}
+     ${web.xmpp.bosh.upstream.disable}     # For audit
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.xmpp.bosh.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.xmpp.bosh.upstream.disable}
+@@ -459,6 +470,7 @@ server
+     ${web.ews.upstream.disable}
+     ${web.ews.upstream.disable}     # For audit
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.ews.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.ews.upstream.disable}
+@@ -511,6 +523,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+diff --git a/conf/nginx/nginx.conf.web.https.default.template b/conf/nginx/nginx.conf.web.https.default.template
+index 7372cff..447bc79 100644
+--- a/conf/nginx/nginx.conf.web.https.default.template
++++ b/conf/nginx/nginx.conf.web.https.default.template
+@@ -102,6 +102,7 @@ server
+     ${web.login.upstream.disable}
+     ${web.login.upstream.disable}     # For audit
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.login.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.login.upstream.disable}
+@@ -137,6 +138,7 @@ server
+     ${web.login.upstream.disable}
+     ${web.login.upstream.disable}     # For audit
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.login.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.login.upstream.disable}
+@@ -191,6 +193,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -248,6 +251,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -272,6 +276,7 @@ server
+     location ^~ /zx/ws-
+     {
+       proxy_set_header X-Forwarded-For $zcsng_client_addr;
++      proxy_set_header Forwarded "";
+       proxy_set_header X-Forwarded-Port "";
+       proxy_set_header X-Forwarded-Proto "";
+       proxy_pass ${web.upstream.zx};
+@@ -284,6 +289,7 @@ server
+     location ^~ /zx/
+     {
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+         proxy_set_header Host $http_host;
+@@ -323,6 +329,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -387,6 +394,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -444,6 +452,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -503,6 +512,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -543,6 +553,7 @@ server
+     ${web.xmpp.bosh.upstream.disable}
+     ${web.xmpp.bosh.upstream.disable}     # For audit
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.xmpp.bosh.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.xmpp.bosh.upstream.disable}
+@@ -563,6 +574,7 @@ server
+     ${web.ews.upstream.disable}
+     ${web.ews.upstream.disable}     # For audit
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.ews.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.ews.upstream.disable}
+@@ -622,6 +634,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+diff --git a/conf/nginx/nginx.conf.web.https.template b/conf/nginx/nginx.conf.web.https.template
+index cf845a4..7d74686 100644
+--- a/conf/nginx/nginx.conf.web.https.template
++++ b/conf/nginx/nginx.conf.web.https.template
+@@ -58,6 +58,7 @@ server
+     ${web.login.upstream.disable}
+     ${web.login.upstream.disable}     # For audit
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.login.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.login.upstream.disable}
+@@ -93,6 +94,7 @@ server
+     ${web.login.upstream.disable}
+     ${web.login.upstream.disable}     # For audit
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.login.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.login.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.login.upstream.disable}
+@@ -147,6 +149,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -204,6 +207,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -228,6 +232,7 @@ server
+     location ^~ /zx/ws-
+     {
+       proxy_set_header X-Forwarded-For $zcsng_client_addr;
++      proxy_set_header Forwarded "";
+       proxy_set_header X-Forwarded-Port "";
+       proxy_set_header X-Forwarded-Proto "";
+       proxy_pass ${web.upstream.zx};
+@@ -240,6 +245,7 @@ server
+     location ^~ /zx/
+     {
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+         proxy_set_header Host $http_host;
+@@ -279,6 +285,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -343,6 +350,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -400,6 +408,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -459,6 +468,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+@@ -499,6 +509,7 @@ server
+     ${web.xmpp.bosh.upstream.disable}
+     ${web.xmpp.bosh.upstream.disable}     # For audit
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.xmpp.bosh.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.xmpp.bosh.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.xmpp.bosh.upstream.disable}
+@@ -519,6 +530,7 @@ server
+     ${web.ews.upstream.disable}
+     ${web.ews.upstream.disable}     # For audit
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-For $zcsng_client_addr;
++    ${web.ews.upstream.disable}     proxy_set_header Forwarded "";
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-Port "";
+     ${web.ews.upstream.disable}     proxy_set_header X-Forwarded-Proto "";
+     ${web.ews.upstream.disable}
+@@ -578,6 +590,7 @@ server
+ 
+         # For audit
+         proxy_set_header X-Forwarded-For $zcsng_client_addr;
++        proxy_set_header Forwarded "";
+         proxy_set_header X-Forwarded-Port "";
+         proxy_set_header X-Forwarded-Proto "";
+ 
+-- 
+2.43.0
+

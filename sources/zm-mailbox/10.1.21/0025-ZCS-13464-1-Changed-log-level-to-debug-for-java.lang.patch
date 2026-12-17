@@ -1,0 +1,24 @@
+From 2f896a70a336eecaacaa2f0a2d391dd275011044 Mon Sep 17 00:00:00 2001
+From: shubhamCS03 <shubham.sharma03@telusinternational.com>
+Date: Wed, 13 Aug 2025 15:54:10 +0530
+Subject: [PATCH 25/28] ZCS-13464-1: Changed log level to debug for
+ java.lang.IllegalArgumentException
+
+(cherry picked from commit d35031516511fa2fe186af0c9cbdd3358d487806)
+---
+ common/src/java/com/zimbra/common/soap/Element.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/common/src/java/com/zimbra/common/soap/Element.java b/common/src/java/com/zimbra/common/soap/Element.java
+index 0774cc3b56..21346ba6b7 100644
+--- a/common/src/java/com/zimbra/common/soap/Element.java
++++ b/common/src/java/com/zimbra/common/soap/Element.java
+@@ -261,7 +261,7 @@ public abstract class Element implements Cloneable {
+         try {
+             returnValue = (uri == null) ? QName.get(mName) : QName.get(getQualifiedName(), uri);
+         } catch (IllegalArgumentException e) {
+-            ZimbraLog.soap.error("Caught IllegalArgumentException: %s", e.getMessage());
++            ZimbraLog.soap.debug("Caught IllegalArgumentException: %s", e.getMessage());
+         }
+         return returnValue;
+     }

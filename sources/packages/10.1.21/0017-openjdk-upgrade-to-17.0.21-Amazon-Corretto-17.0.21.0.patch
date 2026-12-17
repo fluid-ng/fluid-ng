@@ -1,0 +1,116 @@
+From 92a8e7f9b223d3a166ef646960ba78b7143acdfe Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] openjdk: upgrade to 17.0.21, Amazon Corretto 17.0.21.0.11
+ build
+
+The JDK was Red Hat's portable build of 17.0.19, repacked by Zimbra on
+files.zimbra.com, which has no later version. It misses the OpenJDK
+advisories of 2026-07-21, 2026-08-18 and 2026-10-20 (17.0.20, 17.0.20.1,
+17.0.21), and the two out-of-band ones on the compromise of eight eMudhra
+intermediate CAs: CVE-2026-91403 (9.1, JDK-8395142, the intermediates
+added to lib/security/blocked.certs, 17.0.21.0.2) and CVE-2026-114820
+(9.1, JDK-8395690, four roots taken out of the JDK's cacerts, 17.0.21.0.3).
+
+Corretto 17.0.21.0.11 (published 2026-10-27) is OpenJDK 17.0.21+9 with
+both fixes, the only portable build carrying them that is more than eight
+days old and signed: Temurin has only 17.0.21+9 (without them), and its
+17.0.21.1 is still early access. The tarball has a good signature by
+Amazon's Corretto release key 6DC3636DAE534049C8B94623A122542AB04F24E3,
+the key of apt.corretto.aws, also named in corretto/corretto-docker.
+
+The recipe no longer assumes the vendor: versions.def gives the archive
+name (JDK_ARCHIVE), its URL (JDK_URL) and the directory it unpacks to
+(JDK_ARCHIVE_ROOT), which the build-time repack renames
+openjdk-<version>-zimbra as before. Taking another vendor's build is a
+change of these lines only.
+
+What changes in the package: Red Hat's alt-java, libsystemconf.so (system
+crypto policies, disabled in that build) and nss.cfg (FIPS mode) are gone;
+Corretto adds async-profiler (bin/asprof, bin/jfrconv,
+lib/libasyncProfiler.so) and links the system zlib (libz.so.1), so the
+package gains a zlib1g dependency. The other libraries it needs are the
+same. The JDK's own cacerts is still replaced by zimbra-openjdk-cacerts.
+
+No ABI concern: same Java 17 feature release, and no recipe links the
+JDK's native libraries. openjdk-cacerts and maven use it to build.
+---
+ thirdparty/openjdk/Makefile                        | 10 ++++++----
+ thirdparty/openjdk/zimbra-openjdk/debian/changelog |  8 ++++++++
+ versions.def                                       |  9 +++++++--
+ 3 files changed, 21 insertions(+), 6 deletions(-)
+
+diff --git a/thirdparty/openjdk/Makefile b/thirdparty/openjdk/Makefile
+index aa4cfb88..dfc3cb86 100644
+--- a/thirdparty/openjdk/Makefile
++++ b/thirdparty/openjdk/Makefile
+@@ -4,7 +4,7 @@ include $(PKG_ROOT)/../../package.def
+ 
+ pvers := $(JDK_VERSION)
+ pname := openjdk
+-pfile := $(pname)-$(pvers)_linux-x64_bin.tar.gz
++pfile := $(JDK_ARCHIVE)
+ psrc_file := $(SRC_DIR)/$(pfile)
+ zname := zimbra-$(pname)
+ zspec := $(pname).spec
+@@ -27,15 +27,17 @@ getsrc:
+ 	mkdir -p $(SRC_DIR)
+ 	(echo "Downloading openjdk binaries.  This may take some time." && \
+ 	cd $(SRC_DIR) && \
+-	wget https://files.zimbra.com/downloads/openjdk/$(pfile) )
++	wget -O $(pfile) $(JDK_URL) )
+ 
+ # The debian rules take the JDK from ../openjdk-<version>-zimbra.tgz. It is repacked here, at build time, from
+ # the download alone, so that a build given only $(pfile) (offline, getsrc not run) gets the same input.
++# The vendor's top directory, $(JDK_ARCHIVE_ROOT), is renamed openjdk-<version>-zimbra; mv fails, and the build
++# stops, if the archive does not unpack to it.
+ repack:
+ 	(cd $(SRC_DIR) && \
+-	rm -rf jdk-$(pvers) openjdk-$(pvers)-zimbra && \
++	rm -rf $(JDK_ARCHIVE_ROOT) openjdk-$(pvers)-zimbra && \
+ 	tar xzf $(pfile) && \
+-	mv jdk-$(pvers) openjdk-$(pvers)-zimbra && \
++	mv $(JDK_ARCHIVE_ROOT) openjdk-$(pvers)-zimbra && \
+ 	tar -czf ../openjdk-$(pvers)-zimbra.tgz  openjdk-$(pvers)-zimbra )
+ 
+ pkgadd:
+diff --git a/thirdparty/openjdk/zimbra-openjdk/debian/changelog b/thirdparty/openjdk/zimbra-openjdk/debian/changelog
+index 2a07d972..7c04cd64 100644
+--- a/thirdparty/openjdk/zimbra-openjdk/debian/changelog
++++ b/thirdparty/openjdk/zimbra-openjdk/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-openjdk (VERSION-1zimbra8.8b1ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded OpenJDK to 17.0.21, Amazon Corretto 17.0.21.0.11 build
++    (OpenJDK 17.0.20, 17.0.20.1, 17.0.21, 17.0.21.0.2 and 17.0.21.0.3 security
++    fixes, among them CVE-2026-91403 and CVE-2026-114820)
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-openjdk (VERSION-1zimbra8.8b1ZAPPEND) unstable; urgency=medium
+ 
+   * ZCS-19953, Upgrade Openjdk to 17.0.19
+diff --git a/versions.def b/versions.def
+index bf478856..101f032f 100644
+--- a/versions.def
++++ b/versions.def
+@@ -92,9 +92,14 @@ IMGK_VERSION		:= 6.7.7-2
+ 
+ JDK_SUB_TREE		:= 17
+ JDK_UPDATE		:= 17.0
+-JDK_BUILD		:= 19
++JDK_BUILD		:= 21
+ JDK_TAG			:= openjdk-$(JDK_UPDATE).$(JDK_BUILD)
+-JDK_VERSION		:= $(JDK_UPDATE).$(JDK_BUILD)
++# thirdparty/openjdk repacks a vendor's portable Linux x64 build. JDK_VERSION is the vendor's version and names the
++# package; JDK_ARCHIVE is the file getsrc downloads from JDK_URL, and JDK_ARCHIVE_ROOT the directory it unpacks to.
++JDK_VERSION		:= 17.0.21.0.11
++JDK_ARCHIVE		:= amazon-corretto-$(JDK_VERSION)-linux-x64.tar.gz
++JDK_ARCHIVE_ROOT	:= amazon-corretto-$(JDK_VERSION)-linux-x64
++JDK_URL			:= https://corretto.aws/downloads/resources/$(JDK_VERSION)/$(JDK_ARCHIVE)
+ 
+ JETTY_DISTRIBUTION_VERSION := 9.4.57.v20241219
+ 
+-- 
+2.54.0 (Apple Git-157)
+

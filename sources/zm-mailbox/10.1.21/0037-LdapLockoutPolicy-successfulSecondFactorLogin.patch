@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 26 Nov 2026 03:30:00 +0000
+Subject: [PATCH] LdapLockoutPolicy: successfulSecondFactorLogin
+
+An account has two failure counts: zimbraPasswordLockoutFailureTime for
+passwords, zimbraTwoFactorAuthLockoutFailureTime for second factors.
+
+- successfulLogin empties the password failure count. In the branch of
+  an expired lockout, it empties both counts, sets the status to active
+  and clears zimbraPasswordLockoutLockedTime.
+- successfulSecondFactorLogin, new, empties the second-factor failure
+  count. It writes nothing when lockout is disabled, when the account
+  has no second factor, or when the count is empty. A second-factor
+  extension calls it after a correct code.
+- failedSecondFactorLogin writes nothing on an account without a
+  second factor.
+- The AccountStatus callback empties the second-factor failure count
+  when the status becomes active, as it does the password failure count
+  and zimbraPasswordLockoutLockedTime.
+---
+ .../cs/account/callback/AccountStatus.java    |  2 ++
+ .../cs/account/ldap/LdapLockoutPolicy.java    | 29 ++++++++++++++++---
+ 2 files changed, 27 insertions(+), 4 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/account/callback/AccountStatus.java b/store/src/java/com/zimbra/cs/account/callback/AccountStatus.java
+index 9bec9dc169..80b1c55f3f 100644
+--- a/store/src/java/com/zimbra/cs/account/callback/AccountStatus.java
++++ b/store/src/java/com/zimbra/cs/account/callback/AccountStatus.java
+@@ -62,6 +62,8 @@ public class AccountStatus extends AttributeCallback {
+                 attrsToModify.put(Provisioning.A_zimbraPasswordLockoutFailureTime, "");
+             if (entry.getAttr(Provisioning.A_zimbraPasswordLockoutLockedTime, null) != null)
+                 attrsToModify.put(Provisioning.A_zimbraPasswordLockoutLockedTime, "");
++            if (entry.getAttr(Provisioning.A_zimbraTwoFactorAuthLockoutFailureTime, null) != null)
++                attrsToModify.put(Provisioning.A_zimbraTwoFactorAuthLockoutFailureTime, "");
+         }
+     }
+ 
+diff --git a/store/src/java/com/zimbra/cs/account/ldap/LdapLockoutPolicy.java b/store/src/java/com/zimbra/cs/account/ldap/LdapLockoutPolicy.java
+index ad693fb537..e6ef91eeeb 100644
+--- a/store/src/java/com/zimbra/cs/account/ldap/LdapLockoutPolicy.java
++++ b/store/src/java/com/zimbra/cs/account/ldap/LdapLockoutPolicy.java
+@@ -106,16 +106,21 @@ public class LdapLockoutPolicy {
+         return mIsLockedOut;
+     }
+ 
++    /**
++     * A correct password: empties the password failure count. When the lockout has expired, it empties the
++     * second-factor failure count as well, sets the status to active and clears the locked time.
++     */
+     public void successfulLogin() {
+         if (!mEnabled) return;
+         Map<String, Object> attrs = new HashMap<String,Object>();
+         if (failedLogins.mEnabled && failedLogins.mFailures.length > 0) {
+             attrs.put(failedLogins.failuresAttrName, "");
+         }
+-        if (twoFactorFailedLogins != null && twoFactorFailedLogins.mEnabled && twoFactorFailedLogins.mFailures.length > 0) {
+-            attrs.put(twoFactorFailedLogins.failuresAttrName, "");
+-        }
+         if (mLockoutExpired) {
++            if (twoFactorFailedLogins != null && twoFactorFailedLogins.mEnabled
++                    && twoFactorFailedLogins.mFailures.length > 0) {
++                attrs.put(twoFactorFailedLogins.failuresAttrName, "");
++            }
+             if (mAccountStatus.equalsIgnoreCase(Provisioning.ACCOUNT_STATUS_LOCKOUT)) {
+                 ZimbraLog.security.info(ZimbraLog.encodeAttrs(
+                         new String[] {"cmd", "Auth","account", mAccount.getName(),
+@@ -133,6 +138,21 @@ public class LdapLockoutPolicy {
+         }
+     }
+ 
++    /**
++     * A correct second factor: empties the second-factor failure count. Writes nothing when lockout is disabled,
++     * when the account has no second factor, or when the count is empty.
++     */
++    public void successfulSecondFactorLogin() {
++        if (!mEnabled || twoFactorFailedLogins == null || twoFactorFailedLogins.mFailures.length == 0) return;
++        Map<String, Object> attrs = new HashMap<String,Object>();
++        attrs.put(twoFactorFailedLogins.failuresAttrName, "");
++        try {
++            mProv.modifyAttrs(mAccount, attrs);
++        } catch (Exception e) {
++            ZimbraLog.account.warn("Unable to update account second factor lockout attrs: "+mAccount.getName(), e);
++        }
++    }
++
+     private static class PasswordLockoutCache {
+         private static long maxCacheSize = DebugConfig.invalidPasswordMaxCacheSize;
+         private static int cacheExpiryInMinute = DebugConfig.invalidPasswordCacheExpirationInMinutes;
+@@ -202,7 +222,8 @@ public class LdapLockoutPolicy {
+     }
+ 
+     private void failedLogin(FailedLoginState login, String protocol, String password) throws ServiceException {
+-        if (!mEnabled || !login.mEnabled) return;
++        // login is null for a second factor on an account without one.
++        if (!mEnabled || login == null || !login.mEnabled) return;
+ 
+         if (PasswordLockoutCache.suppressPasswordLockOut(mAccount, protocol, password)) {
+             ZimbraLog.security.info("Suppressed password lockout.");
+-- 
+2.43.0
+

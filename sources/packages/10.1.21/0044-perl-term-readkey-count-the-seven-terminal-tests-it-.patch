@@ -1,0 +1,80 @@
+From 13ac59ff36e0a207453773ef2f3e1d98e15d650c Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH 44/45] perl-term-readkey: count the seven terminal tests it
+ skips
+
+Without a terminal, t/02_terminal_functions.t skips its block of seven
+tests but counts one, and the plan of seven fails the build, which runs
+without a terminal. skip-count-without-tty.patch counts seven, as
+TermReadKey 2.38 does; build_deb copies the recipe's patches into
+debian/patches, as the other recipes with patches do. debian/rules says
+why.
+---
+ thirdparty/perl-term-readkey/Makefile          |  1 +
+ .../patches/skip-count-without-tty.patch       | 18 ++++++++++++++++++
+ .../debian/patches/series                      |  1 +
+ .../zimbra-perl-term-readkey/debian/rules      |  2 ++
+ 4 files changed, 22 insertions(+)
+ create mode 100644 thirdparty/perl-term-readkey/patches/skip-count-without-tty.patch
+ create mode 100644 thirdparty/perl-term-readkey/zimbra-perl-term-readkey/debian/patches/series
+
+diff --git a/thirdparty/perl-term-readkey/Makefile b/thirdparty/perl-term-readkey/Makefile
+index edafe52..c1f9b7d 100644
+--- a/thirdparty/perl-term-readkey/Makefile
++++ b/thirdparty/perl-term-readkey/Makefile
+@@ -51,6 +51,7 @@ build_deb:
+ 	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
+ 	$(replace-pathinfo) debian/rules && \
+ 	$(replace-perl-modinfo) debian/changelog debian/control debian/copyright debian/watch && \
++	$(CP) $(PKG_ROOT)/patches/*.patch debian/patches/ && \
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+ 	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
+ 	$(PKG_BUILD)
+diff --git a/thirdparty/perl-term-readkey/patches/skip-count-without-tty.patch b/thirdparty/perl-term-readkey/patches/skip-count-without-tty.patch
+new file mode 100644
+index 0000000..81d0430
+--- /dev/null
++++ b/thirdparty/perl-term-readkey/patches/skip-count-without-tty.patch
+@@ -0,0 +1,18 @@
++Description: skip the seven terminal tests together when there is no terminal
++ Without a terminal, t/02_terminal_functions.t skips its block of seven tests
++ but counts one: the plan of seven is not met and the script fails. The build
++ runs without a terminal. TermReadKey 2.38 skips seven, as here.
++Origin: upstream, TermReadKey 2.38 (2019-01-05), t/02_terminal_functions.t
++Forwarded: not-needed
++
++--- a/t/02_terminal_functions.t
+++++ b/t/02_terminal_functions.t
++@@ -29,7 +29,7 @@
++             }
++         }
++     };
++-    skip( 'Because Term::ReadKey need at least a tty to be useful', 1 ) if $@;
+++    skip( 'Because Term::ReadKey need at least a tty to be useful', 7 ) if $@;
++     *IN = *IN;    # Make single-use warning go away
++     $|  = 1;
++     no strict "subs";
+diff --git a/thirdparty/perl-term-readkey/zimbra-perl-term-readkey/debian/patches/series b/thirdparty/perl-term-readkey/zimbra-perl-term-readkey/debian/patches/series
+new file mode 100644
+index 0000000..8ba74f0
+--- /dev/null
++++ b/thirdparty/perl-term-readkey/zimbra-perl-term-readkey/debian/patches/series
+@@ -0,0 +1 @@
++skip-count-without-tty.patch
+diff --git a/thirdparty/perl-term-readkey/zimbra-perl-term-readkey/debian/rules b/thirdparty/perl-term-readkey/zimbra-perl-term-readkey/debian/rules
+index bf57508..affc14c 100644
+--- a/thirdparty/perl-term-readkey/zimbra-perl-term-readkey/debian/rules
++++ b/thirdparty/perl-term-readkey/zimbra-perl-term-readkey/debian/rules
+@@ -12,6 +12,8 @@ override_dh_auto_configure:
+ override_dh_perl:
+ 	dh_perl OZCL/perl5
+ 
++# The build has no terminal: t/02_terminal_functions.t then skips its seven terminal tests, counted as seven by
++# debian/patches/skip-count-without-tty.patch (as in TermReadKey 2.38). Every other test runs.
+ override_dh_auto_test:
+ 	PERL5LIB=OZCL/perl5 dh_auto_test
+ 
+-- 
+2.54.0 (Apple Git-157)
+

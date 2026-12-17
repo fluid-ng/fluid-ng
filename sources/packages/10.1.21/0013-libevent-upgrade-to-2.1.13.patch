@@ -1,0 +1,58 @@
+From a2230a04fe9f179263dbf1fc596dee2f2954657a Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] libevent: upgrade to 2.1.13
+
+libevent is the network loop of memcached. 2.1.12 (2020) misses
+2.1.13 (2026-07-01), the first release of the 2.1 branch in six years,
+made of security fixes in evbuffer, bufferevent, evdns, evhttp, evtag
+and evrpc: six high or critical CVEs in OSV for 2.1.12, among them
+CVE-2026-63382 (9.2, request smuggling in the evhttp parser) and
+CVE-2026-63385 (9.2, evhttp header handling).
+
+Same ABI: -release 2.1, VERSION_INFO 7:2:0, so libevent-2.1.so.7 as
+before. memcached, the only recipe that links it, does not need a
+rebuild for it (it is upgraded in the next patch anyway).
+
+The tarball is the GitHub release asset. Its signature is good, made by
+the subkey 7A02B3521DC75C542BA015456AFEE6D49E92B601 of Nick Mathewson's
+key 2133BC600AB133E1D826D173FE43009C4607B1FB, the fingerprint the Tor
+Project publishes for him (support.torproject.org, tor's README); 2.1.12
+was signed by Azat Khuzhin, the other maintainer.
+---
+ thirdparty/libevent/zimbra-libevent/debian/changelog | 8 ++++++++
+ versions.def                                         | 2 +-
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/libevent/zimbra-libevent/debian/changelog b/thirdparty/libevent/zimbra-libevent/debian/changelog
+index 690a0ec8..e87bbb3f 100644
+--- a/thirdparty/libevent/zimbra-libevent/debian/changelog
++++ b/thirdparty/libevent/zimbra-libevent/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-libevent (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded libevent to 2.1.13 (security fixes in evbuffer,
++    bufferevent, evdns, evhttp, evtag and evrpc, among them CVE-2026-63382
++    and CVE-2026-63385)
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-libevent (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
+ 
+   * Upgraded libevent to 2.1.12
+diff --git a/versions.def b/versions.def
+index b9f4ca29..f2d371ac 100644
+--- a/versions.def
++++ b/versions.def
+@@ -104,7 +104,7 @@ LDAP_VERSION		:= 2.5.17
+ 
+ LIBART_VERSION		:= 2.3.21
+ 
+-LIBEVENT_VERSION	:= 2.1.12
++LIBEVENT_VERSION	:= 2.1.13
+ 
+ LIBTOOL_VERSION		:= 2.2.6b
+ 
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,101 @@
+From fc390aac331c0d41a7c6990fbc669f2a14a4df48 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 17 Nov 2026 23:30:00 +0000
+Subject: [PATCH] perl-data-uuid, perl-dbd-sqlite, perl-socket: Architecture
+ any
+
+The three packages ship a compiled module (UUID.so, SQLite.so, Socket.so), yet were built as
+Architecture: all, as Zimbra's recipes had them. They become any, at iteration 1zimbra8.7b2, so that
+the amd64 package replaces the all one on upgrade. Nothing else changes: same versions, same files.
+---
+ .../perl-data-uuid/zimbra-perl-data-uuid/debian/changelog   | 6 ++++++
+ .../perl-data-uuid/zimbra-perl-data-uuid/debian/control     | 2 +-
+ .../perl-dbd-sqlite/zimbra-perl-dbd-sqlite/debian/changelog | 6 ++++++
+ .../perl-dbd-sqlite/zimbra-perl-dbd-sqlite/debian/control   | 2 +-
+ thirdparty/perl-socket/zimbra-perl-socket/debian/changelog  | 6 ++++++
+ thirdparty/perl-socket/zimbra-perl-socket/debian/control    | 2 +-
+ 6 files changed, 21 insertions(+), 3 deletions(-)
+
+diff --git a/thirdparty/perl-data-uuid/zimbra-perl-data-uuid/debian/changelog b/thirdparty/perl-data-uuid/zimbra-perl-data-uuid/debian/changelog
+index aa5a23c..42a028b 100644
+--- a/thirdparty/perl-data-uuid/zimbra-perl-data-uuid/debian/changelog
++++ b/thirdparty/perl-data-uuid/zimbra-perl-data-uuid/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-MODNORMNAME (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Architecture any, not all: the package ships the compiled Data-UUID module (a .so)
++
++ -- zcs-ng <zcs-ng@localhost>  Tue, 17 Nov 2026 23:30:00 +0000
++
+ zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * zcs-ng: Upgraded Data-UUID to 1.227
+diff --git a/thirdparty/perl-data-uuid/zimbra-perl-data-uuid/debian/control b/thirdparty/perl-data-uuid/zimbra-perl-data-uuid/debian/control
+index 40bc233..6d4761c 100644
+--- a/thirdparty/perl-data-uuid/zimbra-perl-data-uuid/debian/control
++++ b/thirdparty/perl-data-uuid/zimbra-perl-data-uuid/debian/control
+@@ -7,7 +7,7 @@ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/MODNAME
+ 
+ Package: zimbra-perl-MODNORMNAME
+-Architecture: all
++Architecture: any
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base
+ Description: Data::UUID - Globally/Universally Unique Identifiers (GUIDs/UUIDs)
+  Data::UUID - Perl extension for generating Globally/Universally 
+diff --git a/thirdparty/perl-dbd-sqlite/zimbra-perl-dbd-sqlite/debian/changelog b/thirdparty/perl-dbd-sqlite/zimbra-perl-dbd-sqlite/debian/changelog
+index 0ba968e..9572060 100644
+--- a/thirdparty/perl-dbd-sqlite/zimbra-perl-dbd-sqlite/debian/changelog
++++ b/thirdparty/perl-dbd-sqlite/zimbra-perl-dbd-sqlite/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-MODNORMNAME (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Architecture any, not all: the package ships the compiled DBD-SQLite module (a .so)
++
++ -- zcs-ng <zcs-ng@localhost>  Tue, 17 Nov 2026 23:30:00 +0000
++
+ zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * zcs-ng: Upgraded DBD-SQLite to 1.78
+diff --git a/thirdparty/perl-dbd-sqlite/zimbra-perl-dbd-sqlite/debian/control b/thirdparty/perl-dbd-sqlite/zimbra-perl-dbd-sqlite/debian/control
+index 2eb7c4a..7e9c8ff 100644
+--- a/thirdparty/perl-dbd-sqlite/zimbra-perl-dbd-sqlite/debian/control
++++ b/thirdparty/perl-dbd-sqlite/zimbra-perl-dbd-sqlite/debian/control
+@@ -7,7 +7,7 @@ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/MODNAME
+ 
+ Package: zimbra-perl-MODNORMNAME
+-Architecture: all
++Architecture: any
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base,
+  zimbra-perl-dbi
+ Description: DBD::SQLite - Self-contained RDBMS in a DBI Driver
+diff --git a/thirdparty/perl-socket/zimbra-perl-socket/debian/changelog b/thirdparty/perl-socket/zimbra-perl-socket/debian/changelog
+index 94b3845..1611108 100644
+--- a/thirdparty/perl-socket/zimbra-perl-socket/debian/changelog
++++ b/thirdparty/perl-socket/zimbra-perl-socket/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-socket (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Architecture any, not all: the package ships the compiled Socket module (a .so)
++
++ -- zcs-ng <zcs-ng@localhost>  Tue, 17 Nov 2026 23:30:00 +0000
++
+ zimbra-perl-socket (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * zcs-ng: Upgraded Socket to 2.043
+diff --git a/thirdparty/perl-socket/zimbra-perl-socket/debian/control b/thirdparty/perl-socket/zimbra-perl-socket/debian/control
+index 9a366fe..f93b084 100644
+--- a/thirdparty/perl-socket/zimbra-perl-socket/debian/control
++++ b/thirdparty/perl-socket/zimbra-perl-socket/debian/control
+@@ -7,6 +7,6 @@ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/Socket
+ 
+ Package: zimbra-perl-socket
+-Architecture: all
++Architecture: any
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base
+ Description: Networking constants and support function
+-- 
+2.54.0 (Apple Git-157)
+

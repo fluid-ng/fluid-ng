@@ -1,0 +1,30 @@
+From 15798746265aa678247fb0ddab4e182f71f68821 Mon Sep 17 00:00:00 2001
+From: Gopal-Moolchandani
+ <142574581+Gopal-Moolchandani@users.noreply.github.com>
+Date: Fri, 7 Aug 2026 10:21:53 +0530
+Subject: [PATCH 07/28] ZBUG-5364 : Fix inputStream resource leak in
+ ImapPartSpecifier on StartOutOfBoundsException
+
+(cherry picked from commit bd3b01873a4307a9479cb30bfeed2f8bb1eda162)
+---
+ store/src/java/com/zimbra/cs/imap/ImapPartSpecifier.java | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/imap/ImapPartSpecifier.java b/store/src/java/com/zimbra/cs/imap/ImapPartSpecifier.java
+index 7a2d7c84db..539c33a6b0 100644
+--- a/store/src/java/com/zimbra/cs/imap/ImapPartSpecifier.java
++++ b/store/src/java/com/zimbra/cs/imap/ImapPartSpecifier.java
+@@ -257,8 +257,11 @@ class ImapPartSpecifier {
+                 }
+                 is = ByteUtil.SegmentInputStream.create(is, start, start + realLength);
+             } catch (StartOutOfBoundsException e) {
+-                //return empty string {0} when start is out of range
+-                ZimbraLog.imap.warn("IMAP part requested start out of range", e);
++                // closing the original stream to prevent resource leaks
++                ByteUtil.closeStream(is);
++                ZimbraLog.imap.warn("IMAP part request boundaries exceed actual server message bounds; " +
++                        "no impact on message integrity.", e);
++                // return an empty stream so the client gets a valid (but empty) response
+                 is = new ByteArrayInputStream(new byte[0]);
+                 statedLength = realLength = 0;
+             } catch (IOException ioe) {

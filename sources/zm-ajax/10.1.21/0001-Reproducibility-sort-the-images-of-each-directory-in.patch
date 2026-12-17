@@ -1,0 +1,101 @@
+From 45ba9032016a1abc3ba7db55a127231b26a7700a Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 19:18:46 +0100
+Subject: [PATCH] Reproducibility: sort the images of each directory in the
+ image merger
+
+ImageMerger built every sprite from File.listFiles, which returns a
+directory's entries in file system order (readdir). That order depends
+on the file system, not on the sources: the same tree gave other
+sprites, other offsets and another order of CSS rules on another
+machine, and so another cache-buster fingerprint.
+
+The images of each directory are now sorted by name, byte by byte
+(UTF-8, unsigned), in processMerge and processCopy. The directories
+already came sorted (ant's DirectoryScanner sorts what it returns), so
+which rule wins between two images of the same name is unchanged, and
+so is the rendering of every selector.
+---
+ .../zimbra/kabuki/tools/img/ImageMerger.java  | 45 ++++++++++++++++---
+ 1 file changed, 39 insertions(+), 6 deletions(-)
+
+diff --git a/src/com/zimbra/kabuki/tools/img/ImageMerger.java b/src/com/zimbra/kabuki/tools/img/ImageMerger.java
+index 2c16dd5..3be1783 100644
+--- a/src/com/zimbra/kabuki/tools/img/ImageMerger.java
++++ b/src/com/zimbra/kabuki/tools/img/ImageMerger.java
+@@ -28,6 +28,9 @@ import java.io.FileOutputStream;
+ import java.io.IOException;
+ import java.io.OutputStream;
+ import java.io.PrintWriter;
++import java.nio.charset.StandardCharsets;
++import java.util.Arrays;
++import java.util.Comparator;
+ import java.util.HashMap;
+ import java.util.HashSet;
+ import java.util.Iterator;
+@@ -232,9 +235,9 @@ public class ImageMerger {
+     // processing
+ 
+     private void processMerge(File dir) throws IOException {
+-        processMerge(dir, dir.listFiles(F_GIF), IF_GIF, "1x1-trans.gif");
+-        processMerge(dir, dir.listFiles(F_JPG), IF_JPG, null);
+-        processMerge(dir, dir.listFiles(F_PNG), IF_PNG, "1x1-trans.png");
++        processMerge(dir, sortedByName(dir.listFiles(F_GIF)), IF_GIF, "1x1-trans.gif");
++        processMerge(dir, sortedByName(dir.listFiles(F_JPG)), IF_JPG, null);
++        processMerge(dir, sortedByName(dir.listFiles(F_PNG)), IF_PNG, "1x1-trans.png");
+     }
+ 
+     private void processMerge(File dir, File[] files, ImageFactory factory, String spacerFileName) throws IOException {
+@@ -398,9 +401,9 @@ public class ImageMerger {
+     }
+ 
+     private void processCopy(File dir) throws IOException {
+-        processCopy(dir, dir.listFiles(F_GIF), IF_GIF);
+-        processCopy(dir, dir.listFiles(F_JPG), IF_JPG);
+-        processCopy(dir, dir.listFiles(F_PNG), IF_PNG);
++        processCopy(dir, sortedByName(dir.listFiles(F_GIF)), IF_GIF);
++        processCopy(dir, sortedByName(dir.listFiles(F_JPG)), IF_JPG);
++        processCopy(dir, sortedByName(dir.listFiles(F_PNG)), IF_PNG);
+     }
+     private void processCopy(File dir, File[] files, ImageFactory factory) throws IOException {
+         if (files.length == 0) return;
+@@ -478,6 +481,36 @@ public class ImageMerger {
+         return list.toArray(new File[]{});
+     }
+ 
++    // zcs-ng (reproducibility): File.listFiles returns a directory's entries in file system order (readdir), which
++    // depends on the file system, not on the sources: the same tree gave other sprites, other offsets and another
++    // order of CSS rules on another machine. The directories come sorted already (ant's DirectoryScanner sorts what
++    // it returns); the images of each directory are now sorted too, by name, byte by byte (UTF-8, unsigned).
++    private static final Comparator<String> NAME_ORDER = new Comparator<String>() {
++        @Override
++        public int compare(String a, String b) {
++            byte[] x = a.getBytes(StandardCharsets.UTF_8);
++            byte[] y = b.getBytes(StandardCharsets.UTF_8);
++            int n = Math.min(x.length, y.length);
++            for (int i = 0; i < n; i++) {
++                int d = (x[i] & 0xff) - (y[i] & 0xff);
++                if (d != 0) return d;
++            }
++            return x.length - y.length;
++        }
++    };
++
++    private static final Comparator<File> FILE_NAME_ORDER = new Comparator<File>() {
++        @Override
++        public int compare(File a, File b) {
++            return NAME_ORDER.compare(a.getName(), b.getName());
++        }
++    };
++
++    private static File[] sortedByName(File[] files) {
++        if (files != null) Arrays.sort(files, FILE_NAME_ORDER);
++        return files;
++    }
++
+     private static void assertAndExit(boolean condition, String format, Object... args) {
+         if (!condition) printErrorAndExit(format, args);
+     }
+-- 
+2.54.0 (Apple Git-157)
+

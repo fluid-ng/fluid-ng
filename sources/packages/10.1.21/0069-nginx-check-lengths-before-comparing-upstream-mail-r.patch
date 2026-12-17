@@ -1,0 +1,107 @@
+From 2ba7709ab22538f01daad6877ff0dbe80d954e2f Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 01:35:00 +0100
+Subject: [PATCH] nginx: check lengths before comparing upstream mail responses
+
+The mail proxy response reader checks that at least two bytes are
+buffered before looking for the final CRLF, and looks for line ends and
+the [ALERT] greeting within the buffered data only (ngx_strlchr).
+
+The AUTHENTICATE LOGIN user name length is checked on the argument that
+is decoded.
+
+---
+ .../patches/nginx_mail_check_lengths.patch    | 58 +++++++++++++++++++
+ .../nginx/zimbra-nginx/debian/changelog       |  1 +
+ .../nginx/zimbra-nginx/debian/patches/series  |  1 +
+ 3 files changed, 60 insertions(+)
+ create mode 100644 thirdparty/nginx/patches/nginx_mail_check_lengths.patch
+
+diff --git a/thirdparty/nginx/patches/nginx_mail_check_lengths.patch b/thirdparty/nginx/patches/nginx_mail_check_lengths.patch
+new file mode 100644
+index 0000000..e95e06c
+--- /dev/null
++++ b/thirdparty/nginx/patches/nginx_mail_check_lengths.patch
+@@ -0,0 +1,58 @@
++Description: check lengths before comparing upstream mail responses
++ The mail proxy response reader checks that two bytes are buffered before
++ looking for the final CRLF, and looks for line ends and the [ALERT]
++ greeting within the buffered data only.  The AUTHENTICATE LOGIN user name
++ length is checked on the argument that is decoded.
++Author: zcs-ng <zcs-ng@localhost>
++Forwarded: not-needed
++Last-Update: 2026-11-11
++---
++diff --git a/src/mail/ngx_mail_handler.c b/src/mail/ngx_mail_handler.c
++index bef7ee6..a2c70d6 100644
++--- a/src/mail/ngx_mail_handler.c
+++++ b/src/mail/ngx_mail_handler.c
++@@ -931,7 +931,7 @@ ngx_mail_auth_login_username(ngx_mail_session_t *s, ngx_connection_t *c,
++         return NGX_MAIL_AUTH_ABORT;
++     }
++ 
++-    if (ngx_base64_decoded_length(arg->len) > NGX_MAIL_MAX_LOGIN_LEN) {
+++    if (ngx_base64_decoded_length(arg[n].len) > NGX_MAIL_MAX_LOGIN_LEN) {
++         return NGX_MAIL_AUTH_FAILED;
++     }
++     login.data = ngx_pnalloc(c->pool, ngx_base64_decoded_length(arg[n].len));
++diff --git a/src/mail/ngx_mail_proxy_module.c b/src/mail/ngx_mail_proxy_module.c
++index 24070e6..1d3cbe6 100644
++--- a/src/mail/ngx_mail_proxy_module.c
+++++ b/src/mail/ngx_mail_proxy_module.c
++@@ -1579,7 +1579,7 @@ ngx_mail_proxy_read_response(ngx_mail_session_t *s, ngx_uint_t state)
++         return NGX_AGAIN;
++     }
++ 
++-    if (*(b->last - 2) != CR || *(b->last - 1) != LF) {
+++    if (b->last - b->pos < 2 || *(b->last - 2) != CR || *(b->last - 1) != LF) {
++         if (b->last == b->end) {
++             *(b->last - 1) = '\0';
++             ngx_log_error(NGX_LOG_ERR, s->connection->log, 0,
++@@ -1613,10 +1613,11 @@ ngx_mail_proxy_read_response(ngx_mail_session_t *s, ngx_uint_t state)
++ 
++         case ngx_imap_start:
++             if (ngx_strncmp(p, "* OK", sizeof("* OK") - 1) == 0) {
++-                char *k = strchr((char *)p, '\n');
+++                u_char *k = ngx_strlchr(p, b->last, LF);
++                 if (k != NULL) {
++                     /* bug 79531 identify the [ALERT] msg from upstream */
++-                    if (ngx_strncmp(k+1, "* OK [ALERT]", sizeof("* OK [ALERT]") - 1) == 0) {
+++                    if ((size_t) (b->last - (k + 1)) >= sizeof("* OK [ALERT]") - 1
+++                        && ngx_strncmp(k+1, "* OK [ALERT]", sizeof("* OK [ALERT]") - 1) == 0) {
++                         ngx_log_debug0(NGX_LOG_DEBUG_MAIL, s->connection->log, 0,
++                                         "ALERT message recvd from upstream");
++                         s->out.len = b->last - b->pos;
++@@ -1678,7 +1679,7 @@ ngx_mail_proxy_read_response(ngx_mail_session_t *s, ngx_uint_t state)
++                 {
++                     /* this line is any optional untagged response 
++                      */
++-                    p = (u_char *)strstr ((char *)p, (char *)"\n");
+++                    p = ngx_strlchr(p, b->last, LF);
++                     if (!p)
++                     {
++                         /* if we don't find the newline, it indicates an
+diff --git a/thirdparty/nginx/zimbra-nginx/debian/changelog b/thirdparty/nginx/zimbra-nginx/debian/changelog
+index 28ba054..0696355 100644
+--- a/thirdparty/nginx/zimbra-nginx/debian/changelog
++++ b/thirdparty/nginx/zimbra-nginx/debian/changelog
+@@ -8,6 +8,7 @@ zimbra-nginx (VERSION-1zimbra8.8b8ZAPPEND) unstable; urgency=medium
+     keepalive that nginx now enables by default
+   * zcs-ng: Initialize locals before use (zmauth, route lookup) and use
+     the upstream SSL session reuse test of nginx
++  * zcs-ng: Check lengths before comparing upstream mail responses
+ 
+  -- zcs-ng <zcs-ng@localhost>  Tue, 10 Nov 2026 23:00:00 +0100
+ 
+diff --git a/thirdparty/nginx/zimbra-nginx/debian/patches/series b/thirdparty/nginx/zimbra-nginx/debian/patches/series
+index daa43b2..fc050b9 100644
+--- a/thirdparty/nginx/zimbra-nginx/debian/patches/series
++++ b/thirdparty/nginx/zimbra-nginx/debian/patches/series
+@@ -22,3 +22,4 @@ nginx_src_mail_ngx_mail_smtp_module.patch
+ nginx_docs.patch
+ nginx_upstream_keepalive_async_init.patch
+ nginx_init_locals_ssl_reuse.patch
++nginx_mail_check_lengths.patch
+-- 
+2.54.0 (Apple Git-157)
+

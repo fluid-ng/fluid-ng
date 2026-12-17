@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 04:09:57 +0100
+Subject: [PATCH] sanitizedAttrValue masks signing keys, the SSL private key
+ and account secrets
+
+sanitizedAttrValue is the single point where account and admin SOAP responses
+blank out sensitive attributes. It masks the signing keys, the SSL private key
+and several account secrets, in GetAllConfig, GetDomain and GetServer
+(MASKED_ATTR_VALUE constant).
+
+AdminService.getAttrs drops an incoming attribute whose value is the
+'VALUE-BLOCKED' placeholder when the attribute is one sanitizedAttrValue masks
+(Provisioning.isSanitizedAttr): a client that reads a form and sends it back
+keeps the stored secret. Tools that need these values (zmcertmgr, the proxy,
+saslauthd) read LDAP directly. Setting a real value works as for any other
+attribute.
+---
+ .../com/zimbra/cs/account/Provisioning.java   | 35 +++++++++++++++++--
+ .../zimbra/cs/service/admin/AdminService.java | 10 ++++++
+ 2 files changed, 43 insertions(+), 2 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/account/Provisioning.java b/store/src/java/com/zimbra/cs/account/Provisioning.java
+index 24dbfc4cb5..67f4feeedc 100644
+--- a/store/src/java/com/zimbra/cs/account/Provisioning.java
++++ b/store/src/java/com/zimbra/cs/account/Provisioning.java
+@@ -458,6 +458,9 @@ public abstract class Provisioning extends ZAttrProvisioning {
+         throw ServiceException.UNSUPPORTED();
+     }
+ 
++    /** The placeholder returned in place of a sensitive attribute value. */
++    public static final String MASKED_ATTR_VALUE = "VALUE-BLOCKED";
++
+     /**
+      * Replace sensitive strings like passwords with "VALUE-BLOCKED"
+      */
+@@ -474,12 +477,40 @@ public abstract class Provisioning extends ZAttrProvisioning {
+             name.equalsIgnoreCase(Provisioning.A_zimbraDataSourceOAuthToken) ||
+             name.equalsIgnoreCase(Provisioning.A_zimbraDataSourceOAuthClientSecret) ||
+             name.equalsIgnoreCase(Provisioning.A_zimbraDataSourceOAuthRefreshToken) ||
+-            name.equalsIgnoreCase(Provisioning.A_zimbraTwoFactorCodeForEmail)) {
+-            return "VALUE-BLOCKED";
++            name.equalsIgnoreCase(Provisioning.A_zimbraTwoFactorCodeForEmail) ||
++            // Signing and private keys, and other server-side secrets, are masked here too;
++            // the tools that need them (zmcertmgr, the proxy, saslauthd) read LDAP directly,
++            // not through this path, so masking does not affect them.
++            name.equalsIgnoreCase(Provisioning.A_zimbraAuthTokenKey) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraSslCaKey) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraCertAuthorityKeySelfSigned) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraSSLPrivateKey) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraTwoFactorAuthTrustedDeviceTokenKey) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraDocumentEditingJwtSecret) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraChatJwtSecret) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraExternalAccountProvisioningKey) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraXMPPServerDialbackKey) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraGCMAuthorizationKey) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraAPNSCertificatePassword) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraMobileConfigSigningKey) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraDataSourceSmtpAuthPassword) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraResetPasswordRecoveryCode) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraPasswordHistory) ||
++            name.equalsIgnoreCase(Provisioning.A_zimbraAuthTokens)) {
++            return MASKED_ATTR_VALUE;
+         }
+         return realValue;
+     }
+ 
++    /**
++     * True if {@link #sanitizedAttrValue} masks this attribute, i.e. its value is replaced
++     * with the placeholder in SOAP responses. It serves to drop a masked value a client might
++     * echo back on a write, so the real stored value is not overwritten with the placeholder.
++     */
++    public static boolean isSanitizedAttr(String name) {
++        return MASKED_ATTR_VALUE.equals(sanitizedAttrValue(name, ""));
++    }
++
+     /**
+      * reload/refresh the entry.
+      *
+diff --git a/store/src/java/com/zimbra/cs/service/admin/AdminService.java b/store/src/java/com/zimbra/cs/service/admin/AdminService.java
+index 14a4a24816..0ef8558011 100644
+--- a/store/src/java/com/zimbra/cs/service/admin/AdminService.java
++++ b/store/src/java/com/zimbra/cs/service/admin/AdminService.java
+@@ -20,6 +20,8 @@ import com.zimbra.common.service.ServiceException;
+ import com.zimbra.common.soap.AdminConstants;
+ import com.zimbra.common.soap.Element;
+ import com.zimbra.common.util.StringUtil;
++import com.zimbra.common.util.ZimbraLog;
++import com.zimbra.cs.account.Provisioning;
+ import com.zimbra.soap.DocumentDispatcher;
+ import com.zimbra.soap.DocumentService;
+ 
+@@ -346,6 +348,14 @@ public class AdminService implements DocumentService {
+         for (Element a : request.listElements(AdminConstants.E_A)) {
+             String name = a.getAttribute(AdminConstants.A_N);
+             String value = a.getText();
++            // A masked read-back value does not overwrite the real secret; sanitizedAttrValue
++            // returns MASKED_ATTR_VALUE for sensitive attributes, so if a client echoes that
++            // placeholder (e.g. a form read with GetServer/GetDomain/GetAllConfig), drop it and
++            // keep the stored value rather than storing the placeholder.
++            if (Provisioning.MASKED_ATTR_VALUE.equals(value) && Provisioning.isSanitizedAttr(name)) {
++                ZimbraLog.security.warn("ignoring attribute '%s' submitted as the masked value; keeping the stored value", name);
++                continue;
++            }
+             if (!ignoreEmptyValues || (value != null && value.length() > 0))
+                 StringUtil.addToMultiMap(result, name, value);
+         }

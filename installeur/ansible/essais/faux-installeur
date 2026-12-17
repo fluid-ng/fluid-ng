@@ -1,0 +1,200 @@
+#!/bin/bash
+# A stand-in for zcs-ng-installer in the role's essays (role.sh): the same commands, answers file, exit codes and
+# state files (/root/fluid-ng-installer, maj/etat), the lines the role reads, and no Zimbra. Each call is recorded
+# in /essai/monde: the command in appels, the answers file it was given in <n>-<command>.conf.
+set -uo pipefail
+cmd=${1:-}; conf=${2:-}
+[ -n "$cmd" ] && [ -r "$conf" ] || { echo "usage : $0 <commande> <réponses>"; exit 2; }
+M=/essai/monde
+STATE=/root/fluid-ng-installer
+STATE_OLD=/root/zcs-ng-installer
+UPG=$STATE/maj
+# As the installer's state_dir(): a command that only reads (check, status) reads where the state is; the others
+# move the previous name's directory to the new one.
+case $cmd in
+    check|status) [ -d "$STATE_OLD" ] && [ ! -e "$STATE" ] && { STATE=$STATE_OLD; UPG=$STATE/maj; } ;;
+    *) [ -d "$STATE_OLD" ] && [ ! -e "$STATE" ] && mv "$STATE_OLD" "$STATE" ;;
+esac
+mkdir -p "$M"
+n=$(( $(cat "$M/n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$M/n"
+cp "$conf" "$M/$n-$cmd.conf"
+echo "$cmd" >> "$M/appels"
+
+say() { printf '%s\n' "$*"; }
+fail() { say "ERROR: $*"; exit 1; }
+get() { sed -n "s/^$1=//p" "$conf" | tail -n 1; }
+installed() { [ -x /opt/zimbra/bin/zmcontrol ] && [ -r /opt/zimbra/conf/localconfig.xml ]; }
+# The state of an upgrade as the real installer keeps it: in English; a French one, the installer of
+# before's, rewritten once by a command that takes the lock (the old file kept as etat.pre-english), and read
+# through a translated copy by those that only read (state_writable: check and status here). Its own functions,
+# taken from installeur/zcs-ng-installer (ZCS_NG_REEL), and its own call before the command.
+UPG_STATE=$UPG/etat; LOG=$M/journal
+eval "$(sed -n '/^kv_get() /p; /^kv_set() {/,/^}/p; /^STATE_OLD_MARK=/p; /^state_translate() {/,/^}/p;
+    /^state_is_old() /p; /^state_migrate() {/,/^}/p; /^state_writable() {/,/^}/p; /^state_get() {/,/^}/p;
+    /^state_set() /p' "${ZCS_NG_REEL:-/w/installeur/zcs-ng-installer}")"
+declare -F kv_get kv_set state_translate state_is_old state_migrate state_writable state_get state_set > /dev/null \
+    || fail "fonctions de l'état absentes de ${ZCS_NG_REEL:-/w/installeur/zcs-ng-installer}"
+state_writable && { state_migrate || fail "état : $UPG_STATE non réécrit en anglais"; }
+upg_state() { state_get STATE; }
+upg_access() { state_get ACCESS; }
+# The access, in the words of the installer (English) while /essai/monde/anglais exists, of the one
+# of before (French) otherwise: the role reads both.
+en() { [ -e "$M/anglais" ]; }
+modules_ok() {
+    local m
+    for m in $(get MODULES); do
+        dpkg-query -W -f='${db:Status-Abbrev}' "$m" 2>/dev/null | grep -q '^ii' && continue
+        # As the real one, for check: a module the role names in FLUID_NG_MODULES_TO_INSTALL is said, not refused.
+        if [ "$cmd" = check ] && [[ " ${FLUID_NG_MODULES_TO_INSTALL:-} " == *" $m "* ]]; then
+            say "module $m: package missing, which the Ansible role sets before configure"; continue
+        fi
+        fail "module $m: package missing (install it first, with apt or dpkg)"
+    done
+}
+archive_ok() {
+    [ -r "$(get ARCHIVE)" ] || fail "archive absente : $(get ARCHIVE)"
+    [ "$(sha256sum "$(get ARCHIVE)" | cut -d' ' -f1)" = "$(get ARCHIVE_SHA256)" ] || fail "archive: checksum differs from ARCHIVE_SHA256"
+    say "archive: checksum matches"
+}
+# As the real one: a setting said changed or up to date, and every module of MODULES installed again.
+configure() {
+    local want m
+    want="$(get TRUSTED_PROXIES)|$(get ADMIN_NETWORKS)"
+    if [ "$want" = "$(cat "$M/reglages" 2>/dev/null)" ]; then
+        say "setting: zimbraMailTrustedIP already up to date"
+        say "firewall: already up to date"
+    else
+        echo "$want" > "$M/reglages"
+        say "setting: zimbraMailTrustedIP = 192.0.2.10 127.0.0.1"
+        say "setting: trusted peers for X-Forwarded-For: this server"
+    fi
+    say "apt repository: already up to date ($(get APT_REPOSITORY))"
+    for m in $(get MODULES); do say "module $m: installed"; done
+}
+
+# OPEN_CONSOLE as the real installer reads it: the case of its load_answers, taken from installeur/zcs-ng-installer
+# (ZCS_NG_REEL), after its default (no). A value it refuses fails here too; one it takes is said, in its English word.
+open_console() {
+    local reel=${ZCS_NG_REEL:-/w/installeur/zcs-ng-installer} reading
+    reading=$(sed -n '/^load_answers() {/,/^}/p' "$reel" | sed -n '/^    case \$OPEN_CONSOLE in$/,/^    esac$/p')
+    [ -n "$reading" ] || fail "lecture d'OPEN_CONSOLE absente de $reel"
+    OPEN_CONSOLE=$(get OPEN_CONSOLE); OPEN_CONSOLE=${OPEN_CONSOLE:-no}
+    eval "$reading"
+    say "OPEN_CONSOLE lu : $OPEN_CONSOLE"
+}
+open_console
+
+# OnlyOffice's keys as the real installer reads them on a mail server: its own office_answers, office_url_parse and
+# office_path_ok, taken from installeur/zcs-ng-installer (ZCS_NG_REEL), on the keys of the answers file. What it
+# understood is said on one line, which the essays read.
+office() {
+    local reel=${ZCS_NG_REEL:-/w/installeur/zcs-ng-installer} line seen=" "
+    [ -r "$reel" ] || fail "installeur réel absent : $reel"
+    eval "$(sed -n '/^office_url_parse() {/,/^}/p; /^office_path_ok() {/p; /^office_answers() {/,/^}/p' "$reel")"
+    declare -F office_answers office_url_parse office_path_ok > /dev/null || fail "fonctions d'OnlyOffice absentes de $reel"
+    OFFICE_CA_DEFAULT=$STATE/office-ca.pem
+    unset OFFICE OFFICE_URL OFFICE_CA OFFICE_CLIENTS OFFICE_DS_ALLOW OFFICE_CA_COURRIER
+    while IFS= read -r line; do
+        [[ $line =~ ^(OFFICE[A-Z_]*)=(.*)$ ]] || continue
+        printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}"; seen="$seen${BASH_REMATCH[1]} "
+    done < "$conf"
+    office_answers "$seen"
+    [ -z "$OFFICE" ] || say "OnlyOffice lu : OFFICE=$OFFICE OFFICE_URL=$OFFICE_URL OFFICE_CA=${OFFICE_CA:-(vide)}"
+}
+office
+
+# ORPHAN_ZIMLETS as the real installer reads it: the case of its load_answers, taken from installeur/zcs-ng-installer
+# (ZCS_NG_REEL). A value it refuses fails here too; one it takes is said, in its English word.
+orphan_zimlets() {
+    local reel=${ZCS_NG_REEL:-/w/installeur/zcs-ng-installer} reading
+    reading=$(sed -n '/^load_answers() {/,/^}/p' "$reel" | sed -n '/^    case \$ORPHAN_ZIMLETS in$/,/^    esac$/p')
+    [ -n "$reading" ] || fail "lecture d'ORPHAN_ZIMLETS absente de $reel"
+    ORPHAN_ZIMLETS=$(get ORPHAN_ZIMLETS)
+    eval "$reading"
+    [ -z "$ORPHAN_ZIMLETS" ] || say "ORPHAN_ZIMLETS lu : $ORPHAN_ZIMLETS"
+}
+orphan_zimlets
+
+case $cmd in
+    check)
+        modules_ok
+        installed || archive_ok
+        say "checks: ok" ;;
+    install)
+        modules_ok
+        if installed; then
+            say "installation: Zimbra already there, step skipped"
+        else
+            archive_ok
+            install -d -m 700 "$STATE"
+            if [ -s "$STATE/admin-password" ]; then echo donne > "$M/mot-de-passe"
+            else echo tire > "$M/mot-de-passe"; echo tire-par-le-faux > "$STATE/admin-password"; chmod 600 "$STATE/admin-password"; fi
+            mkdir -p /opt/zimbra/bin /opt/zimbra/conf
+            printf '#!/bin/sh\n' > /opt/zimbra/bin/zmcontrol; chmod 755 /opt/zimbra/bin/zmcontrol
+            echo '<localconfig/>' > /opt/zimbra/conf/localconfig.xml
+            say "installation: done. Password of $(get ADMIN) in $STATE/admin-password"
+        fi
+        configure
+        say "services : tous en marche" ;;
+    configure)
+        installed || fail "Zimbra is not installed"
+        configure
+        say "services : tous en marche" ;;
+    status)
+        installed || fail "Zimbra is not installed"
+        say "services : tous en marche"
+        [ -z "$(upg_state)" ] || { say "accès : fermeture de mise à jour (état « $(upg_state) ») : $(upg_access)"; exit 1; } ;;
+    prepare-upgrade)
+        [ -z "$(upg_state)" ] || fail "une mise à jour est à l'état « $(upg_state) » ($UPG/etat) : upgrade ou reopen (docs/installeur.md)"
+        installed || fail "Zimbra is not installed: install, not prepare-upgrade"
+        modules_ok
+        archive_ok
+        install -d -m 700 "$UPG"
+        state_set STATE=preparing ARCHIVE_SHA256="$(get ARCHIVE_SHA256)" CLOSED_AT="$(date '+%F %T')"
+        if en; then state_set ACCESS="closed to everyone (port 25 included), except the loopback"
+        else state_set ACCESS="fermé à tous (port 25 compris), sauf la boucle locale"; fi
+        state_set STATE=prepared
+        say "prêt : Zimbra arrêté, accès fermé. Prenez maintenant l'instantané de la machine" ;;
+    upgrade)
+        case $(upg_state) in
+            prepared|failed-removal|failed-check|failed-packages|failed-configure|failed-2fa) ;;
+            *) fail "état « $(upg_state) » : upgrade suit prepare-upgrade (docs/installeur.md)" ;;
+        esac
+        [ "$(state_get ARCHIVE_SHA256)" = "$(get ARCHIVE_SHA256)" ] || fail "ARCHIVE_SHA256 is not the one from prepare-upgrade"
+        # The route of zcsplus, its removal failed before install.sh while /essai/monde/retrait-echoue exists: the
+        # state failed-removal, and the real one's words; the next upgrade resumes it.
+        reprise="resuming after 'failed-removal': the removal of the zcsplus packages is replayed, then install.sh"
+        if [ -e "$M/retrait-echoue" ]; then
+            [ "$(upg_state)" != failed-removal ] || say "$reprise"
+            state_set STATE=failed-removal
+            say "ERROR: zcsplus : apt-get remove a échoué (essai)"
+            say "accès toujours fermé, Zimbra arrêté ; install.sh n'a pas tourné. Après correction," \
+                "relancez $0 upgrade $conf : il rejoue le retrait des paquets de zcsplus, puis install.sh." \
+                "Sinon, revenez à l'instantané pris après prepare-upgrade"
+            exit 1
+        fi
+        [ "$(upg_state)" != failed-removal ] || say "$reprise"
+        configure
+        # The closure let open to ADMIN_NETWORKS, said as the installer says it (maintenance_scope), here without a /0.
+        a=$(get ADMIN_NETWORKS)
+        if [ -z "$a" ]; then :
+        elif en; then
+            state_set ACCESS="closed (port 25 included), except from ADMIN_NETWORKS (${a// /, })"; say "access: $(upg_access)"
+        else
+            state_set ACCESS="fermé (port 25 compris), sauf depuis ADMIN_NETWORKS (${a// /, })"; say "accès : $(upg_access)"
+        fi
+        state_set STATE=done DONE_AT="$(date '+%F %T')"
+        say "Upgrade done. Checks:"
+        if en; then say "  - access: $(upg_access)"; else say "  - accès : $(upg_access)"; fi ;;
+    reopen)
+        case $(upg_state) in
+            done) ;;
+            prepared|preparing) say "abandoning the upgrade: starting Zimbra" ;;
+            "") say "access: nothing to reopen"; exit 0 ;;
+            *) fail "état « $(upg_state) » : la mise à jour n'a pas abouti" ;;
+        esac
+        c=$(state_get CLOSED_AT)
+        mv -f "$UPG/etat" "$UPG/etat.$n"
+        if en; then say "access: reopened (closed since $c)"; else say "accès : rouvert"; fi ;;
+    *) fail "unknown command: $cmd" ;;
+esac

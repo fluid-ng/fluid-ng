@@ -1,0 +1,38 @@
+---
+# One command of zcs-ng-installer: zcs_ng__command, and zcs_ng__changes, which says what counts as a change:
+# never (check, status), always, or a pattern of its lines. A run that fails counts as a change: it may have closed
+# or stopped something before giving up. Nothing secret reaches its output (docs/installeur.md, 'Usage').
+# Read-only commands run in check mode too, the others are skipped there. Ansible refuses async in check mode: there,
+# the read-only ones run in the foreground (a few minutes at most).
+- name: Command zcs-ng-installer {{ zcs_ng__command }}
+  ansible.builtin.command:
+    argv:
+      - "{{ zcs_ng_installer_path }}"
+      - "{{ zcs_ng__command }}"
+      - "{{ zcs_ng_answers_file }}"
+  environment: "{{ zcs_ng__environment | default({}) }}"
+  async: "{{ 0 if ansible_check_mode else zcs_ng__timeouts[zcs_ng__command] }}"
+  poll: "{{ zcs_ng_poll_interval }}"
+  register: zcs_ng__run
+  check_mode: "{{ ansible_check_mode and zcs_ng__changes != 'never' }}"
+  failed_when: false
+  changed_when: >-
+    zcs_ng__changes != 'never'
+    and (zcs_ng__changes == 'always'
+         or (zcs_ng__run.rc | default(-1)) != 0
+         or (zcs_ng__run.stdout | default('')) is search(zcs_ng__changes, multiline=True))
+
+- name: Output of zcs-ng-installer {{ zcs_ng__command }}
+  ansible.builtin.debug:
+    msg: "{{ (zcs_ng__run.stdout_lines | default([])) + (zcs_ng__run.stderr_lines | default([])) }}"
+  when: zcs_ng__run is not skipped
+
+- name: Exit code of zcs-ng-installer {{ zcs_ng__command }}
+  ansible.builtin.assert:
+    that:
+      - (zcs_ng__run.rc | default(-1)) == 0
+    fail_msg: >-
+      zcs-ng-installer {{ zcs_ng__command }} returned {{ zcs_ng__run.rc | default('?') }}
+      {{ zcs_ng__run.msg | default('') }} (log: /var/log/fluid-ng-installer.log)
+    quiet: true
+  when: zcs_ng__run is not skipped

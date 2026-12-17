@@ -1,0 +1,123 @@
+From b28c4f5152546ddcc65aa25738391d5332817df7 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH 43/45] perl-mail-dkim: skip the tests that need DNS unless
+ DNS_TESTS is set
+
+t/policy.t and t/public_key.t look up records of test.authmilter.org
+and messiah.edu. The build has no network: the lookups time out and
+both scripts die. skip-dns-tests.patch skips those ten tests unless
+DNS_TESTS is set, the variable t/policy.t already reads for its tests
+that depend on the network; the other tests of both scripts, and the
+eleven other scripts, still run. debian/rules says why.
+---
+ .../patches/skip-dns-tests.patch              | 74 +++++++++++++++++++
+ .../debian/patches/series                     |  1 +
+ .../zimbra-perl-mail-dkim/debian/rules        |  2 +
+ 3 files changed, 77 insertions(+)
+ create mode 100644 thirdparty/perl-mail-dkim/patches/skip-dns-tests.patch
+
+diff --git a/thirdparty/perl-mail-dkim/patches/skip-dns-tests.patch b/thirdparty/perl-mail-dkim/patches/skip-dns-tests.patch
+new file mode 100644
+index 0000000..9fa3edf
+--- /dev/null
++++ b/thirdparty/perl-mail-dkim/patches/skip-dns-tests.patch
+@@ -0,0 +1,74 @@
++Description: skip the tests that need DNS unless DNS_TESTS is set
++ t/policy.t and t/public_key.t look up records of test.authmilter.org and
++ messiah.edu in the DNS. The build has no network: the lookups time out and
++ both scripts die. Those tests are skipped unless DNS_TESTS is set, the
++ variable t/policy.t already reads for its tests that depend on the network;
++ the other tests of both scripts still run.
++Author: zcs-ng
++Forwarded: not-needed
++
++--- a/t/policy.t
+++++ b/t/policy.t
++@@ -15,11 +15,16 @@
++ $policy = Mail::DKIM::DkPolicy->parse(String => "o=~; t=y");
++ ok($policy, "parse() works");
++ 
+++SKIP:
+++{
+++	skip "needs DNS (set DNS_TESTS to run it)", 2 unless $ENV{DNS_TESTS};
+++
++ $policy = Mail::DKIM::DkPolicy->fetch(
++ 		Protocol => "dns",
++ 		Domain => "policy.test.authmilter.org");
++ ok($policy, "fetch() works (requires DNS)");
++ ok(!$policy->is_implied_default_policy, "not the default policy");
+++}
++ 
++ $policy = Mail::DKIM::DkPolicy->parse(String => "");
++ ok($policy, "parse() works (no tags)");
++@@ -38,6 +43,10 @@
++ 
++ ok($policy->as_string, "as_string() method is implemented");
++ 
+++SKIP:
+++{
+++	skip "needs DNS (set DNS_TESTS to run it)", 5 unless $ENV{DNS_TESTS};
+++
++ $policy = Mail::DKIM::DkPolicy->fetch(
++ 		Protocol => "dns",
++ 		Sender => 'alfred@nobody.messiah.edu',
++@@ -52,6 +61,7 @@
++ ok($policy, "fetch() returns policy for nonexistent domain");
++ ok(!$policy->is_implied_default_policy, "shouldn't be the default policy");
++ ok($policy->policy eq "NXDOMAIN", "got policy of NXDOMAIN");
+++}
++ 
++ SKIP:
++ {
++--- a/t/public_key.t
+++++ b/t/public_key.t
++@@ -7,10 +7,15 @@
++ use Mail::DKIM::Verifier;
++ $Mail::DKIM::DNS::TIMEOUT = 3;
++ 
+++my $pubkey;
+++SKIP:
+++{
+++	skip "needs DNS (set DNS_TESTS to run it)", 3 unless $ENV{DNS_TESTS};
+++
++ #
++ # this public key exists
++ #
++-my $pubkey = Mail::DKIM::PublicKey->fetch(
+++$pubkey = Mail::DKIM::PublicKey->fetch(
++ 		Protocol => "dns",
++ 		Selector => "key1",
++ 		Domain => "test.authmilter.org",
++@@ -27,6 +32,7 @@
++ 		);
++ ok( !$pubkey,         "public key should not exist" );
++ ok( $@ eq 'NODATA' || $@ eq 'NXDOMAIN', "reason given is NODATA or NXDOMAIN" );
+++}
++ 
++ 
++ SKIP:
+diff --git a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series
+index 03f976e..c6d2f5b 100644
+--- a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series
++++ b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series
+@@ -1,2 +1,3 @@
+ public_key_0.43.patch
+ fix-policy-test-domain.patch
++skip-dns-tests.patch
+diff --git a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/rules b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/rules
+index fe2fa08..f0ec56b 100644
+--- a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/rules
++++ b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/rules
+@@ -12,6 +12,8 @@ override_dh_auto_configure:
+ override_dh_perl:
+ 	dh_perl OZCL/perl5
+ 
++# t/policy.t and t/public_key.t query the DNS, which the build does not have: debian/patches/skip-dns-tests.patch
++# skips those tests unless DNS_TESTS is set. Every other test runs.
+ override_dh_auto_test:
+ 	PERL5LIB=OZCL/perl5 dh_auto_test
+ 
+-- 
+2.54.0 (Apple Git-157)
+

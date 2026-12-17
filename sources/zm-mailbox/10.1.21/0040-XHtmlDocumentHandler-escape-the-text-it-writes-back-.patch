@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 10:00:00 +0000
+Subject: [PATCH] XHtmlDocumentHandler: escape the text it writes back
+ (CVE-2026-137836)
+
+The SAX parser hands over character data decoded: entity references
+and CDATA sections are already resolved. The handler wrote that text
+out as it came, so escaped markup in an XML or SVG part came back as
+markup. It is escaped again (&, <, >) where it is written.
+
+XHtmlDefangTest: testDecodedTextIsWrittenEscaped.
+---
+ .../com/zimbra/cs/html/XHtmlDefangTest.java   | 21 ++++++++++++++++++
+ .../zimbra/cs/html/XHtmlDocumentHandler.java  | 22 +++++++++++++++++--
+ 2 files changed, 41 insertions(+), 2 deletions(-)
+
+diff --git a/store/src/java-test/com/zimbra/cs/html/XHtmlDefangTest.java b/store/src/java-test/com/zimbra/cs/html/XHtmlDefangTest.java
+index 0570bae70f..85d12831d1 100644
+--- a/store/src/java-test/com/zimbra/cs/html/XHtmlDefangTest.java
++++ b/store/src/java-test/com/zimbra/cs/html/XHtmlDefangTest.java
+@@ -76,4 +76,25 @@ public class XHtmlDefangTest {
+             fail("No Exception should be thrown");
+         }
+     }
++
++    /**
++     * Character data comes out of the SAX parser decoded: entity references and CDATA sections are already resolved.
++     * The handler must write it back escaped, or the decoded text turns into markup.
++     */
++    @Test
++    public void testDecodedTextIsWrittenEscaped() throws IOException {
++        XHtmlDefang defang = new XHtmlDefang();
++        String text = "<?xml version='1.0' encoding='UTF-8'?>"
++            + "<div>&lt;b class=\"marker\"&gt;one&lt;/b&gt;"
++            + "<p><![CDATA[<i class=\"marker\">two</i>]]> &amp;amp; 3 &gt; 2</p></div>";
++        String sanitizedText = defang.defang(new StringReader(text), true);
++        Assert.assertFalse("Decoded entities must not come back as markup: " + sanitizedText,
++            sanitizedText.contains("<b "));
++        Assert.assertFalse("A CDATA section must not come back as markup: " + sanitizedText,
++            sanitizedText.contains("<i "));
++        Assert.assertTrue("Entities stay escaped: " + sanitizedText,
++            sanitizedText.contains("<div>&lt;b class=\"marker\"&gt;one&lt;/b&gt;<p>"));
++        Assert.assertTrue("CDATA content and ampersands are escaped: " + sanitizedText,
++            sanitizedText.contains("<p>&lt;i class=\"marker\"&gt;two&lt;/i&gt; &amp;amp; 3 &gt; 2</p></div>"));
++    }
+ }
+diff --git a/store/src/java/com/zimbra/cs/html/XHtmlDocumentHandler.java b/store/src/java/com/zimbra/cs/html/XHtmlDocumentHandler.java
+index 08aba718cf..cda7babbbc 100644
+--- a/store/src/java/com/zimbra/cs/html/XHtmlDocumentHandler.java
++++ b/store/src/java/com/zimbra/cs/html/XHtmlDocumentHandler.java
+@@ -133,7 +133,7 @@ public class XHtmlDocumentHandler extends DefaultHandler {
+             // output any text that might need outputing
+             if(textBuffer.length() > 0)
+             {
+-                out.append(textBuffer);
++                out.append(escapeText(textBuffer));
+                 textBuffer = new StringBuffer();
+             }
+             out.append("<");
+@@ -157,6 +157,24 @@ public class XHtmlDocumentHandler extends DefaultHandler {
+             throw new SAXException(e);
+         }
+     }
++    /**
++     * The parser hands over character data decoded (entity references and CDATA sections resolved): escape it again
++     * so that it stays text.
++     */
++    private static String escapeText(CharSequence text) {
++        StringBuilder sb = new StringBuilder(text.length() + 16);
++        for (int i = 0; i < text.length(); i++) {
++            char c = text.charAt(i);
++            switch (c) {
++            case '&': sb.append("&amp;"); break;
++            case '<': sb.append("&lt;"); break;
++            case '>': sb.append("&gt;"); break;
++            default: sb.append(c);
++            }
++        }
++        return sb.toString();
++    }
++
+     private static String escapeAttributeValue(String value) {
+         if (value == null) return "";
+         return value
+@@ -185,7 +203,7 @@ public class XHtmlDocumentHandler extends DefaultHandler {
+             // output any text that might need outputting
+             if(textBuffer.length() > 0)
+             {
+-                out.append(textBuffer);
++                out.append(escapeText(textBuffer));
+                 textBuffer = new StringBuffer();
+             }
+             out.append("</").append(eName).append(">");
+-- 
+2.43.0
+

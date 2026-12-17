@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 18 Nov 2026 15:00:00 +0000
+Subject: [PATCH] LC: -XX:-UseBASE64Intrinsics in the default Java options
+
+CVE-2026-114938 is a memory corruption in HotSpot's accelerated Base64
+decoder, reached only on a processor with AVX-512 VBMI; the OpenJDK
+advisory of 2026-11-17 fixes it. Until the JDK we ship carries that fix,
+the intrinsic is turned off: the defaults of mailboxd_java_options and
+zimbra_zmjava_options end with -XX:-UseBASE64Intrinsics. Nothing else
+in them changes; -XX:UseAVX is left alone.
+
+An installation whose local configuration already sets these keys gets
+the option from zmsetup (zm-build).
+---
+ common/src/java/com/zimbra/common/localconfig/LC.java | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/common/src/java/com/zimbra/common/localconfig/LC.java b/common/src/java/com/zimbra/common/localconfig/LC.java
+index 164a8c56da..8594778310 100644
+--- a/common/src/java/com/zimbra/common/localconfig/LC.java
++++ b/common/src/java/com/zimbra/common/localconfig/LC.java
+@@ -602,7 +602,9 @@ public final class LC {
+             " -verbose:gc" +
+             " -Xlog:gc*=info,safepoint=info:file=/opt/zimbra/log/gc.log:time:filecount=20,filesize=10m" +
+             " -Djava.security.egd=file:/dev/./urandom" +
+-            " --add-opens java.base/java.lang=ALL-UNNAMED");
++            " --add-opens java.base/java.lang=ALL-UNNAMED" +
++            // CVE-2026-114938: no Base64 intrinsic (HotSpot's AVX-512 VBMI decoder) until the JDK carries the fix.
++            " -XX:-UseBASE64Intrinsics");
+     @Supported
+     public static final KnownKey mailboxd_pidfile = KnownKey.newKey("${zimbra_log_directory}/mailboxd.pid");
+ 
+@@ -895,7 +897,9 @@ public final class LC {
+     public static final KnownKey zimbra_same_site_cookie = KnownKey.newKey("");
+     public static final KnownKey zimbra_zmjava_options = KnownKey.newKey("-Xmx256m" +
+             " -Dhttps.protocols=TLSv1.2,TLSv1.3" +
+-            " -Djdk.tls.client.protocols=TLSv1.2,TLSv1.3");
++            " -Djdk.tls.client.protocols=TLSv1.2,TLSv1.3" +
++            // CVE-2026-114938, as mailboxd_java_options.
++            " -XX:-UseBASE64Intrinsics");
+     public static final KnownKey zimbra_zmjava_java_library_path = KnownKey.newKey("");
+     public static final KnownKey zimbra_zmjava_java_ext_dirs = KnownKey.newKey("");
+     public static final KnownKey debug_xmpp_disable_client_tls = KnownKey.newKey(0);
+-- 
+2.43.0
+

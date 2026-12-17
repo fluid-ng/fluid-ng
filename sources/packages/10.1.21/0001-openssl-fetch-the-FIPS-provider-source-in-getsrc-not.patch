@@ -1,0 +1,51 @@
+From 5fce6ab81fbd20c820112965f546b4084b94802c Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 7 Nov 2026 18:14:10 +0100
+Subject: [PATCH] openssl: fetch the FIPS provider source in getsrc, not during
+ the build
+
+build_fips downloaded openssl-$(OPENSSL_FIPS_VERSION).tar.gz with wget at build time,
+from www.openssl.org, unchecked. Declare it as a second source (psrc_extra), fetched by
+getsrc like the main one, so that an offline build with its sources in place works and
+the source can be pinned.
+---
+ thirdparty/openssl/Makefile | 15 +++++++++++----
+ 1 file changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/thirdparty/openssl/Makefile b/thirdparty/openssl/Makefile
+index 24ba2182..a93e0eb1 100644
+--- a/thirdparty/openssl/Makefile
++++ b/thirdparty/openssl/Makefile
+@@ -14,18 +14,25 @@ zspec := $(pname).spec
+ 
+ all: clean getsrc build
+ 
++# The FIPS provider is a second source: fetched by getsrc like the first one, never during the build.
++fips_file := $(pname)-$(OPENSSL_FIPS_VERSION).tar.gz
++psrc_extra := $(SRC_DIR)/$(fips_file)
++purl_extra := https://github.com/openssl/openssl/releases/download/openssl-$(OPENSSL_FIPS_VERSION)/$(fips_file)
++
+ # $(@D) == directory part of the target
+-getsrc: $(psrc_file)
++getsrc: $(psrc_file) $(psrc_extra)
+ $(psrc_file):
+ 	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
++$(psrc_extra):
++	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl_extra)
+ 
+ setup:
+ 	$(generic-setup)
+ 
+-build_fips:
++build_fips: $(psrc_extra)
+ 	$(MKDIR) $(PLATFORM_DIR)/tmp
+-	$(WGET) -O $(PLATFORM_DIR)/tmp/openssl-$(OPENSSL_FIPS_VERSION).tar.gz https://www.openssl.org/source/openssl-$(OPENSSL_FIPS_VERSION).tar.gz && \
+-	$(CD) $(PLATFORM_DIR)/tmp && $(TAR) xfz openssl-$(OPENSSL_FIPS_VERSION).tar.gz && \
++	$(CP) $(psrc_extra) $(PLATFORM_DIR)/tmp/$(fips_file) && \
++	$(CD) $(PLATFORM_DIR)/tmp && $(TAR) xfz $(fips_file) && \
+ 	$(CD) $(PLATFORM_DIR)/tmp/openssl-$(OPENSSL_FIPS_VERSION) && ./Configure no-idea enable-fips enable-ec_nistp_64_gcc_128 no-mdc2 --with-rand-seed=devrandom,rdcpu,os,getrandom shared linux-x86_64 -g -O2 --prefix=$(PLATFORM_DIR)/tmp/openssl-fips --openssldir=$(PLATFORM_DIR)/tmp/openssl-fips/ssl && $(MAKE) install_fips
+ 
+ build: setup build_fips build_$(PKG_EXT)
+-- 
+2.54.0 (Apple Git-157)
+

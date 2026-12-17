@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 5 Dec 2026 12:21:00 +0000
+Subject: [PATCH] Share: the identifiers of a share in a message are escaped
+ (CVE-2026-137839)
+
+The three hidden fields of the share form of a message wrote the view, the
+link id and the grantor id as they came. They go through fn:escapeXml, like
+the visible fields around them.
+---
+ WebRoot/WEB-INF/tags/shareInfo.tag | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/WebRoot/WEB-INF/tags/shareInfo.tag b/WebRoot/WEB-INF/tags/shareInfo.tag
+index 66ab42e1b6..6f2038e955 100644
+--- a/WebRoot/WEB-INF/tags/shareInfo.tag
++++ b/WebRoot/WEB-INF/tags/shareInfo.tag
+@@ -168,9 +168,9 @@
+         <td>
+             <input class='tbButton' type="submit" name="actionNewShare"
+                    value="${createLabel}">
+-            <input type="hidden" name="newFolderView" value="${share.link.view}"/>
+-            <input type="hidden" name="newFolderLinkId" value="${share.link.id}"/>
+-            <input type="hidden" name="newFolderGrantorId" value="${share.grantor.id}"/>
++            <input type="hidden" name="newFolderView" value="${fn:escapeXml(share.link.view)}"/>
++            <input type="hidden" name="newFolderLinkId" value="${fn:escapeXml(share.link.id)}"/>
++            <input type="hidden" name="newFolderGrantorId" value="${fn:escapeXml(share.grantor.id)}"/>
+         </td>
+ 
+     </tr>
+-- 
+2.43.0
+

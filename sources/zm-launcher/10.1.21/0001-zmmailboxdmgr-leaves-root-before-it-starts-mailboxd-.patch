@@ -1,0 +1,701 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 22:14:37 +0100
+Subject: [PATCH 1/1] zmmailboxdmgr: leaves root before it starts mailboxd
+ (CVE-2026-50056)
+
+The manager and the mailboxd JVM now run as the zimbra user. On start,
+the launcher leaves root first, and keeps only CAP_NET_BIND_SERVICE, in
+its ambient set, so that mailboxd can still bind the ports below 1024.
+As root, it only does three things before:
+- it checks whether a manager is already running;
+- it raises the open files limit to 65536 at least, which neither the
+  manager nor the JVM could raise afterwards;
+- it gives to zimbra the files of a closed list in the log directory
+  (pid files, zmmailboxd.out, gc.log) that a launcher running as root
+  created as root: each is opened without following a symbolic link,
+  and changed through its descriptor only when it is a regular file
+  with one link, owned by root.
+Jetty's setuid module stays: run as zimbra, it sets the same user and
+group, the umask and the open files limit.
+
+The JVM options are also checked against an allow list: the options
+that Zimbra's own tools put on the command line (the default of
+mailboxd_java_options and what the installer, the upgrade, zmiptool
+and zcs-ng write in it, the spnego options, and what zmmailboxdctl
+adds). An option outside the list is left out, with a warning in
+syslog. The options of the deny list still stop the start.
+
+stop, restart, status and threaddump read a pid file without following
+a symbolic link, take digits only, and signal the process only when it
+runs this same launcher binary: the process is held by a pidfd taken
+before that check.
+
+Needs Linux 5.3 or later (pidfd_open).
+---
+ src/launcher/zmmailboxdmgr.c | 468 +++++++++++++++++++++++++++++------
+ 1 file changed, 390 insertions(+), 78 deletions(-)
+
+diff --git a/src/launcher/zmmailboxdmgr.c b/src/launcher/zmmailboxdmgr.c
+index 893ae42..005b2b7 100644
+--- a/src/launcher/zmmailboxdmgr.c
++++ b/src/launcher/zmmailboxdmgr.c
+@@ -16,12 +16,21 @@
+  * ***** END LICENSE BLOCK *****
+  */
+ 
++/* zcs-ng: for setresuid, setresgid and getresuid. */
++#define _GNU_SOURCE
++
+ #include <sys/types.h>
+ #include <sys/stat.h>
+ #include <sys/ioctl.h>
++#include <sys/prctl.h>
++#include <sys/resource.h>
++#include <sys/syscall.h>
+ #include <sys/wait.h>
++#include <linux/capability.h>
+ #include <errno.h>
+ #include <fcntl.h>
++#include <grp.h>
++#include <limits.h>
+ #include <signal.h>
+ #include <stdarg.h>
+ #include <stdio.h>
+@@ -102,15 +111,15 @@ StripEnv()
+ }
+ 
+ #ifndef UNRESTRICTED_JVM_ARGS
+-/* Mailbox server JVM starts as root and then drops priveleges to run
+- * as the zimbra Unix user.  Zimbra Unix user is allowed to modify JVM
+- * options.  We preclude the Zimbra Unix user from specifying certain
+- * options - code that runs when root must be from files owned by root.
++/* The Zimbra Unix user is allowed to modify JVM options.  We preclude
++ * the Zimbra Unix user from specifying certain options.
++ * zcs-ng: the manager and the JVM run as the zimbra user (see LeaveRoot);
++ * these options still stop the start.
+  */
+ static const char *DisallowedJVMArgs[] = {
+     "-Djava.class.path",
+     "-Djava.endorsed.dirs",
+-    "-Djava.ext.dirs"
++    "-Djava.ext.dirs",
+     "-Djava.library.path",
+     "-Dsun.boot.class.path",
+     "-Dsun.boot.library.path",
+@@ -131,8 +140,61 @@ static const char *DisallowedJVMArgs[] = {
+     "--add-exports",
+     "-jar"
+ };
++
++/* zcs-ng: the JVM options that Zimbra's own tools put on the command
++ * line: the default of mailboxd_java_options and what the installer,
++ * the upgrade and zmiptool write in it, the spnego options, and what
++ * zmmailboxdctl adds.  An option outside these lists is left out of the
++ * JVM command line, with a warning.  "--add-opens" takes its value as
++ * the next argument, or after "=".
++ */
++static const char *KnownJVMArgs[] = {
++    "-server",
++    "-verbose:gc",
++    "-XX:+UseG1GC",
++    "-XX:+UnlockExperimentalVMOptions",
++    "-XX:-OmitStackTraceInFastThrow",
++    "-XX:+PrintGCDateStamps",
++    "-XX:+PrintGCTimeStamps",
++    "-XX:+UseGCLogFileRotation",
++    "-XX:-UseGCLogFileRotation",
++    /* zcs-ng: zm-mailbox 0036 and zm-build 0020 (CVE-2026-114938). */
++    "-XX:-UseBASE64Intrinsics",
++    "-XX:+UseBASE64Intrinsics"
++};
++
++/* The same, for the options that end with their value. */
++static const char *KnownJVMArgPrefixes[] = {
++    "-Xms",
++    "-Xmx",
++    "-Xss",
++    "-Xlog:",
++    "-Xloggc:",
++    "-XX:SoftRefLRUPolicyMSPerMB=",
++    "-XX:G1NewSizePercent=",
++    "-XX:G1MaxNewSizePercent=",
++    "-XX:MaxPermSize=",
++    "-XX:NumberOfGCLogFiles=",
++    "-XX:GCLogFileSize=",
++    "-Dfile.encoding=",
++    "-Dhttps.protocols=",
++    "-Djdk.tls.client.protocols=",
++    "-Djava.awt.headless=",
++    "-Dsun.net.inetaddr.ttl=",
++    "-Dorg.apache.jasper.compiler.disablejsr199=",
++    "-Djava.security.egd=",
++    "-Dcom.redhat.fips=",
++    "-Djava.net.preferIPv4Stack=",
++    "-Djava.net.preferIPv6Addresses=",
++    "-Djava.security.krb5.conf=",
++    "-Djava.security.auth.login.config=",
++    "-Djavax.security.auth.useSubjectCredsOnly=",
++    "--add-opens="
++};
+ #endif
+ 
++#define ADD_OPENS_OPTION "--add-opens"
++
+ static char **newArgv;
+ static int newArgCount = 0;
+ static int newArgCapacity = 0;
+@@ -155,6 +217,29 @@ IsAllowedJVMArg(const char *arg)
+ #endif
+ }
+ 
++/* zcs-ng: whether arg is in KnownJVMArgs or starts with one of
++ * KnownJVMArgPrefixes; always true for the unrestricted launcher. */
++static int
++IsKnownJVMArg(const char *arg)
++{
++#ifndef UNRESTRICTED_JVM_ARGS
++    int i;
++    for (i = 0; i < (int)(sizeof(KnownJVMArgs) / sizeof(char *)); i++) {
++        if (strcmp(arg, KnownJVMArgs[i]) == 0) {
++            return 1;
++        }
++    }
++    for (i = 0; i < (int)(sizeof(KnownJVMArgPrefixes) / sizeof(char *)); i++) {
++        if (strncmp(arg, KnownJVMArgPrefixes[i], strlen(KnownJVMArgPrefixes[i])) == 0) {
++            return 1;
++        }
++    }
++    return 0;
++#else
++    return 1;
++#endif
++}
++
+ static void
+ NewArgEnsureCapacity(int thisManyMore)
+ {
+@@ -276,67 +361,140 @@ static int BounceRequested = 0;
+  */
+ static pid_t MailboxdPid = 0;
+ 
++#ifndef SYS_pidfd_open
++#define SYS_pidfd_open 434
++#endif
++#ifndef SYS_pidfd_send_signal
++#define SYS_pidfd_send_signal 424
++#endif
++
++#define DELETED_SUFFIX " (deleted)"
++
++/* zcs-ng: the target of an exe link of /proc, without the suffix that
++ * the kernel adds once the file is replaced, as by a package upgrade.
++ * Returns 0, or -1. */
++static int
++ReadExeLink(const char *link, char *buf, size_t size)
++{
++    size_t suffixLen = sizeof(DELETED_SUFFIX) - 1;
++    ssize_t len;
++
++    len = readlink(link, buf, size);
++    if (len <= 0 || (size_t)len >= size) {
++	return -1;
++    }
++    buf[len] = '\0';
++    if ((size_t)len > suffixLen && strcmp(buf + len - suffixLen, DELETED_SUFFIX) == 0) {
++	buf[len - suffixLen] = '\0';
++    }
++    return 0;
++}
++
++/* zcs-ng: a pid read from a pid file is used only when its process runs
++ * this same launcher binary.  The process is held by a pidfd taken before
++ * that check: if it exits and its pid goes to another process in between,
++ * a signal sent through the pidfd fails instead of reaching that process.
++ * Returns the pidfd, or -1. */
++static int
++OpenManagerProcess(pid_t pid, const char *pidFile)
++{
++    char link[64], exe[PATH_MAX], self[PATH_MAX];
++    int pidfd;
++
++    pidfd = syscall(SYS_pidfd_open, pid, 0);
++    if (pidfd < 0) {
++	syslog(LOG_INFO, "stale pid %d found in %s: %s", pid, pidFile, strerror(errno));
++	return -1;
++    }
++
++    snprintf(link, sizeof(link), "/proc/%d/exe", pid);
++    if (ReadExeLink("/proc/self/exe", self, sizeof(self)) < 0) {
++	syslog(LOG_ERR, "readlink(/proc/self/exe) failed: %s", strerror(errno));
++	close(pidfd);
++	exit(1);
++    }
++    if (ReadExeLink(link, exe, sizeof(exe)) < 0 || strcmp(exe, self) != 0) {
++	syslog(LOG_WARNING, "pid %d found in %s is not a process of %s", pid, pidFile, self);
++	close(pidfd);
++	return -1;
++    }
++    return pidfd;
++}
++
++static int
++SignalManagerProcess(int pidfd, int sig)
++{
++    return syscall(SYS_pidfd_send_signal, pidfd, sig, NULL, 0);
++}
++
++/* zcs-ng: the pid file is opened without following a symbolic link, and
++ * must hold digits only, with an optional newline. */
+ static pid_t
+ GetPidFromFile(const char *pidFile)
+ {
+-    FILE *fp = NULL;
++    char buf[16];
+     struct stat sb;
+-    pid_t pid;
++    ssize_t len;
++    int fd, digits;
++    long pid;
+ 
+-    if (stat(pidFile, &sb) < 0) {
++    fd = open(pidFile, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
++    if (fd < 0) {
+ 	if (errno == ENOENT) {
+ 	    syslog(LOG_INFO, "file %s does not exist", pidFile);
+ 	    goto NO_INSTANCE;
+ 	}
+ 
+-	/* Failed for some other reason: perm denied, etc */
+-	syslog(LOG_ERR, "stat(%s) failed: %s", pidFile, strerror(errno));
++	/* Failed for some other reason: perm denied, a symbolic link, etc */
++	syslog(LOG_ERR, "open(%s) failed: %s", pidFile, strerror(errno));
+ 	exit(1);
+     }
+ 
+-    if (!S_ISREG(sb.st_mode)) {
+-	syslog(LOG_ERR, "%s is not a regular file: %s", pidFile, strerror(errno));
++    if (fstat(fd, &sb) < 0 || !S_ISREG(sb.st_mode)) {
++	syslog(LOG_ERR, "%s is not a regular file", pidFile);
++	close(fd);
+ 	exit(1);
+     }
+ 
+-    fp = fopen(pidFile, "r");
+-    if (fp == NULL) {
+-	syslog(LOG_WARNING, "fopen(%s) failed: %s", pidFile, strerror(errno));
++    len = read(fd, buf, sizeof(buf) - 1);
++    close(fd);
++    if (len < 0) {
++	syslog(LOG_WARNING, "read(%s) failed: %s", pidFile, strerror(errno));
+ 	goto NO_INSTANCE;
+     }
++    buf[len] = '\0';
+ 
+-    if (fscanf(fp, "%d", &pid) < 0) {
+-	syslog(LOG_WARNING, "did not find a number in %s", pidFile);
++    for (digits = 0; digits < len && buf[digits] >= '0' && buf[digits] <= '9'; digits++)
++	;
++    if (digits == 0 || digits > 9 || (digits < len && (buf[digits] != '\n' || digits + 1 != len))) {
++	syslog(LOG_WARNING, "did not find a pid in %s", pidFile);
+ 	goto NO_INSTANCE;
+     }
+-
+-    if (kill(pid, 0) < 0) {
+-	syslog(LOG_INFO, "stale pid %d found in %s: %s", pid, pidFile, strerror(errno));
++    pid = strtol(buf, NULL, 10);
++    if (pid < 2) {
++	syslog(LOG_WARNING, "did not find a pid in %s", pidFile);
+ 	goto NO_INSTANCE;
+     }
+-
+-    /* PID found, and there is an associated process. */
+-    if (fp != NULL) {
+-	fclose(fp);
+-    }
+-    return pid;
++    return (pid_t)pid;
+ 
+  NO_INSTANCE:
+-    if (fp != NULL) {
+-	fclose(fp);
+-    }
+     syslog(LOG_INFO, "assuming no other instance is running");
+     return -1;
+ }
+ 
+-static pid_t
+-GetPidOfRunningManagerInstance()
++/* zcs-ng: returns a pidfd of the running manager (see OpenManagerProcess),
++ * or -1; *managerPid gets its pid. */
++static int
++OpenRunningManager(pid_t *managerPid)
+ {
+-    pid_t managerPid;
++    int pidfd = -1;
+ 
+-    managerPid = GetPidFromFile(MAILBOXD_MANAGER_PIDFILE);
+-    if (managerPid != -1) {
+-	return managerPid;
++    *managerPid = GetPidFromFile(MAILBOXD_MANAGER_PIDFILE);
++    if (*managerPid != -1) {
++	pidfd = OpenManagerProcess(*managerPid, MAILBOXD_MANAGER_PIDFILE);
++	if (pidfd >= 0) {
++	    return pidfd;
++	}
+     }
+ 
+     /* We used to record manager's pid in zmmailboxd.pid.  This was
+@@ -348,8 +506,135 @@ GetPidOfRunningManagerInstance()
+        are no stale manager processes running.  Shouldn't be if there
+        was a proper shutdown at before upgrade.  The following lines
+        of code below should eventually be removed */
+-    managerPid = GetPidFromFile(MAILBOXD_MANAGER_DEPRECATED_PIDFILE);
+-    return managerPid;
++    *managerPid = GetPidFromFile(MAILBOXD_MANAGER_DEPRECATED_PIDFILE);
++    if (*managerPid != -1) {
++	pidfd = OpenManagerProcess(*managerPid, MAILBOXD_MANAGER_DEPRECATED_PIDFILE);
++    }
++    return pidfd;
++}
++
++#define MAILBOXD_MIN_OPEN_FILES 65536
++
++/* zcs-ng: as root, raises the open files limit to MAILBOXD_MIN_OPEN_FILES
++ * at least: once the launcher has left root, neither the manager nor
++ * the JVM can raise its hard limit. */
++static void
++RaiseOpenFilesLimit(void)
++{
++    struct rlimit rl;
++
++    if (getrlimit(RLIMIT_NOFILE, &rl) < 0) {
++	syslog(LOG_WARNING, "getrlimit(RLIMIT_NOFILE) failed: %s", strerror(errno));
++	return;
++    }
++    if (rl.rlim_max != RLIM_INFINITY && rl.rlim_max < MAILBOXD_MIN_OPEN_FILES) {
++	rl.rlim_max = MAILBOXD_MIN_OPEN_FILES;
++    }
++    if (rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur < MAILBOXD_MIN_OPEN_FILES) {
++	rl.rlim_cur = MAILBOXD_MIN_OPEN_FILES;
++    }
++    if (setrlimit(RLIMIT_NOFILE, &rl) < 0) {
++	syslog(LOG_WARNING, "setrlimit(RLIMIT_NOFILE) failed: %s", strerror(errno));
++    }
++}
++
++/* zcs-ng: as root, hands to the zimbra user the files of this closed list
++ * that a launcher running as root created as root.  A file is opened
++ * without following a symbolic link, and changed through its descriptor
++ * only when it is a regular file, with one link, owned by root. */
++static void
++GiveLogFilesToZimbra(uid_t uid, gid_t gid)
++{
++    static const char *files[] = {
++	MAILBOXD_MANAGER_PIDFILE,
++	MAILBOXD_MANAGER_DEPRECATED_PIDFILE,
++	MAILBOXD_JAVA_PIDFILE,
++	MAILBOXD_OUTFILE,
++	GC_OUTFILE,
++	GC_OUTFILE ".0.current"
++    };
++    struct stat sb;
++    int i, fd;
++
++    for (i = 0; i < (int)(sizeof(files) / sizeof(char *)); i++) {
++	fd = open(files[i], O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
++	if (fd < 0) {
++	    if (errno != ENOENT) {
++		syslog(LOG_WARNING, "%s left alone: open: %s", files[i], strerror(errno));
++	    }
++	    continue;
++	}
++	if (fstat(fd, &sb) < 0) {
++	    syslog(LOG_WARNING, "%s left alone: fstat: %s", files[i], strerror(errno));
++	} else if (!S_ISREG(sb.st_mode) || sb.st_nlink != 1) {
++	    syslog(LOG_WARNING, "%s left alone: not a regular file with one link", files[i]);
++	} else if (sb.st_uid == 0) {
++	    if (fchown(fd, uid, gid) < 0) {
++		syslog(LOG_WARNING, "%s left alone: fchown: %s", files[i], strerror(errno));
++	    } else {
++		syslog(LOG_INFO, "%s now belongs to %s", files[i], ZIMBRA_USER);
++	    }
++	}
++	close(fd);
++    }
++}
++
++/*
++ * zcs-ng: the manager and the mailboxd/JVM run as the zimbra user.  Start
++ * leaves root before it reads anything else, and keeps CAP_NET_BIND_SERVICE
++ * only, in the ambient set, so that the JVM can bind the ports below 1024.
++ * As root, it only checks whether a manager is already running, raises the
++ * open files limit, and gives the files of GiveLogFilesToZimbra to zimbra.
++ * Jetty's setuid module stays: it then sets the same user and group.
++ */
++static void
++LeaveRoot(uid_t uid, gid_t gid, const char *user)
++{
++    struct __user_cap_header_struct capHeader;
++    struct __user_cap_data_struct capData[_LINUX_CAPABILITY_U32S_3];
++    uid_t ruid, euid, suid;
++    gid_t rgid, egid, sgid;
++    int i = CAP_TO_INDEX(CAP_NET_BIND_SERVICE);
++
++    if (prctl(PR_SET_KEEPCAPS, 1, 0, 0, 0) < 0) {
++	syslog(LOG_ERR, "prctl(PR_SET_KEEPCAPS) failed: %s", strerror(errno));
++	exit(1);
++    }
++    if (initgroups(user, gid) < 0) {
++	syslog(LOG_ERR, "initgroups(%s) failed: %s", user, strerror(errno));
++	exit(1);
++    }
++    if (setresgid(gid, gid, gid) < 0 || setresuid(uid, uid, uid) < 0) {
++	syslog(LOG_ERR, "could not become %s: %s", user, strerror(errno));
++	exit(1);
++    }
++    if (getresuid(&ruid, &euid, &suid) < 0 || getresgid(&rgid, &egid, &sgid) < 0
++	|| ruid != uid || euid != uid || suid != uid
++	|| rgid != gid || egid != gid || sgid != gid) {
++	syslog(LOG_ERR, "could not become %s", user);
++	exit(1);
++    }
++
++    memset(&capHeader, 0, sizeof(capHeader));
++    memset(capData, 0, sizeof(capData));
++    capHeader.version = _LINUX_CAPABILITY_VERSION_3;
++    capHeader.pid = 0;
++    capData[i].permitted = CAP_TO_MASK(CAP_NET_BIND_SERVICE);
++    capData[i].inheritable = CAP_TO_MASK(CAP_NET_BIND_SERVICE);
++    capData[i].effective = CAP_TO_MASK(CAP_NET_BIND_SERVICE);
++    if (syscall(SYS_capset, &capHeader, capData) < 0) {
++	syslog(LOG_ERR, "capset failed: %s", strerror(errno));
++	exit(1);
++    }
++    if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_RAISE, CAP_NET_BIND_SERVICE, 0, 0) < 0) {
++	syslog(LOG_ERR, "prctl(PR_CAP_AMBIENT_RAISE) failed: %s", strerror(errno));
++	exit(1);
++    }
++    if (prctl(PR_SET_KEEPCAPS, 0, 0, 0, 0) < 0) {
++	syslog(LOG_ERR, "prctl(PR_SET_KEEPCAPS) failed: %s", strerror(errno));
++	exit(1);
++    }
++    syslog(LOG_INFO, "running as %s, with CAP_NET_BIND_SERVICE only", user);
+ }
+ 
+ static void
+@@ -384,7 +669,6 @@ static void
+ StartMailboxd()
+ {
+     FILE *fp;
+-    struct passwd *pw;
+ 
+     if ((MailboxdPid = fork()) != 0) {
+ 	/* In parent process (manager) */
+@@ -405,20 +689,13 @@ StartMailboxd()
+        for new files, so we default the mask to something reasonable. */
+     umask(027);
+ 
+-    /* Redirect mailboxd stdout and stderr to mailboxd.out */
++    /* Redirect mailboxd stdout and stderr to mailboxd.out.
++     * zcs-ng: the manager runs as the zimbra user (see LeaveRoot), so the
++     * files it creates here belong to zimbra already. */
+     fp = fopen(MAILBOXD_OUTFILE, "a");
+     if (fp != NULL) {
+ 	dup2(fileno(fp), fileno(stdout));
+ 	dup2(fileno(fp), fileno(stderr));
+-
+-	/* Change mailboxd.out ownership */
+-	pw = getpwnam(ZIMBRA_USER);
+-	if (pw) {
+-	    fchown(fileno(fp), pw->pw_uid, pw->pw_gid);
+-	} else {
+-	    syslog(LOG_WARNING, "can't change ownership of %s: user %s not found: %s", MAILBOXD_OUTFILE, ZIMBRA_USER, strerror(errno));
+-	}
+-
+ 	fclose(fp);
+     } else {
+ 	syslog(LOG_WARNING, "opening output file %s failed: %s", MAILBOXD_OUTFILE, strerror(errno));
+@@ -432,14 +709,6 @@ StartMailboxd()
+         fp = fopen(GC_OUTFILE, "a");
+     }
+     if (fp != NULL) {
+-	/* Change gc.log ownership */
+-	pw = getpwnam(ZIMBRA_USER);
+-	if (pw) {
+-	    fchown(fileno(fp), pw->pw_uid, pw->pw_gid);
+-	} else {
+-	    syslog(LOG_WARNING, "can't change ownership of %s: user %s not found: %s", GC_OUTFILE, ZIMBRA_USER, strerror(errno));
+-	}
+-
+ 	fclose(fp);
+     } else {
+ 	syslog(LOG_WARNING, "opening output file %s failed: %s", GC_OUTFILE, strerror(errno));
+@@ -571,26 +840,65 @@ Start(int nextArg, int argc, char *argv[])
+     int i;
+     time_t lastExit = 0;
+     pid_t otherInstance;
++    int otherInstanceFd;
++    struct passwd *pw;
++    uid_t zimbraUid;
++    gid_t zimbraGid;
+ 
+-    CheckJavaBinaryExists();
++    /* zcs-ng: as root, only what LeaveRoot says. */
++    if (geteuid() != 0) {
++	syslog(LOG_ERR, "start must run as root");
++	exit(1);
++    }
++    pw = getpwnam(ZIMBRA_USER);
++    if (pw == NULL || pw->pw_uid == 0) {
++	syslog(LOG_ERR, "user %s not found, or root", ZIMBRA_USER);
++	exit(1);
++    }
++    zimbraUid = pw->pw_uid;
++    zimbraGid = pw->pw_gid;
+ 
+     syslog(LOG_INFO, "checking if another instance of manager is already running");
+-    otherInstance = GetPidOfRunningManagerInstance();
+-    if (otherInstance != -1) {
++    otherInstanceFd = OpenRunningManager(&otherInstance);
++    if (otherInstanceFd >= 0) {
+ 	syslog(LOG_ERR, "another instance of manager is already running (pid=%d)", otherInstance);
+ 	exit(1);
+     }
+ 
++    RaiseOpenFilesLimit();
++    GiveLogFilesToZimbra(zimbraUid, zimbraGid);
++    LeaveRoot(zimbraUid, zimbraGid, ZIMBRA_USER);
++
++    if (access("zmmailboxdmgr.verbose", F_OK) == 0) {
++	Verbose = 1;
++    }
++
++    CheckJavaBinaryExists();
++
+     /* first argument must be name of binary */
+     AddArg(JAVA_BINARY);
+ 
+     for (i = nextArg; i < argc; i++) {
+-	if (IsAllowedJVMArg(argv[i])) {
+-	    AddArg(argv[i]);
+-	} else {
++	if (!IsAllowedJVMArg(argv[i])) {
+ 	    syslog(LOG_ERR, "JVM option: %s: not allowed\n", argv[i]);
+ 	    exit(1);
+ 	}
++#ifndef UNRESTRICTED_JVM_ARGS
++	if (strcmp(argv[i], ADD_OPENS_OPTION) == 0) {
++	    if (i + 1 < argc && argv[i + 1][0] != '-') {
++		AddArg(argv[i]);
++		AddArg(argv[++i]);
++	    } else {
++		syslog(LOG_WARNING, "JVM option: %s: no value, left out", argv[i]);
++	    }
++	    continue;
++	}
++#endif
++	if (!IsKnownJVMArg(argv[i])) {
++	    syslog(LOG_WARNING, "JVM option: %s: not in the allowed list, left out", argv[i]);
++	    continue;
++	}
++	AddArg(argv[i]);
+     }
+ 
+     /* REMIND: Do we need this?  Seems applicable only when -jar option
+@@ -692,18 +1000,21 @@ Usage(const char *progname) {
+     exit(1);
+ }
+ 
++/* zcs-ng: stop, restart, status and threaddump signal the manager through
++ * the pidfd of OpenRunningManager only. */
+ static void
+ Stop()
+ {
+     int i;
+     pid_t managerPid;
++    int managerFd;
+ 
+-    managerPid = GetPidOfRunningManagerInstance();
+-    if (managerPid == -1) {
++    managerFd = OpenRunningManager(&managerPid);
++    if (managerFd < 0) {
+ 	syslog(LOG_ERR, "no manager process is running");
+ 	exit(1);
+     }
+-    if (kill(managerPid, SIGTERM) < 0) {
++    if (SignalManagerProcess(managerFd, SIGTERM) < 0) {
+ 	syslog(LOG_ERR, "could not send SIGTERM to manager process (pid=%d): %s", managerPid, strerror(errno));
+ 	exit(1);
+     }
+@@ -711,7 +1022,7 @@ Stop()
+     syslog(LOG_INFO, "waiting for manager process %d to die", managerPid);
+     for (i = 0; i < GraceInterval; i++) {
+ 	sleep(1);
+-	if (kill(managerPid, 0) < 0) {
++	if (SignalManagerProcess(managerFd, 0) < 0) {
+ 	    syslog(LOG_INFO, "manager process %d died, shutdown completed", managerPid);
+ 	    return;
+ 	}
+@@ -722,12 +1033,13 @@ Stop()
+ static void
+ Restart()
+ {
+-    pid_t managerPid = GetPidOfRunningManagerInstance();
+-    if (managerPid == -1) {
++    pid_t managerPid;
++    int managerFd = OpenRunningManager(&managerPid);
++    if (managerFd < 0) {
+ 	syslog(LOG_ERR, "no manager process is running");
+ 	exit(1);
+     }
+-    if (kill(managerPid, SIGHUP) < 0) {
++    if (SignalManagerProcess(managerFd, SIGHUP) < 0) {
+ 	syslog(LOG_ERR, "could not send SIGHUP to manager process (pid=%d): %s", managerPid, strerror(errno));
+ 	exit(1);
+     }
+@@ -737,12 +1049,13 @@ Restart()
+ static void
+ Status()
+ {
+-    pid_t managerPid = GetPidOfRunningManagerInstance();
+-    if (managerPid == -1) {
++    pid_t managerPid;
++    int managerFd = OpenRunningManager(&managerPid);
++    if (managerFd < 0) {
+ 	syslog(LOG_ERR, "no manager process is running");
+ 	exit(1);
+     }
+-    if (kill(managerPid, 0) < 0) {
++    if (SignalManagerProcess(managerFd, 0) < 0) {
+ 	syslog(LOG_ERR, "could not send signal 0 to manager process (pid=%d): %s", managerPid, strerror(errno));
+ 	exit(1);
+     }
+@@ -753,12 +1066,13 @@ Status()
+ static void
+ ThreadDump()
+ {
+-    pid_t managerPid = GetPidOfRunningManagerInstance();
+-    if (managerPid == -1) {
++    pid_t managerPid;
++    int managerFd = OpenRunningManager(&managerPid);
++    if (managerFd < 0) {
+ 	syslog(LOG_ERR, "no manager process is running");
+ 	exit(1);
+     }
+-    if (kill(managerPid, SIGQUIT) < 0) {
++    if (SignalManagerProcess(managerFd, SIGQUIT) < 0) {
+ 	syslog(LOG_ERR, "could not send SIGQUIT to manager process (pid=%d): %s", managerPid, strerror(errno));
+ 	exit(1);
+     }
+@@ -811,9 +1125,7 @@ main(int argc, char *argv[])
+ 	Usage(progname);
+     }
+ 
+-    if (access("zmmailboxdmgr.verbose", F_OK) == 0) {
+-	Verbose = 1;
+-    }
++    /* zcs-ng: Start looks for zmmailboxdmgr.verbose once it has left root. */
+ 
+     if (strcmp(action, "start") == 0) {
+ 	syslog(LOG_INFO, "start requested");

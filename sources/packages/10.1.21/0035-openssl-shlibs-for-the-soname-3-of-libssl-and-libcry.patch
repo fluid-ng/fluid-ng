@@ -1,0 +1,29 @@
+From 109722c3e44aeef8cbaeab87ba56d12cb35491b7 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] openssl: shlibs for the soname 3 of libssl and libcrypto
+
+zimbra-openssl-lib.shlibs still described libssl.so.1.0.0 and libcrypto.so.1.0.0, while the package
+ships libssl.so.3 and libcrypto.so.3. dpkg-shlibdeps found no rule for them in our package and fell back
+to Ubuntu's libssl3 (libssl3t64 in noble): every package that links our OpenSSL depended on libssl3, and
+none on zimbra-openssl-lib. Our builds use symbols that jammy's libssl3 (3.0.2) does not have,
+OPENSSL_3.2.0 for curl and postfix, OPENSSL_3.4.0 for clamav, so installing one of them from our
+repository next to an older zimbra-openssl-lib succeeds, and then the program does not load.
+
+Once rebuilt, the consumers depend on zimbra-openssl-lib (>= 3.5.9-1zimbra8.7b1).
+---
+ .../openssl/zimbra-openssl/debian/zimbra-openssl-lib.shlibs   | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/thirdparty/openssl/zimbra-openssl/debian/zimbra-openssl-lib.shlibs b/thirdparty/openssl/zimbra-openssl/debian/zimbra-openssl-lib.shlibs
+index b5cc62d..1100a27 100644
+--- a/thirdparty/openssl/zimbra-openssl/debian/zimbra-openssl-lib.shlibs
++++ b/thirdparty/openssl/zimbra-openssl/debian/zimbra-openssl-lib.shlibs
+@@ -1,2 +1,2 @@
+-libssl 1.0.0 zimbra-openssl-lib (>= VERSION-ITERATION)
+-libcrypto 1.0.0 zimbra-openssl-lib (>= VERSION-ITERATION)
++libssl 3 zimbra-openssl-lib (>= VERSION-ITERATION)
++libcrypto 3 zimbra-openssl-lib (>= VERSION-ITERATION)
+-- 
+2.54.0 (Apple Git-157)
+

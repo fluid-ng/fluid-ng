@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 20:15:00 +0000
+Subject: [PATCH 114/114] dnscache: unbound, dnscache-base and
+ dnscache-components leave build-order
+
+zimbra-dnscache is no longer delivered (zm-build): name resolution is
+the system's. Only it used Zimbra's unbound.
+
+- thirdparty/unbound, zimbra/dnscache-base and
+  zimbra/dnscache-components leave build-order. No other recipe uses
+  them. Their recipes stay.
+
+zimbra-dnscache is built by zm-build: it leaves the archive there, and
+an upgrade purges these packages. Only the Debian build changes.
+---
+ build-order | 3 ---
+ 1 file changed, 3 deletions(-)
+
+diff --git a/build-order b/build-order
+index 32aa312..ebb5e4d 100644
+--- a/build-order
++++ b/build-order
+@@ -1,5 +1,4 @@
+ zimbra/base
+-zimbra/dnscache-base
+ zimbra/ldap-base
+ zimbra/memcached-base
+ zimbra/mta-base
+@@ -62,7 +61,6 @@ thirdparty/rrdtool
+ thirdparty/net-snmp
+ thirdparty/memcached
+ thirdparty/nginx
+-thirdparty/unbound
+ thirdparty/opendkim
+ thirdparty/zeromq
+ zimbra/perl-base
+@@ -178,7 +176,6 @@ zimbra/perl
+ thirdparty/cluebringer
+ thirdparty/spamassassin-rules
+ zimbra/core-components
+-zimbra/dnscache-components
+ zimbra/ldap-components
+ zimbra/mta-components
+ zimbra/proxy-components
+-- 
+2.54.0 (Apple Git-157)
+

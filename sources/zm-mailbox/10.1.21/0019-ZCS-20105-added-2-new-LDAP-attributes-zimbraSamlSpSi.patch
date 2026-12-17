@@ -1,0 +1,361 @@
+From 29704886f5dcff14ad7c4a1ac9c05192d0e3bbf8 Mon Sep 17 00:00:00 2001
+From: Ashish Gupta <ashishkhms@gmail.com>
+Date: Fri, 24 Jul 2026 19:39:14 +0530
+Subject: [PATCH 19/28] ZCS-20105: added 2 new LDAP attributes
+ zimbraSamlSpSigningKey, zimbraSamlSpSigningCertificate
+
+(cherry picked from commit e7e269606940094877d2d53f7c730456af1a947a)
+---
+ .../common/account/ZAttrProvisioning.java     |  17 ++
+ .../com/zimbra/cs/account/ZAttrConfig.java    | 149 ++++++++++++++++++
+ .../com/zimbra/cs/account/ZAttrDomain.java    | 149 ++++++++++++++++++
+ 3 files changed, 315 insertions(+)
+
+diff --git a/common/src/java/com/zimbra/common/account/ZAttrProvisioning.java b/common/src/java/com/zimbra/common/account/ZAttrProvisioning.java
+index 6ca52acd6e..da9425f921 100644
+--- a/common/src/java/com/zimbra/common/account/ZAttrProvisioning.java
++++ b/common/src/java/com/zimbra/common/account/ZAttrProvisioning.java
+@@ -16916,6 +16916,23 @@ public class ZAttrProvisioning {
+     @ZAttr(id=1838)
+     public static final String A_zimbraRevokeAppSpecificPasswordsOnPasswordChange = "zimbraRevokeAppSpecificPasswordsOnPasswordChange";
+ 
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public static final String A_zimbraSamlSpSigningCertificate = "zimbraSamlSpSigningCertificate";
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public static final String A_zimbraSamlSpSigningKey = "zimbraSamlSpSigningKey";
++
+     /**
+      * whether TLS is required for IMAP/POP GSSAPI auth
+      *
+diff --git a/store/src/java/com/zimbra/cs/account/ZAttrConfig.java b/store/src/java/com/zimbra/cs/account/ZAttrConfig.java
+index 408b33846a..518e0b1199 100644
+--- a/store/src/java/com/zimbra/cs/account/ZAttrConfig.java
++++ b/store/src/java/com/zimbra/cs/account/ZAttrConfig.java
+@@ -72754,6 +72754,155 @@ public abstract class ZAttrConfig extends Entry {
+         return attrs;
+     }
+ 
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @return zimbraSamlSpSigningCertificate, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public String getSamlSpSigningCertificate() {
++        return getAttr(Provisioning.A_zimbraSamlSpSigningCertificate, null, true);
++    }
++
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @param zimbraSamlSpSigningCertificate new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public void setSamlSpSigningCertificate(String zimbraSamlSpSigningCertificate) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningCertificate, zimbraSamlSpSigningCertificate);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @param zimbraSamlSpSigningCertificate new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public Map<String,Object> setSamlSpSigningCertificate(String zimbraSamlSpSigningCertificate, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningCertificate, zimbraSamlSpSigningCertificate);
++        return attrs;
++    }
++
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public void unsetSamlSpSigningCertificate() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningCertificate, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public Map<String,Object> unsetSamlSpSigningCertificate(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningCertificate, "");
++        return attrs;
++    }
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @return zimbraSamlSpSigningKey, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public String getSamlSpSigningKey() {
++        return getAttr(Provisioning.A_zimbraSamlSpSigningKey, null, true);
++    }
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @param zimbraSamlSpSigningKey new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public void setSamlSpSigningKey(String zimbraSamlSpSigningKey) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningKey, zimbraSamlSpSigningKey);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @param zimbraSamlSpSigningKey new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public Map<String,Object> setSamlSpSigningKey(String zimbraSamlSpSigningKey, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningKey, zimbraSamlSpSigningKey);
++        return attrs;
++    }
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public void unsetSamlSpSigningKey() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningKey, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public Map<String,Object> unsetSamlSpSigningKey(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningKey, "");
++        return attrs;
++    }
++
+     /**
+      * whether TLS is required for IMAP/POP GSSAPI auth
+      *
+diff --git a/store/src/java/com/zimbra/cs/account/ZAttrDomain.java b/store/src/java/com/zimbra/cs/account/ZAttrDomain.java
+index 4f2cec9bda..aa3f6e7099 100644
+--- a/store/src/java/com/zimbra/cs/account/ZAttrDomain.java
++++ b/store/src/java/com/zimbra/cs/account/ZAttrDomain.java
+@@ -25278,6 +25278,155 @@ public abstract class ZAttrDomain extends NamedEntry {
+         return attrs;
+     }
+ 
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @return zimbraSamlSpSigningCertificate, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public String getSamlSpSigningCertificate() {
++        return getAttr(Provisioning.A_zimbraSamlSpSigningCertificate, null, true);
++    }
++
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @param zimbraSamlSpSigningCertificate new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public void setSamlSpSigningCertificate(String zimbraSamlSpSigningCertificate) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningCertificate, zimbraSamlSpSigningCertificate);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @param zimbraSamlSpSigningCertificate new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public Map<String,Object> setSamlSpSigningCertificate(String zimbraSamlSpSigningCertificate, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningCertificate, zimbraSamlSpSigningCertificate);
++        return attrs;
++    }
++
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public void unsetSamlSpSigningCertificate() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningCertificate, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public Map<String,Object> unsetSamlSpSigningCertificate(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningCertificate, "");
++        return attrs;
++    }
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @return zimbraSamlSpSigningKey, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public String getSamlSpSigningKey() {
++        return getAttr(Provisioning.A_zimbraSamlSpSigningKey, null, true);
++    }
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @param zimbraSamlSpSigningKey new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public void setSamlSpSigningKey(String zimbraSamlSpSigningKey) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningKey, zimbraSamlSpSigningKey);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @param zimbraSamlSpSigningKey new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public Map<String,Object> setSamlSpSigningKey(String zimbraSamlSpSigningKey, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningKey, zimbraSamlSpSigningKey);
++        return attrs;
++    }
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public void unsetSamlSpSigningKey() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningKey, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public Map<String,Object> unsetSamlSpSigningKey(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlSpSigningKey, "");
++        return attrs;
++    }
++
+     /**
+      * whether or not to show client Terms of Service
+      *

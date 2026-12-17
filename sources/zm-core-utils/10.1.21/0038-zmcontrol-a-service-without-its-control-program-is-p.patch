@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <dev@fluid-ng.com>
+Date: Sun, 6 Dec 2026 16:00:00 +0100
+Subject: [PATCH] zmcontrol: a service without its control program is passed
+ over silently, spell as the others
+
+zmcontrol stop names every service of its table that has no
+control program, and say "skipped" for it. Zimbra's spell checker is
+replaced by the spell module of the new names, and zmspellctl goes with
+the package: "Stopping spell...skipped" and its line on the missing
+program were printed at each stop. spell is passed over, as
+imapd, snmp or convertd are, when its program is not there.
+---
+ src/bin/zmcontrol | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/bin/zmcontrol b/src/bin/zmcontrol
+index 0cc07c42..4d0b4d94 100644
+--- a/src/bin/zmcontrol
++++ b/src/bin/zmcontrol
+@@ -375,6 +375,7 @@ sub doShutdown {
+ 		if ($_ eq "ldap" && !(-x "/opt/zimbra/common/libexec/slapd") ) { next; }
+ 		if ($_ eq "mta" && !(-x "/opt/zimbra/common/sbin/postfix") ) { next; }
+ 		if ($_ eq "snmp" && !(-f "/opt/zimbra/bin/zmswatchctl") ) { next; }
++		if ($_ eq "spell" && !(-x "/opt/zimbra/bin/zmspellctl") ) { next; }
+ 		if ($_ eq "mailbox" && !(-d "/opt/zimbra/db/data") ) { next; }
+ 		if ($_ eq "convertd" && !(-d "/opt/zimbra/convertd") ) { next; }
+ 		if ($_ eq "vmware-ha" && !(-x "/opt/zimbra/bin/zmhactl") ) { next; }

@@ -1,0 +1,87 @@
+From c9d79d6527c9a731d32c5375059cfb43f44eff26 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 23:00:00 +0100
+Subject: [PATCH] perl-html-parser: upgrade to 3.86
+
+HTML-Parser 3.86 (2026-09-19) fixes CVE-2026-8829, a use after free
+in _decode_entities that covers 3.71. It depends on the calling code,
+not on the mail, but SpamAssassin passes all the HTML it receives
+through this module (inventaire-tiers.md, family 4). HTML-Parser is
+now published by OALDERS.
+
+Two of its tests, t/linkextor-base.t and t/headparser-http.t, now load
+URI and HTTP::Headers, where 3.71 skipped them when the modules were
+missing. zimbra-perl-uri and zimbra-perl-http-message come later in
+build-order: liburi-perl and libhttp-message-perl, their Ubuntu
+packages, are installed for the build and purged after, as
+libhtml-tagset-perl is. HTML::LinkExtor and HTML::HeadParser still load
+URI and HTTP::Headers on demand, as in 3.71: the package does not
+change.
+---
+ perl-versions.def                                        | 2 +-
+ thirdparty/perl-html-parser/Makefile                     | 9 ++++++---
+ .../zimbra-perl-html-parser/debian/changelog             | 6 ++++++
+ 3 files changed, 13 insertions(+), 4 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 3192b0d..ead2792 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -36,7 +36,7 @@ FILE_LISTING			:= 6.04
+ FILE_TAIL			:= 1.3
+ FILESYS_DF			:= 0.92
+ GEOGRAPHY_COUNTRIES		:= 2009041301
+-HTML_PARSER			:= 3.71
++HTML_PARSER			:= 3.86
+ HTTP_COOKIES			:= 6.01
+ HTTP_DAEMON			:= 6.01
+ HTTP_DATE			:= 6.02
+diff --git a/thirdparty/perl-html-parser/Makefile b/thirdparty/perl-html-parser/Makefile
+index f26dbf1..af13014 100644
+--- a/thirdparty/perl-html-parser/Makefile
++++ b/thirdparty/perl-html-parser/Makefile
+@@ -8,7 +8,7 @@ pname_lc := html-parser
+ 
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/G/GA/GAAS/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/O/OA/OALDERS/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+@@ -22,13 +22,16 @@ $(psrc_file):
+ 	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
+ 
+ html-tagset = $(if $(filter RHEL8_64 RHEL9_64,$(BUILD_PLATFORM)),perl-HTML-Tagset)$(if $(filter UBUNTU%,$(BUILD_PLATFORM)),libhtml-tagset-perl)
++# zcs-ng: since 3.86, t/linkextor-base.t and t/headparser-http.t load URI and HTTP::Headers instead of skipping
++# without them; zimbra-perl-uri and zimbra-perl-http-message come later in build-order. For the tests only.
++test-modules = $(if $(filter UBUNTU%,$(BUILD_PLATFORM)),liburi-perl libhttp-message-perl)
+ 
+ pkgadd:
+-	$(PKG_EXTRACT) zimbra-perl-base $(html-tagset)
++	$(PKG_EXTRACT) zimbra-perl-base $(html-tagset) $(test-modules)
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+-	$(PKG_PURGE) zimbra-base $(html-tagset)
++	$(PKG_PURGE) zimbra-base $(html-tagset) $(test-modules)
+ 
+ setup:
+ 	$(generic-setup)
+diff --git a/thirdparty/perl-html-parser/zimbra-perl-html-parser/debian/changelog b/thirdparty/perl-html-parser/zimbra-perl-html-parser/debian/changelog
+index ce477a9..c807bc7 100644
+--- a/thirdparty/perl-html-parser/zimbra-perl-html-parser/debian/changelog
++++ b/thirdparty/perl-html-parser/zimbra-perl-html-parser/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-html-parser (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded HTML-Parser to 3.86, published by its maintainer OALDERS
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 23:00:00 +0100
++
+ zimbra-perl-html-parser (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+-- 
+2.54.0 (Apple Git-157)
+

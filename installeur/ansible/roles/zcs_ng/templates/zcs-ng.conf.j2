@@ -1,0 +1,17 @@
+# Written by Ansible (role zcs_ng of zcs-ng). Do not edit by hand: change the inventory, then play the role
+# again with zcs_ng_step=configure. Read by zcs-ng-installer as data (installeur/fluid-ng.conf.example).
+{# MODULES: during a first installation, empty until the packages are there (zcs_ng__modules_in_answers). OFFICE, #}
+{# OFFICE_URL and OFFICE_CA wait with it: check refuses OFFICE without its modules in MODULES. #}
+{# OFFICE_CA: "system" (or "systeme") is written empty, which the installer reads apart from a key left out (its default path). #}
+{# A boolean, a bare yes or no in YAML (FIREWALL, SPELL, CONVERT, HSTS, OPEN_CONSOLE, APT_REPOSITORY), is written as the word. #}
+{% set modules_held = zcs_ng__modules_in_answers is defined and zcs_ng__modules_in_answers | length == 0 %}
+{% for key, value in zcs_ng__answers.items() %}
+{%   set written = (zcs_ng__modules_in_answers | default(zcs_ng_modules)) | join(' ') if key == 'MODULES' else value %}
+{%   if (written | string) in ['True', 'False'] %}{% set written = 'yes' if (written | string) == 'True' else 'no' %}{% endif %}
+{%   if key in ['OFFICE', 'OFFICE_URL', 'OFFICE_CA'] and modules_held %}
+{%   elif key == 'OFFICE_CA' and written in ['system', 'systeme'] %}
+OFFICE_CA=
+{%   elif written | length > 0 %}
+{{ key }}={{ written }}
+{%   endif %}
+{% endfor %}

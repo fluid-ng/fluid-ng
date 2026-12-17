@@ -1,0 +1,44 @@
+From 894a0f86a14df9f19571d96c8a99b6ab51ab6a92 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 10 Nov 2026 13:01:43 +0100
+Subject: [PATCH] zmmycnf: set sql_mode and explicit_defaults_for_timestamp for
+ MariaDB 11.4
+
+MariaDB 11.4 ships a stricter default sql_mode and flips
+explicit_defaults_for_timestamp to 1. Pin both back to the 10.1
+behaviour the Zimbra schema relies on:
+
+- sql_mode = NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION keeps the lenient
+  10.1 default. NO_AUTO_CREATE_USER is required: without it a GRANT
+  auto-creates a passwordless account. The token order is the normalised
+  @@sql_mode order so a fresh and a migrated server read identically.
+- explicit_defaults_for_timestamp = 0 keeps the bare config.modified
+  TIMESTAMP column NOT NULL and auto-updating, as in 10.1.
+---
+ src/libexec/zmmycnf | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/libexec/zmmycnf b/src/libexec/zmmycnf
+index 326ecc7f..6513fd4f 100644
+--- a/src/libexec/zmmycnf
++++ b/src/libexec/zmmycnf
+@@ -99,6 +99,16 @@ innodb_flush_method            = O_DIRECT
+ innodb_flush_log_at_trx_commit = 0
+ max_allowed_packet             = 16777216
+ 
++# Pin two MariaDB 11.4 defaults back to the 10.1 behaviour Zimbra relies on.
++# sql_mode: the lenient 10.1 default (non-strict). NO_AUTO_CREATE_USER is kept
++#   so a GRANT never auto-creates a passwordless account; the token order is the
++#   normalised @@sql_mode order, so a fresh and a migrated server read identically.
++# explicit_defaults_for_timestamp=0: keeps the bare `config.modified TIMESTAMP`
++#   column NOT NULL and auto-updating (DEFAULT/ON UPDATE CURRENT_TIMESTAMP), as in
++#   10.1; the 11.4 default of 1 makes it nullable and stops it auto-stamping.
++sql_mode                        = NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION
++explicit_defaults_for_timestamp = 0
++
+ [mysqld_safe]
+ 
+ log-error      = ${zimbra_log_directory}/mysqld.log
+-- 
+2.54.0 (Apple Git-157)
+

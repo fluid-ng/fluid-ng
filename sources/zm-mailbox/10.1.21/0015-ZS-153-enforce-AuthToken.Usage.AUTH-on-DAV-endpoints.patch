@@ -1,0 +1,367 @@
+From c0f26cb890644882643e1be0f5b4b7beb9a2527d Mon Sep 17 00:00:00 2001
+From: Satyanarayana Pasupuleti <44722238+satya73@users.noreply.github.com>
+Date: Fri, 30 Oct 2026 17:24:50 +0530
+Subject: [PATCH 15/28] ZS-153: enforce AuthToken.Usage.AUTH on DAV endpoints
+ to block MFA bypass via pre-MFA tfa tokens (#1930)
+
+(cherry picked from commit 41ec8f39099933cfaa9c54763b88c473df879ff6)
+---
+ .../zimbra/cs/dav/service/DavServletTest.java | 148 ++++++++++++++++++
+ .../zimbra/cs/dav/service/package-info.java   |   4 +
+ .../java/com/zimbra/cs/dav/DavElements.java   |   4 +
+ .../com/zimbra/cs/dav/service/DavServlet.java |  80 +++++++---
+ 4 files changed, 216 insertions(+), 20 deletions(-)
+ create mode 100644 store/src/java-test/com/zimbra/cs/dav/service/DavServletTest.java
+ create mode 100644 store/src/java-test/com/zimbra/cs/dav/service/package-info.java
+
+diff --git a/store/src/java-test/com/zimbra/cs/dav/service/DavServletTest.java b/store/src/java-test/com/zimbra/cs/dav/service/DavServletTest.java
+new file mode 100644
+index 0000000000..e758b6307a
+--- /dev/null
++++ b/store/src/java-test/com/zimbra/cs/dav/service/DavServletTest.java
+@@ -0,0 +1,148 @@
++package com.zimbra.cs.dav.service;
++
++import com.zimbra.common.service.ServiceException;
++import com.zimbra.cs.account.Account;
++import com.zimbra.cs.account.AuthToken;
++import com.zimbra.cs.account.AuthToken.Usage;
++import com.zimbra.cs.account.Provisioning;
++import com.zimbra.cs.mailbox.MailboxTestUtil;
++import com.zimbra.cs.service.AuthProvider;
++import java.io.ByteArrayOutputStream;
++import java.util.HashMap;
++import javax.servlet.http.HttpServletRequest;
++import javax.servlet.http.HttpServletResponse;
++import org.junit.After;
++import org.junit.Before;
++import org.junit.BeforeClass;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.powermock.api.mockito.PowerMockito;
++import org.powermock.core.classloader.annotations.PrepareForTest;
++import org.powermock.modules.junit4.PowerMockRunner;
++import static org.junit.Assert.assertTrue;
++import static org.mockito.Mockito.any;
++import static org.mockito.Mockito.anyString;
++import static org.mockito.Mockito.eq;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++@RunWith(PowerMockRunner.class)
++@PrepareForTest({AuthProvider.class})
++public class DavServletTest {
++
++    private static final String TEST_ACCOUNT_NAME = "davtest@example.zimbra.com";
++
++    private static Account testAccount;
++
++    private DavServlet servlet;
++
++    private HttpServletRequest mockReq;
++
++    private HttpServletResponse mockResp;
++
++    private ByteArrayOutputStream responseBody;
++
++    @BeforeClass
++    public static void init() throws Exception {
++        MailboxTestUtil.initServer();
++        Provisioning prov = Provisioning.getInstance();
++        testAccount = prov.createAccount(TEST_ACCOUNT_NAME, "password", new HashMap<>());
++    }
++
++    @Before
++    public void setUp() throws Exception {
++        servlet = new DavServlet();
++
++        mockReq = mock(HttpServletRequest.class);
++        mockResp = mock(HttpServletResponse.class);
++        responseBody = new ByteArrayOutputStream();
++
++        when(mockResp.getOutputStream()).thenReturn(new javax.servlet.ServletOutputStream() {
++            @Override public boolean isReady() {
++                return true;
++            }
++
++            @Override public void setWriteListener(javax.servlet.WriteListener l) {
++
++            }
++
++            @Override public void write(int b) {
++                responseBody.write(b);
++            }
++        });
++
++        // common request setup
++        when(mockReq.getMethod()).thenReturn("GET");
++        when(mockReq.getPathInfo()).thenReturn("/dav/" + TEST_ACCOUNT_NAME + "/");
++
++        PowerMockito.mockStatic(AuthProvider.class);
++    }
++
++    @After
++    public void tearDown() {
++        responseBody.reset();
++    }
++
++    @Test
++    public void testValidAuthUsageTokenAuthenticatesSuccessfully() throws Exception {
++        AuthToken mockToken = mock(AuthToken.class);
++        when(mockToken.getAccountId()).thenReturn(testAccount.getId());
++        PowerMockito.when(AuthProvider.getAuthToken(any(HttpServletRequest.class), eq(false)))
++                .thenReturn(mockToken);
++        PowerMockito.when(AuthProvider.validateAuthToken(
++                        any(Provisioning.class), eq(mockToken), eq(true), eq(Usage.AUTH)))
++                .thenReturn(testAccount);
++
++        try {
++            servlet.service(mockReq, mockResp);
++        } catch (Exception e) {
++            // Post-auth processing may fail due to incomplete DAV request setup — acceptable.
++            // We only care that auth was attempted with Usage.AUTH.
++        }
++
++        // verify validateAuthToken was called with Usage.AUTH
++        PowerMockito.verifyStatic();
++        AuthProvider.validateAuthToken(any(Provisioning.class), eq(mockToken), eq(true), eq(Usage.AUTH));
++
++        // verify that Auth must have passed — 401 should NOT be set
++        verify(mockResp, never()).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
++    }
++
++    @Test
++    public void testPreMfaTfaTokenOnDavEndpointReturns401() throws Exception {
++        AuthToken mockTfaToken = mock(AuthToken.class);
++        when(mockTfaToken.getAccountId()).thenReturn(testAccount.getId());
++
++        ServiceException authExpired = ServiceException.AUTH_EXPIRED();
++
++        PowerMockito.when(AuthProvider.getAuthToken(any(HttpServletRequest.class), eq(false)))
++                .thenReturn(mockTfaToken);
++        PowerMockito.when(AuthProvider.validateAuthToken(
++                        any(Provisioning.class), eq(mockTfaToken), eq(true), eq(Usage.AUTH)))
++                .thenThrow(authExpired);
++
++        servlet.service(mockReq, mockResp);
++
++        // verify validateAuthToken was called with Usage.AUTH
++        PowerMockito.verifyStatic();
++        AuthProvider.validateAuthToken(
++                any(Provisioning.class), eq(mockTfaToken), eq(true), eq(Usage.AUTH));
++
++        // 401 with WWW-Authenticate
++        verify(mockResp).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
++        verify(mockResp).setHeader(eq("WWW-Authenticate"), anyString());
++
++        // full RFC 4918 XML body verification
++        String body = responseBody.toString("UTF-8");
++        assertTrue("Must contain <D:error>", body.contains("D:error"));
++        assertTrue("Must contain <D:status>", body.contains("D:status"));
++        assertTrue("Must contain 401 status text", body.contains("401"));
++        assertTrue("Must contain <D:responsedescription>", body.contains("D:responsedescription"));
++        assertTrue("Must contain auth credentials message",
++                body.contains("auth credentials have expired"));
++        assertTrue("Must contain <D:code>", body.contains("D:code"));
++        assertTrue("Must contain AUTH_EXPIRED code", body.contains("service.AUTH_EXPIRED"));
++    }
++}
+diff --git a/store/src/java-test/com/zimbra/cs/dav/service/package-info.java b/store/src/java-test/com/zimbra/cs/dav/service/package-info.java
+new file mode 100644
+index 0000000000..5dea321fc3
+--- /dev/null
++++ b/store/src/java-test/com/zimbra/cs/dav/service/package-info.java
+@@ -0,0 +1,4 @@
++/**
++ * Unit tests for DAV service classes.
++ */
++package com.zimbra.cs.dav.service;
+diff --git a/store/src/java/com/zimbra/cs/dav/DavElements.java b/store/src/java/com/zimbra/cs/dav/DavElements.java
+index 8b6a86dc51..8c05e0f18b 100644
+--- a/store/src/java/com/zimbra/cs/dav/DavElements.java
++++ b/store/src/java/com/zimbra/cs/dav/DavElements.java
+@@ -246,6 +246,8 @@ public class DavElements {
+     public static final String P_WRITE_CONTENT = "write-content";
+     public static final String P_WRITE_PROPERTIES = "write-properties";
+ 
++    public static final String P_CODE = "code";
++
+     public static final String ORGANIZER        = "ORGANIZER";
+     public static final String ORGANIZER_HREF   = "X-ORGANIZER-HREF";
+     public static final String ORGANIZER_MAILTO = "X-ORGANIZER-MAILTO";
+@@ -415,6 +417,8 @@ public class DavElements {
+     public static final QName E_WRITE_CONTENT  = QName.get(P_WRITE_CONTENT, WEBDAV_NS);
+     public static final QName E_WRITE_PROPERTIES  = QName.get(P_WRITE_PROPERTIES, WEBDAV_NS);
+ 
++    public static final QName E_CODE = QName.get(P_CODE, WEBDAV_NS);
++
+     // errors
+     public static final QName E_CANNOT_MODIFY_PROTECTED_PROPERTY = QName.get("cannot-modify-protected-property", WEBDAV_NS);
+     public static final QName E_PROPFIND_FINITE_DEPTH = QName.get("propfind-finite-depth", WEBDAV_NS);
+diff --git a/store/src/java/com/zimbra/cs/dav/service/DavServlet.java b/store/src/java/com/zimbra/cs/dav/service/DavServlet.java
+index d0fe6be207..20692c51c4 100644
+--- a/store/src/java/com/zimbra/cs/dav/service/DavServlet.java
++++ b/store/src/java/com/zimbra/cs/dav/service/DavServlet.java
+@@ -60,6 +60,7 @@ import com.zimbra.common.util.ByteUtil;
+ import com.zimbra.common.util.HttpUtil;
+ import com.zimbra.common.util.Log.Level;
+ import com.zimbra.common.util.Pair;
++import com.zimbra.common.util.StringUtil;
+ import com.zimbra.common.util.ZimbraHttpConnectionManager;
+ import com.zimbra.common.util.ZimbraLog;
+ import com.zimbra.cs.account.Account;
+@@ -284,10 +285,37 @@ public class DavServlet extends ZimbraServlet {
+         ZimbraLog.dav.debug(hdrs.toString());
+     }
+ 
+-    private void sendError(HttpServletResponse resp, int statusCode, String logMsg, Exception e, Level level)
+-    throws IOException {
++    private void sendError(HttpServletRequest req, HttpServletResponse resp, int statusCode,
++            String logMsg, Exception e, Level level) throws IOException {
+         try {
+-            resp.sendError(statusCode);
++            resp.setStatus(statusCode);
++            resp.setContentType(DavProtocol.DAV_CONTENT_TYPE);
++
++            if (statusCode == HttpServletResponse.SC_UNAUTHORIZED) {
++                // RFC 7235 — WWW-Authenticate must be sent when status code is 401
++                resp.setHeader(AuthUtil.WWW_AUTHENTICATE_HEADER, getRealmHeader(req, null));
++            }
++
++            // build RFC 4918 compliant <D:error> body
++            Document errorDoc = org.dom4j.DocumentHelper.createDocument();
++            Element errorEl = errorDoc.addElement(DavElements.E_ERROR);
++
++            String statusText = DavResponse.sStatusTextMap.get(statusCode);
++            if (!StringUtil.isNullOrEmpty(statusText)) {
++                errorEl.addElement(DavElements.E_STATUS).setText(statusText);
++            }
++
++            if (!StringUtil.isNullOrEmpty(logMsg)) {
++                errorEl.addElement(DavElements.E_RESPONSEDESCRIPTION).setText(logMsg);
++            }
++
++            if (e instanceof ServiceException) {
++                String code = ((ServiceException) e).getCode();
++                if (!StringUtil.isNullOrEmpty(code)) {
++                    errorEl.addElement(DavElements.E_CODE).setText(code);
++                }
++            }
++            DomUtil.writeDocumentToStream(errorDoc, resp.getOutputStream());
+             if (ZimbraLog.dav.isEnabledFor(level)) {
+                 if (e == null) {
+                     ZimbraLog.dav.log(level, "%s.  Sending HTTP Error - StatusCode %s", logMsg, statusCode);
+@@ -309,8 +337,9 @@ public class DavServlet extends ZimbraServlet {
+         }
+     }
+ 
+-    private void sendError(HttpServletResponse resp, int statusCode, String logMsg, Exception e) throws IOException {
+-        sendError(resp, statusCode, logMsg, e, Level.error);
++    private void sendError(HttpServletRequest req, HttpServletResponse resp,
++            int statusCode, String logMsg, Exception e) throws IOException {
++        sendError(req, resp, statusCode, logMsg, e, Level.error);
+     }
+ 
+     @Override
+@@ -322,7 +351,8 @@ public class DavServlet extends ZimbraServlet {
+         //bug fix - send 400 for Range requests
+         String rangeHeader = req.getHeader(DavProtocol.HEADER_RANGE);
+         if (null != rangeHeader){
+-            sendError(resp, HttpServletResponse.SC_BAD_REQUEST, "Range header not supported", null, Level.debug);
++            sendError(req, resp, HttpServletResponse.SC_BAD_REQUEST,
++                    "Range header not supported", null, Level.debug);
+             return;
+         }
+ 
+@@ -330,7 +360,8 @@ public class DavServlet extends ZimbraServlet {
+         ZimbraLog.dav.debug("Allowable request types %s", rtype);
+ 
+         if (rtype == RequestType.none) {
+-            sendError(resp, HttpServletResponse.SC_NOT_ACCEPTABLE, "Not an allowed request type", null, Level.debug);
++            sendError(req, resp, HttpServletResponse.SC_NOT_ACCEPTABLE,
++                    "Not an allowed request type", null, Level.debug);
+             return;
+         }
+ 
+@@ -339,11 +370,10 @@ public class DavServlet extends ZimbraServlet {
+         DavContext ctxt;
+         try {
+             AuthToken at = AuthProvider.getAuthToken(req, false);
+-            if (at != null && (at.isExpired() || !at.isRegistered())) {
+-                at = null;
+-            }
+             if (at != null && (rtype == RequestType.both || rtype == RequestType.authtoken)) {
+-                authUser = Provisioning.getInstance().get(AccountBy.id, at.getAccountId());
++                // enforce Usage.AUTH to prevent MFA bypass via tfa usage tokens
++                authUser = AuthProvider.validateAuthToken(Provisioning.getInstance(),
++                        at, true, AuthToken.Usage.AUTH);
+             } else if (at == null && (rtype == RequestType.both || rtype == RequestType.password)) {
+                 AuthUtil.AuthResult result = AuthUtil.basicAuthRequest(req, resp, true, this);
+                 if (result.sendErrorCalled) {
+@@ -354,24 +384,32 @@ public class DavServlet extends ZimbraServlet {
+             }
+             if (authUser == null) {
+                 try {
+-                    sendError(resp, HttpServletResponse.SC_UNAUTHORIZED, "Authentication failed", null, Level.debug);
++                    sendError(req, resp, HttpServletResponse.SC_UNAUTHORIZED,
++                            "Authentication failed", null, Level.debug);
+                 } catch (Exception e) {}
+                 return;
+             }
+             ZimbraLog.addToContext(ZimbraLog.C_ANAME, authUser.getName());
+             ctxt = new DavContext(req, resp, authUser);
+         } catch (AuthTokenException e) {
+-            sendError(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "error getting authenticated user", e);
++            sendError(req, resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
++                    "error getting authenticated user", e);
+             return;
+         } catch (ServiceException e) {
+-            sendError(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "error getting authenticated user", e);
++            if (ServiceException.AUTH_EXPIRED.equals(e.getCode())) {
++                sendError(req, resp, HttpServletResponse.SC_UNAUTHORIZED, "auth credentials have expired", e);
++                return;
++            }
++            sendError(req, resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
++                    "error getting authenticated user", e);
+             return;
+         }
+ 
+         DavMethod method = sMethods.get(req.getMethod());
+         if (method == null) {
+             setAllowHeader(resp);
+-            sendError(resp, HttpServletResponse.SC_METHOD_NOT_ALLOWED, "Not an allowed method", null, Level.debug);
++            sendError(req, resp, HttpServletResponse.SC_METHOD_NOT_ALLOWED,
++                    "Not an allowed method", null, Level.debug);
+             return;
+         }
+ 
+@@ -427,20 +465,22 @@ public class DavServlet extends ZimbraServlet {
+                     if (e.getCause() != null)
+                         ZimbraLog.dav.debug("exception: ", e.getCause());
+                 } else {
+-                        sendError(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+-                                "error handling method "+method.getName(), e);
++                    sendError(req, resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
++                            "error handling method " + method.getName(), e);
+                 }
+             } catch (IllegalStateException ise) {
+                 ZimbraLog.dav.debug("can't write error msg", ise);
+             }
+         } catch (MailServiceException.NoSuchItemException nsie) {
+-            sendError(resp, HttpServletResponse.SC_NOT_FOUND, ctxt.getUri()+" not found", null, Level.info);
++            sendError(req, resp, HttpServletResponse.SC_NOT_FOUND,
++                    ctxt.getUri() + " not found", null, Level.info);
+             return;
+         } catch (ServiceException e) {
+-            sendError(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "error handling method "+method.getName(), e);
++            sendError(req, resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
++                    "error handling method " + method.getName(), e);
+         } catch (Exception e) {
+             try {
+-                sendError(resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
++                sendError(req, resp, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+                         "error handling method "+method.getName(), e);
+             } catch (Exception ex) {}
+         } finally {

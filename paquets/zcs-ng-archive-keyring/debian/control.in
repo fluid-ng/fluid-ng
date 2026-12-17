@@ -1,0 +1,17 @@
+Package: zcs-ng-archive-keyring
+Version: {version}
+Architecture: all
+Multi-Arch: foreign
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Section: misc
+Priority: optional
+Description: Clé du dépôt apt de zcs-ng
+ Clé publique OpenPGP qui signe le dépôt apt de zcs-ng, dans
+ /usr/share/keyrings/zcs-ng-archive-keyring.gpg. Clé principale
+ {empreinte}, sous-clé de signature {sous_cle}.
+ .
+ Elle n'est crue que par les sources qui la désignent (Signed-By), jamais
+ pour toutes : rien n'est posé dans /etc/apt/trusted.gpg.d. Une nouvelle
+ version du paquet apporte la clé republiée (sous-clé prolongée ou
+ remplacée) par une simple mise à jour.

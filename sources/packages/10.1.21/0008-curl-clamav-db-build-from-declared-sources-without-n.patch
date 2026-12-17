@@ -1,0 +1,189 @@
+From 394fcd126f14f7f667d03a43e6f90a32930d3caf Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] curl, clamav-db: build from declared sources, without network
+
+curl: "make ca-bundle" downloaded the certdata.txt of the day from
+Mozilla during the build, through LWP, which the build does not have.
+lib/ca-bundle.crt is now made from the root store of a released NSS,
+the one openjdk-cacerts takes, declared as a source of the recipe
+(psrc_extra) and fetched by getsrc. mk-ca-bundle.pl runs with -n (no
+download); it loaded LWP::UserAgent even then, so a patch loads it only
+to download. The bundle names the changeset it comes from, and is
+dated by it (NSS_CERTDATA_DATE): two builds give the same bundle.
+
+The NSS version and changeset move to versions.def
+(NSS_CERTDATA_VERSION, NSS_CERTDATA_NODE, NSS_CERTDATA_DATE): one store
+for the build.
+
+clamav-db: debian/rules copies bytecode.cvd, daily.cvd and main.cvd
+from ../src, but the recipe never declared them as sources (no
+psrc_file), so a build that only puts declared sources there failed.
+They are now its psrc_extra.
+---
+ thirdparty/clamav-db/Makefile                 |  2 ++
+ thirdparty/curl/Makefile                      | 12 +++++++++-
+ .../curl/patches/mk-ca-bundle-offline.patch   | 23 +++++++++++++++++++
+ .../curl/zimbra-curl/debian/patches/series    |  1 +
+ thirdparty/curl/zimbra-curl/debian/rules      |  7 +++++-
+ thirdparty/openjdk-cacerts/Makefile           | 10 ++++----
+ versions.def                                  |  7 ++++++
+ 7 files changed, 54 insertions(+), 8 deletions(-)
+ create mode 100644 thirdparty/curl/patches/mk-ca-bundle-offline.patch
+
+diff --git a/thirdparty/clamav-db/Makefile b/thirdparty/clamav-db/Makefile
+index ff8433a9..7ffcb685 100644
+--- a/thirdparty/clamav-db/Makefile
++++ b/thirdparty/clamav-db/Makefile
+@@ -15,6 +15,8 @@ mcvd_file := $(SRC_DIR)/$(mcvd)
+ burl := https://files.zimbra.com/downloads/clamav-database/$(pvers)/$(bcvd)
+ durl := https://files.zimbra.com/downloads/clamav-database/$(pvers)/$(dcvd)
+ murl := https://files.zimbra.com/downloads/clamav-database/$(pvers)/$(mcvd)
++# zcs-ng: the recipe's sources, which debian/rules copies from ../src (SRC_DIR).
++psrc_extra := $(bcvd_file) $(dcvd_file) $(mcvd_file)
+ 
+ .PHONY: all getsrc clean build setup
+ 
+diff --git a/thirdparty/curl/Makefile b/thirdparty/curl/Makefile
+index 264074fc..8a2bf2f8 100644
+--- a/thirdparty/curl/Makefile
++++ b/thirdparty/curl/Makefile
+@@ -7,6 +7,11 @@ pname := curl
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+ purl := http://curl.haxx.se/download/$(pfile)
++# zcs-ng: lib/ca-bundle.crt is made from Mozilla's root store of a released NSS (NSS_CERTDATA_* in versions.def,
++# the store of openjdk-cacerts), a source of the recipe fetched by getsrc. "make ca-bundle" downloaded the
++# certdata.txt of the day during the build.
++certdata_url := https://hg.mozilla.org/projects/nss/raw-file/$(NSS_CERTDATA_NODE)/lib/ckfw/builtins/certdata.txt
++psrc_extra := $(SRC_DIR)/certdata-nss-$(NSS_CERTDATA_VERSION).txt
+ zname := zimbra-$(pname)
+ zspec := $(pname).spec
+ 
+@@ -15,9 +20,11 @@ zspec := $(pname).spec
+ all: clean getsrc build pkgrm1
+ 
+ # $(@D) == directory part of the target
+-getsrc: $(psrc_file)
++getsrc: $(psrc_file) $(psrc_extra)
+ $(psrc_file):
+ 	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
++$(psrc_extra):
++	$(MKDIR) $(@D) && wget -O $@ $(certdata_url)
+ 
+ pkgadd: pkgadd_$(PKG_EXT)
+ 
+@@ -55,6 +62,9 @@ build_deb:
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+ 	$(CP) $(PKG_ROOT)/patches/*.patch debian/patches/ && \
+ 	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
++	$(CP) $(psrc_extra) debian/certdata.txt && \
++	echo "$(certdata_url)" > debian/certdata.url && \
++	echo "$(NSS_CERTDATA_DATE)" > debian/certdata.date && \
+ 	$(PKG_BUILD)
+ 
+ clean: pkgrm
+diff --git a/thirdparty/curl/patches/mk-ca-bundle-offline.patch b/thirdparty/curl/patches/mk-ca-bundle-offline.patch
+new file mode 100644
+index 00000000..000f1265
+--- /dev/null
++++ b/thirdparty/curl/patches/mk-ca-bundle-offline.patch
+@@ -0,0 +1,23 @@
++zcs-ng: with -n and an existing certdata.txt, mk-ca-bundle.pl makes the bundle without network. It loaded
++LWP::UserAgent all the same, which the build does not have: load it only when downloading.
++diff -ruN source/lib/mk-ca-bundle.pl modified/lib/mk-ca-bundle.pl
++--- source/lib/mk-ca-bundle.pl
+++++ modified/lib/mk-ca-bundle.pl
++@@ -32,7 +32,6 @@
++ #
++ use Getopt::Std;
++ use MIME::Base64;
++-use LWP::UserAgent;
++ use strict;
++ use vars qw($opt_b $opt_d $opt_f $opt_h $opt_i $opt_l $opt_n $opt_p $opt_q $opt_s $opt_t $opt_u $opt_v $opt_w);
++ use List::Util;
++@@ -302,7 +301,8 @@
++ }
++ 
++ unless ($fetched || ($opt_n and -e $txt)) {
++-  my $ua  = new LWP::UserAgent(agent => "$0/$version");
+++  require LWP::UserAgent;
+++  my $ua  = LWP::UserAgent->new(agent => "$0/$version");
++   $ua->env_proxy();
++   $resp = $ua->mirror($url, $txt);
++   if ($resp && $resp->code eq '304') {
+diff --git a/thirdparty/curl/zimbra-curl/debian/patches/series b/thirdparty/curl/zimbra-curl/debian/patches/series
+index d2472b9f..67116a71 100644
+--- a/thirdparty/curl/zimbra-curl/debian/patches/series
++++ b/thirdparty/curl/zimbra-curl/debian/patches/series
+@@ -1 +1,2 @@
+ certdata-url.patch
++mk-ca-bundle-offline.patch
+diff --git a/thirdparty/curl/zimbra-curl/debian/rules b/thirdparty/curl/zimbra-curl/debian/rules
+index 821339b1..1edca2ec 100755
+--- a/thirdparty/curl/zimbra-curl/debian/rules
++++ b/thirdparty/curl/zimbra-curl/debian/rules
+@@ -25,7 +25,12 @@ override_dh_strip:
+ 
+ override_dh_auto_install:
+ 	make install DESTDIR=$$(pwd)/debian/tmp
+-	make ca-bundle
++	# zcs-ng: from the certdata.txt the recipe put in debian/ (outside debian/, dpkg-source would refuse it as
++	# a change to the upstream tree), without download (-n). mk-ca-bundle.pl dates the data by the file's
++	# mtime: the date of the NSS changeset, so that two builds give the same bundle.
++	cp debian/certdata.txt certdata.txt
++	touch -d @$$(cat debian/certdata.date) certdata.txt
++	perl lib/mk-ca-bundle.pl -n -l -d $$(cat debian/certdata.url) lib/ca-bundle.crt
+ 	mkdir -p $$(pwd)/debian/tmpOZCS/curl
+ 	cp -f lib/ca-bundle.crt $$(pwd)/debian/tmpOZCS/curl/ca-bundle.crt
+ 
+diff --git a/thirdparty/openjdk-cacerts/Makefile b/thirdparty/openjdk-cacerts/Makefile
+index 1f242fe5..8454e012 100644
+--- a/thirdparty/openjdk-cacerts/Makefile
++++ b/thirdparty/openjdk-cacerts/Makefile
+@@ -8,12 +8,10 @@ zspec := $(pname_lc).spec
+ 
+ .PHONY: all clean build pkgadd getsrc pkgrm setup
+ 
+-# Mozilla's root store, from a released NSS (the changeset of the tag NSS_3_132_RTM), not from the tip of
+-# mozilla-central: two builds give the same store, and changing the store is a reviewed change of these lines.
++# Mozilla's root store, from a released NSS (NSS_CERTDATA_* in versions.def), not from the tip of
++# mozilla-central: two builds give the same store, and changing the store is a reviewed change of versions.def.
+ # It is the recipe's source (psrc_extra), fetched by getsrc and never during the build.
+-nss_version := 3.132
+-nss_node := 66b805f1dbb845491af1f877ec8c999e578f3d20
+-psrc_extra := $(SRC_DIR)/certdata-nss-$(nss_version).txt
++psrc_extra := $(SRC_DIR)/certdata-nss-$(NSS_CERTDATA_VERSION).txt
+ 
+ all: clean build pkgrm1
+ 
+@@ -22,7 +20,7 @@ build: setup pkgadd $(psrc_extra) build_$(PKG_EXT)
+ getsrc: $(psrc_extra)
+ $(psrc_extra):
+ 	$(MKDIR) $(@D) && \
+-	wget -O $@ https://hg.mozilla.org/projects/nss/raw-file/$(nss_node)/lib/ckfw/builtins/certdata.txt
++	wget -O $@ https://hg.mozilla.org/projects/nss/raw-file/$(NSS_CERTDATA_NODE)/lib/ckfw/builtins/certdata.txt
+ 
+ pkgadd:
+ 	$(PKG_EXTRACT) zimbra-openjdk
+diff --git a/versions.def b/versions.def
+index 9026b870..95c4b901 100644
+--- a/versions.def
++++ b/versions.def
+@@ -117,6 +117,13 @@ MAVEN_VERSION		:= 3.3.9
+ NGINX_VERSION		:= 1.24.0
+ NGINX_HTTP_KEEPALIVE	:= 19755fc0e22aa7d7ac2198f78b297951d31ea1dc
+ 
++# zcs-ng: Mozilla's root store of a released NSS (the changeset of the tag NSS_3_132_RTM), for every CA store
++# of the build (openjdk-cacerts, curl). Changing it is a reviewed change of these two lines.
++NSS_CERTDATA_VERSION	:= 3.132
++NSS_CERTDATA_NODE	:= 66b805f1dbb845491af1f877ec8c999e578f3d20
++# Date of that changeset (2026-10-21T18:20:38Z), in seconds: the date curl's CA bundle gives its data.
++NSS_CERTDATA_DATE	:= 1792606838
++
+ OPENSSL_VERSION		:= 3.5.1
+ 
+ OPENSSL_FIPS_VERSION    := 3.1.2
+-- 
+2.54.0 (Apple Git-157)
+

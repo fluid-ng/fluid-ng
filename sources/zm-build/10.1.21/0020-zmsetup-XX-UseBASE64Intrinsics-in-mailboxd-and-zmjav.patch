@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 18 Nov 2026 15:05:00 +0000
+Subject: [PATCH] zmsetup: -XX:-UseBASE64Intrinsics in mailboxd and zmjava
+ options
+
+CVE-2026-114938 is a memory corruption in HotSpot's accelerated Base64
+decoder, reached only on a processor with AVX-512 VBMI; the OpenJDK
+advisory of 2026-11-17 fixes it. Until the JDK we ship carries that fix,
+the intrinsic is turned off.
+
+addJDK17Options, which applyConfig runs on a new installation and on an
+upgrade alike, appends -XX:-UseBASE64Intrinsics to mailboxd_java_options
+and to zimbra_zmjava_options when it is not already a word of the value
+(addJavaOptionIfAbsent). Nothing else in the value changes: an existing
+installation keeps its own options and gains this one. A value that sets
+-XX:+UseBASE64Intrinsics gets the option after it, which wins, and the
+setup log says so.
+
+The defaults in LC.java carry the option too (zm-mailbox).
+---
+ rpmconf/Install/zmsetup.pl | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/rpmconf/Install/zmsetup.pl b/rpmconf/Install/zmsetup.pl
+index a1e9e660f..3917b8c62 100755
+--- a/rpmconf/Install/zmsetup.pl
++++ b/rpmconf/Install/zmsetup.pl
+@@ -7991,12 +7991,31 @@ sub addJDK17Options {
+ 		if ($java_options !~ /-Dcom.redhat.fips=false/) {
+ 			$new_java_options = $new_java_options." -Dcom.redhat.fips=false";
+ 		}
++		$new_java_options = addJavaOptionIfAbsent($new_java_options, "-XX:-UseBASE64Intrinsics");
+ 		$new_java_options =~ s/^\s+//;
+ 		my $rc = setLocalConfig("mailboxd_java_options", $new_java_options)if ($new_java_options ne $java_options);
+ 		progress(($rc == 0) ? "done.\n" : "failed.\n");
++		progress( "Setting zimbra_zmjava_options...");
++		my $zmjava_options=getLocalConfigRaw("zimbra_zmjava_options");
++		my $new_zmjava_options=addJavaOptionIfAbsent($zmjava_options, "-XX:-UseBASE64Intrinsics");
++		my $rc_zmjava = 0;
++		if ($new_zmjava_options ne $zmjava_options) {
++			$rc_zmjava = setLocalConfig("zimbra_zmjava_options", $new_zmjava_options);
++		}
++		progress(($rc_zmjava == 0) ? "done.\n" : "failed.\n");
+ 	}
+ }
+ 
++# CVE-2026-114938: HotSpot's Base64 intrinsic (its AVX-512 VBMI decoder) stays off until the JDK carries the fix.
++# The option is appended when it is not already a word of the value; nothing else in the value changes.
++sub addJavaOptionIfAbsent {
++	my ($options, $option) = @_;
++	return $options if (grep { $_ eq $option } split(/\s+/, $options));
++	detail("$option appended to Java options that set -XX:+UseBASE64Intrinsics: the last one wins")
++		if (grep { $_ eq "-XX:+UseBASE64Intrinsics" } split(/\s+/, $options));
++	return ($options =~ /^\s*$/) ? $option : "$options $option";
++}
++
+ sub activateLicense {
+ 	if (isNetwork() && isEnabled("zimbra-store")) {
+ 		if (! $newinstall ) {
+-- 
+2.43.0
+

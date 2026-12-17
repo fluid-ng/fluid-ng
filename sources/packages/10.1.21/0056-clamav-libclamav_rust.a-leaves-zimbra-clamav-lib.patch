@@ -1,0 +1,24 @@
+From 2f52d9b83bc1d08b9ce5b8fad45a3c51e9fb42f5 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 23:00:00 +0100
+Subject: [PATCH] clamav: libclamav_rust.a leaves zimbra-clamav-lib
+
+libclamav_rust.a is the static archive of ClamAV's Rust part: it is
+linked into libclamav.so during the build, and nothing reads it at
+run time. It came into the runtime package with the upgrade to
+1.4.3. No other recipe builds against ClamAV's files, from the
+chain's depot or elsewhere. The rpm side is left as it was.
+---
+ thirdparty/clamav/zimbra-clamav/debian/zimbra-clamav-lib.install | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/thirdparty/clamav/zimbra-clamav/debian/zimbra-clamav-lib.install b/thirdparty/clamav/zimbra-clamav/debian/zimbra-clamav-lib.install
+index f2d7e76..c5b058b 100644
+--- a/thirdparty/clamav/zimbra-clamav/debian/zimbra-clamav-lib.install
++++ b/thirdparty/clamav/zimbra-clamav/debian/zimbra-clamav-lib.install
+@@ -1,2 +1 @@
+ opt/zimbra/common/lib/*.so.*
+-opt/zimbra/common/lib/libclamav_rust.a
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 2 Dec 2026 10:40:00 +0000
+Subject: [PATCH 111/111] proxy-components: version 1.0.17, zimbra-nginx still
+ 1.30.7
+
+Zimbra's zimbra-proxy-components 1.0.17-1zimbra8.8b1 changes only its
+Depends, to its zimbra-nginx 1.24.0-1zimbra8.8b9: the package is a
+metapackage. zcs-ng's takes the version 1.0.17-1zimbra8.8b1, so that it
+is never below Zimbra's, and keeps requiring zimbra-nginx
+(>= 1.30.7-1zimbra8.8b8ZAPPEND), the release the proxy configuration of
+zcs-ng is written for: debian/control does not change. The rpm spec,
+which is not built here, stays as it is, as with 0067 and 0108.
+---
+ .../zimbra-proxy-components/debian/changelog              | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/zimbra/proxy-components/zimbra-proxy-components/debian/changelog b/zimbra/proxy-components/zimbra-proxy-components/debian/changelog
+index e373838..78a514e 100644
+--- a/zimbra/proxy-components/zimbra-proxy-components/debian/changelog
++++ b/zimbra/proxy-components/zimbra-proxy-components/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-proxy-components (1.0.17-1zimbra8.8b1ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: the version of Zimbra's 1.0.17, so that this package is never
++    below Zimbra's; zimbra-nginx stays required at 1.30.7, the release the
++    proxy configuration of zcs-ng is written for
++
++ -- zcs-ng <zcs-ng@localhost>  Wed, 02 Dec 2026 10:40:00 +0000
++
+ zimbra-proxy-components (1.0.16-1zimbra8.8b3ZAPPEND) unstable; urgency=high
+ 
+   * zcs-ng: zimbra-nginx is required at 1.30.7, the security release that
+-- 
+2.54.0 (Apple Git-157)
+

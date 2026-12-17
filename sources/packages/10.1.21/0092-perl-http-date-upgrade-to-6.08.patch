@@ -1,0 +1,130 @@
+From d0921489654a82af700d70b067f5b352a8f9006f Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-http-date: upgrade to 6.08
+
+Upgrade. HTTP-Date 6.08 (2026-07-09) is the first release past the
+advisory that CPANSA lists for 6.02, and the last one. HTTP-Date is
+now published by OALDERS.
+
+HTTP::Date loads Time::Zone (TimeDate) for the dates that carry a zone
+name, and 6.08 lists it among its run-time prerequisites; its tests
+use it too. The package depends on zimbra-perl-timedate, to build and
+at run time, and perl-timedate moves up in build-order, just before
+perl-http-date: it only needs zimbra-perl-base.
+---
+ build-order                                                 | 2 +-
+ perl-versions.def                                           | 2 +-
+ thirdparty/perl-http-date/Makefile                          | 4 ++--
+ .../perl-http-date/zimbra-perl-http-date/debian/changelog   | 6 ++++++
+ .../perl-http-date/zimbra-perl-http-date/debian/control     | 4 ++--
+ .../zimbra-perl-http-date/rpm/SPECS/http-date.spec          | 4 ++--
+ 6 files changed, 14 insertions(+), 8 deletions(-)
+
+diff --git a/build-order b/build-order
+index 472447b..ea299cc 100644
+--- a/build-order
++++ b/build-order
+@@ -95,6 +95,7 @@ thirdparty/perl-uri
+ thirdparty/perl-net-http
+ thirdparty/perl-lwp-mediatypes
+ thirdparty/perl-encode-locale
++thirdparty/perl-timedate
+ thirdparty/perl-http-date
+ thirdparty/perl-io-html
+ thirdparty/perl-compress-raw-bzip2
+@@ -109,7 +110,6 @@ thirdparty/perl-www-robotrules
+ thirdparty/perl-libwww
+ thirdparty/perl-lwp-protocol-https
+ thirdparty/perl-io-stringy
+-thirdparty/perl-timedate
+ thirdparty/perl-mailtools
+ thirdparty/perl-mime-types
+ thirdparty/perl-email-date-format
+diff --git a/perl-versions.def b/perl-versions.def
+index 28e3d62..a63832f 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -41,7 +41,7 @@ GEOGRAPHY_COUNTRIES		:= 2009041301
+ HTML_PARSER			:= 3.86
+ HTTP_COOKIES			:= 6.01
+ HTTP_DAEMON			:= 6.01
+-HTTP_DATE			:= 6.02
++HTTP_DATE			:= 6.08
+ HTTP_MESSAGE			:= 6.11
+ HTTP_NEGOTIATE			:= 6.01
+ INNOTOP				:= 1.9.1
+diff --git a/thirdparty/perl-http-date/Makefile b/thirdparty/perl-http-date/Makefile
+index 7bb86a1..3d742c2 100644
+--- a/thirdparty/perl-http-date/Makefile
++++ b/thirdparty/perl-http-date/Makefile
+@@ -8,7 +8,7 @@ pname_lc := http-date
+ 
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/G/GA/GAAS/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/O/OA/OALDERS/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+@@ -22,7 +22,7 @@ $(psrc_file):
+ 	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
+ 
+ pkgadd:
+-	$(PKG_EXTRACT) zimbra-perl-base
++	$(PKG_EXTRACT) zimbra-perl-base zimbra-perl-timedate
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+diff --git a/thirdparty/perl-http-date/zimbra-perl-http-date/debian/changelog b/thirdparty/perl-http-date/zimbra-perl-http-date/debian/changelog
+index 59b1935..1756289 100644
+--- a/thirdparty/perl-http-date/zimbra-perl-http-date/debian/changelog
++++ b/thirdparty/perl-http-date/zimbra-perl-http-date/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-http-date (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded HTTP-Date to 6.08
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-http-date (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+diff --git a/thirdparty/perl-http-date/zimbra-perl-http-date/debian/control b/thirdparty/perl-http-date/zimbra-perl-http-date/debian/control
+index 2572c67..1469bdd 100644
+--- a/thirdparty/perl-http-date/zimbra-perl-http-date/debian/control
++++ b/thirdparty/perl-http-date/zimbra-perl-http-date/debian/control
+@@ -2,13 +2,13 @@ Source: zimbra-perl-http-date
+ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-Build-Depends: debhelper (>= 9), zimbra-perl-base
++Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-perl-timedate
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/HTTP-Date
+ 
+ Package: zimbra-perl-http-date
+ Architecture: all
+-Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base
++Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base, zimbra-perl-timedate
+ Description: HTTP::Date - date conversion routines 
+  This module provides functions that deal the date formats used by the
+  HTTP protocol (and then some more). Only the first two functions,
+diff --git a/thirdparty/perl-http-date/zimbra-perl-http-date/rpm/SPECS/http-date.spec b/thirdparty/perl-http-date/zimbra-perl-http-date/rpm/SPECS/http-date.spec
+index ab327de..f3aae4e 100644
+--- a/thirdparty/perl-http-date/zimbra-perl-http-date/rpm/SPECS/http-date.spec
++++ b/thirdparty/perl-http-date/zimbra-perl-http-date/rpm/SPECS/http-date.spec
+@@ -6,8 +6,8 @@ License:            GPL+ or Artistic
+ Source:             %{name}-%{version}.tar.gz
+ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+-BuildRequires:      zimbra-perl-base
+-Requires:           zimbra-perl-base
++BuildRequires:      zimbra-perl-base, zimbra-perl-timedate
++Requires:           zimbra-perl-base, zimbra-perl-timedate
+ AutoReqProv:        no
+ URL:                https://metacpan.org/release/HTTP-Date
+ 
+-- 
+2.54.0 (Apple Git-157)
+

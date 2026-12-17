@@ -1,0 +1,729 @@
+{
+ "_": "Fichiers isolés que la fabrication prend hors des dépôts git et apt. sha256 vide : épinglé à la première passe (premier vu), puis vérifié à chaque passe. Les empreintes « premier vu » ne prouvent que la constance depuis ce jour-là. Une entrée « git » et « commit » au lieu d'« url » est l'archive tar, non compressée, de ce commit (avec « prefixe »), faite depuis notre miroir git.",
+ "fichiers": [
+  {
+   "chemin": "files.zimbra.com/repository/ant-1.7.0-ziputil-patched/ant-1.7.0-ziputil-patched-1.0.jar",
+   "url": "https://files.zimbra.com/repository/ant-1.7.0-ziputil-patched/ant-1.7.0-ziputil-patched-1.0.jar",
+   "sert": "zm-build, build.pl (TP_JARS)",
+   "sha256": "07d114ac0f952805b717bd7014d777f15a3d653e57e231c55f49ddb099b5e236",
+   "epingle": "premier vu le 2026-11-07"
+  },
+  {
+   "chemin": "files.zimbra.com/repository/ant-contrib/ant-contrib-1.0b1.jar",
+   "url": "https://files.zimbra.com/repository/ant-contrib/ant-contrib-1.0b1.jar",
+   "sert": "zm-build, build.pl (TP_JARS)",
+   "sha256": "7932aaf43207fdbea9807feed7d88b9f1c2eaf5026bb4bd5dc8affcbc1481db1",
+   "epingle": "premier vu le 2026-11-07"
+  },
+  {
+   "chemin": "files.zimbra.com/repository/jruby/jruby-complete-1.6.3.jar",
+   "url": "https://files.zimbra.com/repository/jruby/jruby-complete-1.6.3.jar",
+   "sert": "zm-build, build.pl (TP_JARS)",
+   "sha256": "bf8c12225a1a5aece79563bd91fb8dbb8011d1e39064580f9a2f8c9dd093e9bf",
+   "epingle": "premier vu le 2026-11-07"
+  },
+  {
+   "chemin": "files.zimbra.com/repository/applet/plugin.jar",
+   "url": "https://files.zimbra.com/repository/applet/plugin.jar",
+   "sert": "zm-build, build.pl (TP_JARS)",
+   "sha256": "a75540aa67fb70a1e4d00d928745a6e85e646ec2988df9f4cf53af1f6287ff65",
+   "epingle": "premier vu le 2026-11-07"
+  },
+  {
+   "chemin": "files.zimbra.com/repository/servlet-api/servlet-api-3.1.jar",
+   "url": "https://files.zimbra.com/repository/servlet-api/servlet-api-3.1.jar",
+   "sert": "zm-build, build.pl (TP_JARS)",
+   "sha256": "af456b2dd41c4e82cf54f3e743bc678973d9fe35bd4d3071fa05c7e5333b8482",
+   "epingle": "premier vu le 2026-11-07"
+  },
+  {
+   "chemin": "files.zimbra.com/repository/unbound-ldapsdk/unboundid-ldapsdk-2.3.5-se.jar",
+   "url": "https://files.zimbra.com/repository/unbound-ldapsdk/unboundid-ldapsdk-2.3.5-se.jar",
+   "sert": "zm-build, build.pl (TP_JARS)",
+   "sha256": "25cd1a1b002b2750341eaea0369207f1675f278815511f617fc372a9ca12ccff",
+   "epingle": "premier vu le 2026-11-07"
+  },
+  {
+   "chemin": "files.zimbra.com/downloads/openjdk/openjdk-17.0.19_linux-x64_bin.tar.gz",
+   "url": "https://files.zimbra.com/downloads/openjdk/openjdk-17.0.19_linux-x64_bin.tar.gz",
+   "sert": "packages, thirdparty/openjdk (JDK_VERSION 17.0.19) : build portable de Red Hat (IMPLEMENTOR_VERSION Red_Hat-17.0.19.0.10-1, SOURCE git:c7650fb5b119)",
+   "sha256": "1469025cc0d90e8a0e7826a68b6b794ac3009f61d20d5fdaf2196a96f34f0da5",
+   "epingle": "premier vu le 2026-11-07"
+  },
+  {
+   "chemin": "hg.mozilla.org/projects/nss/raw-file/66b805f1dbb845491af1f877ec8c999e578f3d20/certdata-nss-3.132.txt",
+   "url": "https://hg.mozilla.org/projects/nss/raw-file/66b805f1dbb845491af1f877ec8c999e578f3d20/lib/ckfw/builtins/certdata.txt",
+   "sert": "packages, thirdparty/openjdk-cacerts et thirdparty/curl : magasin des autorités racines de Mozilla (NSS 3.132), source déclarée par nos patchs 0005 et 0008",
+   "sha256": "3ec2b4d240dc12c747eaf450061db84af757c483bbda302f9e29ceb5d70be510",
+   "epingle": "2026-11-07 : changeset du tag NSS_3_132_RTM (21/10/2026 ; NSS 3.133 du 04/11 écarté par la règle des 8 jours, même fichier) ; même empreinte sur hg.mozilla.org et raw.githubusercontent.com/nss-dev/nss au tag NSS_3_132_RTM ; 1 356 175 octets, 169 certificats"
+  },
+  {
+   "chemin": "files.zimbra.com/downloads/clamav-database/1.4.3/bytecode.cvd",
+   "url": "https://files.zimbra.com/downloads/clamav-database/1.4.3/bytecode.cvd",
+   "sert": "packages, thirdparty/clamav-db : base initiale de ClamAV, source déclarée par notre patch 0008",
+   "sha256": "1d62afd05296ca1e8678a4aae7cb11f6eebcb90f02d8ca54da7a3b7095d4761f",
+   "epingle": "premier vu le 2026-11-07"
+  },
+  {
+   "chemin": "files.zimbra.com/downloads/clamav-database/1.4.3/daily.cvd",
+   "url": "https://files.zimbra.com/downloads/clamav-database/1.4.3/daily.cvd",
+   "sert": "packages, thirdparty/clamav-db : base initiale de ClamAV, source déclarée par notre patch 0008",
+   "sha256": "898c4a70c2e3aeaaf3827a84ee766887f08987140049e931357b235b76185bc7",
+   "epingle": "premier vu le 2026-11-07"
+  },
+  {
+   "chemin": "files.zimbra.com/downloads/clamav-database/1.4.3/main.cvd",
+   "url": "https://files.zimbra.com/downloads/clamav-database/1.4.3/main.cvd",
+   "sert": "packages, thirdparty/clamav-db : base initiale de ClamAV, source déclarée par notre patch 0008",
+   "sha256": "9520cc7827ddc5267684f2c5c7044cf2df1f62606ca81402cbeae12183763a90",
+   "epingle": "premier vu le 2026-11-07"
+  },
+  {
+   "chemin": "github.com/ONLYOFFICE/DocumentServer/v10.0.0/onlyoffice-documentserver_amd64.deb",
+   "url": "https://github.com/ONLYOFFICE/DocumentServer/releases/download/v10.0.0/onlyoffice-documentserver_amd64.deb",
+   "sert": "paquets/zimbra-onlyoffice (amont.json)",
+   "sha256": "c841776e56f4987d38516f5718d7b87b89263436178a03a4bee29fd748a11c20"
+  },
+  {
+   "chemin": "github.com/openssl/openssl/releases/openssl-3.1.2/openssl-3.1.2.tar.gz",
+   "url": "https://github.com/openssl/openssl/releases/download/openssl-3.1.2/openssl-3.1.2.tar.gz",
+   "sert": "packages, thirdparty/openssl : fournisseur FIPS (OPENSSL_FIPS_VERSION 3.1.2), source déclarée par notre patch 0001",
+   "sha256": "a0ce69b8b97ea6a35b96875235aa453b966ba3cba8af2de23657d8b6767d6539",
+   "epingle": "2026-11-07 : même empreinte sur www.openssl.org (.sha256 publié) et dans la publication GitHub ; .asc signé par EFC0A467D613CB83C7ED6D30D894E2CE8B3D79F5"
+  },
+  {
+   "chemin": "github.com/oetiker/rrdtool-1.x/releases/v1.11.0/rrdtool-1.11.0.tar.gz",
+   "url": "https://github.com/oetiker/rrdtool-1.x/releases/download/v1.11.0/rrdtool-1.11.0.tar.gz",
+   "sert": "packages, thirdparty/rrdtool (RRDTOOL_VERSION 1.11.0) : source principale, par notre patch 0049",
+   "sha256": "24c345b5c077c1b2b2fcbc1a364f1da051650fb6743ad5213096adc04c862ed4",
+   "epingle": "2026-11-08 : publiée le 2026-08-07 comme fichier attaché à la publication v1.11.0, sans signature ; 2 994 499 octets ; même empreinte que le digest de la publication (API de GitHub)"
+  },
+  {
+   "chemin": "github.com/elixir-lang/elixir/releases/v1.12.2/elixir-1.12.2-Precompiled.zip",
+   "url": "https://github.com/elixir-lang/elixir/releases/download/v1.12.2/Precompiled.zip",
+   "sert": "packages, thirdparty/rabbitmq-server : Elixir 1.12.2, seconde source déclarée par notre patch 0002",
+   "sha256": "9a55d77dea7e3c1b2749809a6e57399d9cd5eced01582f42b3d4d6063c67f7d4",
+   "epingle": "2026-11-07 : SHA-512 égale à celle de la recette Zimbra (38eb2281…), 6 054 165 octets"
+  },
+  {
+   "chemin": "nginx.org/download/nginx-1.30.6.tar.gz",
+   "url": "https://nginx.org/download/nginx-1.30.6.tar.gz",
+   "sert": "packages, thirdparty/nginx (NGINX_VERSION 1.30.6) : source principale, téléchargée en https par notre patch 0003, montée par notre patch 0066",
+   "sha256": "3cf46f5ed7504d460125866b7bea99fb357f31d887e2e63b35503310e9b8b6c8",
+   "epingle": "2026-11-10 : publiée le 2026-10-02 (Last-Modified de nginx.org ; le CHANGES de l'archive la date du 14 Oct 2026), 1331698 octets ; .asc de nginx.org valide (gpgv, « Good signature »), signature du 2026-10-02 par D6786CE303D9A9022998DC6CC8464D549AF75C0A (Sergey Kandaurov), clé prise sur nginx.org/en/pgp_keys.html, la même sur keyserver.ubuntu.com ; remplace la 1.24.0 (77a25416…, signée par 13C82A63B603576156E30A4EA0EA981B66B0D967)"
+  },
+  {
+   "chemin": "nginx.org/download/nginx-1.30.7.tar.gz",
+   "url": "https://nginx.org/download/nginx-1.30.7.tar.gz",
+   "sert": "packages, thirdparty/nginx (NGINX_VERSION 1.30.7) : source principale, téléchargée en https par notre patch 0003, montée par notre patch 0107 (avis nginx du 2026-11-18, neuf CVE dont CVE-2026-123007 et CVE-2026-123633)",
+   "sha256": "2565b5c837050e958f70fb0f73c48e2bca4542ad349fd356f46fb0c72610bc6e",
+   "epingle": "2026-11-18 : fichier du 2026-11-11 18:09:39 UTC (Last-Modified de nginx.org), CHANGES de l'archive daté du 18 Nov 2026 (l'annonce), 1333178 octets ; .asc de nginx.org valide (gpgv, « Good signature »), signature du 2026-11-11 par D6786CE303D9A9022998DC6CC8464D549AF75C0A (Sergey Kandaurov, la clé de la 1.30.6), clé prise sur nginx.org/en/pgp_keys.html, la même sur keyserver.ubuntu.com ; MOINS DE 8 JOURS : exception à la règle des huit jours décidée pour un correctif de sécurité critique (CVE-2026-123007, CVE-2026-123633)"
+  },
+  {
+   "chemin": "nginx.org/download/nginx-1.30.8.tar.gz",
+   "url": "https://nginx.org/download/nginx-1.30.8.tar.gz",
+   "sert": "packages, thirdparty/nginx (NGINX_VERSION 1.30.8) : source principale, téléchargée en https par notre patch 0003, montée par notre patch 0112 (avis nginx du 2026-11-23, CVE-2026-132779)",
+   "sha256": "f867314ada32e717b949930859656c48a72dc6657aec598db58af2f98a40e1c1",
+   "epingle": "2026-12-03 : fichier du 2026-11-19 17:12:58 UTC (Last-Modified de nginx.org), CHANGES de l'archive daté du 23 Nov 2026 (l'annonce), 1333387 octets ; .asc de nginx.org valide (gpgv, « Good signature »), signature du 2026-11-19 par D6786CE303D9A9022998DC6CC8464D549AF75C0A (Sergey Kandaurov, la clé des 1.30.6 et 1.30.7), clé prise sur nginx.org/keys/pluknet.key ; annonce du 2026-11-23 : la règle des huit jours est tenue"
+  },
+  {
+   "chemin": "nginx.org/download/nginx-1.30.9.tar.gz",
+   "url": "https://nginx.org/download/nginx-1.30.9.tar.gz",
+   "sert": "packages, thirdparty/nginx (NGINX_VERSION 1.30.9) : source principale, téléchargée en https par notre patch 0003, montée par notre patch 0126 (annonce nginx du 2026-12-09, six CVE : CVE-2026-137663, CVE-2026-141128, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135, CVE-2026-141138)",
+   "sha256": "ac9d2bdee6da1f98e12eedf25775048dab2ca2253a4979f54f0402eaaf414039",
+   "epingle": "2026-12-11 : fichier du 2026-12-09 13:26:45 UTC (Last-Modified de nginx.org), 1335461 octets, CHANGES de l'archive daté du 09 Dec 2026 ; .asc de nginx.org valide (gpgv, « Good signature »), signature du 2026-12-09 13:28:09 UTC par 43387825DDB1BB97EC36BA5D007C8D7C15D87369 (Roman Arutyunyan, r.arutyunyan@f5.com et arut@nginx.com), clé prise sur nginx.org/keys/arut.key, même empreinte sur keyserver.ubuntu.com et keys.openpgp.org ; ce n'est pas la clé des 1.30.6 à 1.30.8 (Sergey Kandaurov, D6786CE3…), mais elle a signé les 1.29.5, 1.29.7 et 1.26.0 ; acceptée le 2026-12-11 ; règle des huit jours levée par le mainteneur pour les CVE de ce type (décision du 2026-12-11)"
+  },
+  {
+   "chemin": "github.com/nviennot/nginx-tcp-keepalive/git-archive/nginx-tcp-keepalive-19755fc0e22aa7d7ac2198f78b297951d31ea1dc.tar",
+   "git": "https://github.com/nviennot/nginx-tcp-keepalive.git",
+   "commit": "19755fc0e22aa7d7ac2198f78b297951d31ea1dc",
+   "prefixe": "nviennot-nginx-tcp-keepalive/",
+   "sert": "packages, thirdparty/nginx (NGINX_HTTP_KEEPALIVE) : module TCP keepalive, seconde source déclarée par notre patch 0003",
+   "sha256": "1d8dbed8d64f0a5f9a59952f0698452c16a3d7c4fe5b10acf1301835abc6ea7d",
+   "epingle": "2026-11-07 : git archive --format=tar (non compressé) du commit, tête de master depuis 2012 ; même empreinte avec git 2.34.1 (jammy), 2.43.0 (noble) et 2.54.0 (le gzip de git, lui, peut changer) ; contenu identique au module du zimbra-nginx_1.24.0.orig.tar.gz de Zimbra. Le commit garantit le contenu : si l'empreinte change et pas le commit, c'est le format tar de git qui a bougé, pas la source"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/aspell-0.60.8.3.tar.gz",
+   "url": "https://ftp.gnu.org/gnu/aspell/aspell-0.60.8.3.tar.gz",
+   "sert": "packages, thirdparty/aspell (ASPELL_VERSION 0.60.8.3) : source principale, montée par notre patch 0057",
+   "sha256": "0534eae11132405120d11e46bf595bd5dd189bc124ba77a5dd6aae861b48a162",
+   "epingle": "2026-11-09 : publiée le 2026-10-28 ; signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; 3616417 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/af/aspell-af-0.50-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/af/aspell-af-0.50-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-af : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "9d6000aeca5911343278bd6ed9e21d42c8cb26247dafe94a76ff81d8ac98e602",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; 256111 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/am/aspell6-am-0.03-1.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/am/aspell6-am-0.03-1.tar.bz2",
+   "sert": "packages, thirdparty/aspell-am : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "bf27dd21f8871e2b3332c211b402cd46604d431a7773e599729c242cdfb9d487",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson (kevina@gnu.org, clé expirée depuis, signature de 2004) 22A48912622D7BF4C6D15E5B19EA26E56FAB4DD4 ; 40493 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/ar/aspell6-ar-1.2-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/ar/aspell6-ar-1.2-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-ar : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "041ea24a82cdd6957040e2fb84262583bf46b3a8301283a75d257a7417207cab",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; même SHA-256 que zimbra-aspell-ar_1.2.0.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 1541037 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/ca/aspell6-ca-2.1.5-1.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/ca/aspell6-ca-2.1.5-1.tar.bz2",
+   "sert": "packages, thirdparty/aspell-ca : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "ebdae47edf87357a4df137dd754737e6417452540cb1ed34b545ccfd66f165b9",
+   "epingle": "2026-11-07 : pas de signature GNU vérifiable (clé 71C636695B147849 absente de gnu-keyring.gpg) ; même SHA-256 que zimbra-aspell-ca_2.1.5.1.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 227561 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/da/aspell5-da-1.4.42-1.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/da/aspell5-da-1.4.42-1.tar.bz2",
+   "sert": "packages, thirdparty/aspell-da : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "f74a079617979c1623e8e7313e4ecd3bc260db92ce55b1f2a3a5e7077dacd3c1",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Patrick Scannell CBF5BA7EFDCB01D7C6AD6272E40807F046398FEA ; même SHA-256 que zimbra-aspell-da_1.4.42.1.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 317688 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/de/aspell6-de-20030222-1.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/de/aspell6-de-20030222-1.tar.bz2",
+   "sert": "packages, thirdparty/aspell-de : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "ba6c94e11bc2e0e6e43ce0f7822c5bba5ca5ac77129ef90c190b33632416e906",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; même SHA-256 que zimbra-aspell-de_20030222.1.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 274407 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/en/aspell6-en-7.1-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/en/aspell6-en-7.1-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-en : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "ff9df3c2e8c5bb19c6a66078b36a0ef4c4dfb0fcb969e29f7b5345e26d748d0a",
+   "epingle": "2026-11-07 : pas de signature GNU vérifiable (clé 71C636695B147849 absente de gnu-keyring.gpg) ; même SHA-256 que zimbra-aspell-en_7.1.0.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 175360 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/es/aspell6-es-1.11-2.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/es/aspell6-es-1.11-2.tar.bz2",
+   "sert": "packages, thirdparty/aspell-es : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "ad367fa1e7069c72eb7ae37e4d39c30a44d32a6aa73cedccbd0d06a69018afcc",
+   "epingle": "2026-11-07 : pas de signature GNU vérifiable (clé 71C636695B147849 absente de gnu-keyring.gpg) ; même SHA-256 que zimbra-aspell-es_1.11.2.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 154787 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/fr/aspell-fr-0.50-3.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/fr/aspell-fr-0.50-3.tar.bz2",
+   "sert": "packages, thirdparty/aspell-fr : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "f9421047519d2af9a7a466e4336f6e6ea55206b356cd33c8bd18cb626bf2ce91",
+   "epingle": "2026-11-07 : pas de signature GNU vérifiable (pas de .sig) ; même SHA-256 que zimbra-aspell-fr_0.50.3.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 283086 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/hi/aspell6-hi-0.02-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/hi/aspell6-hi-0.02-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-hi : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "da0778c46716f4209da25195294139c2f5e6031253381afa4f81908fc9193a37",
+   "epingle": "2026-11-07 : pas de signature GNU vérifiable (clé 71C636695B147849 absente de gnu-keyring.gpg) ; même SHA-256 que zimbra-aspell-hi_0.02.0.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 174790 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/hu/aspell6-hu-0.99.4.2-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/hu/aspell6-hu-0.99.4.2-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-hu : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "3335a7b45cf9774bccf03740fbddeb7ec4752dd87178fa93f92d4c71e3f236b5",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; même SHA-256 que zimbra-aspell-hu_0.99.4.2.0.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 375949 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/it/aspell6-it-2.2_20050523-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/it/aspell6-it-2.2_20050523-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-it : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "3b19dc709924783c8d87111aa9653dc6c000e845183778abee750215d83aaebd",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; même SHA-256 que zimbra-aspell-it_2.2.20050523.0.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 216189 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/mg/aspell5-mg-0.03-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/mg/aspell5-mg-0.03-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-mg : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "5182f832e1630ceef5711a83b530fb583ffe04f28cc042d195b5c6b2d25cb041",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Patrick Scannell CBF5BA7EFDCB01D7C6AD6272E40807F046398FEA ; 45331 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/nl/aspell-nl-0.50-2.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/nl/aspell-nl-0.50-2.tar.bz2",
+   "sert": "packages, thirdparty/aspell-nl : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "440e0b7df8c5903d728221fe4ba88a74658ce14c8bb04b290c41402dfd41cb39",
+   "epingle": "2026-11-07 : pas de signature GNU vérifiable (pas de .sig) ; même SHA-256 que zimbra-aspell-nl_0.50.2.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 428365 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/ny/aspell5-ny-0.01-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/ny/aspell5-ny-0.01-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-ny : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "176f970f6ba3bb448c7e946fa8d209eb4da7138ac6899af7731a98c7b6484b3e",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Patrick Scannell CBF5BA7EFDCB01D7C6AD6272E40807F046398FEA ; 22952 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/pl/aspell6-pl-6.0_20061121-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/pl/aspell6-pl-6.0_20061121-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-pl : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "017741fcb70a885d718c534160c9de06b03cc72f352879bd106be165e024574d",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; même SHA-256 que zimbra-aspell-pl_6.0.20061121.0.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 512251 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/pt_BR/aspell6-pt_BR-20090702-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/pt_BR/aspell6-pt_BR-20090702-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-pt-br : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "77fc554aa9bbd5f4a87b58edf0d128838e92e4db6299904bb9360bf753a709f8",
+   "epingle": "2026-11-07 : pas de signature GNU vérifiable (clé 71C636695B147849 absente de gnu-keyring.gpg) ; même SHA-256 que zimbra-aspell-pt-br_20090702.0.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 865676 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/ru/aspell6-ru-0.99f7-1.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/ru/aspell6-ru-0.99f7-1.tar.bz2",
+   "sert": "packages, thirdparty/aspell-ru : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "5c29b6ccce57bc3f7c4fb0510d330446b9c769e59c92bdfede27333808b6e646",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; même SHA-256 que zimbra-aspell-ru_0.99f7.1.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 427312 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/rw/aspell-rw-0.50-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/rw/aspell-rw-0.50-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-rw : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "3406102e0e33344b6eae73dbfaf86d8e411b7c97775827a6db79c943ce43f081",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Patrick Scannell CBF5BA7EFDCB01D7C6AD6272E40807F046398FEA ; 21821 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/sv/aspell-sv-0.51-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/sv/aspell-sv-0.51-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-sv : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "9b70573c9c8cf76f5cdb6abcdfb834a754bbaa1efd7d6f57f47b8a91a19c5c0a",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; même SHA-256 que zimbra-aspell-sv_0.51.0.orig.tar.bz2 de l'index source signé de Zimbra (1010, jammy et noble) ; 93942 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/sw/aspell-sw-0.50-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/sw/aspell-sw-0.50-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-sw : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "7ed51f107dc57a7b3555f20d1cee2903275d63e022b055ea6b6409d9e081f297",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; 102172 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/tn/aspell5-tn-1.0.1-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/tn/aspell5-tn-1.0.1-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-tn : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "41a0c20e1d2acaa28a647d74b40778e491815566019f79e7049621f40d3bbd60",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Patrick Scannell CBF5BA7EFDCB01D7C6AD6272E40807F046398FEA ; 22127 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/dict/zu/aspell-zu-0.50-0.tar.bz2",
+   "url": "https://ftp.gnu.org/gnu/aspell/dict/zu/aspell-zu-0.50-0.tar.bz2",
+   "sert": "packages, thirdparty/aspell-zu : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "3fa255cd0b20e6229a53df972fd3c5ed8481db11cfd0347dd3da629bbb7a6796",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; 168226 octets"
+  },
+  {
+   "chemin": "ftp.gnu.org/gnu/aspell/aspell-0.60.8.tar.gz",
+   "url": "https://ftp.gnu.org/gnu/aspell/aspell-0.60.8.tar.gz",
+   "sert": "packages, thirdparty/aspell : source principale (la recette la prend en ftp:// sur ftp.gnu.org)",
+   "sha256": "f9b77e515334a751b2e60daab5db23499e26c9209f5e7b7443b05235ad0226f2",
+   "epingle": "2026-11-07 : signature .sig valide (gnu-keyring.gpg de ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7 ; même SHA-256 que zimbra-aspell_0.60.8.orig.tar.gz de l'index source signé de Zimbra (1010, jammy et noble) ; 3486448 octets"
+  },
+  {
+   "chemin": "github.com/openssl/openssl/releases/openssl-3.5.9/openssl-3.5.9.tar.gz",
+   "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
+   "sert": "packages, thirdparty/openssl : source principale (OPENSSL_VERSION 3.5.9), montée par notre patch 0010",
+   "sha256": "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a",
+   "epingle": "2026-11-08 : publiée le 2026-09-29 ; .asc valide, sous-clé C46ED3F2CBEFDA1FDAADA44264ED7B1DCCE71CB2 du certificat OpenSSL B146647E45A7B33947AB226B2A2C87D161692D40 (empreinte publiée sur openssl-library.org/source, clé de son pubkeys.asc, la même sur keys.openpgp.org) ; même SHA-256 dans le .sha256 de la publication et dans l'empreinte de l'asset GitHub ; 53279637 octets"
+  },
+  {
+   "chemin": "www.clamav.net/downloads/production/clamav-1.4.6.tar.gz",
+   "url": "http://www.clamav.net/downloads/production/clamav-1.4.6.tar.gz",
+   "sert": "packages, thirdparty/clamav : source principale (CLAMAV_VERSION 1.4.6), montée par notre patch 0011",
+   "sha256": "06dbc7adf96e2f6a27c548a841ce83c95360d1e121b106a6f7cf56f282a3c61b",
+   "epingle": "2026-11-08 : publiée le 2026-08-07 ; .sig (publication GitHub) valide, clé Talos 5BADCA2665EF59DCF8A23D8B707F0DB480836771 (la même sur keys.openpgp.org et keyserver.ubuntu.com, et qui signe aussi la 1.4.3) ; même SHA-256 sur GitHub et sur clamav.net (servi depuis clamav-site.s3.amazonaws.com) ; 45990124 octets"
+  },
+  {
+   "chemin": "www.unbound.net/downloads/unbound-1.26.2.tar.gz",
+   "url": "https://www.unbound.net/downloads/unbound-1.26.2.tar.gz",
+   "sert": "packages, thirdparty/unbound : source principale (UNBOUND_VERSION 1.26.2), montée par notre patch 0012",
+   "sha256": "d8ee7aa6bbb3ff1be7d9e57637d0d0ec2f18273a8efff1a0afe2c665858b96f7",
+   "epingle": "2026-11-08 : publiée le 2026-10-21 (redirigée vers nlnetlabs.nl/downloads/unbound/) ; .asc valide, NLnet Labs releases signing key G2 231018690C4D903EF419146AA144323DEAACDF45 (nlnetlabs.nl/downloads/keys/releases-g2.asc, la même sur keyserver.ubuntu.com) ; même SHA-256 que le .sha256 publié ; 6949796 octets"
+  },
+  {
+   "chemin": "github.com/libevent/libevent/releases/release-2.1.13-stable/libevent-2.1.13-stable.tar.gz",
+   "url": "https://github.com/libevent/libevent/releases/download/release-2.1.13-stable/libevent-2.1.13-stable.tar.gz",
+   "sert": "packages, thirdparty/libevent : source principale (LIBEVENT_VERSION 2.1.13), montée par notre patch 0013",
+   "sha256": "f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c",
+   "epingle": "2026-11-08 : publiée le 2026-07-01 ; .asc valide, sous-clé 7A02B3521DC75C542BA015456AFEE6D49E92B601 de Nick Mathewson 2133BC600AB133E1D826D173FE43009C4607B1FB (empreinte publiée par le projet Tor : support.torproject.org, README de tor) ; même SHA-256 que l'empreinte de l'asset GitHub ; 1126525 octets"
+  },
+  {
+   "chemin": "www.memcached.org/files/memcached-1.6.45.tar.gz",
+   "url": "http://www.memcached.org/files/memcached-1.6.45.tar.gz",
+   "sert": "packages, thirdparty/memcached : source principale (MEMCACHED_VERSION 1.6.45), montée par notre patch 0014",
+   "sha256": "d362c64e6d8d5287153501eabf7c85b4a761432fbf53f5d7b085d0bb1653c1dd",
+   "epingle": "2026-11-08 : publiée le 2026-07-09 ; pas de signature amont ; SHA-512 égal à celui du dist-git de Fedora (src.fedoraproject.org/rpms/memcached, sources, Source0 pris sur memcached.org) ; 1272659 octets"
+  },
+  {
+   "chemin": "download.sourceforge.net/libpng/libpng-1.6.59.tar.gz",
+   "url": "http://download.sourceforge.net/libpng/libpng-1.6.59.tar.gz",
+   "sert": "packages, thirdparty/libpng : source principale (PNG_VERSION 1.6.59), montée par notre patch 0015",
+   "sha256": "86a3e4b501f7f50e392c4e456ea158893e9a595b1c63eb88c7bb9f6cf8772dad",
+   "epingle": "2026-11-08 : publiée le 2026-09-28 ; pas de .asc ; SHA-1 égal à celui que liste SourceForge ; fichiers identiques à ceux du tag v1.6.59 de github.com/pnggroup/libpng, tag signé par Cosmin Truta 1FED507E3236B4A6E53E922BB292C64843FF5BCF (clé de son compte GitHub) ; 1589315 octets"
+  },
+  {
+   "chemin": "github.com/zeromq/zeromq4-1/releases/v4.1.7/zeromq-4.1.7.tar.gz",
+   "url": "https://github.com/zeromq/zeromq4-1/releases/download/v4.1.7/zeromq-4.1.7.tar.gz",
+   "sert": "packages, thirdparty/zeromq : source principale (ZMQ_VERSION 4.1.7), montée par notre patch 0016",
+   "sha256": "31c383cfcd3be1dc8a66e448c403029e793687e70473b89c4cc0bd626e7da299",
+   "epingle": "2026-11-08 : publiée le 2019-07-08 ; SHA-1 égal au SHA1SUMS de la publication ; fichiers communs identiques au tag v4.1.7, tag signé par la sous-clé EA0D112C019884BF72A7D1BC4B29668050785162 de Luca Boccassi A9EA9081724FFAE0484C35A1A81CEA22BC8C7E2E (keyserver.ubuntu.com et compte GitHub ; sous-clé révoquée en 2022 comme remplacée) ; 1476396 octets"
+  },
+  {
+   "chemin": "corretto.aws/downloads/resources/17.0.21.0.11/amazon-corretto-17.0.21.0.11-linux-x64.tar.gz",
+   "url": "https://corretto.aws/downloads/resources/17.0.21.0.11/amazon-corretto-17.0.21.0.11-linux-x64.tar.gz",
+   "sert": "packages, thirdparty/openjdk (JDK_VERSION 17.0.21.0.11) : build portable d'Amazon Corretto, OpenJDK 17.0.21+9 avec JDK-8395142 et JDK-8395690, montée par notre patch 0017",
+   "sha256": "8f9a2ddb131ec5317419f2b0769240fe22ce27f8a0ae43f5346d53e1c8aec6a0",
+   "epingle": "2026-11-08 : release GitHub corretto/corretto-17 du 2026-10-27, fichier du 2026-10-30 sur corretto.aws ; signature bonne du 2026-10-25 par la clé Corretto 6DC3636DAE534049C8B94623A122542AB04F24E3 (apt.corretto.aws/corretto.key, citée par corretto/corretto-docker) ; SHA-256 et MD5 égaux à ceux de la release ; 194714953 octets"
+  },
+  {
+   "chemin": "corretto.aws/downloads/resources/17.0.21.1.2/amazon-corretto-17.0.21.1.2-linux-x64.tar.gz",
+   "url": "https://corretto.aws/downloads/resources/17.0.21.1.2/amazon-corretto-17.0.21.1.2-linux-x64.tar.gz",
+   "sert": "packages, thirdparty/openjdk (JDK_VERSION 17.0.21.1.2) : build portable d'Amazon Corretto, OpenJDK 17.0.21.1+2 (avis OpenJDK du 2026-11-17, dont CVE-2026-114938), montée par notre patch 0106",
+   "sha256": "d8a350b5988f58e6186ddc1db584af170e9d56862816d4a578e9570d85307e2c",
+   "epingle": "2026-11-18 : release GitHub corretto/corretto-17 du 2026-11-17 (commit 6b5ef0a7) ; signature bonne du 2026-11-16 par la clé Corretto 6DC3636DAE534049C8B94623A122542AB04F24E3 (apt.corretto.aws/corretto.key, la même que pour 17.0.21.0.11) ; SHA-256 et MD5 égaux à ceux de la release ; 194740423 octets ; MOINS DE 8 JOURS : exception à la règle des huit jours décidée pour un correctif de sécurité critique (CVE-2026-114938)"
+  },
+  {
+   "chemin": "repo1.maven.org/maven2/org/eclipse/jetty/jetty-distribution/9.4.58.v20250814/jetty-distribution-9.4.58.v20250814.tar.gz",
+   "url": "https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-distribution/9.4.58.v20250814/jetty-distribution-9.4.58.v20250814.tar.gz",
+   "sert": "packages, thirdparty/jetty-distribution : source principale (JETTY_DISTRIBUTION_VERSION 9.4.58.v20250814), montée par notre patch 0018",
+   "sha256": "84eee992b75b72cf2e49c7d34445f49c18602904e10b42a72aedbebe410074e1",
+   "epingle": "2026-11-08 : publiée le 2025-08-14 ; signature bonne d'Olivier Lamy F254B35617DC255D9344BCFA873A8E86B4372146 (KEYS.txt de github.com/jetty/jetty.project, branches 9.4, 12.0 et 12.1 ; même clé sur keyserver.ubuntu.com ; DSA-1024, SHA-1) ; SHA-1 égal au .sha1 de Maven Central ; 19533375 octets"
+  },
+  {
+   "chemin": "sourceforge.net/projects/net-snmp/files/net-snmp/5.9.5.2/net-snmp-5.9.5.2.tar.gz",
+   "url": "https://sourceforge.net/projects/net-snmp/files/net-snmp/5.9.5.2/net-snmp-5.9.5.2.tar.gz",
+   "sert": "packages, thirdparty/net-snmp : source principale (SNMP_VERSION 5.9.5.2), montée par notre patch 0019",
+   "sha256": "16707719f833184a4b72835dac359ae188123b06b5e42817c00790d7dc1384bf",
+   "epingle": "2026-11-08 : publiée le 2025-12-23 ; signature bonne de la clé Net-SNMP Administrators 6E6718AEF1EB5C65C32D1B2A356BC0B552D53CAB (net-snmp-admin.asc de www.net-snmp.org, même clé sur keyserver.ubuntu.com, signe aussi le tag v5.9.5.2) ; MD5 égal à celui de SourceForge ; 6826866 octets"
+  },
+  {
+   "chemin": "github.com/curl/curl/releases/curl-8_23_0/curl-8.23.0.tar.gz",
+   "url": "https://github.com/curl/curl/releases/download/curl-8_23_0/curl-8.23.0.tar.gz",
+   "sert": "packages, thirdparty/curl : source principale (CURL_VERSION 8.23.0), montée par notre patch 0020",
+   "sha256": "e3de77cfa6367083c776a26647fc9f633b538c06c3baa73d931a252ac8f72b49",
+   "epingle": "2026-11-08 : publiée le 2026-10-14 ; signature bonne de Daniel Stenberg 27EDEAF22F3ABCEB50DB9A125CC908FDB71E12C2 (daniel.haxx.se/mykey.asc, compte GitHub, docs/VERIFY.md, keyserver.ubuntu.com) ; tag curl-8_23_0 signé de la même clé ; 4465093 octets"
+  },
+  {
+   "chemin": "download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz",
+   "url": "https://download.gnome.org/sources/libxml2/2.15/libxml2-2.15.4.tar.xz",
+   "sert": "packages, thirdparty/libxml2 : source principale (XML_VERSION 2.15.4), montée par notre patch 0021",
+   "sha256": "98087fd181d9070724f3fbc65c7377db03038eb92bd882374daff44940138821",
+   "epingle": "2026-11-08 : publiée le 2026-09-01 (fichier du 2026-09-04) ; GNOME ne signe pas ; SHA-256 égal au .sha256sum de download.gnome.org ; fichiers communs identiques au tag v2.15.4 de gitlab.gnome.org/GNOME/libxml2, signé par Daniel Garcia Moreno BB3FD16B22C34193BCFC66EA60B33F85ECD8D532 (clé de ses comptes GNOME GitLab et GitHub, keyserver.ubuntu.com) ; 3177444 octets"
+  },
+  {
+   "chemin": "www.php.net/distributions/php-8.3.36.tar.bz2",
+   "url": "https://www.php.net/distributions/php-8.3.36.tar.bz2",
+   "sert": "packages, thirdparty/php : source principale (PHP_VERSION 8.3.36), montée par notre patch 0022",
+   "sha256": "46f4b45e3688ed2b1819015a7b532c15b51cc055bdd3b13fd00ddfeebeedcd5f",
+   "epingle": "2026-11-08 : publiée le 2026-10-21 ; signature bonne du 2026-10-19 par la sous-clé 4B1FC0D9DF92321CED9F615DBEC555E22A143553 d'Eric Mann AFD8691FDAEDF03BDF6E460563F15A9B715376CA (php.net/gpg-keys.php pour PHP 8.3, include/gpg-keys.inc de php/web-php, keyserver.ubuntu.com) ; 16115790 octets"
+  },
+  {
+   "chemin": "ftp.porcupine.org/mirrors/postfix-release/official/postfix-3.10.14.tar.gz",
+   "url": "http://ftp.porcupine.org/mirrors/postfix-release/official/postfix-3.10.14.tar.gz",
+   "sert": "packages, thirdparty/postfix : source principale (POSTFIX_VERSION 3.10.14), montée par notre patch 0023",
+   "sha256": "e378bef3212e0891d896867fc592b5991574bb46e3bfa4f768ab271a9f59695d",
+   "epingle": "2026-11-08 : publiée le 2026-09-07 ; prise sur ftp.porcupine.org (HTTP), identique sur ftp.netclusive.de ; signature .gpg2 bonne de Wietse Venema 622C7C012254C186677469C50C0B590E80CA15A7 (wietse.pgp de ftp.porcupine.org, keyserver.ubuntu.com, paquets Gentoo et Arch) ; 5052936 octets"
+  },
+  {
+   "chemin": "www.openldap.org/software/download/OpenLDAP/openldap-release/openldap-2.5.20.tgz",
+   "url": "https://www.openldap.org/software/download/OpenLDAP/openldap-release/openldap-2.5.20.tgz",
+   "sert": "packages, thirdparty/openldap : source principale (LDAP_VERSION 2.5.20), montée par notre patch 0024",
+   "sha256": "19a97f5fb459c8f7700566b195371f39acbf226f97e10181b734559f8c61081c",
+   "epingle": "2026-11-08 : publiée le 2025-05-22 ; signature bonne de la clé du projet OpenLDAP 3CE269B5398BC8B785645E987F67D5FD1CE1CBCE (gpg-pubkey.txt d'openldap.org, keyserver.ubuntu.com) ; 6462390 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/D/DS/DSKOLL/MIME-tools-5.522.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/D/DS/DSKOLL/MIME-tools-5.522.tar.gz",
+   "sert": "packages, thirdparty/perl-mime-tools : source principale (MIME_TOOLS 5.522, perl-versions.def), montée par notre patch 0032",
+   "sha256": "cd07b53d481d198696c02c62f034bc10468eab157440515de0025e80b0f4933f",
+   "epingle": "2026-11-08 : publiée le 2026-10-27 ; sha256 égal à celui du CHECKSUMS de DSKOLL sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E ; même empreinte sur keyserver.ubuntu.com et keys.openpgp.org), et au checksum_sha256 de MetaCPAN ; 441525 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/H/HM/HMBRAND/DBI-1.656.tgz",
+   "url": "https://cpan.metacpan.org/authors/id/H/HM/HMBRAND/DBI-1.656.tgz",
+   "sert": "packages, thirdparty/perl-dbi : source principale (DBI 1.656, perl-versions.def), montée par notre patch 0050",
+   "sha256": "ab5f2b9aef00951ed4598723d6131a00b03e68193478dd5e5f211015520a6ef0",
+   "epingle": "2026-11-08 : publiée le 2026-10-18 ; sha256 égal à celui du CHECKSUMS de HMBRAND sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 742805 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/O/OA/OALDERS/HTML-Parser-3.86.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/O/OA/OALDERS/HTML-Parser-3.86.tar.gz",
+   "sert": "packages, thirdparty/perl-html-parser : source principale (HTML_PARSER 3.86, perl-versions.def), montée par notre patch 0051",
+   "sha256": "5305e1d5faa70ee0aa282d85a5c9aa93911e8c7afa590ad1ced5703a544e20f6",
+   "epingle": "2026-11-08 : publiée le 2026-09-19 ; sha256 égal à celui du CHECKSUMS de OALDERS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 152999 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/N/NL/NLNETLABS/Net-DNS-1.57.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/N/NL/NLNETLABS/Net-DNS-1.57.tar.gz",
+   "sert": "packages, thirdparty/perl-net-dns : source principale (NET_DNS 1.57, perl-versions.def), montée par notre patch 0052",
+   "sha256": "7c98de329cb5d6a99abbb03aaad2866cb041092ed9936a7246908e170005b058",
+   "epingle": "2026-11-08 : publiée le 2026-09-01 ; sha256 égal à celui du CHECKSUMS de NLNETLABS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 267831 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/L/LE/LEONT/Crypt-SysRandom-0.007.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/L/LE/LEONT/Crypt-SysRandom-0.007.tar.gz",
+   "sert": "packages, thirdparty/perl-crypt-sysrandom : source principale (CRYPT_SYSRANDOM 0.007, perl-versions.def), recette ajoutée par notre patch 0053 ; la 0.008 a moins de huit jours (2026-11-06)",
+   "sha256": "a5d49e98fca3c5266c79ae989a85eca22934b058803ee4b3e6eb08efca4eef46",
+   "epingle": "2026-11-09 : publiée le 2025-02-05 ; sha256 égal à celui du CHECKSUMS de LEONT sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 12202 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/R/RR/RRWO/Crypt-SaltedHash-0.12.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/R/RR/RRWO/Crypt-SaltedHash-0.12.tar.gz",
+   "sert": "packages, thirdparty/perl-crypt-saltedhash : source principale (CRYPT_SALTEDHASH 0.12, perl-versions.def), montée par notre patch 0054",
+   "sha256": "bda104ff53834fa048fabd652e12e823d551431e584d2ee3919637ec36df467a",
+   "epingle": "2026-11-09 : publiée le 2026-05-23 ; sha256 égal à celui du CHECKSUMS de RRWO sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 20246 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/L/LW/LWP/Mozilla-CA-20261020.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/L/LW/LWP/Mozilla-CA-20261020.tar.gz",
+   "sert": "packages, thirdparty/perl-mozilla-ca : source principale (MOZILLA_CA 20261020, perl-versions.def), montée par notre patch 0055 ; la 20261105 a moins de huit jours",
+   "sha256": "1aeed97a463389e582e085e82de03ae0bffae74d46cf8ee4c511341e5508c21d",
+   "epingle": "2026-11-09 : publiée le 2026-10-20 ; sha256 égal à celui du CHECKSUMS de LWP sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 130089 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/M/MA/MARSCHAP/perl-ldap-0.65.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/M/MA/MARSCHAP/perl-ldap-0.65.tar.gz",
+   "sert": "packages, thirdparty/perl-net-ldap : source principale (NET_LDAP 0.65, perl-versions.def), absente des sources du dépôt 1010 de Zimbra",
+   "sha256": "5f57dd261dc16ebf942a272ddafe69526598df71151a51916edc37a4f2f23834",
+   "epingle": "2026-11-08 : publiée le 2015-04-06 ; sha256 égal à celui du CHECKSUMS de MARSCHAP sur CPAN, signé le 2021-11-21 par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 33EAEF6DBA3865943BEE9D5BB6A1739063760CCA, valable à cette date, expirée depuis 2022-07-01 ; même clé principale et même sous-clé sur keyserver.ubuntu.com et keys.openpgp.org), et au checksum_sha256 de MetaCPAN ; 311145 octets"
+  },
+  {
+   "chemin": "repo.zimbra.com/apt/1010/pool/zimbra/z/zimbra-cluebringer/zimbra-cluebringer_2.1.0.0.cf484f1b93cf9965886cc89d33bdeee9c26426cb-1zimbra8.7b2.22.04.tar.xz",
+   "url": "https://repo.zimbra.com/apt/1010/pool/zimbra/z/zimbra-cluebringer/zimbra-cluebringer_2.1.0.0.cf484f1b93cf9965886cc89d33bdeee9c26426cb-1zimbra8.7b2.22.04.tar.xz",
+   "sert": "packages, thirdparty/cluebringer (CLUEBRINGER_GIT) : source principale, le paquet source natif de Zimbra (sans .orig), déclarée par notre patch 0042",
+   "sha256": "bfdb55ad00ab9400495f5b86cbd494fffb0eeac5912c9b775d4cf60180c77d20",
+   "epingle": "2026-11-08 : sha256 et taille égaux à ceux du Sources de jammy du dépôt 1010 de Zimbra (composant zimbra), sous un InRelease signé par la clé du dépôt (254F9170B966D193D6BAD300D5CEF8BF9BE6ED79, outils/miroir/zimbra-apt.asc). L'amont est archivé, et l'adresse que clonait la recette ne sert plus le projet. Arbre : les 163 fichiers de policyd au commit cf484f1b (2015-08-10) et les cinq fichiers d'awitpt de la tête de sa branche v0.0.x (b725a9da, 2017-03-28), blob pour blob et mode pour mode, comparés aux arbres git de leurs miroirs GitHub ; n'y manque que .gitmodules, que dpkg-source écarte ; debian/ et rpm/ sont ceux de la recette après substitution, que la construction remplace. Le fichier 24.04 du même index (63fd24b9…, 98472 octets) n'en diffère que par debian/changelog ; 98480 octets"
+  },
+  {
+   "chemin": "archive.apache.org/dist/spamassassin/source/Mail-SpamAssassin-rules-4.0.1.r1916528.tgz",
+   "url": "https://archive.apache.org/dist/spamassassin/source/Mail-SpamAssassin-rules-4.0.1.r1916528.tgz",
+   "sert": "packages, thirdparty/spamassassin-rules : les règles publiées avec SpamAssassin 4.0.1 (MAIL_SPAMASSASSIN), source déclarée par notre patch 0045",
+   "sha256": "381eadfc7e513e5f735389b78173de5af471f3d06fe6ab8f129634a6644b4bf4",
+   "epingle": "2026-11-08 : publiée le 2024-03-29 avec SpamAssassin 4.0.1 ; .asc valide, signé le 2024-03-26 par la sous-clé 0C2B1D7175B852C64B3CDC716C55397824F434CE de la clé « updates.spamassassin.org Signing Key » 5E541DC959CB8BAC7C78DFDC4056A61A5244EC45 (KEYS de downloads.apache.org/spamassassin), les deux empreintes qu'accepte le sa-update de la 4.0.1 (sa-update.raw) ; sha256 et sha512 égaux aux .sha256 et .sha512 publiés ; 362781 octets ; mêmes fichiers, à deux près, que la révision du canal de mise à jour (1939780, 2026-11-07 : 25_arc.cf et 25_url_redirectors.cf en plus)"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/P/PM/PMQS/Compress-Raw-Zlib-2.225.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/P/PM/PMQS/Compress-Raw-Zlib-2.225.tar.gz",
+   "sert": "packages, thirdparty/perl-compress-raw-zlib : source principale (COMPRESS_RAW_ZLIB 2.225, perl-versions.def), montée par notre patch 0033",
+   "sha256": "f97890bd87033487430da359c35d64825b6640c1806ea319c166a56d3dade49f",
+   "epingle": "2026-11-08 : publiée le 2026-10-09 ; sha256 égal à celui du CHECKSUMS de PMQS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E ; même empreinte sur keyserver.ubuntu.com et keys.openpgp.org), et au checksum_sha256 de MetaCPAN ; 558190 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/P/PM/PMQS/Compress-Raw-Bzip2-2.225.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/P/PM/PMQS/Compress-Raw-Bzip2-2.225.tar.gz",
+   "sert": "packages, thirdparty/perl-compress-raw-bzip2 : source principale (COMPRESS_RAW_BZIP2 2.225, perl-versions.def), montée par notre patch 0033",
+   "sha256": "5547dd4101411630e33fa04e9f43dfda06f55d6f3c3420d6207efaac7bc43633",
+   "epingle": "2026-11-08 : publiée le 2026-10-09 ; sha256 égal à celui du CHECKSUMS de PMQS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E ; même empreinte sur keyserver.ubuntu.com et keys.openpgp.org), et au checksum_sha256 de MetaCPAN ; 221573 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/P/PM/PMQS/IO-Compress-2.225.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/P/PM/PMQS/IO-Compress-2.225.tar.gz",
+   "sert": "packages, thirdparty/perl-io-compress : source principale (IO_COMPRESS 2.225, perl-versions.def), montée par notre patch 0033",
+   "sha256": "5244279bc5aa29637e4c77f45b5e54d9bc8c29e2f07d22180783cc7b06e58b5f",
+   "epingle": "2026-11-08 : publiée le 2026-10-09 ; sha256 égal à celui du CHECKSUMS de PMQS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E ; même empreinte sur keyserver.ubuntu.com et keys.openpgp.org), et au checksum_sha256 de MetaCPAN ; 338248 octets"
+  },
+  {
+   "chemin": "gitlab.com/amavis/amavis/-/archive/v2.15.0/amavis-v2.15.0.tar.bz2",
+   "url": "https://gitlab.com/amavis/amavis/-/archive/v2.15.0/amavis-v2.15.0.tar.bz2",
+   "sert": "zimbra-amavisd (thirdparty/amavisd), AMAVISD_VERSION 2.15.0",
+   "sha256": "8448a24b21cfe07337dc7c7c809c39adc79d58675d7f8e67a9af3735291b6626",
+   "taille": 906010,
+   "epingle": "archive auto-generee GitLab (non signee) ; epinglee par sha256 le 2026-11-10 ; seconde source : etiquette v2.15.0 = commit 5cd43bdfb1b83e299471e179ff7c13d733ed3c43 (API GitLab), git archive du commit recoupe l arbre extrait a 0 difference ; on vendore le tar exact dans le miroir"
+  },
+  {
+   "chemin": "github.com/zeromq/libzmq/releases/download/v4.3.5/zeromq-4.3.5.tar.gz",
+   "url": "https://github.com/zeromq/libzmq/releases/download/v4.3.5/zeromq-4.3.5.tar.gz",
+   "sert": "zimbra-zeromq (thirdparty/zeromq), ZMQ_VERSION 4.3.5",
+   "sha256": "6653ef5910f17954861fe72332e68b03ca6e4d9c7160eb3a8de5a5a913bfab43",
+   "taille": 2530237,
+   "epingle": "dist autotools de la release GitHub ; epinglee par sha256 le 2026-11-10 ; source recoupee avec l'orig Ubuntu noble zeromq3_4.3.5 (6c972d1e) : fichiers communs identiques, seuls different les fichiers autotools generes"
+  },
+  {
+   "chemin": "archive.mariadb.org/mariadb-11.4.13/source/mariadb-11.4.13.tar.gz",
+   "url": "https://archive.mariadb.org/mariadb-11.4.13/source/mariadb-11.4.13.tar.gz",
+   "sert": "packages, thirdparty/mariadb (MARIADB_VERSION 11.4.13) : source principale, montée par notre patch 0062 ; épinglée car l'index source signé de Zimbra n'a que la 10.1.25",
+   "sha256": "1bb254b106d0a7ca871cfa18fa6e18d4b80a7430f9ec9d1571ec4271a13def96",
+   "epingle": "2026-11-10 : publiée le 2026-08-20 (221118336 octets) ; sha256 égale à sha256sums.txt d'archive.mariadb.org ; .asc valide (« Good signature »), MariaDB Signing Key 177F4010FE56CA3336300305F1656F24C74CD1D8"
+  },
+  {
+   "chemin": "github.com/fmtlib/fmt/releases/12.2.0/fmt-12.2.0.zip",
+   "url": "https://github.com/fmtlib/fmt/releases/download/12.2.0/fmt-12.2.0.zip",
+   "sert": "packages, thirdparty/mariadb : libfmt 12.2.0, source extra que le cmake de MariaDB télécharge sinon (ExternalProject) ; posée à la racine de la source par le patch 0065 et prise par fmt-local.patch",
+   "sha256": "a2f4a8d51178f954e4c339007f77edd76ba0cb2e36f87a48e5a5403d9be5878f",
+   "epingle": "2026-11-10 : release fmtlib/fmt 12.2.0 du 2026-06-16 ; md5 6083253772ad29e73a4d5920be08918e = l'URL_MD5 attendu par cmake/libfmt.cmake de MariaDB 11.4.13 ; 1486029 octets"
+  },
+  {
+   "chemin": "www.openldap.org/software/download/OpenLDAP/openldap-release/openldap-2.6.16.tgz",
+   "url": "https://www.openldap.org/software/download/OpenLDAP/openldap-release/openldap-2.6.16.tgz",
+   "sert": "packages, thirdparty/openldap : source principale (LDAP_VERSION 2.6.16), montée par notre patch 0075",
+   "sha256": "8d8452bc3f56aa7a392c62dd377733f83d1314eed6c52fe44028439a3bb4df18",
+   "epingle": "2026-11-10 : publiée le 2026-10-22 ; signature bonne de la clé du projet OpenLDAP 3CE269B5398BC8B785645E987F67D5FD1CE1CBCE (gpg-pubkey.txt d'openldap.org, keyserver.ubuntu.com), faite le 2026-10-22 ; 6531689 octets ; 2026-11-11 : clé recoupée par Ubuntu, debian/upstream/signing-key.asc du paquet source openldap 2.6.10+dfsg-0ubuntu0.24.04.1 (noble-updates) : même empreinte et même sous-clé 412F52FD9208835BA9409A48D4029093A6A9B145, chaîne InRelease, Sources, .dsc, debian.tar.xz vérifiée par apt avec la clé de l'archive Ubuntu"
+  },
+  {
+   "chemin": "download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz",
+   "url": "https://download.samba.org/pub/rsync/src/rsync-3.5.2.tar.gz",
+   "sert": "packages, thirdparty/rsync : source principale (RSYNC_VERSION 3.5.2), montée par notre patch 0080",
+   "sha256": "a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8",
+   "epingle": "2026-11-13 : publiée le 2026-11-03 (Last-Modified de download.samba.org 21:09:11 UTC ; publication GitHub v3.5.2 21:20:37 UTC, même SHA-256 que le digest de son fichier attaché) ; 1977884 octets ; signature .asc bonne, faite le 2026-11-03, de la sous-clé 8EDF88F4731A1E8B45D67FBE6909546B2C52EC2D de Zen Dodd C0E1054505704F757D925AB26A64E8AA2EFBCF5D, la clé que rsync.samba.org/download.html donne pour les publications depuis 3.5.1 (la même sur keys.openpgp.org et keyserver.ubuntu.com) ; tag v3.5.2 signé de la même sous-clé (vérifié par GitHub)"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/P/PH/PHRED/Archive-Zip-1.68.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/P/PH/PHRED/Archive-Zip-1.68.tar.gz",
+   "sert": "packages, thirdparty/perl-archive-zip : source principale (ARCHIVE_ZIP 1.68, perl-versions.def), montée par notre patch 0082",
+   "sha256": "984e185d785baf6129c6e75f8eb44411745ac00bf6122fb1c8e822a3861ec650",
+   "epingle": "2026-11-13 : publiée le 2020-03-12 ; sha256 égal à celui du CHECKSUMS de PHRED sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 33EAEF6DBA3865943BEE9D5BB6A1739063760CCA, signature du 2021-11-21, faite pendant sa validité : elle a expiré le 2022-07-01), et au checksum_sha256 de MetaCPAN ; 163490 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/T/TI/TIMLEGGE/Convert-ASN1-0.34.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/T/TI/TIMLEGGE/Convert-ASN1-0.34.tar.gz",
+   "sert": "packages, thirdparty/perl-convert-asn1 : source principale (CONVERT_ASN1 0.34, perl-versions.def), montée par notre patch 0083",
+   "sha256": "a628d7c9d390568fb76359975fa03f626ce57f10dc17980e8e3587d7713e4ee7",
+   "epingle": "2026-11-13 : publiée le 2023-08-07 ; sha256 égal à celui du CHECKSUMS de TIMLEGGE sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 79762 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/G/GT/GTERMARS/Data-UUID-1.227.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/G/GT/GTERMARS/Data-UUID-1.227.tar.gz",
+   "sert": "packages, thirdparty/perl-data-uuid : source principale (DATA_UUID 1.227, perl-versions.def), montée par notre patch 0084",
+   "sha256": "95bda7276265f57bc48ffdeddec5ef28cd6f765e3a183757fa5f09f0ce6b98ac",
+   "epingle": "2026-11-13 : publiée le 2024-03-18 ; sha256 égal à celui du CHECKSUMS de GTERMARS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 16705 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/M/MR/MRSAM/Net-CIDR-0.27.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/M/MR/MRSAM/Net-CIDR-0.27.tar.gz",
+   "sert": "packages, thirdparty/perl-net-cidr : source principale (NET_CIDR 0.27, perl-versions.def), montée par notre patch 0085",
+   "sha256": "9e950fef4422264dc8efab30dbbd3ce2be125e61b3f5c50111d15506d3b570e3",
+   "epingle": "2026-11-13 : publiée le 2025-08-13 ; sha256 égal à celui du CHECKSUMS de MRSAM sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 071B468507812067912B951258FDA3CBB759E5C4, signature du 2025-08-13, faite pendant sa validité : elle a expiré le 2026-07-02), et au checksum_sha256 de MetaCPAN ; 12564 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/S/ST/STIGTSP/Net-CIDR-Lite-0.24.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/S/ST/STIGTSP/Net-CIDR-Lite-0.24.tar.gz",
+   "sert": "packages, thirdparty/perl-net-cidr-lite : source principale (NET_CIDR_LITE 0.24, perl-versions.def), montée par notre patch 0086",
+   "sha256": "fab06ac4ee60a98161c66c1050fa1f24f6b99709ad0f4b0eddc84ec71ca7ad17",
+   "epingle": "2026-11-13 : publiée le 2026-05-10 ; sha256 égal à celui du CHECKSUMS de STIGTSP sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 071B468507812067912B951258FDA3CBB759E5C4, signature du 2026-06-18, faite pendant sa validité : elle a expiré le 2026-07-02), et au checksum_sha256 de MetaCPAN ; 11386 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/P/PE/PEVANS/Socket-2.043.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/P/PE/PEVANS/Socket-2.043.tar.gz",
+   "sert": "packages, thirdparty/perl-socket : source principale (SOCKET 2.043, perl-versions.def), montée par notre patch 0087",
+   "sha256": "236aab8262e928d05be0bb0a68fae9e829913f9d3fa4bb6aebba9e30edb189ad",
+   "epingle": "2026-11-13 : publiée le 2026-08-18 ; sha256 égal à celui du CHECKSUMS de PEVANS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 47008 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/I/IS/ISHIGAKI/DBD-SQLite-1.78.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/I/IS/ISHIGAKI/DBD-SQLite-1.78.tar.gz",
+   "sert": "packages, thirdparty/perl-dbd-sqlite : source principale (DBD_SQLITE 1.78, perl-versions.def), montée par notre patch 0088",
+   "sha256": "efbad7794bafaa4e7476c07445a33bbfe1040e380baa3395a02635eebe3859d5",
+   "epingle": "2026-11-13 : publiée le 2026-01-02 ; sha256 égal à celui du CHECKSUMS de ISHIGAKI sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 2832750 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/K/KM/KMX/Crypt-OpenSSL-Bignum-0.09.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/K/KM/KMX/Crypt-OpenSSL-Bignum-0.09.tar.gz",
+   "sert": "packages, thirdparty/perl-crypt-openssl-bignum : source principale (CRYPT_OPENSSL_BIGNUM 0.09, perl-versions.def), recette ajoutée par notre patch 0089",
+   "sha256": "234e72fb8396d45527e6fd45e43759c5c3f3a208cf8f29e6a22161a996fd42dc",
+   "epingle": "2026-11-13 : publiée le 2017-12-01 ; sha256 égal à celui du CHECKSUMS de KMX sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 33EAEF6DBA3865943BEE9D5BB6A1739063760CCA, signature du 2021-11-22, faite pendant sa validité : elle a expiré le 2022-07-01), et au checksum_sha256 de MetaCPAN ; 16202 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/T/TI/TIMLEGGE/Crypt-OpenSSL-RSA-0.41.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/T/TI/TIMLEGGE/Crypt-OpenSSL-RSA-0.41.tar.gz",
+   "sert": "packages, thirdparty/perl-crypt-openssl-rsa : source principale (CRYPT_OPENSSL_RSA 0.41, perl-versions.def), montée par notre patch 0090",
+   "sha256": "82fa839897b88e9c245b6265f3be26d3bc879cae4c7a8151fad4a307c3366822",
+   "epingle": "2026-11-13 : publiée le 2026-04-24 ; sha256 égal à celui du CHECKSUMS de TIMLEGGE sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 61393 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/S/SH/SHLOMIF/Config-IniFiles-3.003000.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/S/SH/SHLOMIF/Config-IniFiles-3.003000.tar.gz",
+   "sert": "packages, thirdparty/perl-config-inifiles : source principale (CONFIG_INIFILES 3.003000, perl-versions.def), montée par notre patch 0091",
+   "sha256": "4f6f8eb0c4efbc9398a0f1ef0c97fb7704eee4ccd90af1a31dda32854aa81164",
+   "epingle": "2026-11-13 : publiée le 2026-08-06 ; sha256 égal à celui du CHECKSUMS de SHLOMIF sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 71879 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/O/OA/OALDERS/HTTP-Date-6.08.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/O/OA/OALDERS/HTTP-Date-6.08.tar.gz",
+   "sert": "packages, thirdparty/perl-http-date : source principale (HTTP_DATE 6.08, perl-versions.def), montée par notre patch 0092",
+   "sha256": "b57d80ca6d821c6949ca48b27467d45aba7a9c77346562306facca781a003e44",
+   "epingle": "2026-11-13 : publiée le 2026-07-09 ; sha256 égal à celui du CHECKSUMS de OALDERS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 35415 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/R/RE/REHSACK/MIME-Base32-1.303.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/R/RE/REHSACK/MIME-Base32-1.303.tar.gz",
+   "sert": "packages, thirdparty/perl-mime-base32 : source principale (MIME_BASE32 1.303, perl-versions.def), recette ajoutée par notre patch 0093",
+   "sha256": "ab21fa99130e33a0aff6cdb596f647e5e565d207d634ba2ef06bdbef50424e99",
+   "epingle": "2026-11-13 : publiée le 2017-05-18 ; sha256 égal à celui du CHECKSUMS de REHSACK sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 071B468507812067912B951258FDA3CBB759E5C4, signature du 2026-05-05, faite pendant sa validité : elle a expiré le 2026-07-02), et au checksum_sha256 de MetaCPAN ; 14121 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/O/OA/OALDERS/URI-5.40.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/O/OA/OALDERS/URI-5.40.tar.gz",
+   "sert": "packages, thirdparty/perl-uri : source principale (URI 5.40, perl-versions.def), montée par notre patch 0094",
+   "sha256": "ef5d2ef099a1a24a6e83ffe543de73337805d3d39c00b84fa205d725ad1a1b63",
+   "epingle": "2026-11-13 : publiée le 2026-10-19 ; sha256 égal à celui du CHECKSUMS de OALDERS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 140582 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/A/AT/ATOOMIC/Clone-0.51.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/A/AT/ATOOMIC/Clone-0.51.tar.gz",
+   "sert": "packages, thirdparty/perl-clone : source principale (CLONE 0.51, perl-versions.def), recette ajoutée par notre patch 0095",
+   "sha256": "f17f66fec97dacca67ac9585701d2d079cfc80539fe6e8160c201c4e55f67507",
+   "epingle": "2026-11-13 : publiée le 2026-10-02 ; sha256 égal à celui du CHECKSUMS de ATOOMIC sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 194584 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/E/ET/ETHER/Try-Tiny-0.32.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/E/ET/ETHER/Try-Tiny-0.32.tar.gz",
+   "sert": "packages, thirdparty/perl-try-tiny : source principale (TRY_TINY 0.32, perl-versions.def), recette ajoutée par notre patch 0096",
+   "sha256": "ef2d6cab0bad18e3ab1c4e6125cc5f695c7e459899f512451c8fa3ef83fa7fc0",
+   "epingle": "2026-11-13 : publiée le 2024-08-16 ; sha256 égal à celui du CHECKSUMS de ETHER sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 36291 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/O/OA/OALDERS/HTTP-Message-7.04.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/O/OA/OALDERS/HTTP-Message-7.04.tar.gz",
+   "sert": "packages, thirdparty/perl-http-message : source principale (HTTP_MESSAGE 7.04, perl-versions.def), montée par notre patch 0097",
+   "sha256": "699f3350dbb7bd8fdc9f3b013b0c91b7c059783708443e39bc395fa33352f006",
+   "epingle": "2026-11-13 : publiée le 2026-07-24 ; sha256 égal à celui du CHECKSUMS de OALDERS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 96779 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/O/OA/OALDERS/Net-HTTP-6.24.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/O/OA/OALDERS/Net-HTTP-6.24.tar.gz",
+   "sert": "packages, thirdparty/perl-net-http : source principale (NET_HTTP 6.24, perl-versions.def), montée par notre patch 0098",
+   "sha256": "290ed9a97b05c7935b048e6d2a356035871fca98ad72c01c5961726adf85c83c",
+   "epingle": "2026-11-13 : publiée le 2025-08-29 ; sha256 égal à celui du CHECKSUMS de OALDERS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 43714 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/O/OA/OALDERS/HTTP-Daemon-6.17.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/O/OA/OALDERS/HTTP-Daemon-6.17.tar.gz",
+   "sert": "packages, thirdparty/perl-http-daemon : source principale (HTTP_DAEMON 6.17, perl-versions.def), montée par notre patch 0099",
+   "sha256": "16281580c40e23108d028434698b5d7d53637bf904c9df822481e253cbec920c",
+   "epingle": "2026-11-13 : publiée le 2026-05-19 ; sha256 égal à celui du CHECKSUMS de OALDERS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 48657 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/O/OA/OALDERS/libwww-perl-6.83.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/O/OA/OALDERS/libwww-perl-6.83.tar.gz",
+   "sert": "packages, thirdparty/perl-libwww : source principale (LIBWWW 6.83, perl-versions.def), montée par notre patch 0100",
+   "sha256": "e75f0fa9d3c6f0daf5a5a72fa9f8b1c9c0d23e3a84a8522ccb4f835232b95505",
+   "epingle": "2026-11-13 : publiée le 2026-05-12 ; sha256 égal à celui du CHECKSUMS de OALDERS sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 190640 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/R/RE/REHSACK/File-ShareDir-1.118.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/R/RE/REHSACK/File-ShareDir-1.118.tar.gz",
+   "sert": "packages, thirdparty/perl-file-sharedir : source principale (FILE_SHAREDIR 1.118, perl-versions.def), recette ajoutée par notre patch 0101",
+   "sha256": "3bb2a20ba35df958dc0a4f2306fc05d903d8b8c4de3c8beefce17739d281c958",
+   "epingle": "2026-11-13 : publiée le 2020-10-21 ; sha256 égal à celui du CHECKSUMS de REHSACK sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 071B468507812067912B951258FDA3CBB759E5C4, signature du 2026-05-05, faite pendant sa validité : elle a expiré le 2026-07-02), et au checksum_sha256 de MetaCPAN ; 29631 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/T/TO/TODDR/XML-Parser-2.59.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/T/TO/TODDR/XML-Parser-2.59.tar.gz",
+   "sert": "packages, thirdparty/perl-xml-parser : source principale (XML_PARSER 2.59, perl-versions.def), montée par notre patch 0102",
+   "sha256": "a358fd7c49f5e27717a644a9102bd21dc7fc25a415983279c59b1580e2b62a58",
+   "epingle": "2026-11-13 : publiée le 2026-05-20 ; sha256 égal à celui du CHECKSUMS de TODDR sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 472643 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/S/SB/SBECK/Date-Manip-7.00.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/S/SB/SBECK/Date-Manip-7.00.tar.gz",
+   "sert": "packages, thirdparty/perl-date-manip : source principale (DATE_MANIP 7.00, perl-versions.def), montée par notre patch 0103, qui lui applique aussi deux correctifs de CPANSA (dans la recette, pas ici)",
+   "sha256": "37133eeb09d36da6d461546cc216b8f6a2297a43331c680a6848f3fff925975c",
+   "epingle": "2026-11-13 : publiée le 2026-09-01 ; sha256 égal à celui du CHECKSUMS de SBECK sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 1847568 octets"
+  },
+  {
+   "chemin": "cpan.metacpan.org/authors/id/M/MB/MBRADSHAW/Mail-DKIM-1.20261116.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/M/MB/MBRADSHAW/Mail-DKIM-1.20261116.tar.gz",
+   "sert": "packages, thirdparty/perl-mail-dkim : source principale (MAIL_DKIM 1.20261116, perl-versions.def), montée par notre patch 0109",
+   "sha256": "ee8f96c4c724e4c5a1bfe23bdba1d92b9737f7c8f2511d38e83639f505684bdd",
+   "epingle": "2026-11-30 : publiée le 2026-11-16 ; sha256 égal à celui du CHECKSUMS de MBRADSHAW sur CPAN, signé par la clé PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (sous-clé 4584D789E682F9F53B392F1837D079412CC9032E), et au checksum_sha256 de MetaCPAN ; 207519 octets"
+  }
+ ]
+}

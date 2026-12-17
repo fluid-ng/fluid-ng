@@ -1,0 +1,185 @@
+From 9e9d7d26735c9656a6493979f21862f70a1c7636 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 10 Nov 2026 12:00:00 +0100
+Subject: [PATCH 62/64] mariadb: rebase the recipe onto MariaDB 11.4.13 (LTS)
+
+Build against the system OpenSSL 3 (WITH_SSL=system) and ship
+libmariadb.so.3 in place of libmysqlclient.so.18; let MariaDB choose the
+C++ standard. The 10.1-only build workarounds are gone: -fno-lifetime-dse,
+disabled LTO, the bundled yaSSL, and the OpenSSL copies under lib/mysql.
+
+zimbra-mariadb-lib takes over /opt/zimbra/common/lib/libmariadb.so.3, a
+file the Zimbra 10.1 zimbra-postfix (3.6.14) also shipped: Replaces
+zimbra-postfix (<< 3.10.14~). It also removes libmysqlclient.so.18, on
+which our own published postfix (3.10.14-1zimbra8.7b7+zcsng1) and DBD::mysql
+(4.050-1zimbra8.7b5) still have a NEEDED while satisfying the old
+zimbra-mariadb-lib (>= 10.1.25) Depends: Breaks zimbra-postfix
+(<< 3.10.14-1zimbra8.7b8~) and zimbra-perl-dbd-mysql (<< 4.050-1zimbra8.7b6~)
+so a partial upgrade cannot leave them linked to a lib that is gone. The
+MariaDB 11.4 build also installs mariadb_config (and the mariadb-config
+symlink) and its man page: override_dh_install drops them from
+zimbra-mariadb so they live only in -dev.
+
+BUILD_CONFIG=mysql_release forces PLUGIN_AUTH_PAM=YES on every UNIX build;
+the build image has no libpam and Zimbra does not use MySQL PAM auth, so
+PLUGIN_AUTH_PAM and PLUGIN_AUTH_PAM_V1 are set to NO.
+---
+ thirdparty/mariadb/Makefile                   |  2 --
+ .../mariadb/zimbra-mariadb/debian/changelog   | 10 ++++++++++
+ .../mariadb/zimbra-mariadb/debian/control     |  2 ++
+ .../mariadb/zimbra-mariadb/debian/rules       | 19 +++++++------------
+ .../debian/zimbra-mariadb-dev.install         |  4 ++--
+ .../debian/zimbra-mariadb-lib.install         |  1 -
+ .../debian/zimbra-mariadb-lib.shlibs          |  2 +-
+ versions.def                                  |  2 +-
+ 8 files changed, 23 insertions(+), 19 deletions(-)
+
+diff --git a/thirdparty/mariadb/Makefile b/thirdparty/mariadb/Makefile
+index 942310b..f1c9dbf 100644
+--- a/thirdparty/mariadb/Makefile
++++ b/thirdparty/mariadb/Makefile
+@@ -57,8 +57,6 @@ build_deb:
+ 	$(CD) $(PLATFORM_DIR)/$(zname) && \
+ 	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
+ 	$(replace-pathinfo) debian/rules && \
+-	perl -pi -e 's|-DCMAKE_CXX_STANDARD=11|-DCMAKE_CXX_STANDARD=11 -DCMAKE_C_FLAGS=-fcommon -DDISABLE_LIBMYSQLCLIENT_SYMBOL_VERSIONING=TRUE|' debian/rules && \
+-	perl -pi -e 's|libssl\.so\.1\.0\.0 /opt/zimbra/common/lib/libcrypto\.so\.1\.0\.0|libssl.so.* /opt/zimbra/common/lib/libcrypto.so.*|' debian/rules && \
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+ 	$(CP) $(PKG_ROOT)/patches/*.patch debian/patches/ && \
+ 	$(TAR) xfz ../$(z_tgz) --strip-components=1 --exclude=debian && \
+diff --git a/thirdparty/mariadb/zimbra-mariadb/debian/changelog b/thirdparty/mariadb/zimbra-mariadb/debian/changelog
+index b15e5e0..b545af5 100644
+--- a/thirdparty/mariadb/zimbra-mariadb/debian/changelog
++++ b/thirdparty/mariadb/zimbra-mariadb/debian/changelog
+@@ -1,3 +1,13 @@
++zimbra-mariadb (VERSION-1zimbra8.7b3ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Rebase onto MariaDB 11.4.13 (LTS). Build against the system OpenSSL 3
++    (WITH_SSL=system) and ship libmariadb.so.3 in place of libmysqlclient.so.18; let
++    MariaDB choose the C++ standard. The 10.1-only build workarounds are gone:
++    -fno-lifetime-dse, disabled LTO, the bundled yaSSL, and the OpenSSL copies under
++    lib/mysql.
++
++ -- zcs-ng <zcs-ng@localhost>  Tue, 10 Nov 2026 12:00:00 +0100
++
+ zimbra-mariadb (VERSION-1zimbra8.7b3ZAPPEND) unstable; urgency=medium
+ 
+   * Upgraded dependency openssl to 1.1.1h
+diff --git a/thirdparty/mariadb/zimbra-mariadb/debian/control b/thirdparty/mariadb/zimbra-mariadb/debian/control
+index ddaf360..2c6914c 100644
+--- a/thirdparty/mariadb/zimbra-mariadb/debian/control
++++ b/thirdparty/mariadb/zimbra-mariadb/debian/control
+@@ -20,6 +20,8 @@ Priority: important
+ Architecture: any
+ Multi-Arch: same
+ Depends: ${shlibs:Depends}, ${misc:Depends}, zimbra-base
++Replaces: zimbra-postfix (<< 3.10.14~)
++Breaks: zimbra-postfix (<< 3.10.14-1zimbra8.7b8~), zimbra-perl-dbd-mysql (<< 4.050-1zimbra8.7b6~)
+ Description: MariaDB Libraries
+ 
+ Package: zimbra-mariadb-lib-dbg
+diff --git a/thirdparty/mariadb/zimbra-mariadb/debian/rules b/thirdparty/mariadb/zimbra-mariadb/debian/rules
+index 5a45d14..3674673 100755
+--- a/thirdparty/mariadb/zimbra-mariadb/debian/rules
++++ b/thirdparty/mariadb/zimbra-mariadb/debian/rules
+@@ -2,13 +2,12 @@
+ export DEB_BUILD_OPTIONS=nocheck
+ export DEB_CFLAGS_MAINT_STRIP=-O2
+ export DEB_CFLAGS_MAINT_APPEND=-O3 -fno-omit-frame-pointer -pipe -Wall -Wno-uninitialized -DNDEBUG
+-export DEB_LDFLAGS_MAINT_APPEND=-Wl,-rpath,OZCL:OZCL/mysql
++export DEB_LDFLAGS_MAINT_APPEND=-Wl,-rpath,OZCL
+ 
+ %:
+ 	dh $@ --without autoreconf
+ override_dh_auto_configure:
+ 	/usr/bin/cmake . \
+-	-DCMAKE_CXX_STANDARD=11 \
+ 	-DBUILD_CONFIG=mysql_release \
+ 	-DCOMPILATION_COMMENT="Zimbra MariaDB binary distribution" \
+ 	-DCMAKE_BUILD_WITH_INSTALL_RPATH=FALSE  \
+@@ -22,9 +21,8 @@ override_dh_auto_configure:
+ 	-DWITH_FAST_MUTEXES=ON \
+ 	-DWITH_JEMALLOC=no \
+ 	-DWITH_SAFEMALLOC=OFF \
+-	-DWITH_SSL=yes \
++	-DWITH_SSL=system \
+ 	-DPLUGIN_ARCHIVE=NO \
+-	-DPLUGIN_ARIA=NO \
+ 	-DPLUGIN_BLACKHOLE=NO \
+ 	-DPLUGIN_CONNECT=NO \
+ 	-DPLUGIN_EXAMPLE=NO \
+@@ -34,6 +32,8 @@ override_dh_auto_configure:
+ 	-DPLUGIN_SPHINX=NO \
+ 	-DPLUGIN_SPIDER=NO \
+ 	-DPLUGIN_TOKUDB=NO \
++	-DPLUGIN_AUTH_PAM=NO \
++	-DPLUGIN_AUTH_PAM_V1=NO \
+ 	-DINSTALL_DOCDIR=share/mysql/docs \
+ 	-DINSTALL_DOCREADMEDIR=share/mysql/docs \
+ 	-DINSTALL_INFODIR=share/mysql/docs \
+@@ -51,19 +51,14 @@ override_dh_strip:
+ override_dh_auto_install:
+ 	$(MAKE) install DESTDIR=$$(pwd)/debian/tmp
+ 	rm -f $$(pwd)/debian/tmpOZC/sbin/rcmysql
+-	rm -f $$(pwd)/debian/tmpOZCL/libmysqlclient_r.so.18
+-	rm -f $$(pwd)/debian/tmpOZCL/libmysqlclient_r.so.18.0.0
+-	cd $$(pwd)/debian/tmpOZCL && \
+-	ln -s libmysqlclient.so.18.0.0 libmysqlclient_r.so.18.0.0 && \
+-	ln -s libmysqlclient.so.18 libmysqlclient_r.so.18
+-	mkdir -p $$(pwd)/debian/tmpOZCL/mysql && sudo chmod 755 -R $$(pwd)/debian/tmpOZCL/mysql
+-	cp -r /opt/zimbra/common/lib/libssl.so.1.0.0 /opt/zimbra/common/lib/libcrypto.so.1.0.0 $$(pwd)/debian/tmpOZCL/mysql/
+-	sudo chmod 755 -R $$(pwd)/debian/tmpOZCL/mysql/
+ 
+ override_dh_install:
+ 	dh_install
+ 	rm -f $(CURDIR)/debian/zimbra-mariadbOZCB/mysql_config
+ 	rm -f $(CURDIR)/debian/zimbra-mariadbOZCS/man/man1/mysql_config.1
++	rm -f $(CURDIR)/debian/zimbra-mariadbOZCB/mariadb_config
++	rm -f $(CURDIR)/debian/zimbra-mariadbOZCB/mariadb-config
++	rm -f $(CURDIR)/debian/zimbra-mariadbOZCS/man/man1/mariadb_config.1
+ 
+ override_dh_shlibdeps:
+ 	dh_shlibdeps --dpkg-shlibdeps-params=--ignore-missing-info
+diff --git a/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-dev.install b/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-dev.install
+index fe64219..aed1375 100644
+--- a/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-dev.install
++++ b/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-dev.install
+@@ -1,5 +1,5 @@
+-opt/zimbra/common/bin/mysql_config
++opt/zimbra/common/bin/mariadb_config
+ opt/zimbra/common/include
+ opt/zimbra/common/lib/*.a
+ opt/zimbra/common/lib/*.so
+-opt/zimbra/common/share/man/man1/mysql_config.1
++opt/zimbra/common/share/man/man1/mariadb_config.1
+diff --git a/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-lib.install b/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-lib.install
+index 6416f96..cfd8b8a 100644
+--- a/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-lib.install
++++ b/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-lib.install
+@@ -1,3 +1,2 @@
+ opt/zimbra/common/lib/*.so.*
+ opt/zimbra/common/lib/plugin
+-opt/zimbra/common/lib/mysql
+diff --git a/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-lib.shlibs b/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-lib.shlibs
+index 713cefc..912d18a 100644
+--- a/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-lib.shlibs
++++ b/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb-lib.shlibs
+@@ -1 +1 @@
+-libmysqlclient 18 zimbra-mariadb-lib (>= VERSION-ITERATION)
++libmariadb 3 zimbra-mariadb-lib (>= VERSION-ITERATION)
+diff --git a/versions.def b/versions.def
+index a4792a9..58ffd03 100644
+--- a/versions.def
++++ b/versions.def
+@@ -118,7 +118,7 @@ LOGWATCH_POSTFIX	:= 1.40.03
+ 
+ MEMCACHED_VERSION	:= 1.6.45
+ 
+-MARIADB_VERSION		:= 10.1.25
++MARIADB_VERSION		:= 11.4.13
+ 
+ MAVEN_VERSION		:= 3.3.9
+ 
+-- 
+2.54.0 (Apple Git-157)
+

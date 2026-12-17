@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <dev@fluid-ng.com>
+Date: Sun, 6 Dec 2026 15:00:00 +0100
+Subject: [PATCH] master.cf: the submission and smtps services exclude the
+ anonymous suites themselves
+
+Port 25 is reached by the servers of other domains, some of which still offer
+only the anonymous suites (ADH), so the Postfix exclusions of the GA 133 no
+longer name aNULL for it (zimbraMtaSmtpdTlsExcludeCiphers: ARIA, CAMELLIA).
+The ports 587 and 465 are for the users of the server: they keep refusing
+aNULL, ARIA and CAMELLIA, set on the service itself, so that a reload of
+Postfix, which writes master.cf again from this file, does not lose it.
+---
+ conf/postfix/master.cf.in | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/conf/postfix/master.cf.in b/conf/postfix/master.cf.in
+index 7a56cfa..8176199 100644
+--- a/conf/postfix/master.cf.in
++++ b/conf/postfix/master.cf.in
+@@ -18,6 +18,7 @@ smtpd     pass  -       -       n       -       -       smtpd
+ %%uncomment SERVICE:opendkim%%	-o content_filter=scan:[%%zimbraLocalBindAddress%%]:10030
+ 	-o smtpd_sasl_auth_enable=yes
+ 	-o smtpd_tls_wrappermode=yes
++	-o smtpd_tls_exclude_ciphers=aNULL:ARIA:CAMELLIA
+ %%uncomment LOCAL:postfix_submission_smtpd_tls_key_file%%	-o smtpd_tls_key_file=@@postfix_submission_smtpd_tls_key_file@@
+ %%uncomment LOCAL:postfix_submission_smtpd_tls_cert_file%%	-o smtpd_tls_cert_file=@@postfix_submission_smtpd_tls_cert_file@@
+ 	-o smtpd_client_restrictions=
+@@ -32,6 +33,7 @@ smtpd     pass  -       -       n       -       -       smtpd
+ submission inet n      -       n       -       -       smtpd
+ %%uncomment SERVICE:opendkim%%	-o content_filter=scan:[%%zimbraLocalBindAddress%%]:10030
+ 	-o smtpd_etrn_restrictions=reject
++	-o smtpd_tls_exclude_ciphers=aNULL:ARIA:CAMELLIA
+ 	-o smtpd_sasl_auth_enable=%%zimbraMtaSaslAuthEnable%%
+ 	-o smtpd_tls_security_level=%%zimbraMtaTlsSecurityLevel%%
+ %%uncomment LOCAL:postfix_submission_smtpd_tls_key_file%%	-o smtpd_tls_key_file=@@postfix_submission_smtpd_tls_key_file@@

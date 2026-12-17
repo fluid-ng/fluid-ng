@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 10 Nov 2026 23:30:00 +0100
+Subject: [PATCH] openldap: upgrade to 2.6.16 (LTS)
+
+2.6.16 (2026-10-22) is the Long Term Support release that openldap.org
+lists; the 2.5 branch gets critical fixes only, until 2027-01-15. The
+bundled LMDB goes from 0.9.33 to 0.9.37. The three patches of the series
+(liblmdb-soname, liblmdb-keysize, sha2-strict-aliasing-fix) apply as they
+are. MDB_MAXKEYSIZE is still 511 upstream and back-mdb compiles the
+patched mdb.c itself, so the keysize patch stays. The LMDB data format
+does not change (same magic, same data and lock versions): an existing
+database opens in place. back-mdb 2.6 adds an "ixck" sub-database, which
+2.5 does not open.
+
+The libraries change soname. 2.6 builds libldap.so.2 and liblber.so.2
+(libtool -version-info 2:200:0) instead of libldap-2.5.so.0 and
+liblber-2.5.so.0; their public API is the same as 2.5's. The shlibs file
+names the new ones. Everything that links them must be rebuilt:
+zimbra-postfix, zimbra-opendkim and zimbra-perl-net-ldapapi, the only
+recipes that build against zimbra-openldap-dev; the next patches of the
+series do it. zimbra-openldap-lib no longer ships the 2.5 libraries, so
+it breaks the versions of these three that were built against 2.5. The
+bounds are the iterations of those rebuilds (postfix 8.7b9, opendkim
+8.7b8, perl-net-ldapapi 8.7b4), with "~" so that the distribution and
++zcsng suffixes are above them. apt then upgrades the three in the same
+transaction, or keeps zimbra-openldap-lib back.
+
+configure in 2.6 has no ndb backend any more and only warned about
+--disable-ndb: the option is dropped. The other options mean the same as
+in 2.5 (argon2 is chosen the same way; the load balancer, new in 2.6, is
+off by default).
+
+The tarball has a good signature by the OpenLDAP Project key
+3CE269B5398BC8B785645E987F67D5FD1CE1CBCE, the one of
+openldap.org/software/download/OpenLDAP/gpg-pubkey.txt, the same on
+keyserver.ubuntu.com.
+---
+ thirdparty/openldap/zimbra-openldap/debian/changelog  | 11 +++++++++++
+ thirdparty/openldap/zimbra-openldap/debian/control    |  2 ++
+ thirdparty/openldap/zimbra-openldap/debian/rules      |  1 -
+ .../zimbra-openldap/debian/zimbra-openldap-lib.shlibs |  4 ++--
+ versions.def                                          |  2 +-
+ 5 files changed, 16 insertions(+), 4 deletions(-)
+
+diff --git a/thirdparty/openldap/zimbra-openldap/debian/changelog b/thirdparty/openldap/zimbra-openldap/debian/changelog
+index c00d243..5e3e10b 100644
+--- a/thirdparty/openldap/zimbra-openldap/debian/changelog
++++ b/thirdparty/openldap/zimbra-openldap/debian/changelog
+@@ -1,3 +1,14 @@
++zimbra-openldap (VERSION-1zimbra10.0b2ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded OpenLDAP to 2.6.16, the LTS release (the 2.5 branch
++    gets critical fixes only, until 2027-01-15); LMDB 0.9.37
++  * zcs-ng: The libraries are now libldap.so.2 and liblber.so.2: shlibs
++    names them, and zimbra-openldap-lib breaks the zimbra-postfix,
++    zimbra-opendkim and zimbra-perl-net-ldapapi built against 2.5
++  * zcs-ng: configure no longer gets --disable-ndb (no ndb backend in 2.6)
++
++ -- zcs-ng <zcs-ng@localhost>  Tue, 10 Nov 2026 23:30:00 +0100
++
+ zimbra-openldap (VERSION-1zimbra10.0b2ZAPPEND) unstable; urgency=medium
+ 
+   * zcs-ng: Upgraded OpenLDAP to 2.5.20, the last 2.5 release (slapd-mdb,
+diff --git a/thirdparty/openldap/zimbra-openldap/debian/control b/thirdparty/openldap/zimbra-openldap/debian/control
+index 4b451ff..9ec994a 100644
+--- a/thirdparty/openldap/zimbra-openldap/debian/control
++++ b/thirdparty/openldap/zimbra-openldap/debian/control
+@@ -43,6 +43,8 @@ Priority: important
+ Architecture: any
+ Multi-Arch: same
+ Depends: ${shlibs:Depends}, ${misc:Depends}, zimbra-base
++Breaks: zimbra-postfix (<< 3.10.14-1zimbra8.7b9~), zimbra-opendkim (<< 2.10.3-1zimbra8.7b8~),
++ zimbra-perl-net-ldapapi (<< 3.0.3-1zimbra8.7b4~)
+ Description: OpenLDAP Libraries
+ 
+ Package: zimbra-openldap-lib-dbg
+diff --git a/thirdparty/openldap/zimbra-openldap/debian/rules b/thirdparty/openldap/zimbra-openldap/debian/rules
+index 1998b25..681be3f 100755
+--- a/thirdparty/openldap/zimbra-openldap/debian/rules
++++ b/thirdparty/openldap/zimbra-openldap/debian/rules
+@@ -20,7 +20,6 @@ override_dh_auto_configure:
+ 	--enable-backends=mod \
+ 		--disable-wt \
+ 		--disable-sql \
+-		--disable-ndb \
+ 		--disable-perl \
+ 	--enable-overlays=mod \
+ 	--enable-debug \
+diff --git a/thirdparty/openldap/zimbra-openldap/debian/zimbra-openldap-lib.shlibs b/thirdparty/openldap/zimbra-openldap/debian/zimbra-openldap-lib.shlibs
+index fa11f35..76ca786 100644
+--- a/thirdparty/openldap/zimbra-openldap/debian/zimbra-openldap-lib.shlibs
++++ b/thirdparty/openldap/zimbra-openldap/debian/zimbra-openldap-lib.shlibs
+@@ -1,2 +1,2 @@
+-liblber-2.5 0 zimbra-openldap-lib (>= VERSION-ITERATION)
+-libldap-2.5 0 zimbra-openldap-lib (>= VERSION-ITERATION)
++liblber 2 zimbra-openldap-lib (>= VERSION-ITERATION)
++libldap 2 zimbra-openldap-lib (>= VERSION-ITERATION)
+diff --git a/versions.def b/versions.def
+index 58ffd03..c45a2ff 100644
+--- a/versions.def
++++ b/versions.def
+@@ -105,7 +105,7 @@ JETTY_DISTRIBUTION_VERSION := 9.4.58.v20250814
+ 
+ JUNIXSOCKET_VERSION	:= 2.0.4
+ 
+-LDAP_VERSION		:= 2.5.20
++LDAP_VERSION		:= 2.6.16
+ 
+ LIBART_VERSION		:= 2.3.21
+ 
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,9 @@
+#!/bin/sh
+# zcs-ng — zimbra-onlyoffice : après suppression ou remplacement (l'unité du relais a pu disparaître).
+set -e
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+fi
+
+exit 0

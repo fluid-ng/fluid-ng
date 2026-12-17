@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 01:00:00 +0100
+Subject: [PATCH] zimbra-proxy: require zimbra-nginx 1.30.6
+
+zimbra-proxy ships the proxy templates, which now turn HTTP/2 on with the
+"http2" directive. nginx 1.24 does not know it: on a server that kept
+zimbra-nginx 1.24.0, zmproxyctl would fail its configuration test and the
+proxy would not start. zimbra-proxy-components already requires
+zimbra-nginx 1.30.6, but zimbra-proxy depends on zimbra-proxy-components
+without a version, so a partial upgrade could still lay the new templates
+on the old nginx. zimbra-proxy now requires zimbra-nginx (>= 1.30.6) itself.
+
+Debian control only; the RPM spec is not built.
+---
+ rpmconf/Spec/zimbra-proxy.deb | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/rpmconf/Spec/zimbra-proxy.deb b/rpmconf/Spec/zimbra-proxy.deb
+index db50256..ff494ca 100644
+--- a/rpmconf/Spec/zimbra-proxy.deb
++++ b/rpmconf/Spec/zimbra-proxy.deb
+@@ -5,4 +5,4 @@ Maintainer: build@zimbra.com
+ Section: Mail
+ Priority: optional
+ Architecture: @@ARCH@@
+-Depends: zimbra-core, zimbra-proxy-components, zimbra-memcached
++Depends: zimbra-core, zimbra-proxy-components, zimbra-memcached, zimbra-nginx (>= 1.30.6)
+-- 
+2.54.0 (Apple Git-157)
+

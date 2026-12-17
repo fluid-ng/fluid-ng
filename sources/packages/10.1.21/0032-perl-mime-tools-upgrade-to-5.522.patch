@@ -1,0 +1,99 @@
+From 4789dec29de553df73391b5825102bf861ec78cc Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] perl-mime-tools: upgrade to 5.522
+
+MIME-tools 5.522 (2026-10-27) fixes CVE-2026-116264, CVE-2026-116265
+and CVE-2026-116267 to CVE-2026-116273, which cover 5.507: ambiguous
+boundary and parameter parsing, memory exhaustion through nested
+truncated messages and repeated "=?" in encoded words, CPU exhaustion
+through unclosed comments in header parameters, no default limit on
+the number of parts, and symlinks followed in MIME::Parser::FileUnder
+output directories.
+
+amavis parses every message it receives with MIME::Parser and decodes
+headers with MIME::Words::decode_mimewords, so these are reachable
+from incoming mail. amavis already sets max_parts to $MAXFILES and
+uses its own filer.
+
+5.522 parses the version of MIME::QuotedPrint with version->parse
+itself: Debian's patch for it no longer applies and leaves the series
+(the file stays in patches/, which the Makefile copies with a glob).
+The tests of 5.522, t/ambiguous-parse.t among them, use Test::Deep:
+libtest-deep-perl joins Build-Depends and, on Ubuntu, pkgadd (RHEL
+already installed perl-Test-Deep). The runtime prerequisites are those
+of 5.507. The RPM spec is left as it is.
+---
+ perl-versions.def                                        | 2 +-
+ thirdparty/perl-mime-tools/Makefile                      | 3 +++
+ .../zimbra-perl-mime-tools/debian/changelog              | 9 +++++++++
+ .../zimbra-perl-mime-tools/debian/control                | 2 +-
+ .../zimbra-perl-mime-tools/debian/patches/series         | 1 -
+ 5 files changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index d64f45a..54243a5 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -62,7 +62,7 @@ MAIL_SPF			:= 2.9.0
+ MAILTOOLS			:= 2.14
+ MATH_BIGINT			:= 1.999708
+ MIME_LITE			:= 3.030
+-MIME_TOOLS			:= 5.507
++MIME_TOOLS			:= 5.522
+ MIME_TYPES			:= 2.11
+ MOZILLA_CA			:= 20150826
+ NET_CIDR			:= 0.18
+diff --git a/thirdparty/perl-mime-tools/Makefile b/thirdparty/perl-mime-tools/Makefile
+index 9ed9a8b..05ce8d5 100644
+--- a/thirdparty/perl-mime-tools/Makefile
++++ b/thirdparty/perl-mime-tools/Makefile
+@@ -25,6 +25,9 @@ zpzc = zimbra-perl-mailtools zimbra-perl-convert-binhex zimbra-perl-timedate
+ 
+ ifneq ($(filter RHEL8_64 RHEL9_64,$(BUILD_PLATFORM)),)
+ zptest := perl-Test-Deep
++else ifneq ($(filter UBUNTU20_64 UBUNTU22_64 UBUNTU24_64,$(BUILD_PLATFORM)),)
++# zcs-ng: the tests of 5.522 (t/ambiguous-parse.t among them) use Test::Deep
++zptest := libtest-deep-perl
+ endif
+ 
+ pkgadd:
+diff --git a/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/changelog b/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/changelog
+index 7c71deb..00cc173 100644
+--- a/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/changelog
++++ b/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/changelog
+@@ -1,3 +1,12 @@
++zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded MIME-tools to 5.522 (CVE-2026-116264, CVE-2026-116265,
++    CVE-2026-116267 to CVE-2026-116273). 5.522 parses the version of
++    MIME::QuotedPrint itself: Debian's patch leaves the series. Its tests
++    need Test::Deep: Build-Depends on libtest-deep-perl
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+diff --git a/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/control b/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/control
+index ffc6fcc..7f4baac 100644
+--- a/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/control
++++ b/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/control
+@@ -3,7 +3,7 @@ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-perl-mailtools,
+- zimbra-perl-convert-binhex
++ zimbra-perl-convert-binhex, libtest-deep-perl
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/MODNAME
+ 
+diff --git a/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/patches/series b/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/patches/series
+index 0457ef2..e69de29 100644
+--- a/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/patches/series
++++ b/thirdparty/perl-mime-tools/zimbra-perl-mime-tools/debian/patches/series
+@@ -1 +0,0 @@
+-0001-Fix-MIME-QuotedPrint-version-parsing.patch
+-- 
+2.54.0 (Apple Git-157)
+

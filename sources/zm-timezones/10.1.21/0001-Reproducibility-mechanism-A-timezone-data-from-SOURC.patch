@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 15:00:00 +0100
+Subject: [PATCH] Reproducibility (mechanism A): timezone data from
+ SOURCE_DATE_EPOCH
+
+GenerateData used Calendar.getInstance() (the wall clock) for both the file's
+"Generated at" header and the DST transition year, so two builds of the same
+source produced AjxTimezoneData.js files differing by the build time.
+
+- Base now on SOURCE_DATE_EPOCH when set (UTC): deterministic transition year
+  and header.
+- The header date was also WRONG: it printed now.getTime() AFTER the parser had
+  mutated now while computing DST transitions, so it showed a leftover transition
+  date (e.g. "Sun Sep 26 ... 2027"), not the build date. Capture the generation
+  instant in a separate Date before the parse and print that.
+---
+ .../zimbra/kabuki/tools/tz/GenerateData.java  | 23 +++++++++++++++----
+ 1 file changed, 18 insertions(+), 5 deletions(-)
+
+diff --git a/src/java/com/zimbra/kabuki/tools/tz/GenerateData.java b/src/java/com/zimbra/kabuki/tools/tz/GenerateData.java
+index 85719c6..4def55e 100644
+--- a/src/java/com/zimbra/kabuki/tools/tz/GenerateData.java
++++ b/src/java/com/zimbra/kabuki/tools/tz/GenerateData.java
+@@ -91,28 +91,41 @@ public class GenerateData {
+ 
+ 	public static void print(InputStream in, PrintWriter out) throws IOException {
+ 		Calendar now = Calendar.getInstance();
++		// zcs-ng (reproducibility, mechanism A): base the generation instant on SOURCE_DATE_EPOCH
++		// when set (exported by construire-zcs.sh), not the wall clock, so two builds of the same
++		// source produce the same file. UTC, to not depend on the builder's timezone.
++		String sde = System.getenv("SOURCE_DATE_EPOCH");
++		if (sde != null && sde.matches("\\d+")) {
++			now.setTimeZone(TimeZone.getTimeZone("UTC"));
++			now.setTimeInMillis(Long.parseLong(sde) * 1000L);
++		}
++		// Capture the generation instant for the header BEFORE the parser below mutates `now` while
++		// computing DST transitions. The header used to print now.getTime() AFTER that mutation, so
++		// it showed a leftover transition date (e.g. "Sun Sep 26 ... 2027"), not the build date.
++		Date generatedAt = now.getTime();
++
+ 		now.add(Calendar.YEAR, 1);
+ 
+ 		List<Timezone> timezones = new TimezoneParser(now).parse(in);
+ 		Collections.sort(timezones, new TimezoneComparator());
+ 
+-		print(out, now, timezones);
++		print(out, generatedAt, now, timezones);
+ 	}
+ 
+-	public static void print(PrintWriter out, Calendar now, List<Timezone> timezones) {
+-		printJsonHeader(out, now);
++	public static void print(PrintWriter out, Date generatedAt, Calendar now, List<Timezone> timezones) {
++		printJsonHeader(out, generatedAt, now);
+ 		printJson(out, now, timezones);
+ 		printJsonFooter(out, now);
+ 	}
+ 
+-    public static void printJsonHeader(PrintWriter out, Calendar now) {
++    public static void printJsonHeader(PrintWriter out, Date generatedAt, Calendar now) {
+ 		out.println("/**");
+ 		out.println(" * DO NOT EDIT! This file is generated.");
+ 		out.println(" * <p>");
+ 		out.println(" * Any copy of this file checked into source control is merely for");
+ 		out.println(" * convenience and should not be edited in any way.");
+ 		out.println(" * <p>");
+-		out.println(" * Generated at "+now.getTime());
++		out.println(" * Generated at "+generatedAt);
+         out.println(" * @private");
+ 		out.println(" */");
+         out.println("AjxTimezoneData = {};");

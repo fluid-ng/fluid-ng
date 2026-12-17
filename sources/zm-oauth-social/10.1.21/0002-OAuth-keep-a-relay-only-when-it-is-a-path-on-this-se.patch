@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 00:00:00 +0000
+Subject: [PATCH] OAuth: keep a relay only when it is a path on this server
+
+The relay given to authorize is kept only when it is a path on this
+server: it starts with a single slash, holds no backslash, space or
+control character, and parses with neither scheme nor authority. Any
+other relay gives the default redirect. Hardening.
+---
+ .../utilities/OAuth2ResourceUtilities.java    | 31 ++++++++++++++++---
+ 1 file changed, 27 insertions(+), 4 deletions(-)
+
+diff --git a/src/java/com/zimbra/oauth/utilities/OAuth2ResourceUtilities.java b/src/java/com/zimbra/oauth/utilities/OAuth2ResourceUtilities.java
+index 3ffb116..3b0ec8c 100644
+--- a/src/java/com/zimbra/oauth/utilities/OAuth2ResourceUtilities.java
++++ b/src/java/com/zimbra/oauth/utilities/OAuth2ResourceUtilities.java
+@@ -479,18 +479,18 @@ public class OAuth2ResourceUtilities {
+      * valid url was provided.
+      *
+      * @param url The url to validate
+-     * @return relay A relative url
++     * @return relay A path on this server
+      */
+     private static String getValidatedRelay(String url) {
+         String relay = OAuth2Constants.DEFAULT_SUCCESS_REDIRECT.getValue();
+ 
+         if (!StringUtils.isEmpty(url)) {
+             try {
+-                // if the url can be decoded and is relative, then set it as our
+-                // relay
++                // if the url can be decoded and is a path on this server, then
++                // set it as our relay
+                 final String decodedUrl = URLDecoder.decode(url,
+                     OAuth2Constants.ENCODING.getValue());
+-                if (!new URI(decodedUrl).isAbsolute()) {
++                if (isLocalPath(decodedUrl)) {
+                     relay = decodedUrl;
+                 }
+             } catch (final UnsupportedEncodingException e) {
+@@ -502,6 +502,29 @@ public class OAuth2ResourceUtilities {
+         return relay;
+     }
+ 
++    /**
++     * Tells whether a decoded relay is a path on this server: it starts with a
++     * single slash, holds no backslash, space or control character, and parses
++     * as a URI with neither scheme nor authority.
++     *
++     * @param relay The decoded relay
++     * @return True if the relay may be used as the redirect
++     * @throws URISyntaxException If the relay is not a valid URI
++     */
++    static boolean isLocalPath(String relay) throws URISyntaxException {
++        if (!relay.startsWith("/") || relay.startsWith("//")) {
++            return false;
++        }
++        for (int i = 0; i < relay.length(); i++) {
++            final char c = relay.charAt(i);
++            if (c == '\\' || c <= ' ' || c == 0x7f) {
++                return false;
++            }
++        }
++        final URI uri = new URI(relay);
++        return uri.getScheme() == null && uri.getRawAuthority() == null;
++    }
++
+     /**
+      * Add query parameters to a path.<br>
+      * Empty path or param map results in no change.<br>
+-- 
+2.54.0 (Apple Git-157)
+

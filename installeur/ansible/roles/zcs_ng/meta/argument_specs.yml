@@ -1,0 +1,180 @@
+---
+argument_specs:
+  main:
+    short_description: zcs-ng on a single server, through zcs-ng-installer
+    description:
+      - Every step is a command of zcs-ng-installer, of the same commit as the role. installeur/ansible/README.md.
+    options:
+      zcs_ng_step:
+        type: str
+        required: true
+        choices: [install, configure, prepare-upgrade, upgrade, reopen, status, check]
+        description: The step to run, passed with -e.
+      zcs_ng_snapshot_taken:
+        type: bool
+        default: false
+        description: For upgrade, the operator says that the snapshot after prepare-upgrade is taken.
+      zcs_ng_hostname:
+        type: str
+        description: HOSTNAME, the full name that hostname -f gives. Default, inventory_hostname.
+      zcs_ng_domain:
+        type: str
+        required: true
+        description: DOMAIN, the first mail domain.
+      zcs_ng_admin:
+        type: str
+        default: ""
+        description: ADMIN, admin@DOMAIN when empty.
+      zcs_ng_admin_password:
+        type: str
+        no_log: true
+        description:
+          - Password of ADMIN, for the first installation only; unset, the installer draws one.
+          - Letters, digits and ._,:@%+=~^/!?*- only, 12 to 128 of them.
+      zcs_ng_ip:
+        type: str
+        default: ""
+      zcs_ng_timezone:
+        type: str
+        default: ""
+      zcs_ng_first_day_of_week:
+        type: str
+        default: ""
+        choices: ["", "0", "1", "2", "3", "4", "5", "6"]
+        description: FIRST_DAY_OF_WEEK, read by the first installation only.
+      zcs_ng_min_ram_mb:
+        type: str
+        default: ""
+      zcs_ng_mariadb_upgrade_max_min:
+        type: str
+        default: ""
+        description: >-
+          MARIADB_UPGRADE_MAX_MIN, minutes (720 by default): how long upgrade waits for mariadb-upgrade, which nothing
+          interrupts, across a major version of MariaDB. The timeout of upgrade counts it.
+      zcs_ng_orphan_zimlets:
+        type: str
+        default: ""
+        choices: ["", remove, keep, retirer, garder]
+        description: >-
+          ORPHAN_ZIMLETS, for the migration of a zcsplus server only: what upgrade does with the zimlets deployed that
+          no package owns, remove (retirer) those prepare-upgrade listed, or keep (garder) them. Read by
+          prepare-upgrade; empty, it refuses when there are some, the role giving it no terminal to ask.
+      zcs_ng_archive:
+        type: str
+        default: ""
+        description: ARCHIVE, the path on the host. Default, /var/tmp/<name of the file>.
+      zcs_ng_archive_sha256:
+        type: str
+        default: ""
+        description: ARCHIVE_SHA256, required for install, prepare-upgrade and upgrade.
+      zcs_ng_archive_url:
+        type: str
+        default: ""
+      zcs_ng_archive_local:
+        type: str
+        default: ""
+      zcs_ng_trusted_proxies:
+        type: list
+        elements: str
+        default: []
+      zcs_ng_admin_networks:
+        type: list
+        elements: str
+        default: []
+      zcs_ng_modules:
+        type: list
+        elements: str
+        default: [zcs-ng-spell, zcs-ng-convert]
+        description: >-
+          MODULES, every zcs-ng module installed on the server. zcs-ng-spell is the spell checker of Classic,
+          zcs-ng-convert previews and indexes attachments.
+      zcs_ng_spell:
+        type: str
+        default: ""
+        choices: ["", "yes", "no", oui, non]
+        description: SPELL, no (non) to give up the spell checker on an upgrade that purges zimbra-spell.
+      zcs_ng_convert:
+        type: str
+        default: ""
+        choices: ["", "yes", "no", oui, non]
+        description: CONVERT, no (non) to give up zcs-ng-convert without check saying it.
+      zcs_ng_office:
+        type: str
+        default: ""
+        choices: ["", local, remote, distant]
+        description: >-
+          OFFICE, OnlyOffice on the mail server: empty (none), local (the Document Server here) or remote (distant;
+          on the office machine, ROLE=office).
+      zcs_ng_office_url:
+        type: str
+        default: ""
+        description: OFFICE_URL, with zcs_ng_office remote only, the office machine's relay, https://<name>[:port]/.
+      zcs_ng_office_ca:
+        type: str
+        default: ""
+        description: >-
+          OFFICE_CA, with zcs_ng_office remote only, the relay's certificate on the server: an absolute path; empty,
+          the installer's default (/root/fluid-ng-installer/office-ca.pem); system (systeme), the system's
+          authorities.
+      zcs_ng_modules_source:
+        type: str
+        default: apt
+        choices: [apt, files]
+      zcs_ng_module_files:
+        type: list
+        elements: dict
+        default: []
+        options:
+          src:
+            type: str
+            required: true
+          sha256:
+            type: str
+            required: true
+      zcs_ng_firewall:
+        type: str
+        required: true
+        choices: ["yes", "no", external, oui, non, externe]
+        description: >-
+          FIREWALL, without a default: yes (oui), the installer's nftables table; no (non), none (your firewall
+          closes Zimbra's internal ports); external (externe), a firewall upstream does, on your word. The installer
+          refuses an answers file without it.
+      zcs_ng_open_console:
+        type: str
+        default: "no"
+        choices: ["no", ngadmin, all, non, tout]
+        description: >-
+          OPEN_CONSOLE, the console's port (9071): "no" (non) to ADMIN_NETWORKS only, ngadmin to the whole network
+          for /ngadmin/ alone (Zimbra's own administration console kept to ADMIN_NETWORKS by the proxy), all (tout)
+          to the whole network with Zimbra's own administration console. 7071 stays with ADMIN_NETWORKS.
+          The installer refuses any value but no without zcs-ng-admin and zcs-ng-2fa in zcs_ng_modules, or with
+          zcs_ng_firewall no.
+      zcs_ng_hsts:
+        type: str
+        default: ""
+        choices: ["", auto, "yes", "no", oui, non]
+      zcs_ng_apt_repository:
+        type: str
+        default: ""
+        choices: ["", fluid-ng, zcs-ng, zimbra-mirror, "no", miroir-zimbra, non]
+      zcs_ng_apt_uri:
+        type: str
+        default: ""
+      zcs_ng_apt_key:
+        type: str
+        default: ""
+        description: >-
+          Tests only: the test key, a file on the controller, copied to the server and named APT_KEY in the answers;
+          with zcs_ng_apt_repository fluid-ng (or zcs-ng, its former name).
+      zcs_ng_answers_file:
+        type: str
+        default: /root/zcs-ng.conf
+      zcs_ng_installer_src:
+        type: str
+        description: The installer copied to the host. Default, the one of the same commit as the role.
+      zcs_ng_installer_path:
+        type: str
+        default: /usr/local/sbin/zcs-ng-installer
+      zcs_ng_poll_interval:
+        type: int
+        default: 30

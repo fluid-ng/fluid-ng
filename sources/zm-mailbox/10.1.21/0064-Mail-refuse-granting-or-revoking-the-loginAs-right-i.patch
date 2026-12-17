@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 12:11:40 +0000
+Subject: [PATCH] Mail: refuse granting or revoking the loginAs right in the
+ user ACL namespace
+
+The legacy mail GrantPermission/RevokePermission (handleACE) granted or revoked
+any user right, including loginAs, with no guard, while the account-level
+GrantRights already refused loginAs. handleACE now calls the same check,
+GrantRights.checkIfRightIsLoginAsRight, right after resolving the right; this
+also covers RevokePermission, which reuses handleACE. Benign user rights are
+unaffected.
+
+CVE-2026-137843.
+---
+ store/src/java/com/zimbra/cs/service/account/GrantRights.java  | 2 +-
+ store/src/java/com/zimbra/cs/service/mail/GrantPermission.java | 2 ++
+ 2 files changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/store/src/java/com/zimbra/cs/service/account/GrantRights.java b/store/src/java/com/zimbra/cs/service/account/GrantRights.java
+index 7c89497c21..f856d2427c 100644
+--- a/store/src/java/com/zimbra/cs/service/account/GrantRights.java
++++ b/store/src/java/com/zimbra/cs/service/account/GrantRights.java
+@@ -144,7 +144,7 @@ public class GrantRights extends AccountDocumentHandler {
+ 
+     }
+ 
+-    static void checkIfRightIsLoginAsRight(String right) throws ServiceException {
++    public static void checkIfRightIsLoginAsRight(String right) throws ServiceException {
+         if (right.equals(RightConsts.RT_loginAs)) {
+             throw ServiceException.PERM_DENIED("loginAs Right cannot be granted or revoked from user namespace");
+         }
+diff --git a/store/src/java/com/zimbra/cs/service/mail/GrantPermission.java b/store/src/java/com/zimbra/cs/service/mail/GrantPermission.java
+index e0c6b756b8..06a8f93ba1 100644
+--- a/store/src/java/com/zimbra/cs/service/mail/GrantPermission.java
++++ b/store/src/java/com/zimbra/cs/service/mail/GrantPermission.java
+@@ -38,6 +38,7 @@ import com.zimbra.cs.account.accesscontrol.ACLUtil;
+ import com.zimbra.cs.account.accesscontrol.RightManager;
+ import com.zimbra.cs.account.accesscontrol.RightModifier;
+ import com.zimbra.cs.account.accesscontrol.ZimbraACE;
++import com.zimbra.cs.service.account.GrantRights;
+ import com.zimbra.soap.ZimbraSoapContext;
+ 
+ /*
+@@ -81,6 +82,7 @@ public class GrantPermission extends MailDocumentHandler {
+      */
+     static ZimbraACE handleACE(Element eACE, ZimbraSoapContext zsc, boolean granting) throws ServiceException {
+         Right right = RightManager.getInstance().getUserRight(eACE.getAttribute(MailConstants.A_RIGHT));
++        GrantRights.checkIfRightIsLoginAsRight(right.getName());
+         GranteeType gtype = GranteeType.fromCode(eACE.getAttribute(MailConstants.A_GRANT_TYPE));
+         String zid = eACE.getAttribute(MailConstants.A_ZIMBRA_ID, null);
+         boolean deny = eACE.getAttributeBool(MailConstants.A_DENY, false);
+-- 
+2.43.0
+

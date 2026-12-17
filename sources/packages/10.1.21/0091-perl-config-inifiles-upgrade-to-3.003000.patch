@@ -1,0 +1,118 @@
+From b75eae8c30c3547917e55df5299343d95553ebe8 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-config-inifiles: upgrade to 3.003000
+
+Config-IniFiles 3.003000 (2026-08-06) is past the advisory that CPANSA
+lists for 2.86: an upkeep upgrade. Since 2.87 it takes any() and
+none() from List::Util instead of List::MoreUtils, and its metadata
+lists IO::Scalar among the run-time prerequisites (loaded when -file
+is a reference to a string): the package depends on
+zimbra-perl-io-stringy, which build-order has before it, instead of
+zimbra-perl-list-moreutils.
+
+debian/rules no longer moves the manual page from man/man3 to
+share/man/man3: the Makefile.PL of 3.003000 installs it where
+INSTALLSITEMAN3DIR says, share/man/man3 already, and the cp found
+nothing to move. The package keeps the same file list.
+
+cluebringer (cbpolicyd, cbpadmin) reads its configuration through the
+tie interface, with -file and -nocase, which 3.003000 keeps.
+---
+ perl-versions.def                                           | 2 +-
+ thirdparty/perl-config-inifiles/Makefile                    | 2 +-
+ .../zimbra-perl-config-inifiles/debian/changelog            | 6 ++++++
+ .../zimbra-perl-config-inifiles/debian/control              | 4 ++--
+ .../zimbra-perl-config-inifiles/debian/rules                | 3 ---
+ .../rpm/SPECS/config-inifiles.spec                          | 4 ++--
+ 6 files changed, 12 insertions(+), 9 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index f3a76cb..28e3d62 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -7,7 +7,7 @@ CARP_CLAN			:= 6.08
+ CLASS_INSPECTOR			:= 1.28
+ COMPRESS_RAW_BZIP2		:= 2.225
+ COMPRESS_RAW_ZLIB		:= 2.225
+-CONFIG_INIFILES			:= 2.86
++CONFIG_INIFILES			:= 3.003000
+ CONVERT_ASN1			:= 0.34
+ CONVERT_BINHEX			:= 1.124
+ CONVERT_TNEF			:= 0.18
+diff --git a/thirdparty/perl-config-inifiles/Makefile b/thirdparty/perl-config-inifiles/Makefile
+index c2d094f..d0462b2 100644
+--- a/thirdparty/perl-config-inifiles/Makefile
++++ b/thirdparty/perl-config-inifiles/Makefile
+@@ -32,7 +32,7 @@ $(psrc_file):
+ 	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
+ 
+ pkgadd:
+-	$(PKG_EXTRACT) zimbra-perl-base zimbra-perl-list-moreutils $(module-build)
++	$(PKG_EXTRACT) zimbra-perl-base zimbra-perl-io-stringy $(module-build)
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+diff --git a/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/changelog b/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/changelog
+index d594828..c5023ce 100644
+--- a/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/changelog
++++ b/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-MODNORMNAME (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded Config-IniFiles to 3.003000
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-MODNORMNAME (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
+ 
+   * Updated dependency zimbra-perl-list-moreutils
+diff --git a/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/control b/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/control
+index 44d0e38..05ae84a 100644
+--- a/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/control
++++ b/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/control
+@@ -2,13 +2,13 @@ Source: zimbra-perl-MODNORMNAME
+ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-perl-list-moreutils (>= 0.428-1zimbra8.7b1ZAPPEND)
++Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-perl-io-stringy
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/MODNAME
+ 
+ Package: zimbra-perl-MODNORMNAME
+ Architecture: all
+-Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base, zimbra-perl-list-moreutils (>= 0.428-1zimbra8.7b1ZAPPEND)
++Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base, zimbra-perl-io-stringy
+ Description: Config::IniFiles - A module for reading .ini-style configuration files
+  Config::IniFiles provides a way to have readable configuration files
+  outside your Perl script. Configurations can be imported (inherited,
+diff --git a/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/rules b/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/rules
+index 72f4ba1..70e9b1e 100644
+--- a/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/rules
++++ b/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/debian/rules
+@@ -22,6 +22,3 @@ PERL_ARCHNAME := $(shell perl -MConfig -e 'print $$Config{archname}')
+ override_dh_auto_install:
+ 	dh_auto_install
+ 	rm -rf $(CURDIR)/debian/$(shell dh_listpackages)/OZCL/perl5/$(PERL_ARCHNAME)
+-	mkdir -p $(CURDIR)/debian/$(shell dh_listpackages)/OZCS/man/man3
+-	cp $(CURDIR)/debian/$(shell dh_listpackages)/OZC/man/man3/* $(CURDIR)/debian/$(shell dh_listpackages)/OZCS/man/man3/
+-	rm -rf $(CURDIR)/debian/$(shell dh_listpackages)/OZC/man
+diff --git a/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/rpm/SPECS/config-inifiles.spec b/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/rpm/SPECS/config-inifiles.spec
+index e5e8812..ccef8fd 100644
+--- a/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/rpm/SPECS/config-inifiles.spec
++++ b/thirdparty/perl-config-inifiles/zimbra-perl-config-inifiles/rpm/SPECS/config-inifiles.spec
+@@ -6,8 +6,8 @@ License:            GPL+ or Artistic
+ Source:             %{name}-%{version}.tar.gz
+ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+-BuildRequires:      zimbra-perl-base, zimbra-perl-list-moreutils >= 0.428-1zimbra8.7b1ZAPPEND
+-Requires:           zimbra-perl-base, zimbra-perl-list-moreutils >= 0.428-1zimbra8.7b1ZAPPEND
++BuildRequires:      zimbra-perl-base, zimbra-perl-io-stringy
++Requires:           zimbra-perl-base, zimbra-perl-io-stringy
+ AutoReqProv:        no
+ URL:                https://metacpan.org/release/MODNAME
+ 
+-- 
+2.54.0 (Apple Git-157)
+

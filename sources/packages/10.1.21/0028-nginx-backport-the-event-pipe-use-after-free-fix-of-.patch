@@ -1,0 +1,92 @@
+From b1d0ed433d966e0d9602f3274d3dff7412ee8c3c Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] nginx: backport the event pipe use-after-free fix of 1.30.6
+
+When a body filter returned an error, ngx_event_pipe_drain_chains()
+returned the buffers of p->busy, still owned by the downstream, to the
+free list. If the upstream ended in the same ngx_event_pipe() pass,
+ngx_event_pipe_read_upstream() freed them, while HTTP/2, which only
+marks the stream's fake connection on error, kept sending DATA frames
+from them: a use-after-free. The proxy takes this path: HTTP/2 on 443
+and a buffered proxy_pass to mailboxd.
+
+nginx fixed it in 1.30.6 (commit 9cd0353270) without an advisory. The
+commit applies to 1.24.0 with Zimbra's patches as it is; it is added as
+one more quilt patch after those of the previous commit, with its origin
+in a DEP-3 header. The 28 patches of the series apply with fuzz 0 to
+nginx-1.24.0. The RPM spec is left as is, like the rest of the series.
+---
+ .../nginx/patches/nginx_event_pipe_busy.patch | 36 +++++++++++++++++++
+ .../nginx/zimbra-nginx/debian/changelog       |  2 ++
+ .../nginx/zimbra-nginx/debian/patches/series  |  1 +
+ 3 files changed, 39 insertions(+)
+ create mode 100644 thirdparty/nginx/patches/nginx_event_pipe_busy.patch
+
+diff --git a/thirdparty/nginx/patches/nginx_event_pipe_busy.patch b/thirdparty/nginx/patches/nginx_event_pipe_busy.patch
+new file mode 100644
+index 00000000..724206a8
+--- /dev/null
++++ b/thirdparty/nginx/patches/nginx_event_pipe_busy.patch
+@@ -0,0 +1,36 @@
++Description: Event pipe: do not free buffers still used by the downstream
++ When a body filter returned an error, ngx_event_pipe_drain_chains() put back
++ on the free list the buffers of p->busy, still owned by the downstream; if the
++ upstream ended in the same pass, they were freed while HTTP/2 kept sending
++ DATA frames from them: a use-after-free. This is the proxy's path: HTTP/2 on
++ 443 and a buffered proxy_pass to mailboxd. Fixed in nginx 1.30.6 without an
++ advisory.
++Origin: upstream, https://github.com/nginx/nginx/commit/9cd03532705dc0a9a7ab64b124295a22c1a4756b
++Forwarded: not-needed
++Last-Update: 2026-11-08
++---
++diff --git a/src/event/ngx_event_pipe.c b/src/event/ngx_event_pipe.c
++index 54412e1..498c527 100644
++--- a/src/event/ngx_event_pipe.c
+++++ b/src/event/ngx_event_pipe.c
++@@ -249,6 +249,7 @@ ngx_event_pipe_read_upstream(ngx_event_pipe_t *p)
++                 chain->next = NULL;
++ 
++             } else if (!p->cacheable
+++                       && !p->downstream_error
++                        && p->downstream->data == p->output_ctx
++                        && p->downstream->write->ready
++                        && !p->downstream->write->delayed)
++@@ -1107,11 +1108,7 @@ ngx_event_pipe_drain_chains(ngx_event_pipe_t *p)
++     ngx_chain_t  *cl, *tl;
++ 
++     for ( ;; ) {
++-        if (p->busy) {
++-            cl = p->busy;
++-            p->busy = NULL;
++-
++-        } else if (p->out) {
+++        if (p->out) {
++             cl = p->out;
++             p->out = NULL;
++ 
+diff --git a/thirdparty/nginx/zimbra-nginx/debian/changelog b/thirdparty/nginx/zimbra-nginx/debian/changelog
+index f079d319..4fd63cdc 100644
+--- a/thirdparty/nginx/zimbra-nginx/debian/changelog
++++ b/thirdparty/nginx/zimbra-nginx/debian/changelog
+@@ -5,6 +5,8 @@ zimbra-nginx (VERSION-1zimbra8.8b8ZAPPEND) unstable; urgency=medium
+     CVE-2025-23419 (TLSv1.3 cross-SNI resumption with client certificates)
+     and CVE-2026-1642 (plain text injected before the TLS handshake with
+     the backend)
++  * zcs-ng: Backported from nginx 1.30.6 the fix of a use-after-free in the
++    event pipe, with HTTP/2 and a buffered proxy_pass
+ 
+  -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
+ 
+diff --git a/thirdparty/nginx/zimbra-nginx/debian/patches/series b/thirdparty/nginx/zimbra-nginx/debian/patches/series
+index d7985bd2..7cf7da38 100644
+--- a/thirdparty/nginx/zimbra-nginx/debian/patches/series
++++ b/thirdparty/nginx/zimbra-nginx/debian/patches/series
+@@ -25,3 +25,4 @@ nginx_cve_2023_44487.patch
+ nginx_cve_2026_97629.patch
+ nginx_cve_2025_23419.patch
+ nginx_cve_2026_1642.patch
++nginx_event_pipe_busy.patch
+-- 
+2.54.0 (Apple Git-157)
+

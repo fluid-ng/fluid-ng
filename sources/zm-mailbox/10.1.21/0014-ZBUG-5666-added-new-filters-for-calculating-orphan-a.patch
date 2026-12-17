@@ -1,0 +1,140 @@
+From e18cac4366f25bbace7c02c6d323fb7ab9293e85 Mon Sep 17 00:00:00 2001
+From: chitranshu198 <chitranshu198@gmail.com>
+Date: Fri, 7 Aug 2026 11:30:53 +0530
+Subject: [PATCH 14/28] ZBUG-5666: added new filters for calculating orphan
+ accounts in domain
+
+(cherry picked from commit 82e42f5347eb86f191f6483e957f407777282455)
+---
+ .../soap/admin/type/CountObjectsType.java     |  2 +
+ .../cs/account/ldap/LdapProvisioning.java     | 32 ++++++++++++++++
+ .../zimbra/cs/ldap/ZLdapFilterFactory.java    |  4 ++
+ .../ldap/unboundid/UBIDLdapFilterFactory.java | 37 ++++++++++++++-----
+ 4 files changed, 66 insertions(+), 9 deletions(-)
+
+diff --git a/soap/src/java/com/zimbra/soap/admin/type/CountObjectsType.java b/soap/src/java/com/zimbra/soap/admin/type/CountObjectsType.java
+index cabf83c53d..1d41efea68 100644
+--- a/soap/src/java/com/zimbra/soap/admin/type/CountObjectsType.java
++++ b/soap/src/java/com/zimbra/soap/admin/type/CountObjectsType.java
+@@ -56,6 +56,8 @@ public enum CountObjectsType {
+     internalUserAccountsByCosesWithLdapFeature(false, false),
+     internalUserAccountsByOrphanCosWithLdapFeature(false, false),
+     internalUserAccountsByCosWithLdapFeature(false, false),
++    internalUserAccountsOrphanInDomain(false, false),
++    internalUserAccountsOrphanNoCos(false, false),
+     internalUserAccountsWithLdapFeatureCheck(false, false);
+ 
+     private boolean allowsDomain;
+diff --git a/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java b/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java
+index 49fd69c74d..bccabe7dee 100644
+--- a/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java
++++ b/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java
+@@ -9478,6 +9478,38 @@ public class LdapProvisioning extends LdapProv implements CacheAwareProvisioning
+                 types.add(ObjectType.accounts);
+                 filter = filterFactory.accountsByCosAndFeatureCheck(cosId, ldapAttribute);
+                 break;
++            case internalUserAccountsOrphanInDomain:
++                boolean isOrphanInDomain =
++                        argsLength == 2 &&
++                                args[0] instanceof Domain &&
++                                args[1] instanceof String;
++                if (!isOrphanInDomain) {
++                    throw ServiceException.OPERATION_DENIED(
++                            "Counting orphan accounts in domain failed : Invalid Arguments");
++                }
++                Domain domain = (Domain) args[0];
++                ldapAttribute = (String) args[1];
++                types.add(ObjectType.accounts);
++                filter = filterFactory.accountsOrphanInDomain(ldapAttribute);
++                // Domain-scoped: use domain as search base instead of global bases
++                String[] domainBases = getSearchBases(domain, types);
++                long domainCount = 0;
++                for (String base : domainBases) {
++                    domainCount += countObjects(base, filter);
++                }
++                return domainCount;
++            case internalUserAccountsOrphanNoCos:
++                boolean isOrphanNoCos =
++                        argsLength == 1 &&
++                                args[0] instanceof String;
++                if (!isOrphanNoCos) {
++                    throw ServiceException.OPERATION_DENIED(
++                            "Counting orphan accounts (no cos) failed : Invalid Arguments");
++                }
++                ldapAttribute = (String) args[0];
++                types.add(ObjectType.accounts);
++                filter = filterFactory.accountsOrphanNoCosAndFeatureCheck(ldapAttribute);
++                break;
+             case internalUserAccountsWithLdapFeatureCheck: // accounts with a feature enabled or disabled
+                 boolean isAccountsWithLdapFeatureCheck =
+                         argsLength == 2 &&
+diff --git a/store/src/java/com/zimbra/cs/ldap/ZLdapFilterFactory.java b/store/src/java/com/zimbra/cs/ldap/ZLdapFilterFactory.java
+index 49584f6eb2..4f825a6f59 100644
+--- a/store/src/java/com/zimbra/cs/ldap/ZLdapFilterFactory.java
++++ b/store/src/java/com/zimbra/cs/ldap/ZLdapFilterFactory.java
+@@ -431,6 +431,10 @@ public abstract class ZLdapFilterFactory extends ZLdapElement {
+     public abstract  ZLdapFilter accountsByCosAndFeatureCheck(String cosId, String ldapAttribute);
+     public abstract  ZLdapFilter accountsWithLdapFeatureCheck(String ldapAttribute, String ldapValue);
+ 
++    public abstract ZLdapFilter accountsOrphanInDomain(String ldapAttribute);
++
++    public abstract ZLdapFilter accountsOrphanNoCosAndFeatureCheck(String ldapAttribute);
++
+     /*
+      * alias
+      */
+diff --git a/store/src/java/com/zimbra/cs/ldap/unboundid/UBIDLdapFilterFactory.java b/store/src/java/com/zimbra/cs/ldap/unboundid/UBIDLdapFilterFactory.java
+index 6cc070a788..53f98b9729 100644
+--- a/store/src/java/com/zimbra/cs/ldap/unboundid/UBIDLdapFilterFactory.java
++++ b/store/src/java/com/zimbra/cs/ldap/unboundid/UBIDLdapFilterFactory.java
+@@ -889,15 +889,7 @@ public class UBIDLdapFilterFactory extends ZLdapFilterFactory {
+         List<Filter> filters = cosIds.stream()
+                 .map(cosId -> Filter.createEqualityFilter(Provisioning.A_zimbraCOSId, cosId))
+                 .collect(Collectors.toList());
+-        String defaultCosId = "";
+-        try {
+-            defaultCosId = Provisioning.getInstance().get(Key.CosBy.name, Provisioning.DEFAULT_COS_NAME).getId();
+-        } catch (ServiceException e) {
+-            ZimbraLog.system.warn(String.format("unable to fetch cos Id of %s", Provisioning.DEFAULT_COS_NAME));
+-        }
+-        if (cosIds.contains(defaultCosId)) {
+-            filters.add(Filter.createNOTFilter(Filter.createPresenceFilter(Provisioning.A_zimbraCOSId)));
+-        }
++
+         return new UBIDLdapFilter(
+                 FilterId.ACCOUNTS_BY_COSES_AND_LDAP_FEATURE_CHECK,
+                 Filter.createANDFilter(
+@@ -965,6 +957,33 @@ public class UBIDLdapFilterFactory extends ZLdapFilterFactory {
+                 ));
+     }
+ 
++    @Override
++    public ZLdapFilter accountsOrphanInDomain(String ldapAttribute) {
++        return new com.zimbra.cs.ldap.unboundid.UBIDLdapFilter(
++                FilterId.ACCOUNTS_BY_COSES_AND_LDAP_FEATURE_CHECK,
++                Filter.createANDFilter(
++                        FILTER_ALL_NON_SYSTEM_ACCOUNTS,
++                        Filter.createNOTFilter(Filter.createPresenceFilter(Provisioning.A_zimbraCOSId)),
++                        Filter.createNOTFilter(
++                                Filter.createORFilter(
++                                        Filter.createEqualityFilter(ldapAttribute, LdapConstants.LDAP_TRUE),
++                                        Filter.createEqualityFilter(ldapAttribute, LdapConstants.LDAP_FALSE)))));
++    }
++
++    @Override
++    public ZLdapFilter accountsOrphanNoCosAndFeatureCheck(String ldapAttribute) {
++        return new com.zimbra.cs.ldap.unboundid.UBIDLdapFilter(
++                FilterId.ACCOUNTS_BY_COSES_AND_LDAP_FEATURE_CHECK,
++                Filter.createANDFilter(
++                        FILTER_ALL_NON_SYSTEM_ACCOUNTS,
++                        Filter.createNOTFilter(
++                                Filter.createPresenceFilter(Provisioning.A_zimbraCOSId)),
++                        Filter.createNOTFilter(
++                                Filter.createORFilter(
++                                        Filter.createEqualityFilter(ldapAttribute, LdapConstants.LDAP_TRUE),
++                                        Filter.createEqualityFilter(ldapAttribute, LdapConstants.LDAP_FALSE)))));
++    }
++
+     /*
+      * alias
+      */

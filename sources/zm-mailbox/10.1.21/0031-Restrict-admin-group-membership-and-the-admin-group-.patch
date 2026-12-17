@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 03:38:59 +0100
+Subject: [PATCH] Restrict admin-group membership and the admin-group flag to
+ global admins
+
+HardRules lists zimbraIsAdminGroup among the attributes a delegated admin may
+never set, next to zimbraIsAdminAccount. AddDistributionListMember on an
+admin group is refused unless the caller is a global admin.
+
+The setAttrs rights setAdminConsoleDLMembersTab and
+setDomainAdminConsoleDLMembersTab do not list zimbraIsAdminGroup; the matching
+getAttrs rights list it.
+---
+ .../zimbra/cs/account/accesscontrol/HardRules.java    |  4 ++++
+ .../cs/service/admin/AddDistributionListMember.java   | 11 +++++++++++
+ .../rights/zimbra-rights-adminconsole-domainadmin.xml |  1 -
+ store-conf/conf/rights/zimbra-rights-adminconsole.xml |  1 -
+ 4 files changed, 15 insertions(+), 2 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/account/accesscontrol/HardRules.java b/store/src/java/com/zimbra/cs/account/accesscontrol/HardRules.java
+index d2de818fe5..99edda51e9 100644
+--- a/store/src/java/com/zimbra/cs/account/accesscontrol/HardRules.java
++++ b/store/src/java/com/zimbra/cs/account/accesscontrol/HardRules.java
+@@ -36,6 +36,10 @@ public class HardRules {
+     static {
+         Set<String> forbiddenAttr = new HashSet<String>();
+         forbiddenAttr.add(Provisioning.A_zimbraIsAdminAccount.toLowerCase());
++        // zimbraIsAdminGroup is one of the attributes a delegated admin never sets, next to
++        // zimbraIsAdminAccount (ALWAYS_FORBIDDEN_ATTRS, read by checkForbiddenAttr).
++        // Only a global admin sets or changes it.
++        forbiddenAttr.add(Provisioning.A_zimbraIsAdminGroup.toLowerCase());
+ 
+         ALWAYS_FORBIDDEN_ATTRS = Collections.unmodifiableSet(forbiddenAttr);
+     }
+diff --git a/store/src/java/com/zimbra/cs/service/admin/AddDistributionListMember.java b/store/src/java/com/zimbra/cs/service/admin/AddDistributionListMember.java
+index 1ec3824c71..dcf511cdf2 100644
+--- a/store/src/java/com/zimbra/cs/service/admin/AddDistributionListMember.java
++++ b/store/src/java/com/zimbra/cs/service/admin/AddDistributionListMember.java
+@@ -30,6 +30,7 @@ import com.zimbra.cs.account.DistributionList;
+ import com.zimbra.cs.account.Group;
+ import com.zimbra.cs.account.Provisioning;
+ import com.zimbra.cs.account.ShareInfo;
++import com.zimbra.cs.account.accesscontrol.AccessControlUtil;
+ import com.zimbra.cs.account.accesscontrol.AdminRight;
+ import com.zimbra.cs.account.accesscontrol.Rights.Admin;
+ import com.zimbra.cs.mailbox.OperationContext;
+@@ -58,6 +59,16 @@ public class AddDistributionListMember extends ReloadMemberPostProxyHandler {
+         defendAgainstGroupHarvesting(group, DistributionListBy.id, id, zsc,
+                 Admin.R_addGroupMember, Admin.R_addDistributionListMember);
+ 
++        // Only a global admin adds members here to a guarded group: any other caller gets
++        // PERM_DENIED before the members of the request are read. Members of any other
++        // group are added below.
++        // The guarded groups: those whose zimbraIsAdminGroup flag is set.
++        if (group.getBooleanAttr(Provisioning.A_zimbraIsAdminGroup, false)
++                && !AccessControlUtil.isGlobalAdmin(getAuthenticatedAccount(zsc), true)) {
++            throw ServiceException.PERM_DENIED(
++                    "only a global admin may add members to an admin group");
++        }
++
+         List<String> memberList = getMemberList(request, context);
+         if (memberList.isEmpty()) {
+             throw ServiceException.INVALID_REQUEST("members to add not specified", null);
+diff --git a/store-conf/conf/rights/zimbra-rights-adminconsole-domainadmin.xml b/store-conf/conf/rights/zimbra-rights-adminconsole-domainadmin.xml
+index 896fd1fd75..2899ec9c68 100644
+--- a/store-conf/conf/rights/zimbra-rights-adminconsole-domainadmin.xml
++++ b/store-conf/conf/rights/zimbra-rights-adminconsole-domainadmin.xml
+@@ -454,7 +454,6 @@
+     <a n="cn"/>
+     <a n="displayName"/>
+     <a n="description"/>
+-    <a n="zimbraIsAdminGroup"/>
+     <a n="zimbraMailStatus"/>
+     <a n="zimbraMailAlias"/>
+     <a n="zimbraHideInGal"/>
+diff --git a/store-conf/conf/rights/zimbra-rights-adminconsole.xml b/store-conf/conf/rights/zimbra-rights-adminconsole.xml
+index 212a5531bb..e2e81c2402 100644
+--- a/store-conf/conf/rights/zimbra-rights-adminconsole.xml
++++ b/store-conf/conf/rights/zimbra-rights-adminconsole.xml
+@@ -661,7 +661,6 @@
+     <a n="cn"/>
+     <a n="displayName"/>
+     <a n="description"/>
+-    <a n="zimbraIsAdminGroup"/>
+     <a n="zimbraMailStatus"/>
+     <a n="zimbraMailAlias"/>
+     <a n="zimbraHideInGal"/>

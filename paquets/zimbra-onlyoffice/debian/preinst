@@ -1,0 +1,27 @@
+#!/bin/sh
+# zcs-ng — zimbra-onlyoffice : préinstallation.
+# Comme zcsplus : arrêt d'OnlyOffice, puis arbre /opt/zimbra/onlyoffice vidé. Tout ce qui n'est pas
+# dans le paquet (polices, cache de conversion, local.json) est regénéré par postinst.
+set -e
+
+case "$1" in
+  install|upgrade)
+    # zmonlyofficectl stop seulement si docservice ou converter tournent : il passe aussi
+    # innodb_max_dirty_pages_pct à 0 sur le MariaDB de Zimbra, sans le rétablir, et attend
+    # jusqu'à 10 min que les pages modifiées soient écrites.
+    if [ -x /opt/zimbra/bin/zmonlyofficectl ] && \
+       pgrep -f '^/opt/zimbra/onlyoffice/documentserver/server/(DocService/docservice|FileConverter/converter)' >/dev/null 2>&1; then
+      su - zimbra -c "/opt/zimbra/bin/zmonlyofficectl stop" || true
+    fi
+    # Le relais a changé de nom : le migrateur déplace les réglages que l'administrateur a posés sur l'ancienne unité
+    # vers la nouvelle. Le paquet garde son nom. Une première installation ne fait qu'écrire sa mémoire.
+    /usr/lib/fluid-ng/fluid-ng-migrer avant zimbra-onlyoffice --unite zcs-ng-onlyoffice-relais.service
+    if [ -d /run/systemd/system ]; then
+      systemctl stop fluid-ng-onlyoffice-relais.service 2>/dev/null || true
+      systemctl stop zcs-ng-onlyoffice-relais.service 2>/dev/null || true
+    fi
+    rm -rf /opt/zimbra/onlyoffice
+    ;;
+esac
+
+exit 0

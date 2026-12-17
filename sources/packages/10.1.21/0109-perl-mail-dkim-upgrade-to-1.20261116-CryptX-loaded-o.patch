@@ -1,0 +1,618 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 30 Nov 2026 11:33:27 +0100
+Subject: [PATCH 109/110] perl-mail-dkim: upgrade to 1.20261116, CryptX loaded
+ only for Ed25519
+
+Upgrade. Mail-DKIM 1.20261116 (2026-11-16) is a security release: the
+verifier now rejects a DKIM-Signature with no h= tag or an empty one,
+whose h= does not include From, or without bh=, as RFC 6376 requires
+(upstream's Changes). Upstream's t/verifier-required-tags.t fails 12 of
+its 16 tests on 0.43 and passes them all on 1.20261116.
+
+1.20261116 loads Crypt::PK::Ed25519 (CryptX) at compile time, and CryptX
+is not in Zimbra's Perl: Mail::DKIM::Verifier would not load at all.
+lazy-load-ed25519.patch loads it once, on the first Ed25519 signature or
+key. Without it, Ed25519 ends as in 0.43: an ed25519-sha256 signature
+is "invalid (unsupported algorithm ed25519-sha256)", a k=ed25519 key an
+"unsupported key type", and signing with Ed25519 dies with "unsupported
+algorithm ed25519-sha256". The new t/zcs-ng-ed25519-absent.t hides
+CryptX and checks all of this, RSA included; it gives the same 17
+results on 0.43. No new run-time dependency: control is unchanged.
+
+1.20261116 also brings Mail::DKIM::ARC::Verifier, absent from 0.43; it
+loads with no new module either. SpamAssassin's DKIM plugin requires it
+after Mail::DKIM::Verifier, so its ARC checks, off until now, turn on:
+ARC_SIGNED, ARC_VALID and ARC_INVALID (25_dkim.cf of
+zimbra-spamassassin-rules, already defined) hit on messages that carry
+ARC headers, and the keys these headers name are looked up in the DNS,
+as for DKIM ($sa_local_tests_only is 0 in Zimbra's amavisd.conf).
+Their scores, as SpamAssassin reads them from the rules: 0.001 for
+ARC_SIGNED and ARC_VALID, 0.1 for ARC_INVALID, in all four score sets.
+
+Tests skipped, by name; every other test runs, and a name that
+disappears stops the build (debian/rules, and the same list in the rpm
+spec):
+- t/arc-draft-sign-tests.t, t/arc-draft-validation-tests.t: YAML::XS;
+- t/arc-hostile-input.t, t/arc-signer.t, t/arc-unsealed-aar.t:
+  Mail::AuthenticationResults, used by the ARC signer only;
+- t/policy.t, t/public_key.t: Test::RequiresInternet, and the DNS;
+- within t/signer.t, the Ed25519 block (4 tests), and within
+  t/verifier.t, the six Ed25519 messages, when Crypt::PK::Ed25519 does
+  not load (skip-ed25519-tests.patch).
+
+public_key_0.43.patch, fix-policy-test-domain.patch and
+skip-dns-tests.patch only changed t/public_key.t and t/policy.t, now
+skipped whole: they are removed, and the rpm spec applies the two new
+patches instead. The rpm spec is not built here.
+---
+ perl-versions.def                             |   2 +-
+ .../patches/fix-policy-test-domain.patch      |  12 -
+ .../patches/lazy-load-ed25519.patch           | 266 ++++++++++++++++++
+ .../patches/public_key_0.43.patch             |  15 -
+ .../patches/skip-dns-tests.patch              |  74 -----
+ .../patches/skip-ed25519-tests.patch          |  56 ++++
+ .../zimbra-perl-mail-dkim/debian/changelog    |   6 +
+ .../debian/patches/series                     |   5 +-
+ .../zimbra-perl-mail-dkim/debian/rules        |  14 +-
+ .../rpm/SPECS/mail-dkim.spec                  |   9 +-
+ 10 files changed, 349 insertions(+), 110 deletions(-)
+ delete mode 100644 thirdparty/perl-mail-dkim/patches/fix-policy-test-domain.patch
+ create mode 100644 thirdparty/perl-mail-dkim/patches/lazy-load-ed25519.patch
+ delete mode 100644 thirdparty/perl-mail-dkim/patches/public_key_0.43.patch
+ delete mode 100644 thirdparty/perl-mail-dkim/patches/skip-dns-tests.patch
+ create mode 100644 thirdparty/perl-mail-dkim/patches/skip-ed25519-tests.patch
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 2277740..0600f80 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -60,7 +60,7 @@ LIBWWW				:= 6.83
+ LIST_MOREUTILS			:= 0.428
+ LWP_MEDIATYPES			:= 6.02
+ LWP_PROTOCOL_HTTPS		:= 6.10
+-MAIL_DKIM			:= 0.43
++MAIL_DKIM			:= 1.20261116
+ MAIL_SPAMASSASSIN		:= 4.0.1
+ MAIL_SPF			:= 2.9.0
+ MAILTOOLS			:= 2.14
+diff --git a/thirdparty/perl-mail-dkim/patches/fix-policy-test-domain.patch b/thirdparty/perl-mail-dkim/patches/fix-policy-test-domain.patch
+deleted file mode 100644
+index 6e943fe..0000000
+--- a/thirdparty/perl-mail-dkim/patches/fix-policy-test-domain.patch
++++ /dev/null
+@@ -1,12 +0,0 @@
+-diff -ruN source/t/policy.t modified/t/policy.t
+---- source/t/policy.t	2025-08-26 12:59:54.828675967 +0000
+-+++ modified/t/policy.t	2025-08-26 13:00:44.325846496 +0000
+-@@ -17,7 +17,7 @@
+- 
+- $policy = Mail::DKIM::DkPolicy->fetch(
+- 		Protocol => "dns",
+--		Domain => "messiah.edu");
+-+		Domain => "policy.test.authmilter.org");
+- ok($policy, "fetch() works (requires DNS)");
+- ok(!$policy->is_implied_default_policy, "not the default policy");
+- 
+diff --git a/thirdparty/perl-mail-dkim/patches/lazy-load-ed25519.patch b/thirdparty/perl-mail-dkim/patches/lazy-load-ed25519.patch
+new file mode 100644
+index 0000000..1ec53e4
+--- /dev/null
++++ b/thirdparty/perl-mail-dkim/patches/lazy-load-ed25519.patch
+@@ -0,0 +1,266 @@
++Description: load Crypt::PK::Ed25519 (CryptX) only when Ed25519 is met
++ Mail::DKIM 1.20261116 loads Crypt::PK::Ed25519 at compile time in
++ PublicKey.pm and PrivateKey.pm. CryptX is not in Zimbra's Perl: without
++ this patch, Mail::DKIM::Verifier does not load at all.
++ .
++ Mail::DKIM::Key::_have_ed25519() tries to load it once, on the first
++ Ed25519 signature or key. Without it, Ed25519 ends as in Mail::DKIM 0.43:
++ an ed25519-sha256 signature is "invalid (unsupported algorithm
++ ed25519-sha256)", a k=ed25519 key is an "unsupported key type", and
++ signing with Ed25519 dies with "unsupported algorithm ed25519-sha256".
++ With CryptX installed, nothing changes, by reading: it is not tried
++ here, since CryptX is not in Zimbra's Perl.
++ .
++ t/zcs-ng-ed25519-absent.t hides CryptX and checks all of this, RSA
++ included; it gives the same 17 results with Mail::DKIM 0.43.
++Author: zcs-ng
++Forwarded: not-needed
++
++--- a/lib/Mail/DKIM/Key.pm
+++++ b/lib/Mail/DKIM/Key.pm
++@@ -10,6 +10,20 @@
++ # This program is free software; you can redistribute it and/or
++ # modify it under the same terms as Perl itself.
++ 
+++# zcs-ng: Crypt::PK::Ed25519 (CryptX) is loaded on first use, when an Ed25519 key or signature is met, and only once.
+++# Without it, Ed25519 is unsupported, as in Mail::DKIM 0.43: a signature gets "invalid (unsupported algorithm
+++# ed25519-sha256)" and a k=ed25519 key "unsupported key type", instead of the whole module failing to load.
+++my $have_ed25519;
+++
+++sub _have_ed25519 {
+++    unless ( defined $have_ed25519 ) {
+++        local $@;
+++        local $SIG{__DIE__};
+++        $have_ed25519 = eval { require Crypt::PK::Ed25519; 1 } ? 1 : 0;
+++    }
+++    return $have_ed25519;
+++}
+++
++ sub cork {
++     my $self = shift;
++ 
++--- a/lib/Mail/DKIM/PrivateKey.pm
+++++ b/lib/Mail/DKIM/PrivateKey.pm
++@@ -16,7 +16,6 @@
++ use Carp;
++ *calculate_EM = \&Mail::DKIM::Key::calculate_EM;
++ use Crypt::OpenSSL::RSA;
++-use Crypt::PK::Ed25519;
++ 
++ 
++ sub load {
++@@ -94,6 +93,8 @@
++ 
++     eval {
++         local $SIG{__DIE__};
+++        Mail::DKIM::Key::_have_ed25519()
+++          or die "unsupported key type\n";
++         $cork = new Crypt::PK::Ed25519;
++ 
++         # Prepend/append with PEM boilerplate
++--- a/lib/Mail/DKIM/PublicKey.pm
+++++ b/lib/Mail/DKIM/PublicKey.pm
++@@ -15,7 +15,6 @@
++ *calculate_EM = \&Mail::DKIM::Key::calculate_EM;
++ 
++ use Crypt::OpenSSL::RSA;
++-use Crypt::PK::Ed25519;
++ use MIME::Base64;
++ use Mail::DKIM::DNS;
++ 
++@@ -135,7 +134,9 @@
++ 
++     # check key type
++     if ( my $k = $self->get_tag('k') ) {
++-        unless ( $k eq 'rsa' || $k eq 'ed25519' ) {
+++        unless ( $k eq 'rsa'
+++            || ( $k eq 'ed25519' && Mail::DKIM::Key::_have_ed25519() ) )
+++        {
++             die "unsupported key type\n";
++         }
++     }
++@@ -309,6 +310,8 @@
++ 
++ sub _convert_ed25519 {
++     my $self = shift;
+++    Mail::DKIM::Key::_have_ed25519()
+++      or die "unsupported key type\n";
++     my $cork = Crypt::PK::Ed25519->new
++       or die 'unable to generate Ed25519 public key object';
++ 
++--- a/lib/Mail/DKIM/Signature.pm
+++++ b/lib/Mail/DKIM/Signature.pm
++@@ -347,7 +347,8 @@
++     my $class =
++         $algorithm eq 'rsa-sha1'   ? 'Mail::DKIM::Algorithm::rsa_sha1'
++       : $algorithm eq 'rsa-sha256' ? 'Mail::DKIM::Algorithm::rsa_sha256'
++-      : $algorithm eq 'ed25519-sha256' ? 'Mail::DKIM::Algorithm::ed25519_sha256'
+++      : $algorithm eq 'ed25519-sha256'
+++      && Mail::DKIM::Key::_have_ed25519() ? 'Mail::DKIM::Algorithm::ed25519_sha256'
++       :                              undef;
++     return $class;
++ }
++--- a/t/zcs-ng-ed25519-absent.t
+++++ b/t/zcs-ng-ed25519-absent.t
++@@ -0,0 +1,161 @@
+++#!/usr/bin/perl -I../lib
+++# zcs-ng: without Crypt::PK::Ed25519 (CryptX, absent from Zimbra's Perl), Mail::DKIM loads and Ed25519 ends as in
+++# Mail::DKIM 0.43: an Ed25519 signature is "invalid (unsupported algorithm ed25519-sha256)", a k=ed25519 key is an
+++# "unsupported key type", signing with Ed25519 dies with "unsupported algorithm", and RSA still verifies. Nothing
+++# dies elsewhere. CryptX is hidden here, so the test holds whether or not it is installed.
+++
+++use strict;
+++use warnings;
+++
+++BEGIN {
+++    unshift @INC, sub {
+++        my ( undef, $file ) = @_;
+++        die "Can't locate $file in \@INC (hidden by this test)\n"
+++          if $file =~ m{^Crypt/PK/};
+++        return;
+++    };
+++}
+++
+++use Test::More tests => 17;
+++
+++use Mail::DKIM::Verifier;
+++use Mail::DKIM::Signer;
+++use Mail::DKIM::PublicKey;
+++
+++my $homedir = ( -d "t" ) ? "t" : ".";
+++
+++ok( 1, "Mail::DKIM::Verifier and Mail::DKIM::Signer load without CryptX" );
+++
+++# the six Ed25519 messages of upstream's t/verifier.t, with its keys from FAKE_DNS.dat
+++for my $file (
+++    qw(goodkey_ed25519.txt badkey1_ed25519.txt badkey2_ed25519.txt
+++    badkey3_ed25519.txt badkey4_ed25519.txt badkey5_ed25519.txt)
+++  )
+++{
+++    my $dkim = Mail::DKIM::Verifier->new();
+++    $dkim->PRINT( read_file("$homedir/corpus/$file") );
+++    $dkim->CLOSE;
+++    is( $dkim->result_detail, "invalid (unsupported algorithm ed25519-sha256)",
+++        "'$file': invalid, unsupported algorithm" );
+++}
+++
+++# RSA is untouched
+++{
+++    my $dkim = Mail::DKIM::Verifier->new();
+++    $dkim->PRINT( read_file("$homedir/corpus/mine_ietf01_1.txt") );
+++    $dkim->CLOSE;
+++    is( $dkim->result, "pass", "an RSA signature still passes" );
+++}
+++
+++# a k=ed25519 key: the key record of goodkey_ed25519.txt in FAKE_DNS.dat
+++{
+++    my $record = fake_record("2023-05-ed25519._domainkey.wander.science");
+++    ok( defined $record && $record =~ /k=ed25519/, "the Ed25519 key record is in FAKE_DNS.dat" );
+++    my $key = Mail::DKIM::PublicKey->parse($record);
+++    ok( $key, "the Ed25519 key record parses" );
+++    eval { $key->check };
+++    is( $@, "unsupported key type\n", "a k=ed25519 key is an unsupported key type" );
+++}
+++
+++# signing with Ed25519
+++{
+++    my $died = !eval {
+++        my $dkim = Mail::DKIM::Signer->new(
+++            Algorithm => "ed25519-sha256",
+++            Method    => "relaxed",
+++            Domain    => "example.org",
+++            Selector  => "test",
+++            KeyFile   => "$homedir/test.ed.key",
+++        );
+++        my $msg = "From: alice <alice\@example.org>\015\012Subject: ed25519\015\012\015\012body\015\012";
+++        $dkim->PRINT($msg);
+++        $dkim->CLOSE;
+++        1;
+++    };
+++    ok( $died, "signing with Ed25519 dies" );
+++    like( $@, qr/^unsupported algorithm ed25519-sha256\b/, "with \"unsupported algorithm ed25519-sha256\"" );
+++}
+++
+++# signing with RSA is untouched
+++{
+++    my $dkim = Mail::DKIM::Signer->new(
+++        Algorithm => "rsa-sha256",
+++        Method    => "relaxed",
+++        Domain    => "example.org",
+++        Selector  => "test",
+++        KeyFile   => "$homedir/test.key",
+++    );
+++    $dkim->PRINT("From: alice <alice\@example.org>\015\012Subject: rsa\015\012\015\012body\015\012");
+++    $dkim->CLOSE;
+++    ok( $dkim->signature, "an RSA signature is made" );
+++    like( $dkim->signature->as_string, qr/a=rsa-sha256/, "with a=rsa-sha256" );
+++}
+++
+++ok( !exists $INC{"Crypt/PK/Ed25519.pm"}, "Crypt::PK::Ed25519 was never loaded" );
+++ok( 1, "nothing died outside the eval blocks" );
+++
+++sub read_file {
+++    my $srcfile = shift;
+++    open my $fh, "<", $srcfile
+++      or die "Error: can't open $srcfile: $!\n";
+++    binmode $fh;
+++    local $/;
+++    my $content = <$fh>;
+++    close $fh;
+++    return $content;
+++}
+++
+++# FAKE_DNS.dat, read as upstream's t/verifier.t reads it
+++my $CACHE;
+++
+++sub load_cache {
+++    return if $CACHE;
+++    open my $fh, "<", "$homedir/FAKE_DNS.dat"
+++      or die "Error: cannot read $homedir/FAKE_DNS.dat: $!\n";
+++    $CACHE = {};
+++    while (<$fh>) {
+++        chomp;
+++        next if /^\s*[#;]/ || /^\s*$/;
+++        my ( $k, $v ) = split /\s+/, $_, 2;
+++        $CACHE->{$k} = $v;
+++    }
+++    close $fh;
+++}
+++
+++sub fake_record {
+++    my ($domain) = @_;
+++    load_cache();
+++    my $v = $CACHE->{$domain};
+++    return undef if !defined $v || $v eq "NXDOMAIN" || $v =~ /^~~.*~~$/;
+++    return $v;
+++}
+++
+++sub Mail::DKIM::DNS::fake_query {
+++    my ( $domain, $type ) = @_;
+++    die "can't lookup $type record" if $type ne "TXT";
+++    load_cache();
+++    die "did not cache that DNS entry: $domain\n" unless exists $CACHE->{$domain};
+++    my $v = $CACHE->{$domain};
+++    return () if $v eq "NXDOMAIN";
+++    die "DNS error: $1\n" if $v =~ /^~~(.*)~~$/;
+++    return ( bless \$v, "FakeDNS::Record" );
+++}
+++
+++BEGIN {
+++    no warnings 'redefine';
+++    *Mail::DKIM::DNS::query = \&Mail::DKIM::DNS::fake_query;
+++}
+++
+++package FakeDNS::Record;
+++
+++sub type {
+++    return "TXT";
+++}
+++
+++sub char_str_list {
+++    return ${ $_[0] };
+++}
+++
+++sub txtdata {
+++    return ${ $_[0] };
+++}
+diff --git a/thirdparty/perl-mail-dkim/patches/public_key_0.43.patch b/thirdparty/perl-mail-dkim/patches/public_key_0.43.patch
+deleted file mode 100644
+index 6402e67..0000000
+--- a/thirdparty/perl-mail-dkim/patches/public_key_0.43.patch
++++ /dev/null
+@@ -1,15 +0,0 @@
+-diff -ruN a/t/public_key.t b/t/public_key.t
+---- a/t/public_key.t	2023-06-21 09:47:35.518736184 +0000
+-+++ b/t/public_key.t	2023-06-21 09:48:17.086737523 +0000
+-@@ -25,8 +25,9 @@
+- 		Selector => "nonexistent",
+- 		Domain => "test.authmilter.org",
+- 		);
+--ok(!$pubkey, "public key should not exist");
+--ok($@ =~ /^NODATA$/, "reason given is NODATA");
+-+ok( !$pubkey,         "public key should not exist" );
+-+ok( $@ eq 'NODATA' || $@ eq 'NXDOMAIN', "reason given is NODATA or NXDOMAIN" );
+-+
+- 
+- SKIP:
+- {
+diff --git a/thirdparty/perl-mail-dkim/patches/skip-dns-tests.patch b/thirdparty/perl-mail-dkim/patches/skip-dns-tests.patch
+deleted file mode 100644
+index 9fa3edf..0000000
+--- a/thirdparty/perl-mail-dkim/patches/skip-dns-tests.patch
++++ /dev/null
+@@ -1,74 +0,0 @@
+-Description: skip the tests that need DNS unless DNS_TESTS is set
+- t/policy.t and t/public_key.t look up records of test.authmilter.org and
+- messiah.edu in the DNS. The build has no network: the lookups time out and
+- both scripts die. Those tests are skipped unless DNS_TESTS is set, the
+- variable t/policy.t already reads for its tests that depend on the network;
+- the other tests of both scripts still run.
+-Author: zcs-ng
+-Forwarded: not-needed
+-
+---- a/t/policy.t
+-+++ b/t/policy.t
+-@@ -15,11 +15,16 @@
+- $policy = Mail::DKIM::DkPolicy->parse(String => "o=~; t=y");
+- ok($policy, "parse() works");
+- 
+-+SKIP:
+-+{
+-+	skip "needs DNS (set DNS_TESTS to run it)", 2 unless $ENV{DNS_TESTS};
+-+
+- $policy = Mail::DKIM::DkPolicy->fetch(
+- 		Protocol => "dns",
+- 		Domain => "policy.test.authmilter.org");
+- ok($policy, "fetch() works (requires DNS)");
+- ok(!$policy->is_implied_default_policy, "not the default policy");
+-+}
+- 
+- $policy = Mail::DKIM::DkPolicy->parse(String => "");
+- ok($policy, "parse() works (no tags)");
+-@@ -38,6 +43,10 @@
+- 
+- ok($policy->as_string, "as_string() method is implemented");
+- 
+-+SKIP:
+-+{
+-+	skip "needs DNS (set DNS_TESTS to run it)", 5 unless $ENV{DNS_TESTS};
+-+
+- $policy = Mail::DKIM::DkPolicy->fetch(
+- 		Protocol => "dns",
+- 		Sender => 'alfred@nobody.messiah.edu',
+-@@ -52,6 +61,7 @@
+- ok($policy, "fetch() returns policy for nonexistent domain");
+- ok(!$policy->is_implied_default_policy, "shouldn't be the default policy");
+- ok($policy->policy eq "NXDOMAIN", "got policy of NXDOMAIN");
+-+}
+- 
+- SKIP:
+- {
+---- a/t/public_key.t
+-+++ b/t/public_key.t
+-@@ -7,10 +7,15 @@
+- use Mail::DKIM::Verifier;
+- $Mail::DKIM::DNS::TIMEOUT = 3;
+- 
+-+my $pubkey;
+-+SKIP:
+-+{
+-+	skip "needs DNS (set DNS_TESTS to run it)", 3 unless $ENV{DNS_TESTS};
+-+
+- #
+- # this public key exists
+- #
+--my $pubkey = Mail::DKIM::PublicKey->fetch(
+-+$pubkey = Mail::DKIM::PublicKey->fetch(
+- 		Protocol => "dns",
+- 		Selector => "key1",
+- 		Domain => "test.authmilter.org",
+-@@ -27,6 +32,7 @@
+- 		);
+- ok( !$pubkey,         "public key should not exist" );
+- ok( $@ eq 'NODATA' || $@ eq 'NXDOMAIN', "reason given is NODATA or NXDOMAIN" );
+-+}
+- 
+- 
+- SKIP:
+diff --git a/thirdparty/perl-mail-dkim/patches/skip-ed25519-tests.patch b/thirdparty/perl-mail-dkim/patches/skip-ed25519-tests.patch
+new file mode 100644
+index 0000000..edaa647
+--- /dev/null
++++ b/thirdparty/perl-mail-dkim/patches/skip-ed25519-tests.patch
+@@ -0,0 +1,56 @@
++Description: skip the Ed25519 cases when Crypt::PK::Ed25519 is absent
++ CryptX is not in Zimbra's Perl. The Ed25519 block of t/signer.t (4
++ tests) and the six Ed25519 messages of t/verifier.t are skipped when
++ Crypt::PK::Ed25519 does not load; every other test of both scripts
++ runs. t/signer.t uses Test::More instead of Test::Simple for skip().
++ t/zcs-ng-ed25519-absent.t (lazy-load-ed25519.patch) checks what those
++ cases give without CryptX.
++Author: zcs-ng
++Forwarded: not-needed
++
++--- a/t/signer.t
+++++ b/t/signer.t
++@@ -2,7 +2,7 @@
++ 
++ use strict;
++ use warnings;
++-use Test::Simple tests => 35;
+++use Test::More tests => 35;
++ 
++ use Mail::DKIM::Signer;
++ 
++@@ -239,7 +239,12 @@
++     ok( $sigstr =~ /from/i,    "from was signed" );
++ }
++ 
++-{
+++SKIP: {
+++    # zcs-ng: Ed25519 needs Crypt::PK::Ed25519 (CryptX), absent from Zimbra's Perl.
+++    # t/zcs-ng-ed25519-absent.t checks what Ed25519 signing does without it.
+++    skip "Ed25519 signing needs Crypt::PK::Ed25519 (CryptX), absent", 4
+++      unless eval { require Crypt::PK::Ed25519; 1 };
+++
++     my $EXPECTED_RE = qr/4goHxydMueA3ev5toKlGLc7sUrwPG/;
++ 
++     my $tdir    = -f "t/test.ed.key" ? "t" : ".";
++--- a/t/verifier.t
+++++ b/t/verifier.t
++@@ -163,12 +163,18 @@
++ ok( $dkim->result_detail =~ /dns.*SERVFAIL/i, "type of dns failure" );
++ 
++ # test ed25519
+++SKIP: {
+++# zcs-ng: Ed25519 needs Crypt::PK::Ed25519 (CryptX), absent from Zimbra's Perl.
+++# t/zcs-ng-ed25519-absent.t checks what these six messages give without it.
+++skip "Ed25519 verification needs Crypt::PK::Ed25519 (CryptX), absent", 6
+++  unless eval { require Crypt::PK::Ed25519; 1 };
++ test_email( "goodkey_ed25519.txt", "pass" );
++ test_email( "badkey1_ed25519.txt", "invalid" ); # key has invalid length
++ test_email( "badkey2_ed25519.txt", "fail" ); # header modified
++ test_email( "badkey3_ed25519.txt", "fail" ); # body modified
++ test_email( "badkey4_ed25519.txt", "invalid" ); # missing key
++ test_email( "badkey5_ed25519.txt", "invalid" ); # empty key
+++}
++ 
++ sub read_file {
++     my $srcfile = shift;
+diff --git a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/changelog b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/changelog
+index a497840..94bc0ab 100644
+--- a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/changelog
++++ b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-MODNORMNAME (VERSION-1zimbra8.8b1ZAPPEND) unstable; urgency=high
++
++  * zcs-ng: Upgraded Mail-DKIM to 1.20261116, CryptX loaded only for Ed25519
++
++ -- zcs-ng <zcs-ng@localhost>  Mon, 30 Nov 2026 10:32:52 +0100
++
+ zimbra-perl-MODNORMNAME (VERSION-1zimbra8.8b1ZAPPEND) unstable; urgency=medium
+ 
+   * Updated dependency zimbra-perl-crypt-openssl-rsa
+diff --git a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series
+index c6d2f5b..4309b96 100644
+--- a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series
++++ b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series
+@@ -1,3 +1,2 @@
+-public_key_0.43.patch
+-fix-policy-test-domain.patch
+-skip-dns-tests.patch
++lazy-load-ed25519.patch
++skip-ed25519-tests.patch
+diff --git a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/rules b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/rules
+index f0ec56b..af1d75c 100644
+--- a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/rules
++++ b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/rules
+@@ -12,10 +12,18 @@ override_dh_auto_configure:
+ override_dh_perl:
+ 	dh_perl OZCL/perl5
+ 
+-# t/policy.t and t/public_key.t query the DNS, which the build does not have: debian/patches/skip-dns-tests.patch
+-# skips those tests unless DNS_TESTS is set. Every other test runs.
++# The test scripts that need what the build does not have are skipped by name; every other script runs. A name that
++# no longer exists stops the build, so the list cannot go stale.
++#   t/arc-draft-sign-tests.t, t/arc-draft-validation-tests.t: YAML::XS
++#   t/arc-hostile-input.t, t/arc-signer.t, t/arc-unsealed-aar.t: Mail::AuthenticationResults (used by the ARC signer only)
++#   t/policy.t, t/public_key.t: Test::RequiresInternet, and the DNS
++# Within t/signer.t and t/verifier.t, the Ed25519 cases are skipped when Crypt::PK::Ed25519 (CryptX) is absent:
++# debian/patches/skip-ed25519-tests.patch. t/zcs-ng-ed25519-absent.t checks what Ed25519 gives without CryptX.
++TESTS_SKIPPED = t/arc-draft-sign-tests.t t/arc-draft-validation-tests.t t/arc-hostile-input.t t/arc-signer.t \
++  t/arc-unsealed-aar.t t/policy.t t/public_key.t
+ override_dh_auto_test:
+-	PERL5LIB=OZCL/perl5 dh_auto_test
++	for t in $(TESTS_SKIPPED); do test -f $$t || { echo "$$t is gone: update TESTS_SKIPPED"; exit 1; }; done
++	PERL5LIB=OZCL/perl5 dh_auto_test -- TEST_FILES="$(filter-out $(TESTS_SKIPPED),$(sort $(wildcard t/*.t)))"
+ 
+ # remove .packlist and perllocal.pod
+ #  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
+diff --git a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/rpm/SPECS/mail-dkim.spec b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/rpm/SPECS/mail-dkim.spec
+index 0e21cd2..216a756 100644
+--- a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/rpm/SPECS/mail-dkim.spec
++++ b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/rpm/SPECS/mail-dkim.spec
+@@ -4,7 +4,8 @@ Version:            VERSION
+ Release:            1zimbra8.8b1ZAPPEND
+ License:            GPL+ or Artistic
+ Source:             %{name}-%{version}.tar.gz
+-Patch0:             public_key_0.43.patch
++Patch0:             lazy-load-ed25519.patch
++Patch1:             skip-ed25519-tests.patch
+ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+ BuildRequires:      zimbra-perl-base, zimbra-perl-crypt-openssl-rsa >= 0.33-1zimbra8.8b1ZAPPEND, zimbra-perl-digest-sha1
+@@ -34,6 +35,7 @@ RFC4870, for DomainKeys
+ %prep
+ %setup -n MODNAME-%{version}
+ %patch0 -p1
++%patch1 -p1
+ 
+ %build
+ perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
+@@ -41,7 +43,10 @@ perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
+  INSTALLMAN3DIR=OZCS/man/man1 INSTALLVENDORMAN3DIR=OZCS/man/man1 \
+  INSTALLMAN3DIR=OZCS/man/man3 INSTALLVENDORMAN3DIR=OZCS/man/man3 \
+  LIB=OZCL/perl5
+-PERL5LIB=OZCL/perl5 make test
++# the same named list as debian/rules
++skipped="t/arc-draft-sign-tests.t t/arc-draft-validation-tests.t t/arc-hostile-input.t t/arc-signer.t t/arc-unsealed-aar.t t/policy.t t/public_key.t"
++for t in $skipped; do test -f $t || { echo "$t is gone: update the list"; exit 1; }; done
++PERL5LIB=OZCL/perl5 make test TEST_FILES="$(for t in t/*.t; do case " $skipped " in *" $t "*) ;; *) echo $t ;; esac; done)"
+ 
+ # remove .packlist and perllocal.pod
+ #  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
+-- 
+2.54.0 (Apple Git-157)
+

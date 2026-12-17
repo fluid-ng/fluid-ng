@@ -1,0 +1,224 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 5 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Defang: the text of a style is cleaned once, as a whole
+ (CVE-2026-93633)
+
+When the text of a <style> held a non-ASCII character, DefangFilter cut it at
+those characters and cleaned each ASCII run apart: a function whose parentheses
+surround such a character was cut in two runs that each passed, and the last
+run was not cleaned at all. sanitizeStyleValue applied its expression on slices
+of 200 to 399 characters, so a function across a slice passed too. And the
+scanner gives the text of a style in several pieces, at each "<" and each "&":
+a function with one of them between its parentheses arrived in two calls of
+characters() and passed.
+
+The text of the style is kept from one call to the next, and goes through
+sanitizeStyleValue once, whole, at the end of the element (or when another
+element starts, or the document ends). The functions are removed by
+stripUnwantedFunctions, a single pass over the text (a word, white space, "(",
+up to the first ")", apart from rgb, media and and: the rule of the
+expression it replaces), so that the length of the text costs a linear scan.
+extractAndSanitizeAsciiData stays, for its test, and calls sanitizeStyleValue.
+---
+ .../java/com/zimbra/cs/html/DefangFilter.java | 134 ++++++++++--------
+ 1 file changed, 75 insertions(+), 59 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/html/DefangFilter.java b/store/src/java/com/zimbra/cs/html/DefangFilter.java
+index 7fb3cf21cb..3c636bb7ac 100644
+--- a/store/src/java/com/zimbra/cs/html/DefangFilter.java
++++ b/store/src/java/com/zimbra/cs/html/DefangFilter.java
+@@ -166,6 +166,8 @@ public class DefangFilter extends DefaultFilter {
+ 
+     /** The style element depth */
+     protected int mStyleDepth;
++    /** The text of the style being read: the scanner gives it in several pieces, at each "<" and each "&". */
++    private final StringBuilder mStyleText = new StringBuilder();
+ 
+     //private static String[] STD_CORE = { "id", "class", "title", "style" };
+     private static String CORE = "id,class,title,style,";
+@@ -403,6 +405,7 @@ public class DefangFilter extends DefaultFilter {
+     @Override public void startElement(QName element, XMLAttributes attributes, Augmentations augs)
+     throws XNIException {
+         String name = element.localpart;
++        flushStyleText(augs);
+         if (mRemovalElementName == null) {
+             if (handleOpenTag(element, attributes))
+                 super.startElement(element, attributes, augs);
+@@ -443,13 +446,9 @@ public class DefangFilter extends DefaultFilter {
+     throws XNIException {
+         if (mRemovalElementName == null) {
+             if (mStyleDepth > 0) {
+-                String result = null;
+-                if (!StringUtil.isAsciiString(text.toString())) {
+-                    result = extractAndSanitizeAsciiData(text.toString());
+-                } else {
+-                    result = sanitizeStyleValue(text.toString());
+-                }
+-                super.characters(new XMLString(result.toCharArray(), 0, result.length()), augs);
++                // kept until the end of the element, cleaned once, whole: a function is not cut where the scanner
++                // or a non-ASCII character splits the text (CVE-2026-93633)
++                mStyleText.append(text.toString());
+             } else {
+                 super.characters(text, augs);
+             }
+@@ -464,42 +463,56 @@ public class DefangFilter extends DefaultFilter {
+     private static final Pattern STYLE_UNWANTED_STRG_PATTERN = Pattern.compile(
+         DebugConfig.defangStyleUnwantedStrgPattern, Pattern.CASE_INSENSITIVE);
+ 
+-     private static String sanitizeStyleValue(String value) {
+-        String sanitizedValue = "";
+-        int endIndex = 0;
+-        int random = 0;
+-        SecureRandom r = new SecureRandom();
+-        int range = 200;
+-        StringBuilder data = new StringBuilder();
+-        random = r.nextInt(range) + range;
+-        for (int startIndex = 0; endIndex < value.length();) {
+-            endIndex = startIndex + random;
+-            String valuePart;
+-            if (endIndex < value.length()) {
+-                valuePart = value.substring(startIndex, endIndex);
+-            } else if (startIndex < value.length()) {
+-                valuePart = value.substring(startIndex);
+-            } else {
++    /** Same text with every function removed, apart from rgb(), media and and(): a word, white space, "(", up to the first ")".
++     *  One pass, linear in the length of the text, whatever it holds. */
++    private static String stripUnwantedFunctions(String value) {
++        int length = value.length();
++        StringBuilder data = new StringBuilder(length);
++        int copied = 0;   // value[0, copied) is in data
++        int floor = 0;    // end of the last call seen, kept or removed
++        int from = 0;
++        while (true) {
++            int open = value.indexOf('(', from);
++            if (open < 0) {
+                 break;
+             }
+-            // strip off unwanted functions
+-            Matcher matcher = STYLE_UNWANTED_FUNC.matcher(valuePart);
+-            StringBuffer stringBuffer = new StringBuffer();
+-            while (matcher.find()) {
+-                String match = matcher.group();
+-                if (!match.startsWith("rgb") && !match.startsWith("media")
+-                    && !match.startsWith("and")) {
+-                    matcher.appendReplacement(stringBuffer, "");
+-                }
++            int word = open;
++            while (word > floor && isStyleSpace(value.charAt(word - 1))) {
++                word--;
++            }
++            int end = word;
++            while (word > floor && isStyleWordChar(value.charAt(word - 1))) {
++                word--;
++            }
++            if (word == end) {
++                from = open + 1;
++                continue;
++            }
++            int close = value.indexOf(')', open + 1);
++            if (close < 0) {
++                break;
+             }
+-            matcher.appendTail(stringBuffer);
+-            valuePart = stringBuffer.toString();
+-            data.append(valuePart);
+-            random = r.nextInt(range) + range;
+-            startIndex = endIndex;
++            if (!value.startsWith("rgb", word) && !value.startsWith("media", word) && !value.startsWith("and", word)) {
++                data.append(value, copied, word);
++                copied = close + 1;
++            }
++            floor = close + 1;
++            from = close + 1;
+         }
++        data.append(value, copied, length);
++        return data.toString();
++    }
++
++    private static boolean isStyleSpace(char c) {
++        return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
++    }
+ 
+-        sanitizedValue = data.toString();
++    private static boolean isStyleWordChar(char c) {
++        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
++    }
++
++    private static String sanitizeStyleValue(String value) {
++        String sanitizedValue = stripUnwantedFunctions(value);
+        // remove comments
+         sanitizedValue = STYLE_UNWANTED_STRG_PATTERN.matcher(sanitizedValue).replaceAll("");
+         sanitizedValue = COMMENT.matcher(sanitizedValue).replaceAll("");
+@@ -512,10 +525,31 @@ public class DefangFilter extends DefaultFilter {
+     @Override public void ignorableWhitespace(XMLString text, Augmentations augs)
+     throws XNIException {
+         if (mRemovalElementName == null) {
+-            super.ignorableWhitespace(text, augs);
++            if (mStyleDepth > 0) {
++                mStyleText.append(text.toString());
++            } else {
++                super.ignorableWhitespace(text, augs);
++            }
+         }
+     }
+ 
++    /** Writes the text of the style, cleaned once. */
++    private void flushStyleText(Augmentations augs) {
++        if (mStyleText.length() == 0) {
++            return;
++        }
++        String result = sanitizeStyleValue(mStyleText.toString());
++        mStyleText.setLength(0);
++        super.characters(new XMLString(result.toCharArray(), 0, result.length()), augs);
++    }
++
++    /** End document. */
++    @Override public void endDocument(Augmentations augs)
++    throws XNIException {
++        flushStyleText(augs);
++        super.endDocument(augs);
++    }
++
+     /** Start general entity. */
+     @Override public void startGeneralEntity(String name, XMLResourceIdentifier id, String encoding, Augmentations augs)
+     throws XNIException {
+@@ -558,6 +592,7 @@ public class DefangFilter extends DefaultFilter {
+     @Override public void endElement(QName element, Augmentations augs)
+     throws XNIException {
+         String name = element.localpart;
++        flushStyleText(augs);
+         if (mRemovalElementName == null) {
+             if (elementAccepted(element.rawname))
+                 super.endElement(element, augs);
+@@ -849,26 +884,7 @@ public class DefangFilter extends DefaultFilter {
+      */
+     @VisibleForTesting
+     String extractAndSanitizeAsciiData(String data) {
+-        char c[] = data.toCharArray();
+-        StringBuilder sanitizedStrg = new StringBuilder();
+-        StringBuilder asciiData = new StringBuilder();
+-        for (int i = 0; i < c.length; ++i) {
+-            if (c[i] <= ASCII_DATA_VALUE) {
+-                asciiData.append(c[i]);
+-
+-            } else {
+-                String temp = asciiData.toString();
+-                if (!StringUtil.isNullOrEmpty(temp)) {
+-                    temp = sanitizeStyleValue(temp);
+-                    sanitizedStrg.append(temp);
+-                    asciiData = new StringBuilder();
+-                }
+-                sanitizedStrg.append(c[i]);
+-            }
+-        }
+-        //Append the asciiData to the sanitizedStrg
+-        sanitizedStrg.append(asciiData);
+-        return sanitizedStrg.toString();
++        return sanitizeStyleValue(data);
+     }
+ 
+ }
+-- 
+2.43.0
+

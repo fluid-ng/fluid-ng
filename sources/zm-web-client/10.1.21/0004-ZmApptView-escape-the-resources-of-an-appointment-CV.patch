@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 09:00:00 +0000
+Subject: [PATCH] ZmApptView: escape the resources of an appointment
+ (CVE-2026-137834)
+
+The read-only view of an appointment escaped its subject and its
+location before the ReadOnlyView template wrote them, but not its
+resources (equipment), which come from the invitation. They are
+escaped with the other two. AddEntry is left as it is: the organizer
+and the attendees reach it as HTML (bubbles).
+---
+ WebRoot/js/zimbraMail/calendar/view/ZmCalItemView.js | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/WebRoot/js/zimbraMail/calendar/view/ZmCalItemView.js b/WebRoot/js/zimbraMail/calendar/view/ZmCalItemView.js
+index ea3b63e3d7..23f87f84f4 100644
+--- a/WebRoot/js/zimbraMail/calendar/view/ZmCalItemView.js
++++ b/WebRoot/js/zimbraMail/calendar/view/ZmCalItemView.js
+@@ -302,6 +302,7 @@ function(calItem) {
+ 	var subs = this._getSubs(calItem);
+ 	subs.subject = AjxStringUtil.htmlEncode(subs.subject);
+ 	subs.location = AjxStringUtil.htmlEncode(subs.location);
++	subs.equipment = AjxStringUtil.htmlEncode(subs.equipment);
+ 
+ 	this._hdrTableId = this._htmlElId + "_hdrTable";
+ 
+-- 
+2.43.0
+

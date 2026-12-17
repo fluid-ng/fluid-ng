@@ -1,0 +1,58 @@
+From 738259bee49954d5349eaa195f824509c9d38fc4 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 7 Nov 2026 23:04:43 +0100
+Subject: [PATCH] openjdk: repack the JDK at build time, not in getsrc
+
+The debian rules read ../openjdk-<version>-zimbra.tgz, which getsrc made right
+after the download. A build given only the downloaded tarball (offline, getsrc
+not run) had no input. The repack now runs at the start of build_deb, from the
+download alone; getsrc only downloads.
+---
+ thirdparty/openjdk/Makefile | 15 +++++++++++----
+ 1 file changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/thirdparty/openjdk/Makefile b/thirdparty/openjdk/Makefile
+index 63b78479..aa4cfb88 100644
+--- a/thirdparty/openjdk/Makefile
++++ b/thirdparty/openjdk/Makefile
+@@ -18,7 +18,7 @@ ifeq ($(BUILD_PLATFORM), UBUNTU12_64)
+ UB_REPLACE	:= nostrip
+ endif
+ 
+-.PHONY: all getsrc setup build clean pkgadd pkgrm
++.PHONY: all getsrc repack setup build clean pkgadd pkgrm
+ 
+ all: clean getsrc build pkgrm1
+ 
+@@ -27,10 +27,17 @@ getsrc:
+ 	mkdir -p $(SRC_DIR)
+ 	(echo "Downloading openjdk binaries.  This may take some time." && \
+ 	cd $(SRC_DIR) && \
+-	wget https://files.zimbra.com/downloads/openjdk/$(pfile) && \
+-	tar xvzf $(pfile) && \
++	wget https://files.zimbra.com/downloads/openjdk/$(pfile) )
++
++# The debian rules take the JDK from ../openjdk-<version>-zimbra.tgz. It is repacked here, at build time, from
++# the download alone, so that a build given only $(pfile) (offline, getsrc not run) gets the same input.
++repack:
++	(cd $(SRC_DIR) && \
++	rm -rf jdk-$(pvers) openjdk-$(pvers)-zimbra && \
++	tar xzf $(pfile) && \
+ 	mv jdk-$(pvers) openjdk-$(pvers)-zimbra && \
+ 	tar -czf ../openjdk-$(pvers)-zimbra.tgz  openjdk-$(pvers)-zimbra )
++
+ pkgadd:
+ 	$(PKG_EXTRACT) $(openjdk)
+ 
+@@ -55,7 +62,7 @@ build_rpm:
+ 
+ build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
+ build_deb: z_shlibs = $(subst $(zname)/,,$(wildcard $(zname)/debian/z*.shlibs))
+-build_deb:
++build_deb: repack
+ 	$(CD) $(PLATFORM_DIR)/$(zname) && \
+ 	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
+ 	perl -pi -e 's/JDK_BUILD/$(JDK_BUILD)/; s/JDK_UPDATE/$(JDK_UPDATE)/' debian/rules && \
+-- 
+2.54.0 (Apple Git-157)
+

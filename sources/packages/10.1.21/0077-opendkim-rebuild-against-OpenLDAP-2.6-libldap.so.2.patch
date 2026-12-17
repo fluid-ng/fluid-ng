@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 10 Nov 2026 23:32:00 +0100
+Subject: [PATCH] opendkim: rebuild against OpenLDAP 2.6 (libldap.so.2)
+
+OpenDKIM reads its key and signing tables from LDAP, through
+libldap-2.5.so.0 and liblber-2.5.so.0, which zimbra-openldap-lib no
+longer ships with OpenLDAP 2.6 (libldap.so.2, liblber.so.2). The
+configure line does not change (--with-openldap): a rebuild is enough,
+and dh_shlibdeps makes zimbra-opendkim, whose programs link them, depend
+on the new zimbra-openldap-lib. The Build-Depends on zimbra-openldap-dev
+rises to 2.6.16. A new 8.7b8 changelog entry, above the published 8.7b7:
+zimbra-openldap-lib breaks zimbra-opendkim << 2.10.3-1zimbra8.7b8~.
+---
+ thirdparty/opendkim/zimbra-opendkim/debian/changelog | 7 +++++++
+ thirdparty/opendkim/zimbra-opendkim/debian/control   | 2 +-
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/opendkim/zimbra-opendkim/debian/changelog b/thirdparty/opendkim/zimbra-opendkim/debian/changelog
+index 76f5573..563bcb1 100644
+--- a/thirdparty/opendkim/zimbra-opendkim/debian/changelog
++++ b/thirdparty/opendkim/zimbra-opendkim/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-opendkim (VERSION-1zimbra8.7b8ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Rebuilt against OpenLDAP 2.6.16: the LDAP data sets now
++    link libldap.so.2 and liblber.so.2 instead of the 2.5 libraries
++
++ -- zcs-ng <zcs-ng@localhost>  Tue, 10 Nov 2026 12:00:00 +0100
++
+ zimbra-opendkim (VERSION-1zimbra8.7b7ZAPPEND) unstable; urgency=medium
+ 
+   * Updated opendkim, Upgraded openldap to 2.5.17
+diff --git a/thirdparty/opendkim/zimbra-opendkim/debian/control b/thirdparty/opendkim/zimbra-opendkim/debian/control
+index 6b53f4d..a32f4c7 100644
+--- a/thirdparty/opendkim/zimbra-opendkim/debian/control
++++ b/thirdparty/opendkim/zimbra-opendkim/debian/control
+@@ -1,6 +1,6 @@
+ Source: zimbra-opendkim
+ Build-Depends: debhelper (>= 9), m4, dpkg-dev (>= 1.15.7), zimbra-openssl-dev (>= 3.0.9-1zimbra8.8b1ZAPPEND), zimbra-libbsd-dev,
+- zimbra-openldap-dev (>= 2.5.17-1zimbra10.0b1ZAPPEND), zimbra-libmilter-dev, zimbra-cyrus-sasl-dev (>= 2.1.28-1zimbra8.7b4ZAPPEND)
++ zimbra-openldap-dev (>= 2.6.16-1zimbra10.0b2ZAPPEND), zimbra-libmilter-dev, zimbra-cyrus-sasl-dev (>= 2.1.28-1zimbra8.7b4ZAPPEND)
+ Section: utils
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 18 Nov 2026 22:40:00 +0000
+Subject: [PATCH] zimbra-proxy: require zimbra-nginx 1.30.7
+
+nginx 1.30.7 fixes two HTTP/2 flaws of 1.30.6 (CVE-2026-123007 and
+CVE-2026-123633), and the proxy configuration of zcs-ng turns HTTP/2 on.
+zimbra-proxy now requires zimbra-nginx (>= 1.30.7), as
+zimbra-proxy-components does (packages): an upgrade of zimbra-proxy,
+which rewrites the proxy templates, cannot leave 1.30.6 in place.
+---
+ rpmconf/Spec/zimbra-proxy.deb | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/rpmconf/Spec/zimbra-proxy.deb b/rpmconf/Spec/zimbra-proxy.deb
+index ff494cad3..8b5f3dcf2 100644
+--- a/rpmconf/Spec/zimbra-proxy.deb
++++ b/rpmconf/Spec/zimbra-proxy.deb
+@@ -5,4 +5,4 @@ Maintainer: build@zimbra.com
+ Section: Mail
+ Priority: optional
+ Architecture: @@ARCH@@
+-Depends: zimbra-core, zimbra-proxy-components, zimbra-memcached, zimbra-nginx (>= 1.30.6)
++Depends: zimbra-core, zimbra-proxy-components, zimbra-memcached, zimbra-nginx (>= 1.30.7)
+-- 
+2.43.0
+

@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 11:00:00 +0000
+Subject: [PATCH] XHtmlDocumentHandler: drop processing instructions
+ (CVE-2026-137837)
+
+processingInstruction copied every instruction of the input,
+xml-stylesheet included, which makes the browser load a style sheet
+or a transform from elsewhere. None is copied now. The XML
+declaration is still written by startDocument.
+
+XHtmlDefangTest: testProcessingInstructionsAreDropped.
+---
+ .../com/zimbra/cs/html/XHtmlDefangTest.java    | 18 ++++++++++++++++++
+ .../zimbra/cs/html/XHtmlDocumentHandler.java   |  9 ++++-----
+ 2 files changed, 22 insertions(+), 5 deletions(-)
+
+diff --git a/store/src/java-test/com/zimbra/cs/html/XHtmlDefangTest.java b/store/src/java-test/com/zimbra/cs/html/XHtmlDefangTest.java
+index 85d12831d1..03738a2b2f 100644
+--- a/store/src/java-test/com/zimbra/cs/html/XHtmlDefangTest.java
++++ b/store/src/java-test/com/zimbra/cs/html/XHtmlDefangTest.java
+@@ -97,4 +97,22 @@ public class XHtmlDefangTest {
+         Assert.assertTrue("CDATA content and ampersands are escaped: " + sanitizedText,
+             sanitizedText.contains("<p>&lt;i class=\"marker\"&gt;two&lt;/i&gt; &amp;amp; 3 &gt; 2</p></div>"));
+     }
++
++    /**
++     * Only the XML declaration, written by startDocument, may start the output. Processing instructions of the input,
++     * xml-stylesheet included, are not copied.
++     */
++    @Test
++    public void testProcessingInstructionsAreDropped() throws IOException {
++        XHtmlDefang defang = new XHtmlDefang();
++        String text = "<?xml version='1.0' encoding='UTF-8'?>"
++            + "<?xml-stylesheet type=\"text/xsl\" href=\"https://example.invalid/style.xsl\"?>"
++            + "<div><?marker data?>text</div>";
++        String sanitizedText = defang.defang(new StringReader(text), true);
++        Assert.assertFalse("xml-stylesheet must be dropped: " + sanitizedText,
++            sanitizedText.contains("xml-stylesheet"));
++        Assert.assertFalse("No other processing instruction may be copied: " + sanitizedText,
++            sanitizedText.contains("marker"));
++        Assert.assertEquals("<?xml version='1.0' encoding='UTF-8'?>\n<div>text</div>", sanitizedText);
++    }
+ }
+diff --git a/store/src/java/com/zimbra/cs/html/XHtmlDocumentHandler.java b/store/src/java/com/zimbra/cs/html/XHtmlDocumentHandler.java
+index cda7babbbc..dc6284df8c 100644
+--- a/store/src/java/com/zimbra/cs/html/XHtmlDocumentHandler.java
++++ b/store/src/java/com/zimbra/cs/html/XHtmlDocumentHandler.java
+@@ -88,14 +88,13 @@ public class XHtmlDocumentHandler extends DefaultHandler {
+         textBuffer.append(new String(buf, start, len));
+     }
+ 
++    /**
++     * Processing instructions of the input are never copied: xml-stylesheet, among others, would make the browser load
++     * a style sheet or a transform from elsewhere. The XML declaration is written by startDocument.
++     */
+     @Override
+     public void processingInstruction(String target, String data)
+             throws SAXException {
+-        try {
+-            out.append("<?").append(target).append(" ").append(data).append("?>");
+-        } catch (IOException e) {
+-           throw new SAXException(e);
+-        }
+     }
+ 
+     @Override
+-- 
+2.43.0
+

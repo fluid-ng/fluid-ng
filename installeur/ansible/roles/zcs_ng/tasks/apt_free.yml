@@ -1,0 +1,13 @@
+---
+# apt and dpkg free before a module package goes in, ten minutes at most. The installer gives apt's timers back at the
+# end of install, just before the role installs the modules, and a timer missed meanwhile catches up at once: dpkg (the
+# apt module with deb:) fails at once on a lock it held, and the apt module's lock_timeout does not cover it.
+- name: apt and dpkg free (ten minutes at most)
+  ansible.builtin.command:
+    argv: [python3, -I, -c, "{{ zcs_ng__apt_busy_probe }}"]
+  register: zcs_ng__apt_busy
+  until: zcs_ng__apt_busy.stdout | length == 0
+  retries: 120
+  delay: 5
+  changed_when: false
+  check_mode: false

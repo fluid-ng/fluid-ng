@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 5 Dec 2026 11:08:40 +0000
+Subject: [PATCH] SaveDraft: send a delegated draft in the context of the
+ caller
+
+A delegated SaveDraftRequest read its attachments and sent the mail in a
+context built from an account id the request supplied, after checking the
+send rights on that account instead of on the account whose mailbox the mail
+is sent from. The request now checks the send right (sendAs or sendOnBehalfOf)
+on the account of the sender address, unless the caller owns it, then reads
+and sends in the context of the caller, so that a direct call is sent as the caller.
+A draft sent later by the scheduler still carries the account's own token.
+A request without a sender account is refused.
+
+CVE-2026-137846.
+---
+ .../com/zimbra/cs/service/mail/SaveDraft.java | 59 ++++++-------------
+ 1 file changed, 18 insertions(+), 41 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/service/mail/SaveDraft.java b/store/src/java/com/zimbra/cs/service/mail/SaveDraft.java
+index 094126f3c6..b7ec37fa06 100644
+--- a/store/src/java/com/zimbra/cs/service/mail/SaveDraft.java
++++ b/store/src/java/com/zimbra/cs/service/mail/SaveDraft.java
+@@ -94,7 +94,6 @@ public class SaveDraft extends MailDocumentHandler {
+ 
+         ZimbraSoapContext zsc = getZimbraSoapContext(context);
+         boolean isDelegatedReq = request.getAttributeBool(IS_DELEGATED_REQUEST, false);
+-        String delegateeAccountId = request.getAttribute(DELEGATEE_ACCOUNT_ID, null);
+         Mailbox mbox = getRequestedMailbox(zsc);
+         OperationContext octxt = getOperationContext(zsc, context);
+         ItemIdFormatter ifmt = new ItemIdFormatter(zsc);
+@@ -202,54 +201,32 @@ public class SaveDraft extends MailDocumentHandler {
+ 
+             // directly Sending the mail if it is a Delegated Request from a different Server.
+             if (isDelegatedReq) {
++                if (delegatorAccount == null) {
++                    throw ServiceException.INVALID_REQUEST("No account for the sender address", null);
++                }
+                 delegatorMbox = MailboxManager.getInstance().getMailboxByAccountId(delegatorAccount.getId());
+-                Account delegateeAccount = null;
+-                OperationContext oct = null;
+                 Account authAccount = getAuthenticatedAccount(zsc);
+-                if (delegateeAccountId != null && !delegateeAccountId.trim().isEmpty()) {
+-                    try {
+-                        delegateeAccount = prov.getAccountById(delegateeAccountId);
+-                    } catch (ServiceException e) {
+-                        ZimbraLog.soap.warn("Invalid delegateeAccountId=%s, falling back to authAccount=%s",
+-                                delegateeAccountId, authAccount.getName(), e);
+-                    }
+-                }
+-                if (delegateeAccount != null) {
++                // The mail is sent from the delegator's mailbox. Read what it carries and send it in the context
++                // of the caller, so that the caller sees only what it may see in that mailbox and the mail says
++                // who sent it. A caller who does not own that mailbox needs a send right on its account; the
++                // right is checked on the account the mailbox belongs to, not on an id the request supplies.
++                if (!authAccount.getId().equalsIgnoreCase(delegatorAccount.getId())) {
+                     AccessManager accessMgr = AccessManager.getInstance();
+-
+-                    boolean canSendAs = accessMgr.canDo(authAccount, delegateeAccount,
++                    boolean canSendAs = accessMgr.canDo(authAccount, delegatorAccount,
+                             Rights.User.R_sendAs, false);
+-
+-                    boolean canSendOnBehalf = accessMgr.canDo(authAccount, delegateeAccount,
++                    boolean canSendOnBehalf = accessMgr.canDo(authAccount, delegatorAccount,
+                             Rights.User.R_sendOnBehalfOf, false);
+-
+-                    if (canSendAs || canSendOnBehalf) {
+-                        oct = new OperationContext(delegateeAccount);
+-                    } else {
+-                        ZimbraLog.soap.warn(
+-                                "Delegation denied → falling back to self. authAccount=%s, " +
+-                                        "delegatee=%s, canSendAs=%s, canSendOnBehalf=%s",
+-                                authAccount.getName(), delegateeAccount.getName(), canSendAs, canSendOnBehalf);
+-                        oct = new OperationContext(authAccount);
++                    if (!canSendAs && !canSendOnBehalf) {
++                        throw ServiceException.PERM_DENIED("you do not have permission to send from this account");
+                     }
+-
+-                } else {
+-                    ZimbraLog.soap.warn(
+-                            "Invalid or missing delegateeAccountId='%s' → falling back to self (authAccount=%s)",
+-                            delegateeAccountId,
+-                            authAccount.getName()
+-                    );
+-                    oct = new OperationContext(authAccount);
+                 }
+-                if (oct != null && delegatorMbox != null) {
+-                    mm = ParseMimeMessage.parseMimeMsgSoap(zsc, oct, delegatorMbox, msgElem, null, mimeData);
+-                    boolean deliveryReport = false;
+-                    if (delegatorAccount.getBooleanAttr(Provisioning.A_zimbraFeatureDeliveryStatusNotificationEnabled, false)) {
+-                        deliveryReport = msgElem.getAttributeBool(MailConstants.A_DELIVERY_RECEIPT_NOTIFICATION, false);
+-                    }
+-                    SendMsg.doSendMessage(oct, delegatorMbox, mm, mimeData.uploads, null, "r", null, null, false,
+-                            false, false, deliveryReport);
++                mm = ParseMimeMessage.parseMimeMsgSoap(zsc, octxt, delegatorMbox, msgElem, null, mimeData);
++                boolean deliveryReport = false;
++                if (delegatorAccount.getBooleanAttr(Provisioning.A_zimbraFeatureDeliveryStatusNotificationEnabled, false)) {
++                    deliveryReport = msgElem.getAttributeBool(MailConstants.A_DELIVERY_RECEIPT_NOTIFICATION, false);
+                 }
++                SendMsg.doSendMessage(octxt, delegatorMbox, mm, mimeData.uploads, null, "r", null, null, false,
++                        false, false, deliveryReport);
+                 Element response = zsc.createElement(MailConstants.SAVE_DRAFT_RESPONSE);
+                 response.addElement(MailConstants.E_MSG);
+                 return response;
+-- 
+2.43.0
+

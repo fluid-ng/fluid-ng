@@ -1,0 +1,35 @@
+From 564ef08e0548706eaeed7cd346b5cd757da67c45 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 09:00:00 +0100
+Subject: [PATCH] globs2.zimbra: map *.md, *.markdown and *.mkd to
+ text/markdown
+
+MimeDetect types a file by name (detect(name)) from /opt/zimbra/conf/globs2
+and its .zimbra override: among the glob lines whose pattern matches the
+name, the one with the highest weight wins. globs2 maps *.md to
+application/x-genesis-rom at weight 50 and carries no entry for *.markdown
+or *.mkd.
+
+Register markdown in the override file, at weight 60 like the other
+overrides here, so *.md, *.markdown and *.mkd resolve to text/markdown.
+*.gen keeps application/x-genesis-rom (not touched).
+---
+ store-conf/conf/globs2.zimbra | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/store-conf/conf/globs2.zimbra b/store-conf/conf/globs2.zimbra
+index 3efcfa7259..3bf8ebae73 100644
+--- a/store-conf/conf/globs2.zimbra
++++ b/store-conf/conf/globs2.zimbra
+@@ -5,4 +5,8 @@
+ 60:application/vnd.ms-excel.sheet.macroEnabled.12:*.xlsm
+ 60:application/vnd.ms-word.document.macroEnabled.12:*.docm
+ 60:application/vnd.ms-powerpoint.presentation.macroEnabled.12:*.pptm
++# markdown documents: *.md, *.markdown and *.mkd as text/markdown
++60:text/markdown:*.md
++60:text/markdown:*.markdown
++60:text/markdown:*.mkd
+ 
+-- 
+2.54.0 (Apple Git-157)
+

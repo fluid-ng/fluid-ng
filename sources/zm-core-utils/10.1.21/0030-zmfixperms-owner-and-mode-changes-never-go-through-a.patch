@@ -1,0 +1,336 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 21:43:21 +0100
+Subject: [PATCH 30/30] zmfixperms: owner and mode changes never go through a
+ link (CVE-2026-137851)
+
+zmfixperms runs as root. Every chown, chgrp and chmod command in it now
+goes through a small program for the system perl (core modules only, an
+empty environment). It finds each path one component at a time, each
+component held open without following a symbolic link, and makes the
+change on the file held:
+- a path is left alone, with a message, when a symbolic link met on the
+  way sits in a directory that a user other than root can write. Every
+  link of the resolution counts, link targets included, even the target
+  of a link named as the last component;
+- chown and chgrp change a symbolic link itself, never its target;
+- chmod leaves a symbolic link alone, a link having no mode of its own;
+- the change is made by chown, chgrp or chmod on /proc/self/fd/<n>, the
+  file held, its descriptor kept open across exec; chown -R walks the
+  held directory without following links; chmod -R is walked by the
+  program itself, entry by entry.
+
+The finds that ran chown or chmod themselves (-exec) now only list
+paths (-print0), and what they list goes through the same program.
+
+On an installed server the only links zmfixperms meets are
+/opt/zimbra/jetty and /opt/zimbra/mailboxd, which root places in
+/opt/zimbra: they are handled as before. A link that the administrator
+placed in /opt/zimbra, for a directory moved to another disk, keeps the
+owner and mode of its target when zmfixperms names it without -R.
+
+Two starting points of a find can lead through a link. They are checked
+once, so that a whole directory left alone gives one message, not one
+per file:
+- the finds under conf/templates/ are skipped when conf/templates is a
+  link;
+- the finds under jetty/common/lib are skipped, with the message above,
+  when a link on their way sits in a directory that a user other than
+  root can write.
+---
+ src/libexec/zmfixperms | 240 ++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 226 insertions(+), 14 deletions(-)
+
+diff --git a/src/libexec/zmfixperms b/src/libexec/zmfixperms
+index a89b8cfa..84e9d98e 100755
+--- a/src/libexec/zmfixperms
++++ b/src/libexec/zmfixperms
+@@ -95,6 +95,207 @@ printMsg() {
+   fi
+ }
+ 
++# zcs-ng: every owner and mode change below goes through the Perl program
++# that follows (the system perl, core modules only). It finds each path one
++# component at a time, each component held open without following a
++# symbolic link, so that nothing can be swapped between the check and the
++# change:
++#  - a path is left alone, with a message, when a symbolic link met on the
++#    way, link targets included, sits in a directory that a user other than
++#    root can write;
++#  - chown and chgrp change a symbolic link itself, never its target;
++#  - chmod leaves a symbolic link alone: a link has no mode of its own;
++#  - the change is made by chown, chgrp or chmod on /proc/self/fd/<n>, the
++#    file held; chown -R walks the held directory without following links;
++#    chmod -R is walked by the program itself, entry by entry.
++# find only lists paths: what it lists goes through the same program.
++IFS= read -r -d '' fix_pl <<'PERL' || true
++use strict;
++use warnings;
++use Fcntl qw(O_NOFOLLOW O_DIRECTORY F_SETFD S_ISLNK S_ISDIR);
++
++use constant O_PATH => 010000000;    # Linux, on amd64 and arm64
++use constant MAX_LINKS => 40;        # as the kernel
++
++my ($cmd, $optstr, $operand, $from, @paths) = @ARGV;
++my %allowed = (chown => 'fRh', chgrp => 'fRh', chmod => 'fR', check => '');
++defined $allowed{$cmd} or die "zmfixperms: $cmd: not handled\n";
++my %opt;
++for my $o (split ' ', $optstr) {
++    $o =~ /^-([A-Za-z]+)$/ or die "zmfixperms: $cmd $o: not handled\n";
++    for my $l (split //, $1) {
++        index($allowed{$cmd}, $l) >= 0 or die "zmfixperms: $cmd -$l: not handled\n";
++        $opt{$l} = 1;
++    }
++}
++my $status = 0;
++
++sub held { return '/proc/self/fd/' . fileno($_[0]) }
++
++# Open $name in the directory held by $dir; a symbolic link is held itself.
++sub open_at {
++    my ($dir, $name, $flags) = @_;
++    sysopen(my $h, held($dir) . '/' . $name, O_PATH | O_NOFOLLOW | ($flags || 0)) or return;
++    return $h;
++}
++
++# A directory that only root can write: its entries cannot change under us.
++sub root_only {
++    my @st = stat($_[0]);
++    return @st && $st[4] == 0 && ($st[2] & 022) == 0;
++}
++
++# Walk $path from / (or from the working directory). Returns ('ok', $h) for the
++# file or directory held by $h; ('link', $dir, $name) when the path names a
++# symbolic link, held through its directory; ('alone') when a link breaks the
++# rule; ('err') with $! set when a component is missing.
++sub resolve {
++    my ($path) = @_;
++    my $start = $path =~ m{^/} ? '/' : '.';
++    sysopen(my $cur, $start, O_PATH | O_DIRECTORY) or return ('err');
++    my @parts = grep { $_ ne '' && $_ ne '.' } split m{/}, $path;
++    # [component, true for the last component of the path as named]
++    my @todo = map { [$parts[$_], $_ == $#parts] } 0 .. $#parts;
++    my ($links, $final) = (0, undef);
++    while (my $c = shift @todo) {
++        my ($name, $last) = @$c;
++        my $h = open_at($cur, $name, $name eq '..' ? O_DIRECTORY : 0);
++        if (!$h) {
++            return ('link', @$final) if $final;    # the target of a named link may be missing
++            return ('err');
++        }
++        my @st = stat($h) or return ('err');
++        if (!S_ISLNK($st[2])) {
++            $cur = $h;
++            next;
++        }
++        root_only($cur) or return ('alone');
++        ++$links <= MAX_LINKS or return ('alone');
++        my $to = readlink(held($cur) . '/' . $name);
++        defined $to or return ('err');
++        $final = [$cur, $name] if $last;
++        # The target is walked too, under the same rule, even for a named link.
++        if ($to =~ m{^/}) {
++            sysopen(my $root, '/', O_PATH | O_DIRECTORY) or return ('err');
++            $cur = $root;
++        }
++        unshift @todo, map { [$_, 0] } grep { $_ ne '' && $_ ne '.' } split m{/}, $to;
++    }
++    return $final ? ('link', @$final) : ('ok', $cur);
++}
++
++# The command finds the held file by /proc/self/fd/<n>: the descriptor must
++# survive exec, and perl opens it close-on-exec.
++sub run {
++    my ($h, @args) = @_;
++    fcntl($h, F_SETFD, 0) or die "zmfixperms: fcntl: $!\n";
++    system { "/bin/$cmd" } $cmd, @args;
++    $status = 1 if $? != 0;
++}
++
++sub flags {
++    my $s = join '', grep { $opt{$_} } @_;
++    return $s eq '' ? () : ("-$s");
++}
++
++# chmod -R: each entry held without following a link, links left alone.
++sub chmod_tree {
++    my ($dir) = @_;
++    opendir(my $dh, held($dir)) or do { $status = 1; return };
++    my @names = grep { $_ ne '.' && $_ ne '..' } readdir($dh);
++    closedir($dh);
++    for my $name (sort @names) {
++        my $h = open_at($dir, $name) or next;
++        my @st = stat($h) or next;
++        next if S_ISLNK($st[2]);
++        run($h, flags('f'), $operand, held($h));
++        chmod_tree($h) if S_ISDIR($st[2]);
++    }
++}
++
++sub change {
++    my ($path) = @_;
++    my ($kind, @r) = resolve($path);
++    if ($kind eq 'alone') {
++        print STDERR "zmfixperms: $path left alone: a link on its way is not root's\n";
++        $status = 1 if $cmd eq 'check';
++        return;
++    }
++    return if $cmd eq 'check';
++    if ($kind eq 'err') {
++        print STDERR "$cmd: cannot access '$path': $!\n" unless $opt{f};
++        $status = 1;
++        return;
++    }
++    if ($kind eq 'link') {
++        return if $cmd eq 'chmod';
++        my ($dir, $name) = @r;
++        run($dir, flags('f'), '-h', $operand, held($dir) . '/' . $name);
++        return;
++    }
++    my ($h) = @r;
++    my @st = stat($h) or do { $status = 1; return };
++    if (S_ISDIR($st[2]) && $opt{R} && $cmd ne 'chmod') {
++        run($h, flags('f', 'R'), $operand, held($h) . '/.');
++        return;
++    }
++    run($h, flags('f'), $operand, held($h));
++    chmod_tree($h) if S_ISDIR($st[2]) && $opt{R};
++}
++
++if ($from eq 'stdin') {
++    local $/ = "\0";
++    while (my $p = <STDIN>) {
++        chomp $p;
++        change($p) if $p ne '';
++    }
++} else {
++    change($_) for @paths;
++}
++exit $status;
++PERL
++
++fix_run() { env -i /usr/bin/perl -e "$fix_pl" -- "$@"; }
++
++# fix_paths <command> [options] <owner or mode> <path>...
++# fix_found <command> [options] <owner or mode>, the paths on standard input,
++# each ended by a NUL byte (find -print0).
++fix_paths() {
++  local cmd=$1 operand
++  local opts=()
++  shift
++  while [ $# -gt 0 ]; do
++    case $1 in
++      -*) opts+=("$1"); shift ;;
++      *) break ;;
++    esac
++  done
++  operand=$1
++  shift
++  [ $# -gt 0 ] || return 0
++  fix_run "$cmd" "${opts[*]}" "$operand" args "$@"
++}
++
++fix_found() {
++  local cmd=$1 operand
++  local opts=()
++  shift
++  while [ $# -gt 0 ]; do
++    case $1 in
++      -*) opts+=("$1"); shift ;;
++      *) break ;;
++    esac
++  done
++  operand=$1
++  fix_run "$cmd" "${opts[*]}" "$operand" stdin
++}
++
++root_only_links() { fix_run check "" "" args "$1" 2> /dev/null; }
++
++chown() { fix_paths chown "$@"; }
++chgrp() { fix_paths chgrp "$@"; }
++chmod() { fix_paths chmod "$@"; }
++
+ # NOT /opt/zimbra/{store,backup,index}
+ if [ ${extended} = "yes" ]; then
+   chown -R ${zimbra_user}:${zimbra_group} /opt/zimbra/a* /opt/zimbra/[c-hj-ot-z]* /opt/zimbra/s[a-su-z]* 2> /dev/null
+@@ -304,17 +505,17 @@ if [ -d /opt/zimbra ]; then
+       chown ${zimbra_user}:${zimbra_group} /opt/zimbra/conf/sasl2/smtpd.conf
+     fi
+ 
+-    if [ -d /opt/zimbra/conf/templates/ ]; then
++    if [ -d /opt/zimbra/conf/templates/ ] && [ ! -L /opt/zimbra/conf/templates ]; then
+       chown -R ${zimbra_user}:${zimbra_group} /opt/zimbra/conf/templates
+-      find /opt/zimbra/conf/templates/ -type d -exec chmod 755 {} \;
+-      find /opt/zimbra/conf/templates/ -type f -exec chmod 644 {} \;
++      find /opt/zimbra/conf/templates/ -type d -print0 | fix_found chmod 755
++      find /opt/zimbra/conf/templates/ -type f -print0 | fix_found chmod 644
+     fi
+   fi
+ 
+   if [ -d /opt/zimbra/docs ]; then
+     chown -R ${zimbra_user}:${zimbra_group} /opt/zimbra/docs
+-    find /opt/zimbra/docs -type d -exec chmod 755 {} \;
+-    find /opt/zimbra/docs -type f -exec chmod 444 {} \;
++    find /opt/zimbra/docs -type d -print0 | fix_found chmod 755
++    find /opt/zimbra/docs -type f -print0 | fix_found chmod 444
+   fi
+ 
+   for i in /opt/zimbra/zimlets*; do
+@@ -430,12 +631,12 @@ if [ -d /opt/zimbra/lib ]; then
+   fi
+  
+   if [ -d /opt/zimbra/lib/ext ]; then
+-    find /opt/zimbra/lib/ext -type f -exec chown ${root_user}:${root_group} {} \;
+-    find /opt/zimbra/lib/ext -type f -exec chmod 444 {} \;
++    find /opt/zimbra/lib/ext -type f -print0 | fix_found chown ${root_user}:${root_group}
++    find /opt/zimbra/lib/ext -type f -print0 | fix_found chmod 444
+   fi
+   if [ -d /opt/zimbra/lib/ext-common ]; then
+-    find /opt/zimbra/lib/ext-common -type f -exec chown ${root_user}:${root_group} {} \;
+-    find /opt/zimbra/lib/ext-common -type f -exec chmod 444 {} \;
++    find /opt/zimbra/lib/ext-common -type f -print0 | fix_found chown ${root_user}:${root_group}
++    find /opt/zimbra/lib/ext-common -type f -print0 | fix_found chmod 444
+   fi
+ fi
+    
+@@ -549,16 +750,27 @@ if [ -L /opt/zimbra/jetty ]; then
+   done
+ 
+   if [ -d /opt/zimbra/jetty/lib ]; then
+-    find /opt/zimbra/jetty/lib -type f -name '*.jar' -exec chown ${root_user}:${root_group} {} \; -exec chmod 444 {} \;
+-    find /opt/zimbra/jetty/lib -type d -exec chown ${root_user}:${root_group} {} \; -exec chmod 755 {} \;
++    find /opt/zimbra/jetty/lib -type f -name '*.jar' -print0 | fix_found chown ${root_user}:${root_group}
++    find /opt/zimbra/jetty/lib -type f -name '*.jar' -print0 | fix_found chmod 444
++    find /opt/zimbra/jetty/lib -type d -print0 | fix_found chown ${root_user}:${root_group}
++    find /opt/zimbra/jetty/lib -type d -print0 | fix_found chmod 755
+   fi
+ 
++  # zcs-ng: this path has a link before its last component. When that link
++  # breaks the rule, the directory is left alone with one message, not one
++  # per file.
+   if [ -d /opt/zimbra/jetty/common/lib ]; then
+-    find /opt/zimbra/jetty/common/lib -type f -name '*.jar' -exec chown ${root_user}:${root_group} {} \; -exec chmod 444 {} \;
++    if root_only_links /opt/zimbra/jetty/common/lib; then
++      find /opt/zimbra/jetty/common/lib -type f -name '*.jar' -print0 | fix_found chown ${root_user}:${root_group}
++      find /opt/zimbra/jetty/common/lib -type f -name '*.jar' -print0 | fix_found chmod 444
++    else
++      echo "zmfixperms: /opt/zimbra/jetty/common/lib left alone: a link on its way is not root's" >&2
++    fi
+   fi
+ 
+   if [ -d /opt/zimbra/jetty/common ]; then
+-    find /opt/zimbra/jetty/common -type d -exec chown ${root_user}:${root_group} {} \; -exec chmod 755 {} \;
++    find /opt/zimbra/jetty/common -type d -print0 | fix_found chown ${root_user}:${root_group}
++    find /opt/zimbra/jetty/common -type d -print0 | fix_found chmod 755
+   fi  
+ 
+   if [ ! -d /opt/zimbra/data/mailboxd ]; then
+@@ -583,7 +795,7 @@ fi
+ if [ -d /opt/zimbra/ssl ]; then
+   printMsg "Fixing ownership and permissions on /opt/zimbra/ssl"
+   chown -R ${zimbra_user}:${zimbra_group} /opt/zimbra/ssl
+-  find /opt/zimbra/ssl -type f -exec chmod 640 {} \;
++  find /opt/zimbra/ssl -type f -print0 | fix_found chmod 640
+ fi
+ 
+ if [ -x /opt/zimbra/common/libexec/slapd ]; then

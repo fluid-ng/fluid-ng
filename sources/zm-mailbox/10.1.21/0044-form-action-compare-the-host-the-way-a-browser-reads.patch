@@ -1,0 +1,366 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 14:00:00 +0000
+Subject: [PATCH] form action: compare the host the way a browser reads it
+ (CVE-2026-93630)
+
+java.net.URL gives the host as it is written. A browser
+percent-decodes it, maps it to ASCII, lower-cases it, drops a final
+dot, removes tabs and line breaks, finds a host in http:host or
+http:\\host, reads a backslash as a slash, and reads a numeric host
+in any IPv4 form. FormAction compares that host with the request
+host. An action is blocked when it is not an absolute http or https
+URL with a host, when its host cannot be read, when it has a
+backslash or credentials, or when its host is an IPv4 address not
+written in dotted decimal. DefangFilter and ActionAttributePolicy
+share it.
+
+testFormActionHostAsTheBrowserReadsIt in DefangFilterTest and
+OwaspHtmlSanitizerTest.
+---
+ .../com/zimbra/cs/html/DefangFilterTest.java  |  41 +++++
+ .../cs/html/owasp/OwaspHtmlSanitizerTest.java |  34 ++++
+ .../java/com/zimbra/cs/html/DefangFilter.java |  21 +--
+ .../java/com/zimbra/cs/html/FormAction.java   | 155 ++++++++++++++++++
+ .../owasp/policies/ActionAttributePolicy.java |  19 +--
+ 5 files changed, 236 insertions(+), 34 deletions(-)
+ create mode 100644 store/src/java/com/zimbra/cs/html/FormAction.java
+
+diff --git a/store/src/java-test/com/zimbra/cs/html/DefangFilterTest.java b/store/src/java-test/com/zimbra/cs/html/DefangFilterTest.java
+index 7a89bc5deb..3a81b5ce82 100644
+--- a/store/src/java-test/com/zimbra/cs/html/DefangFilterTest.java
++++ b/store/src/java-test/com/zimbra/cs/html/DefangFilterTest.java
+@@ -1527,4 +1527,45 @@ public class DefangFilterTest {
+             ZThreadLocal.unset();
+         }
+     }
++
++    /**
++     * A browser decodes and normalizes the host of a form action before it sends the form: compare that host, not the
++     * written one. An action that is not an absolute http or https URL with a host is blocked.
++     */
++    @Test
++    public void testFormActionHostAsTheBrowserReadsIt() throws IOException {
++        String[] blocked = {
++            "http://%6Dail.zimbra.com/service/soap/ModifyFilterRulesRequest",
++            "http://mail.zimbra.com./service/soap/ModifyFilterRulesRequest",
++            "http://ma\til.zimbra.com/service/soap/ModifyFilterRulesRequest",
++            "http:\\\\mail.zimbra.com/service/soap/ModifyFilterRulesRequest",
++            "http:mail.zimbra.com/service/soap/ModifyFilterRulesRequest",
++            "http://mail.zimbra.com:443/service/soap/ModifyFilterRulesRequest",
++            "http://mail.zimbra.com\\@forms.example.invalid/service/soap/ModifyFilterRulesRequest",
++            "http://3221225985/service/soap/ModifyFilterRulesRequest",
++            "http://0xC0000201/service/soap/ModifyFilterRulesRequest",
++            "mailto:someone@example.invalid"
++        };
++        String[] allowed = {"https://forms.example.invalid/post", "https://192.0.2.1/post"};
++        RequestContext reqContext = new RequestContext();
++        reqContext.setVirtualHost("mail.zimbra.com");
++        ZThreadLocal.setContext(reqContext);
++        try {
++            for (String action : blocked) {
++                String html = "<form action=\"" + action + "\" method=\"POST\">";
++                String result = DefangFactory.getDefanger(MimeConstants.CT_TEXT_HTML)
++                    .defang(new ByteArrayInputStream(html.getBytes()), true);
++                Assert.assertTrue(action + " -> " + result, result.contains("SAMEHOSTFORMPOST-BLOCKED"));
++            }
++            for (String action : allowed) {
++                String html = "<form action=\"" + action + "\" method=\"POST\">";
++                String result = DefangFactory.getDefanger(MimeConstants.CT_TEXT_HTML)
++                    .defang(new ByteArrayInputStream(html.getBytes()), true);
++                Assert.assertFalse(action + " -> " + result, result.contains("SAMEHOSTFORMPOST-BLOCKED"));
++                Assert.assertTrue(action + " -> " + result, result.contains(action));
++            }
++        } finally {
++            ZThreadLocal.unset();
++        }
++    }
+ }
+diff --git a/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java b/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java
+index 5eb5db9e6e..b4f36bc24b 100644
+--- a/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java
++++ b/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java
+@@ -791,4 +791,38 @@ public class OwaspHtmlSanitizerTest {
+         Assert.assertFalse(result, result.toLowerCase().contains("mail.zimbra.com"));
+         ZThreadLocal.unset();
+     }
++
++    /**
++     * A browser decodes and normalizes the host of a form action before it sends the form: compare that host, not the
++     * written one. An action that is not an absolute http or https URL with a host is blocked.
++     */
++    @Test
++    public void testFormActionHostAsTheBrowserReadsIt() throws IOException {
++        String[] blocked = {
++            "http://%6Dail.zimbra.com/service/soap/ModifyFilterRulesRequest",
++            "http://mail.zimbra.com./service/soap/ModifyFilterRulesRequest",
++            "http://ma\til.zimbra.com/service/soap/ModifyFilterRulesRequest",
++            "http:\\\\mail.zimbra.com/service/soap/ModifyFilterRulesRequest",
++            "http:mail.zimbra.com/service/soap/ModifyFilterRulesRequest",
++            "http://mail.zimbra.com:443/service/soap/ModifyFilterRulesRequest",
++            "http://mail.zimbra.com\\@forms.example.invalid/service/soap/ModifyFilterRulesRequest",
++            "http://3221225985/service/soap/ModifyFilterRulesRequest",
++            "http://0xC0000201/service/soap/ModifyFilterRulesRequest",
++            "mailto:someone@example.invalid"
++        };
++        String[] allowed = {"https://forms.example.invalid/post", "https://192.0.2.1/post"};
++        for (String action : blocked) {
++            String html = "<form action=\"" + action + "\" method=\"POST\">";
++            String result = new OwaspHtmlSanitizer(html, true, "mail.zimbra.com").sanitize();
++            Assert.assertTrue(action + " -> " + result,
++                result.contains("SAMEHOSTFORMPOST-BLOCKED") || !result.contains("action="));
++        }
++        for (String action : allowed) {
++            String html = "<form action=\"" + action + "\" method=\"POST\">";
++            String result = new OwaspHtmlSanitizer(html, true, "mail.zimbra.com").sanitize();
++            Assert.assertFalse(action + " -> " + result, result.contains("SAMEHOSTFORMPOST-BLOCKED"));
++            Assert.assertTrue(action + " -> " + result, result.contains(action));
++        }
++        ZThreadLocal.unset();
++    }
+ }
+diff --git a/store/src/java/com/zimbra/cs/html/DefangFilter.java b/store/src/java/com/zimbra/cs/html/DefangFilter.java
+index 648ce3c311..7fb3cf21cb 100644
+--- a/store/src/java/com/zimbra/cs/html/DefangFilter.java
++++ b/store/src/java/com/zimbra/cs/html/DefangFilter.java
+@@ -17,10 +17,8 @@
+ 
+ package com.zimbra.cs.html;
+ 
+-import java.net.MalformedURLException;
+ import java.net.URI;
+ import java.net.URISyntaxException;
+-import java.net.URL;
+ import java.security.SecureRandom;
+ import java.util.Arrays;
+ import java.util.HashMap;
+@@ -839,22 +837,9 @@ public class DefangFilter extends DefaultFilter {
+             attributes.setValue(i, result);
+         }
+ 
+-        if (aName.equalsIgnoreCase("action") && sameHostFormPostCheck == true && this.reqVirtualHost != null) {
+-            try {
+-                URL url = new URL(value);
+-                 String formActionHost = url.getHost().toLowerCase();
+-
+-                if (formActionHost.equalsIgnoreCase(reqVirtualHost)) {
+-                    attributes.setValue(i, "SAMEHOSTFORMPOST-BLOCKED");
+-                }
+-            } catch (MalformedURLException e) {
+-                ZimbraLog.soap
+-                    .info("Failure while trying to block mailicious code. Check for URL "
+-                        + " match between the host and the action URL of a FORM."
+-                        + "Error parsing URL, possible relative URL." + e.getMessage());
+-                attributes.setValue(i, "SAMEHOSTFORMPOST-BLOCKED");
+-            }
+-
++        if (aName.equalsIgnoreCase("action") && sameHostFormPostCheck == true && this.reqVirtualHost != null
++            && FormAction.mustBlock(value, reqVirtualHost)) {
++            attributes.setValue(i, FormAction.BLOCKED);
+         }
+     }
+ 
+diff --git a/store/src/java/com/zimbra/cs/html/FormAction.java b/store/src/java/com/zimbra/cs/html/FormAction.java
+new file mode 100644
+index 0000000000..8ac2c3616a
+--- /dev/null
++++ b/store/src/java/com/zimbra/cs/html/FormAction.java
+@@ -0,0 +1,155 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Server
++ * Copyright (C) 2026 zcs-ng
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++package com.zimbra.cs.html;
++
++import java.io.ByteArrayOutputStream;
++import java.net.IDN;
++import java.net.MalformedURLException;
++import java.net.URL;
++import java.nio.charset.StandardCharsets;
++import java.util.Locale;
++
++/**
++ * The same-host check of a form action in a message, shared by DefangFilter and the OWASP ActionAttributePolicy.
++ * The host is compared the way a browser reads it: percent-decoded, mapped to ASCII, lower case, without a final dot.
++ */
++public final class FormAction {
++
++    public static final String BLOCKED = "SAMEHOSTFORMPOST-BLOCKED";
++
++    private FormAction() {
++    }
++
++    /**
++     * @param action the action attribute, as the parser decoded it
++     * @param requestHost the host the user reached this server by
++     * @return true when the action must be replaced by {@link #BLOCKED}: it is not an absolute http or https URL with
++     *         a host, one of the two hosts cannot be read, or they are the same host
++     */
++    public static boolean mustBlock(String action, String requestHost) {
++        if (action == null) {
++            return true;
++        }
++        // A browser removes tabs and line breaks anywhere in a URL, and spaces and controls at both ends.
++        String cleaned = action.replaceAll("[\\t\\n\\r]", "").replaceAll("^[\\x00-\\x20]+|[\\x00-\\x20]+$", "");
++        // A browser reads a backslash as a slash in an http or https URL, java.net.URL does not: the two would read
++        // different hosts in http://a\@b/. No form action needs one.
++        if (cleaned.indexOf('\\') >= 0) {
++            return true;
++        }
++        URL url;
++        try {
++            url = new URL(cleaned);
++        } catch (MalformedURLException e) {
++            return true;
++        }
++        String scheme = url.getProtocol().toLowerCase(Locale.ROOT);
++        if (!"http".equals(scheme) && !"https".equals(scheme)) {
++            return true;
++        }
++        // http:host, http:\\host and the like have no host for java.net.URL, but one for a browser.
++        if (!cleaned.substring(scheme.length() + 1).startsWith("//")) {
++            return true;
++        }
++        // Credentials in a form action serve no purpose, and only blur which host it goes to.
++        if (url.getUserInfo() != null) {
++            return true;
++        }
++        String host = canonicalHost(url.getHost());
++        String own = canonicalHost(withoutPort(requestHost));
++        return host == null || own == null || host.equals(own) || otherIPv4Form(host);
++    }
++
++    /**
++     * A browser reads a host whose last label is a number as an IPv4 address, written in any of its forms
++     * (http://3221225985/ is 192.0.2.1). Only the dotted decimal form can be compared with the request host.
++     */
++    private static boolean otherIPv4Form(String host) {
++        String last = host.substring(host.lastIndexOf('.') + 1);
++        if (!last.matches("[0-9]+|0[xX][0-9a-fA-F]*")) {
++            return false;
++        }
++        return !host.matches("((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])");
++    }
++
++    private static String withoutPort(String host) {
++        if (host == null) {
++            return null;
++        }
++        if (host.startsWith("[")) {
++            int end = host.indexOf(']');
++            return end < 0 ? host : host.substring(0, end + 1);
++        }
++        int colon = host.indexOf(':');
++        return colon < 0 ? host : host.substring(0, colon);
++    }
++
++    /**
++     * @return the host as a browser compares it, or null if it cannot be read
++     */
++    static String canonicalHost(String host) {
++        if (host == null || host.isEmpty()) {
++            return null;
++        }
++        if (host.startsWith("[") && host.endsWith("]")) {
++            return host.toLowerCase(Locale.ROOT);
++        }
++        String decoded = percentDecode(host);
++        if (decoded == null) {
++            return null;
++        }
++        // U+3002, U+FF0E and U+FF61 separate labels too.
++        decoded = decoded.replace('\u3002', '.').replace('\uff0e', '.').replace('\uff61', '.');
++        while (decoded.endsWith(".")) {
++            decoded = decoded.substring(0, decoded.length() - 1);
++        }
++        if (decoded.isEmpty()) {
++            return null;
++        }
++        try {
++            return IDN.toASCII(decoded, IDN.USE_STD3_ASCII_RULES).toLowerCase(Locale.ROOT);
++        } catch (IllegalArgumentException e) {
++            return null;
++        }
++    }
++
++    private static String percentDecode(String s) {
++        if (s.indexOf('%') < 0) {
++            return s;
++        }
++        ByteArrayOutputStream bytes = new ByteArrayOutputStream(s.length());
++        for (int i = 0; i < s.length(); i++) {
++            char c = s.charAt(i);
++            if (c == '%') {
++                if (i + 2 >= s.length()) {
++                    return null;
++                }
++                int hi = Character.digit(s.charAt(i + 1), 16);
++                int lo = Character.digit(s.charAt(i + 2), 16);
++                if (hi < 0 || lo < 0) {
++                    return null;
++                }
++                bytes.write((hi << 4) | lo);
++                i += 2;
++            } else {
++                byte[] b = String.valueOf(c).getBytes(StandardCharsets.UTF_8);
++                bytes.write(b, 0, b.length);
++            }
++        }
++        return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
++    }
++}
+diff --git a/store/src/java/com/zimbra/cs/html/owasp/policies/ActionAttributePolicy.java b/store/src/java/com/zimbra/cs/html/owasp/policies/ActionAttributePolicy.java
+index fcc65f5666..84dfd04ce4 100644
+--- a/store/src/java/com/zimbra/cs/html/owasp/policies/ActionAttributePolicy.java
++++ b/store/src/java/com/zimbra/cs/html/owasp/policies/ActionAttributePolicy.java
+@@ -16,13 +16,10 @@
+  */
+ package com.zimbra.cs.html.owasp.policies;
+ 
+-import java.net.MalformedURLException;
+-import java.net.URL;
+-
+ import org.owasp.html.AttributePolicy;
+ 
+ import com.zimbra.common.localconfig.DebugConfig;
+-import com.zimbra.common.util.ZimbraLog;
++import com.zimbra.cs.html.FormAction;
+ import com.zimbra.cs.html.owasp.OwaspHtmlSanitizer;
+ import com.zimbra.cs.html.owasp.OwaspThreadLocal;
+ 
+@@ -39,18 +36,8 @@ public class ActionAttributePolicy implements AttributePolicy {
+         if (threadLocalInstance != null) {
+             reqVirtualHost = OwaspHtmlSanitizer.zThreadLocal.get().getVHost();
+         }
+-        if (sameHostFormPostCheck && reqVirtualHost != null) {
+-            try {
+-                URL url = new URL(value);
+-                String formActionHost = url.getHost().toLowerCase();
+-
+-                if (formActionHost.equalsIgnoreCase(reqVirtualHost)) {
+-                    value = "SAMEHOSTFORMPOST-BLOCKED";
+-                }
+-            } catch (MalformedURLException e) {
+-                ZimbraLog.soap.warn("Error parsing URL, possible relative URL." + e.getMessage());
+-                value = "SAMEHOSTFORMPOST-BLOCKED";
+-            }
++        if (sameHostFormPostCheck && reqVirtualHost != null && FormAction.mustBlock(value, reqVirtualHost)) {
++            value = FormAction.BLOCKED;
+         }
+         return value;
+     }
+-- 
+2.43.0
+

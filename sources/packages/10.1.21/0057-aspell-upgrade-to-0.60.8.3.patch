@@ -1,0 +1,197 @@
+From a84ff4859cdb0141d324af02e6257727e650bf76 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 02:00:00 +0100
+Subject: [PATCH] aspell: upgrade to 0.60.8.3
+
+aspell 0.60.8.3 (2026-10-28) fixes CVE-2026-75818, CVE-2026-75819,
+CVE-2026-75820 and CVE-2026-103658, as its ChangeLog says, and other
+memory problems. The release is signed by its maintainer, Kevin Atkinson
+(key B6D9D0CC38B327D7 of the GNU keyring).
+
+Upstream's commit 0718b375, which patch 0009 applied to 0.60.8 from
+Debian, is part of aspell since 0.60.8.1: the objstack checks are in
+common/objstack.hpp of 0.60.8.3. The patch, debian/patches/series and
+the copy in build_deb go. The source is fetched over HTTPS.
+
+libaspell and libpspell keep their soname, 15. Only the Debian build
+changes, as for 0009.
+---
+ thirdparty/aspell/Makefile                    |   6 +-
+ ...that-the-alloc-size-will-fit-within-.patch | 102 ------------------
+ .../aspell/zimbra-aspell/debian/changelog     |   7 ++
+ .../zimbra-aspell/debian/patches/series       |   1 -
+ versions.def                                  |   2 +-
+ 5 files changed, 9 insertions(+), 109 deletions(-)
+ delete mode 100644 thirdparty/aspell/patches/1000-objstack-assert-that-the-alloc-size-will-fit-within-.patch
+ delete mode 100644 thirdparty/aspell/zimbra-aspell/debian/patches/series
+
+diff --git a/thirdparty/aspell/Makefile b/thirdparty/aspell/Makefile
+index 82fbe73..2eeeb23 100644
+--- a/thirdparty/aspell/Makefile
++++ b/thirdparty/aspell/Makefile
+@@ -6,10 +6,7 @@ pvers := $(ASPELL_VERSION)
+ pname := aspell
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := ftp://ftp.gnu.org/gnu/aspell/$(pname)-$(pvers).tar.gz
+-# zcs-ng: patches/ holds fixes taken from Debian (debian/aspell on salsa.debian.org) and applied as Debian
+-# applies them, through debian/patches/series. 1000-objstack-assert-that-the-alloc-size-will-fit-within-.patch
+-# is CVE-2019-25051 (Debian 0.60.8-3, commit ccf52d3d; upstream 0718b375).
++purl := https://ftp.gnu.org/gnu/aspell/$(pname)-$(pvers).tar.gz
+ zname := zimbra-$(pname)
+ zspec := $(pname).spec
+ 
+@@ -43,7 +40,6 @@ build_deb:
+ 	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
+ 	$(replace-pathinfo) debian/rules && \
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+-	$(CP) $(PKG_ROOT)/patches/*.patch debian/patches/ && \
+ 	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
+ 	$(PKG_BUILD)
+ 
+diff --git a/thirdparty/aspell/patches/1000-objstack-assert-that-the-alloc-size-will-fit-within-.patch b/thirdparty/aspell/patches/1000-objstack-assert-that-the-alloc-size-will-fit-within-.patch
+deleted file mode 100644
+index 741a640..0000000
+--- a/thirdparty/aspell/patches/1000-objstack-assert-that-the-alloc-size-will-fit-within-.patch
++++ /dev/null
+@@ -1,102 +0,0 @@
+-From 0718b375425aad8e54e1150313b862e4c6fd324a Mon Sep 17 00:00:00 2001
+-From: Kevin Atkinson <kevina@gnu.org>
+-Date: Sat, 21 Dec 2019 20:32:47 +0000
+-Bug-Debian: https://bugs.debian.org/991307
+-Subject: [PATCH] objstack: assert that the alloc size will fit within a chunk
+- to prevent a buffer overflow
+-
+-Bug found using OSS-Fuze.
+--
+-https://security-tracker.debian.org/tracker/CVE-2019-25051
+----
+- common/objstack.hpp | 18 ++++++++++++++----
+- 1 file changed, 14 insertions(+), 4 deletions(-)
+-
+-diff --git a/common/objstack.hpp b/common/objstack.hpp
+-index 3997bf7..bd97ccd 100644
+---- a/common/objstack.hpp
+-+++ b/common/objstack.hpp
+-@@ -5,6 +5,7 @@
+- #include "parm_string.hpp"
+- #include <stdlib.h>
+- #include <assert.h>
+-+#include <stddef.h>
+- 
+- namespace acommon {
+- 
+-@@ -26,6 +27,12 @@ class ObjStack
+-   byte * temp_end;
+-   void setup_chunk();
+-   void new_chunk();
+-+  bool will_overflow(size_t sz) const {
+-+    return offsetof(Node,data) + sz > chunk_size;
+-+  }
+-+  void check_size(size_t sz) {
+-+    assert(!will_overflow(sz));
+-+  }
+- 
+-   ObjStack(const ObjStack &);
+-   void operator=(const ObjStack &);
+-@@ -56,7 +63,7 @@ public:
+-   void * alloc_bottom(size_t size)  {
+-     byte * tmp = bottom;
+-     bottom += size;
+--    if (bottom > top) {new_chunk(); tmp = bottom; bottom += size;}
+-+    if (bottom > top) {check_size(size); new_chunk(); tmp = bottom; bottom += size;}
+-     return tmp;
+-   }
+-   // This alloc_bottom will insure that the object is aligned based on the
+-@@ -66,7 +73,7 @@ public:
+-     align_bottom(align);
+-     byte * tmp = bottom;
+-     bottom += size;
+--    if (bottom > top) {new_chunk(); goto loop;}
+-+    if (bottom > top) {check_size(size); new_chunk(); goto loop;}
+-     return tmp;
+-   }
+-   char * dup_bottom(ParmString str) {
+-@@ -79,7 +86,7 @@ public:
+-   // always be aligned as such.
+-   void * alloc_top(size_t size) {
+-     top -= size;
+--    if (top < bottom) {new_chunk(); top -= size;}
+-+    if (top < bottom) {check_size(size); new_chunk(); top -= size;}
+-     return top;
+-   }
+-   // This alloc_top will insure that the object is aligned based on
+-@@ -88,7 +95,7 @@ public:
+-   {loop:
+-     top -= size;
+-     align_top(align);
+--    if (top < bottom) {new_chunk(); goto loop;}
+-+    if (top < bottom) {check_size(size); new_chunk(); goto loop;}
+-     return top;
+-   }
+-   char * dup_top(ParmString str) {
+-@@ -117,6 +124,7 @@ public:
+-   void * alloc_temp(size_t size) {
+-     temp_end = bottom + size;
+-     if (temp_end > top) {
+-+      check_size(size);
+-       new_chunk();
+-       temp_end = bottom + size;
+-     }
+-@@ -131,6 +139,7 @@ public:
+-     } else {
+-       size_t s = temp_end - bottom;
+-       byte * p = bottom;
+-+      check_size(size);
+-       new_chunk();
+-       memcpy(bottom, p, s);
+-       temp_end = bottom + size;
+-@@ -150,6 +159,7 @@ public:
+-     } else {
+-       size_t s = temp_end - bottom;
+-       byte * p = bottom;
+-+      check_size(size);
+-       new_chunk();
+-       memcpy(bottom, p, s);
+-       temp_end = bottom + size;
+--- 
+-2.32.0
+-
+diff --git a/thirdparty/aspell/zimbra-aspell/debian/changelog b/thirdparty/aspell/zimbra-aspell/debian/changelog
+index d5cb235..f7d4f60 100644
+--- a/thirdparty/aspell/zimbra-aspell/debian/changelog
++++ b/thirdparty/aspell/zimbra-aspell/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-aspell (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded aspell to 0.60.8.3, which fixes CVE-2026-75818, CVE-2026-75819,
++    CVE-2026-75820 and CVE-2026-103658; the objstack fix of patch 0009 is upstream since 0.60.8.1
++
++ -- zcs-ng <zcs-ng@localhost>  Mon, 09 Nov 2026 02:00:00 +0100
++
+ zimbra-aspell (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
+ 
+   * Upgraded aspell to 0.60.8
+diff --git a/thirdparty/aspell/zimbra-aspell/debian/patches/series b/thirdparty/aspell/zimbra-aspell/debian/patches/series
+deleted file mode 100644
+index d39342e..0000000
+--- a/thirdparty/aspell/zimbra-aspell/debian/patches/series
++++ /dev/null
+@@ -1 +0,0 @@
+-1000-objstack-assert-that-the-alloc-size-will-fit-within-.patch
+diff --git a/versions.def b/versions.def
+index 897bb7a..a4792a9 100644
+--- a/versions.def
++++ b/versions.def
+@@ -6,7 +6,7 @@ APR_VERSION		:= 1.5.2
+ 
+ APR_UTIL_VERSION	:= 1.6.1
+ 
+-ASPELL_VERSION		:= 0.60.8
++ASPELL_VERSION		:= 0.60.8.3
+ ASPELL-AM_VERSION	:= 0.03-1
+ ASPELL-AM_NORM		:= 0.03.1
+ ASPELL-AR_VERSION	:= 1.2-0
+-- 
+2.54.0 (Apple Git-157)
+

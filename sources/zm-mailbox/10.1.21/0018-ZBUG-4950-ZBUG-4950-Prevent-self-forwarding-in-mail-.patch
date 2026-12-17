@@ -1,0 +1,270 @@
+From b3071632f1277f64114a05161facf377bcd8524b Mon Sep 17 00:00:00 2001
+From: aakashsingh2000 <aakash.singh@synacor.com>
+Date: Thu, 27 Aug 2026 13:30:03 +0530
+Subject: [PATCH 18/28] ZBUG-4950 ZBUG-4950 Prevent self-forwarding in mail
+ forwarding configuration (#1821)
+
+# Conflicts:
+#	store/src/java-test/com/zimbra/cs/account/package-info.java
+
+(cherry picked from commit 02491732e43b682d56a8288f07ca3fd471b2a637)
+---
+ .../cs/account/MailForwardingUtilTest.java    | 99 +++++++++++++++++++
+ .../zimbra/cs/account/MailForwardingUtil.java | 52 ++++++++++
+ .../callback/PrefMailForwardingAddress.java   | 11 ++-
+ .../com/zimbra/cs/account/package-info.java   |  6 ++
+ .../cs/service/admin/ModifyAccount.java       |  7 +-
+ 5 files changed, 169 insertions(+), 6 deletions(-)
+ create mode 100644 store/src/java-test/com/zimbra/cs/account/MailForwardingUtilTest.java
+ create mode 100644 store/src/java/com/zimbra/cs/account/MailForwardingUtil.java
+ create mode 100644 store/src/java/com/zimbra/cs/account/package-info.java
+
+diff --git a/store/src/java-test/com/zimbra/cs/account/MailForwardingUtilTest.java b/store/src/java-test/com/zimbra/cs/account/MailForwardingUtilTest.java
+new file mode 100644
+index 0000000000..a935196aae
+--- /dev/null
++++ b/store/src/java-test/com/zimbra/cs/account/MailForwardingUtilTest.java
+@@ -0,0 +1,99 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite, Network Edition.
++ * Copyright (C) 2026 Synacor, Inc.  All Rights Reserved.
++ * ***** END LICENSE BLOCK *****
++ */
++
++package com.zimbra.cs.account;
++
++import com.zimbra.common.service.ServiceException;
++import com.zimbra.cs.mailbox.MailboxTestUtil;
++import java.util.HashMap;
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++
++public class MailForwardingUtilTest {
++
++    private Account account;
++
++    @Before
++    public void setUp() throws Exception {
++        MailboxTestUtil.initServer();
++
++        Provisioning prov = Provisioning.getInstance();
++
++        account = prov.createAccount(
++                "user@test.com",
++                "secret",
++                new HashMap<String, Object>());
++    }
++
++    @After
++    public void tearDown() throws Exception {
++        MailboxTestUtil.clearData();
++    }
++
++    @Test(expected = ServiceException.class)
++    public void testSelfForwardingShouldThrowException() throws Exception {
++
++        MailForwardingUtil.validateSelfForwarding(
++                account,
++                "user@test.com");
++    }
++
++    @Test(expected = ServiceException.class)
++    public void testSelfForwardingCaseInsensitiveShouldThrowException()
++            throws Exception {
++
++        MailForwardingUtil.validateSelfForwarding(
++                account,
++                "USER@TEST.COM");
++    }
++
++    @Test
++    public void testValidForwardingShouldNotThrowException()
++            throws Exception {
++
++        MailForwardingUtil.validateSelfForwarding(
++                account,
++                "other@test.com");
++    }
++
++    @Test
++    public void testMultipleValidForwardingAddressesShouldNotThrowException()
++            throws Exception {
++
++        MailForwardingUtil.validateSelfForwarding(
++                account,
++                "other1@test.com,other2@test.com");
++    }
++
++    @Test(expected = ServiceException.class)
++    public void testMultipleAddressesContainingSelfShouldThrowException()
++            throws Exception {
++
++        MailForwardingUtil.validateSelfForwarding(
++                account,
++                "other@test.com,user@test.com");
++    }
++
++    @Test
++    public void testNullForwardingAddressShouldNotThrowException()
++            throws Exception {
++
++        MailForwardingUtil.validateSelfForwarding(
++                account,
++                null);
++    }
++
++    @Test
++    public void testEmptyForwardingAddressShouldNotThrowException()
++            throws Exception {
++
++        MailForwardingUtil.validateSelfForwarding(
++                account,
++                "");
++    }
++}
+diff --git a/store/src/java/com/zimbra/cs/account/MailForwardingUtil.java b/store/src/java/com/zimbra/cs/account/MailForwardingUtil.java
+new file mode 100644
+index 0000000000..01a6869456
+--- /dev/null
++++ b/store/src/java/com/zimbra/cs/account/MailForwardingUtil.java
+@@ -0,0 +1,52 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite, Network Edition.
++ * Copyright (C) 2026 Synacor, Inc.  All Rights Reserved.
++ * ***** END LICENSE BLOCK *****
++ */
++
++package com.zimbra.cs.account;
++
++import com.zimbra.common.service.ServiceException;
++import com.zimbra.common.util.ZimbraLog;
++import java.util.Set;
++import java.util.stream.Collectors;
++
++public final class MailForwardingUtil {
++    private MailForwardingUtil() {
++    }
++
++    public static void validateSelfForwarding(
++            Account account,
++            String forwardingAddresses)
++            throws ServiceException {
++
++        if (account == null || forwardingAddresses == null) {
++            return;
++        }
++
++        Set<String> normalizedAccountAddresses =
++                account.getAllAddrsSet()
++                        .stream()
++                        .map(String::toLowerCase)
++                        .collect(Collectors.toSet());
++
++        for (String addr : forwardingAddresses.split(",")) {
++
++            String normalizedAddr = addr.trim().toLowerCase();
++
++            if (!normalizedAddr.isEmpty()
++                    && normalizedAccountAddresses.contains(normalizedAddr)) {
++
++                ZimbraLog.account.warn(
++                        "Attempt to set self-forwarding for account: %s, forwarding address: %s",
++                        account.getName(),
++                        addr);
++
++                throw ServiceException.INVALID_REQUEST(
++                        "Cannot set forwarding address to the same account",
++                        null);
++            }
++        }
++    }
++}
+diff --git a/store/src/java/com/zimbra/cs/account/callback/PrefMailForwardingAddress.java b/store/src/java/com/zimbra/cs/account/callback/PrefMailForwardingAddress.java
+index 5062bcfc77..f6e56655ae 100644
+--- a/store/src/java/com/zimbra/cs/account/callback/PrefMailForwardingAddress.java
++++ b/store/src/java/com/zimbra/cs/account/callback/PrefMailForwardingAddress.java
+@@ -1,7 +1,7 @@
+ /*
+  * ***** BEGIN LICENSE BLOCK *****
+  * Zimbra Collaboration Suite Server
+- * Copyright (C) 2009, 2010, 2011, 2013, 2014, 2016 Synacor, Inc.
++ * Copyright (C) 2009, 2010, 2011, 2013, 2014, 2016, 2026 Synacor, Inc.
+  *
+  * This program is free software: you can redistribute it and/or modify it under
+  * the terms of the GNU General Public License as published by the Free Software Foundation,
+@@ -23,6 +23,7 @@ import com.zimbra.common.util.ZimbraLog;
+ import com.zimbra.cs.account.Account;
+ import com.zimbra.cs.account.AttributeCallback;
+ import com.zimbra.cs.account.Entry;
++import com.zimbra.cs.account.MailForwardingUtil;
+ import com.zimbra.cs.account.Provisioning;
+ import com.zimbra.cs.account.callback.CallbackContext.DataKey;
+ 
+@@ -85,16 +86,16 @@ public class PrefMailForwardingAddress extends AttributeCallback {
+         
+         if (maxAddrs == -1)
+             maxAddrs = account.getMailForwardingAddressMaxNumAddrs();
+-        
++
+         String newValue = mod.value();
+-        
++        String[] addrs = newValue.split(",");
++        MailForwardingUtil.validateSelfForwarding(account, newValue);
+         if (newValue.length() > maxLen) {
+             throw ServiceException.INVALID_REQUEST("value is too long, the limit(" + 
+                     Provisioning.A_zimbraMailForwardingAddressMaxLength + ") is " + 
+                     maxLen, null);
+         }
+-        
+-        String[] addrs = newValue.split(",");
++
+         if (addrs.length > maxAddrs) {
+             throw ServiceException.INVALID_REQUEST("value is too long, the limit(" + 
+                     Provisioning.A_zimbraMailForwardingAddressMaxNumAddrs + ") is " + 
+diff --git a/store/src/java/com/zimbra/cs/account/package-info.java b/store/src/java/com/zimbra/cs/account/package-info.java
+new file mode 100644
+index 0000000000..be3d5ad060
+--- /dev/null
++++ b/store/src/java/com/zimbra/cs/account/package-info.java
+@@ -0,0 +1,6 @@
++ /*
++    * ***** BEGIN LICENSE BLOCK *****
++    * Zimbra Collaboration Suite, Network Edition.
++    * Copyright (C) 2026 Synacor, Inc.  All Rights Reserved.
++    * ***** END LICENSE BLOCK *****
++    */
+diff --git a/store/src/java/com/zimbra/cs/service/admin/ModifyAccount.java b/store/src/java/com/zimbra/cs/service/admin/ModifyAccount.java
+index ffe3aef3f4..7b9adacbbd 100644
+--- a/store/src/java/com/zimbra/cs/service/admin/ModifyAccount.java
++++ b/store/src/java/com/zimbra/cs/service/admin/ModifyAccount.java
+@@ -1,7 +1,7 @@
+ /*
+  * ***** BEGIN LICENSE BLOCK *****
+  * Zimbra Collaboration Suite Server
+- * Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016 Synacor, Inc.
++ * Copyright (C) 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2026 Synacor, Inc.
+  *
+  * This program is free software: you can redistribute it and/or modify it under
+  * the terms of the GNU General Public License as published by the Free Software Foundation,
+@@ -38,6 +38,7 @@ import com.zimbra.cs.account.AccountServiceException;
+ import com.zimbra.cs.account.AuthToken;
+ import com.zimbra.cs.account.Cos;
+ import com.zimbra.cs.account.Domain;
++import com.zimbra.cs.account.MailForwardingUtil;
+ import com.zimbra.cs.account.Provisioning;
+ import com.zimbra.cs.account.Provisioning.CacheEntry;
+ import com.zimbra.cs.account.Server;
+@@ -229,6 +230,10 @@ public class ModifyAccount extends AdminDocumentHandler {
+         }
+ 
+         try {
++            String forwardingAddress = getStringAttrNewValue(Provisioning.A_zimbraMailForwardingAddress, attrs);
++            if (forwardingAddress != null) {
++                MailForwardingUtil.validateSelfForwarding(account, forwardingAddress);
++            }
+             // pass in true to checkImmutable
+             prov.modifyAttrs(account, attrs, true);
+ 

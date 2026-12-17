@@ -1,0 +1,214 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 09:03:34 +0100
+Subject: [PATCH 41/41] MTA: sudo rules in fixed forms; the configuration of
+ Postfix is root's at install
+
+sudoers.d/02_zimbra-mta allows zmpostfix, zmpostconf, postalias on
+/etc/aliases, and for postsuper, qshape.pl, zmqstat, zmmtastatus and
+amavis-mc the exact arguments their callers pass. postconf, postfix and
+postcat are no longer in it.
+
+zimbra-mta.post makes /opt/zimbra/common/conf and the three templates
+root's, removes the copies of master.cf and tag_as_*.re there that are
+links or not root's (the first start drafts them again), and has zimbra
+make /opt/zimbra/conf/mta. zimbra-core ships zmpostconf and zmpostfix;
+the rpm attributes of the templates are root 644. Hardening.
+---
+ instructions/bundling-scripts/zimbra-core.sh |  2 +
+ instructions/bundling-scripts/zimbra-mta.sh  |  6 +-
+ rpmconf/Env/sudoers.d/02_zimbra-mta          | 97 ++++++++++++++++++--
+ rpmconf/Spec/Scripts/zimbra-mta.post         | 32 ++++---
+ 4 files changed, 114 insertions(+), 23 deletions(-)
+
+diff --git a/instructions/bundling-scripts/zimbra-core.sh b/instructions/bundling-scripts/zimbra-core.sh
+index e976b66f3..2db1de0c1 100755
+--- a/instructions/bundling-scripts/zimbra-core.sh
++++ b/instructions/bundling-scripts/zimbra-core.sh
+@@ -375,6 +375,8 @@ main()
+    Copy ${repoDir}/zm-core-utils/src/libexec/zmmycnf                                                ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/zmmycnf
+    Copy ${repoDir}/zm-core-utils/src/libexec/zmmyinit                                               ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/zmmyinit
+    Copy ${repoDir}/zm-core-utils/src/libexec/zmnotifyinstall                                        ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/zmnotifyinstall
++   Copy ${repoDir}/zm-core-utils/src/libexec/zmpostconf                                             ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/zmpostconf
++   Copy ${repoDir}/zm-core-utils/src/libexec/zmpostfix                                              ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/zmpostfix
+    Copy ${repoDir}/zm-core-utils/src/libexec/zmpostfixpolicyd                                       ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/zmpostfixpolicyd
+    Copy ${repoDir}/zm-core-utils/src/libexec/zmproxyconfgen                                         ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/zmproxyconfgen
+    Copy ${repoDir}/zm-core-utils/src/libexec/zmproxyconfig                                          ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/zmproxyconfig
+diff --git a/instructions/bundling-scripts/zimbra-mta.sh b/instructions/bundling-scripts/zimbra-mta.sh
+index 9832748e5..77b717b6c 100755
+--- a/instructions/bundling-scripts/zimbra-mta.sh
++++ b/instructions/bundling-scripts/zimbra-mta.sh
+@@ -82,11 +82,11 @@ CreateRhelPackage()
+         ${repoDir}/zm-build/${currentScript}.spec )
+     echo "%attr(440, root, root) /etc/sudoers.d/02_zimbra-mta" >> \
+         ${repoDir}/zm-build/${currentScript}.spec
+-    echo "%attr(-, zimbra, zimbra) /opt/zimbra/common/conf/master.cf.in" >> \
++    echo "%attr(644, root, root) /opt/zimbra/common/conf/master.cf.in" >> \
+         ${repoDir}/zm-build/${currentScript}.spec
+-    echo "%attr(-, zimbra, zimbra) /opt/zimbra/common/conf/tag_as_foreign.re.in" >> \
++    echo "%attr(644, root, root) /opt/zimbra/common/conf/tag_as_foreign.re.in" >> \
+         ${repoDir}/zm-build/${currentScript}.spec
+-    echo "%attr(-, zimbra, zimbra) /opt/zimbra/common/conf/tag_as_originating.re.in" >> \
++    echo "%attr(644, root, root) /opt/zimbra/common/conf/tag_as_originating.re.in" >> \
+         ${repoDir}/zm-build/${currentScript}.spec
+     echo "%attr(-, zimbra, zimbra) /opt/zimbra/data/amavisd" >> \
+         ${repoDir}/zm-build/${currentScript}.spec
+diff --git a/rpmconf/Env/sudoers.d/02_zimbra-mta b/rpmconf/Env/sudoers.d/02_zimbra-mta
+index ea0de1e5a..d318dc872 100644
+--- a/rpmconf/Env/sudoers.d/02_zimbra-mta
++++ b/rpmconf/Env/sudoers.d/02_zimbra-mta
+@@ -1,9 +1,88 @@
+-%zimbra ALL=NOPASSWD:/opt/zimbra/common/sbin/postfix
+-%zimbra ALL=NOPASSWD:/opt/zimbra/common/sbin/postalias
+-%zimbra ALL=NOPASSWD:/opt/zimbra/common/sbin/qshape.pl
+-%zimbra ALL=NOPASSWD:/opt/zimbra/common/sbin/postconf
+-%zimbra ALL=NOPASSWD:/opt/zimbra/common/sbin/postsuper
+-%zimbra ALL=NOPASSWD:/opt/zimbra/common/sbin/postcat
+-%zimbra ALL=NOPASSWD:/opt/zimbra/libexec/zmqstat
+-%zimbra ALL=NOPASSWD:/opt/zimbra/libexec/zmmtastatus
+-%zimbra ALL=NOPASSWD:/opt/zimbra/common/sbin/amavis-mc
++# zcs-ng: fixed forms only. zmpostconf and zmpostfix check their own arguments; the other commands take the
++# exact arguments of their callers (bin/postfix, bin/qshape, zmqaction, zmrcd, zmamavisdctl).
++Cmnd_Alias ZCSNG_POSTSUPER = \
++    /opt/zimbra/common/sbin/postsuper -h ALL incoming, \
++    /opt/zimbra/common/sbin/postsuper -h ALL active, \
++    /opt/zimbra/common/sbin/postsuper -h ALL deferred, \
++    /opt/zimbra/common/sbin/postsuper -h ALL hold, \
++    /opt/zimbra/common/sbin/postsuper -h ALL maildrop, \
++    /opt/zimbra/common/sbin/postsuper -h ALL corrupt, \
++    /opt/zimbra/common/sbin/postsuper -h - incoming, \
++    /opt/zimbra/common/sbin/postsuper -h - active, \
++    /opt/zimbra/common/sbin/postsuper -h - deferred, \
++    /opt/zimbra/common/sbin/postsuper -h - hold, \
++    /opt/zimbra/common/sbin/postsuper -h - maildrop, \
++    /opt/zimbra/common/sbin/postsuper -h - corrupt, \
++    /opt/zimbra/common/sbin/postsuper -H ALL incoming, \
++    /opt/zimbra/common/sbin/postsuper -H ALL active, \
++    /opt/zimbra/common/sbin/postsuper -H ALL deferred, \
++    /opt/zimbra/common/sbin/postsuper -H ALL hold, \
++    /opt/zimbra/common/sbin/postsuper -H ALL maildrop, \
++    /opt/zimbra/common/sbin/postsuper -H ALL corrupt, \
++    /opt/zimbra/common/sbin/postsuper -H - incoming, \
++    /opt/zimbra/common/sbin/postsuper -H - active, \
++    /opt/zimbra/common/sbin/postsuper -H - deferred, \
++    /opt/zimbra/common/sbin/postsuper -H - hold, \
++    /opt/zimbra/common/sbin/postsuper -H - maildrop, \
++    /opt/zimbra/common/sbin/postsuper -H - corrupt, \
++    /opt/zimbra/common/sbin/postsuper -r ALL incoming, \
++    /opt/zimbra/common/sbin/postsuper -r ALL active, \
++    /opt/zimbra/common/sbin/postsuper -r ALL deferred, \
++    /opt/zimbra/common/sbin/postsuper -r ALL hold, \
++    /opt/zimbra/common/sbin/postsuper -r ALL maildrop, \
++    /opt/zimbra/common/sbin/postsuper -r ALL corrupt, \
++    /opt/zimbra/common/sbin/postsuper -r - incoming, \
++    /opt/zimbra/common/sbin/postsuper -r - active, \
++    /opt/zimbra/common/sbin/postsuper -r - deferred, \
++    /opt/zimbra/common/sbin/postsuper -r - hold, \
++    /opt/zimbra/common/sbin/postsuper -r - maildrop, \
++    /opt/zimbra/common/sbin/postsuper -r - corrupt, \
++    /opt/zimbra/common/sbin/postsuper -d ALL incoming, \
++    /opt/zimbra/common/sbin/postsuper -d ALL active, \
++    /opt/zimbra/common/sbin/postsuper -d ALL deferred, \
++    /opt/zimbra/common/sbin/postsuper -d ALL hold, \
++    /opt/zimbra/common/sbin/postsuper -d ALL maildrop, \
++    /opt/zimbra/common/sbin/postsuper -d ALL corrupt, \
++    /opt/zimbra/common/sbin/postsuper -d - incoming, \
++    /opt/zimbra/common/sbin/postsuper -d - active, \
++    /opt/zimbra/common/sbin/postsuper -d - deferred, \
++    /opt/zimbra/common/sbin/postsuper -d - hold, \
++    /opt/zimbra/common/sbin/postsuper -d - maildrop, \
++    /opt/zimbra/common/sbin/postsuper -d - corrupt
++Cmnd_Alias ZCSNG_QSHAPE = \
++    /opt/zimbra/common/sbin/qshape.pl "", \
++    /opt/zimbra/common/sbin/qshape.pl incoming, \
++    /opt/zimbra/common/sbin/qshape.pl active, \
++    /opt/zimbra/common/sbin/qshape.pl deferred, \
++    /opt/zimbra/common/sbin/qshape.pl hold, \
++    /opt/zimbra/common/sbin/qshape.pl maildrop, \
++    /opt/zimbra/common/sbin/qshape.pl corrupt, \
++    /opt/zimbra/common/sbin/qshape.pl -s, \
++    /opt/zimbra/common/sbin/qshape.pl -s incoming, \
++    /opt/zimbra/common/sbin/qshape.pl -s active, \
++    /opt/zimbra/common/sbin/qshape.pl -s deferred, \
++    /opt/zimbra/common/sbin/qshape.pl -s hold, \
++    /opt/zimbra/common/sbin/qshape.pl -s maildrop, \
++    /opt/zimbra/common/sbin/qshape.pl -s corrupt, \
++    /opt/zimbra/common/sbin/qshape.pl -p, \
++    /opt/zimbra/common/sbin/qshape.pl -p incoming, \
++    /opt/zimbra/common/sbin/qshape.pl -p active, \
++    /opt/zimbra/common/sbin/qshape.pl -p deferred, \
++    /opt/zimbra/common/sbin/qshape.pl -p hold, \
++    /opt/zimbra/common/sbin/qshape.pl -p maildrop, \
++    /opt/zimbra/common/sbin/qshape.pl -p corrupt
++Cmnd_Alias ZCSNG_ZMQSTAT = \
++    /opt/zimbra/libexec/zmqstat "", \
++    /opt/zimbra/libexec/zmqstat incoming, \
++    /opt/zimbra/libexec/zmqstat hold, \
++    /opt/zimbra/libexec/zmqstat active, \
++    /opt/zimbra/libexec/zmqstat deferred, \
++    /opt/zimbra/libexec/zmqstat corrupt
++%zimbra ALL=NOPASSWD:/opt/zimbra/libexec/zmpostfix
++%zimbra ALL=NOPASSWD:/opt/zimbra/libexec/zmpostconf
++%zimbra ALL=NOPASSWD:/opt/zimbra/common/sbin/postalias /etc/aliases
++%zimbra ALL=NOPASSWD:ZCSNG_QSHAPE
++%zimbra ALL=NOPASSWD:ZCSNG_POSTSUPER
++%zimbra ALL=NOPASSWD:ZCSNG_ZMQSTAT
++%zimbra ALL=NOPASSWD:/opt/zimbra/libexec/zmmtastatus ""
++%zimbra ALL=NOPASSWD:/opt/zimbra/common/sbin/amavis-mc ""
+diff --git a/rpmconf/Spec/Scripts/zimbra-mta.post b/rpmconf/Spec/Scripts/zimbra-mta.post
+index fd9f85498..8a17d2e35 100644
+--- a/rpmconf/Spec/Scripts/zimbra-mta.post
++++ b/rpmconf/Spec/Scripts/zimbra-mta.post
+@@ -46,9 +46,27 @@ fi
+ chmod 440 /etc/sudoers.d/02_zimbra-mta
+ chown root:root /etc/sudoers.d/02_zimbra-mta
+ 
+-chown zimbra:zimbra /opt/zimbra/common/conf/master.cf.in
+-chmod 440 /opt/zimbra/common/conf/master.cf.in
+-chown zimbra:zimbra /opt/zimbra/common/conf/tag_as_*.re.in
++# Postfix's configuration is root's. The templates stay in common/conf; zmconfigd drafts master.cf and the
++# tag_as_*.re files from them in /opt/zimbra/conf/mta (zimbra's), and zmpostfix checks each draft against its
++# template before it puts it in common/conf. A copy that zimbra wrote in common/conf is removed: the first start
++# drafts it again.
++chown root:root /opt/zimbra/common/conf
++chmod 755 /opt/zimbra/common/conf
++for f in master.cf.in tag_as_foreign.re.in tag_as_originating.re.in; do
++  if [ -f /opt/zimbra/common/conf/$f ] && [ ! -L /opt/zimbra/common/conf/$f ]; then
++    chown -h root:root /opt/zimbra/common/conf/$f
++    chmod 644 /opt/zimbra/common/conf/$f
++  fi
++done
++for f in master.cf tag_as_foreign.re tag_as_originating.re; do
++  if [ -L /opt/zimbra/common/conf/$f ]; then
++    rm -f /opt/zimbra/common/conf/$f
++  elif [ -e /opt/zimbra/common/conf/$f ] && [ "$(stat -c %u /opt/zimbra/common/conf/$f)" != 0 ]; then
++    rm -f /opt/zimbra/common/conf/$f
++  fi
++done
++# /opt/zimbra/conf is zimbra's: zimbra makes the drafts directory there, not root.
++su -s /bin/sh zimbra -c 'mkdir -p /opt/zimbra/conf/mta && chmod 750 /opt/zimbra/conf/mta'
+ 
+ mkdir -p /opt/zimbra/data/amavisd/db
+ mkdir -p /opt/zimbra/data/amavisd/tmp
+@@ -69,11 +87,6 @@ chown postfix:root /opt/zimbra/data/postfix/spool/pid
+ 
+ chown zimbra:zimbra /opt/zimbra/data
+ 
+-if [ ! -f /opt/zimbra/common/conf/main.cf ]; then
+-	touch /opt/zimbra/common/conf/main.cf
+-	chown zimbra:zimbra /opt/zimbra/common/conf/main.cf
+-fi
+-
+ if [ ! -e /etc/aliases -o -L /etc/aliases ]; then
+   if [ -L /etc/aliases ]; then
+     if [ -x /bin/readlink ]; then
+@@ -91,6 +104,3 @@ fi
+ if [ -x "/opt/zimbra/libexec/zmfixperms" ]; then
+   /opt/zimbra/libexec/zmfixperms
+ fi
+-
+-chgrp zimbra /opt/zimbra/common/conf
+-chmod g+w /opt/zimbra/common/conf
+-- 
+2.54.0 (Apple Git-157)
+

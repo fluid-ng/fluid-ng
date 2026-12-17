@@ -1,0 +1,31 @@
+From c16122811754c71701c9670fb28c80a0b2cec51a Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 23:00:00 +0100
+Subject: [PATCH] bdb: build with -fno-strict-aliasing
+
+Berkeley DB is on the mail path: DB_File, so the Bayes and TxRep
+stores of SpamAssassin, at each message scanned. It is built with
+-flto, which carries strict aliasing across compilation units. Fedora
+builds libdb with -fno-strict-aliasing; we do the same, as a
+precaution: no fault is known. The version does not change.
+---
+ thirdparty/bdb/zimbra-bdb/debian/rules | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/thirdparty/bdb/zimbra-bdb/debian/rules b/thirdparty/bdb/zimbra-bdb/debian/rules
+index 7a396db..930e8ae 100755
+--- a/thirdparty/bdb/zimbra-bdb/debian/rules
++++ b/thirdparty/bdb/zimbra-bdb/debian/rules
+@@ -3,6 +3,9 @@ export DEB_BUILD_OPTIONS=nocheck
+ 
+ # Ensure rpath is set correctly
+ export DEB_LDFLAGS_MAINT_APPEND=-Wl,-rpath,OZCL
++# Strict aliasing off, as Fedora builds libdb: a precaution for a library on the mail path (DB_File, the Bayes and
++# TxRep stores of SpamAssassin), built with -flto. No fault is known.
++export DEB_CFLAGS_MAINT_APPEND=-fno-strict-aliasing
+ 
+ %:
+ 	dh $@
+-- 
+2.54.0 (Apple Git-157)
+

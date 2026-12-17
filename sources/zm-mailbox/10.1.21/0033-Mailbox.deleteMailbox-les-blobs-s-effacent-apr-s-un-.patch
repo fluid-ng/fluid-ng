@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 15:00:00 +0100
+Subject: [PATCH] =?UTF-8?q?Mailbox.deleteMailbox=20:=20les=20blobs=20s'eff?=
+ =?UTF-8?q?acent=20apr=C3=A8s=20un=20commit=20r=C3=A9ussi?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+deleteMailbox(DeleteBlobs) relève les blobs à effacer pendant que leurs lignes
+existent, et ne touche au stockage qu'après un endTransaction(true) réussi. Une
+panne entre le commit et l'effacement laisse au pire des blobs sans ligne, que
+le rejeu de DeleteMailbox (branche WRONG_MAILBOX) ramasse au passage suivant.
+
+Le drapeau deleteStore est cumulé sur toute la boucle des volumes : la purge du
+MessageCache a lieu dès qu'un volume est effacé, même si le dernier volume
+parcouru est un volume gardé (externe, hors ALWAYS).
+
+La boucle de relevé est dans le try de la transaction : son finally libère les
+SpoolingCache des blobs (leurs fichiers temporaires) quelle que soit l'issue.
+---
+ .../java/com/zimbra/cs/mailbox/Mailbox.java   | 61 ++++++++++++-------
+ 1 file changed, 40 insertions(+), 21 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/mailbox/Mailbox.java b/store/src/java/com/zimbra/cs/mailbox/Mailbox.java
+index bb326a1..ebb87f8 100644
+--- a/store/src/java/com/zimbra/cs/mailbox/Mailbox.java
++++ b/store/src/java/com/zimbra/cs/mailbox/Mailbox.java
+@@ -2529,28 +2529,32 @@ public class Mailbox implements MailboxStore {
+             boolean needRedo = needRedo(null, redoRecorder);
+             boolean success = false, deleteStore = false;
+             Set<Short> volumeIds = getVolumeIds();
+-            for (short id : volumeIds) {
+-                StoreManager sm = StoreManager.getReaderSMInstance(id);
+-                // delete the store under these conditions:
+-                // 1. internal stores: always delete
+-                // 2. external stores: only delete when deleteBlobs is explicitly set to ALWAYS
+-                deleteStore = (!sm.checkIfStoreManagerIsExternal() || deleteBlobs == DeleteBlobs.ALWAYS);
+-                SpoolingCache<MailboxBlob.MailboxBlobInfo> blobs = null;
+-                if (deleteStore && !sm.supports(StoreManager.StoreFeature.BULK_DELETE)) {
+-                    blobs = DbMailItem.getAllBlobs(this);
+-                }
+-                if (deleteStore) {
+-                    try {
+-                        sm.deleteStore(this, blobs);
+-                    } catch (IOException iox) {
+-                        ZimbraLog.store.warn("Unable to delete message data", iox);
++            // zcs-ng: the blobs to delete are gathered here, while their rows exist, and the
++            // blob files are deleted only after the DB transaction commits (endTransaction(true)
++            // below). If the commit fails (lock timeout, lost connection, full disk), the blobs,
++            // the mailbox rows and the index all stay in place. A failure between the commit
++            // and the deletion leaves, at worst, orphan blobs with no rows; the WRONG_MAILBOX
++            // replay path (see beginMaintenance above) sweeps them up on the next
++            // DeleteMailbox.
++            List<Pair<StoreManager, SpoolingCache<MailboxBlob.MailboxBlobInfo>>> pendingStores = new ArrayList<>();
++            try {
++                for (short id : volumeIds) {
++                    StoreManager sm = StoreManager.getReaderSMInstance(id);
++                    // delete the store under these conditions:
++                    // 1. internal stores: always delete
++                    // 2. external stores: only delete when deleteBlobs is explicitly set to ALWAYS
++                    if (sm.checkIfStoreManagerIsExternal() && deleteBlobs != DeleteBlobs.ALWAYS) {
++                        continue;
+                     }
++                    // deleteStore is OR-ed over the whole loop: the MessageCache purge below runs
++                    // as soon as one volume is deleted, whatever the last volume seen.
++                    deleteStore = true;
++                    SpoolingCache<MailboxBlob.MailboxBlobInfo> blobs = null;
++                    if (!sm.supports(StoreManager.StoreFeature.BULK_DELETE)) {
++                        blobs = DbMailItem.getAllBlobs(this);
++                    }
++                    pendingStores.add(new Pair<>(sm, blobs));
+                 }
+-                if (blobs != null) {
+-                    blobs.cleanup();
+-                }
+-            }
+-            try {
+                 if (needRedo) {
+                     redoRecorder.log();
+                 }
+@@ -2579,7 +2583,16 @@ public class Mailbox implements MailboxStore {
+                     //   (so anyone asking for the Mailbox gets NO_SUCH_MBOX or creates a fresh new empty one with a different id)
+                     MailboxManager.getInstance().markMailboxDeleted(this);
+ 
+-                    // attempt to nuke the store and index
++                    // the DB is committed: now it is safe to delete the blob files gathered above.
++                    for (Pair<StoreManager, SpoolingCache<MailboxBlob.MailboxBlobInfo>> pending : pendingStores) {
++                        try {
++                            pending.getFirst().deleteStore(this, pending.getSecond());
++                        } catch (IOException iox) {
++                            ZimbraLog.store.warn("Unable to delete message data", iox);
++                        }
++                    }
++
++                    // attempt to nuke the index
+                     try {
+                         index.deleteIndex();
+                     } catch (IOException iox) {
+@@ -2587,6 +2600,12 @@ public class Mailbox implements MailboxStore {
+                     }
+                 }
+             } finally {
++                // release the gathered blob lists (their temp files) whatever the outcome
++                for (Pair<StoreManager, SpoolingCache<MailboxBlob.MailboxBlobInfo>> pending : pendingStores) {
++                    if (pending.getSecond() != null) {
++                        pending.getSecond().cleanup();
++                    }
++                }
+                 if (needRedo) {
+                     if (success) {
+                         redoRecorder.commit();
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,227 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 20:10:00 +0000
+Subject: [PATCH] dnscache: zimbra-dnscache leaves the archive, an upgrade
+ purges it
+
+Name resolution is the system's: Zimbra's caching resolver is no longer
+delivered.
+
+- FOSS_package_list.pl no longer builds zimbra-dnscache; zm-dnscache,
+  which only it used, is neither cloned nor staged.
+- globals.sh: an upgrade purges zimbra-dnscache, dnscache-components,
+  unbound, unbound-lib and dnscache-base, one by one, each after those
+  that depend on it (DEPRECATED_PACKAGES_IN_10).
+- packages.sh: a package of DEPRECATED_PACKAGES_IN_10 is never offered.
+  Our apt repository only adds, and still has the zimbra-dnscache of
+  earlier GAs: offered, it would be installed again right after the
+  purge.
+- install.sh, utilfunc.sh (checkDnscacheResolver): before anything
+  changes, install.sh stops if zimbra-dnscache is installed and a
+  nameserver of resolv.conf, or of systemd-resolved's list, is a local
+  address served by Zimbra's unbound, or by nothing (Zimbra stopped).
+  It says what to do, and never changes resolv.conf.
+- zmsetup.pl: a dnscache service without zimbra-dnscache is left out of
+  the enabled services, as spell is; zmcontrol would otherwise start an
+  unbound that is gone.
+
+zmdnscachectl, zmdnscachealign, zmunbound and the rest of the dnscache
+code stay in zimbra-core; they no longer run.
+---
+ instructions/FOSS_package_list.pl        |  1 -
+ instructions/FOSS_repo_list.pl           |  1 -
+ instructions/FOSS_staging_list.pl        |  7 ----
+ rpmconf/Install/Util/globals.sh          | 11 ++++-
+ rpmconf/Install/Util/modules/packages.sh |  7 ++++
+ rpmconf/Install/Util/utilfunc.sh         | 52 ++++++++++++++++++++++++
+ rpmconf/Install/install.sh               |  3 ++
+ rpmconf/Install/zmsetup.pl               |  7 ++++
+ 8 files changed, 79 insertions(+), 10 deletions(-)
+
+diff --git a/instructions/FOSS_package_list.pl b/instructions/FOSS_package_list.pl
+index 542e0117b..b6eb907b8 100644
+--- a/instructions/FOSS_package_list.pl
++++ b/instructions/FOSS_package_list.pl
+@@ -3,7 +3,6 @@
+    "zimbra-ldap",
+    "zimbra-logger",
+    "zimbra-mta",
+-   "zimbra-dnscache",
+    "zimbra-snmp",
+    "zimbra-store",
+    "zimbra-proxy",
+diff --git a/instructions/FOSS_repo_list.pl b/instructions/FOSS_repo_list.pl
+index 82c86b2b9..9263e9e5b 100644
+--- a/instructions/FOSS_repo_list.pl
++++ b/instructions/FOSS_repo_list.pl
+@@ -20,7 +20,6 @@
+    { name => "zm-clam-scanner-store",                },
+    { name => "zm-core-utils",                        },
+    { name => "zm-db-conf",                           },
+-   { name => "zm-dnscache",                          },
+    { name => "zm-downloads",                         },
+    { name => "zm-freshclam",                         },
+    { name => "zm-helptooltip-zimlet",                },
+diff --git a/instructions/FOSS_staging_list.pl b/instructions/FOSS_staging_list.pl
+index c76521da5..6dc62abc5 100644
+--- a/instructions/FOSS_staging_list.pl
++++ b/instructions/FOSS_staging_list.pl
+@@ -329,13 +329,6 @@
+          SysExec("cp -f -r ../zm-aspell $CFG{BUILD_DIR}");
+       },
+    },
+-   {
+-      "dir"         => "zm-dnscache",
+-      "ant_targets" => undef,
+-      "stage_cmd"   => sub {
+-         SysExec("cp -f -r ../zm-dnscache $CFG{BUILD_DIR}");
+-      },
+-   },
+    {
+       "dir"         => "zm-amavis",
+       "ant_targets" => undef,
+diff --git a/rpmconf/Install/Util/globals.sh b/rpmconf/Install/Util/globals.sh
+index d9da7b826..75ce55e3d 100755
+--- a/rpmconf/Install/Util/globals.sh
++++ b/rpmconf/Install/Util/globals.sh
+@@ -66,6 +66,10 @@ zimbra-network-modules-ng"
+ # (removeUnsupportedPackagesIfInstalled). An older one, which holds zimbra-php and zimbra-httpd, is purged.
+ # zimbra-apr-util-lib and zimbra-apr-lib are Zimbra's apr 1.5.2 and apr-util 1.6.1 libraries: only httpd used
+ # them, and they hold zimbra-apache-base. A purge that dpkg refuses leaves the package installed, to install.
++# zcs-ng: zimbra-dnscache is no longer built either: name resolution is the system's. An upgrade purges its packages
++# the same way, each after those that depend on it. Before anything changes, install.sh stops if the system resolves
++# through Zimbra's unbound (checkDnscacheResolver); it never changes resolv.conf. A package of this list is never
++# offered (checkPackages), although our apt repository, which only adds, still has those of earlier GAs.
+ DEPRECATED_PACKAGES_IN_10="zimbra-zimlet-restore-contacts \
+ zimbra-zimlet-duplicate-contacts \
+ zimbra-spell \
+@@ -78,7 +82,12 @@ zimbra-apr-util \
+ zimbra-apr \
+ zimbra-apr-util-lib \
+ zimbra-apr-lib \
+-zimbra-apache-base"
++zimbra-apache-base \
++zimbra-dnscache \
++zimbra-dnscache-components \
++zimbra-unbound \
++zimbra-unbound-lib \
++zimbra-dnscache-base"
+ 
+ MYDIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
+ if [ "$(cat ${MYDIR}/.BUILD_TYPE)" == "NETWORK" ]; then
+diff --git a/rpmconf/Install/Util/modules/packages.sh b/rpmconf/Install/Util/modules/packages.sh
+index 0b93b1f3b..e9a2699c7 100755
+--- a/rpmconf/Install/Util/modules/packages.sh
++++ b/rpmconf/Install/Util/modules/packages.sh
+@@ -254,6 +254,13 @@ checkPackages() {
+    local package
+    for package in $CORE_PACKAGES $PACKAGES $OPTIONAL_PACKAGES;
+    do
++      # zcs-ng: a package that is no longer delivered is never offered, even when a repository still has it: our apt
++      # repository only adds, and keeps the zimbra-dnscache of earlier GAs. An upgrade purges it instead
++      # (removeUnsupportedPackagesIfInstalled); offered, it would be installed again right after.
++      if [[ " $DEPRECATED_PACKAGES_IN_10 " == *" $package "* ]]; then
++         printf "%s\n" "Skipping $package: no longer delivered"
++         continue
++      fi
+       locatePackage $package
+       if [ "${global_pkg_loc[$package]}" == "local" ]
+       then
+diff --git a/rpmconf/Install/Util/utilfunc.sh b/rpmconf/Install/Util/utilfunc.sh
+index 7f30111a8..182f73279 100755
+--- a/rpmconf/Install/Util/utilfunc.sh
++++ b/rpmconf/Install/Util/utilfunc.sh
+@@ -1760,6 +1760,58 @@ removeUnsupportedPackagesIfInstalled() {
+ 	done
+ }
+ 
++# zcs-ng: zimbra-dnscache is no longer built, and an upgrade purges it (DEPRECATED_PACKAGES_IN_10). Name resolution is
++# the system's: install.sh never changes resolv.conf. A system that resolves through Zimbra's unbound would lose DNS
++# with it, so install.sh stops before anything changes, and says what to do. A nameserver of /etc/resolv.conf, or of
++# systemd-resolved's own list, counts as Zimbra's unbound when it is a local address (127.0.0.0/8 but systemd-resolved's
++# 127.0.0.53 and 127.0.0.54, ::1, or an address of this host) and port 53 there is served by a program of /opt/zimbra,
++# or by nothing at all (Zimbra stopped). Another program listening there is the system's resolver: install.sh goes on.
++checkDnscacheResolver() {
++  isInstalled zimbra-dnscache
++  if [ x$PKGINSTALLED = "x" ]; then
++    return
++  fi
++  local f ns pid exe how addrs listeners pids
++  addrs=$(ip -o addr show 2>/dev/null | awk '{ sub(/\/.*/, "", $4); print $4 }')
++  listeners=$( (ss -Hlnup 'sport = :53'; ss -Hlntp 'sport = :53') 2>/dev/null)
++  for f in /etc/resolv.conf /run/systemd/resolve/resolv.conf; do
++    [ -r "$f" ] || continue
++    for ns in $(awk '$1 == "nameserver" { print $2 }' "$f"); do
++      case "$ns" in
++        127.0.0.53|127.0.0.54) continue ;;
++        127.*|::1) ;;
++        *) echo "$addrs" | grep -qxF "$ns" || continue ;;
++      esac
++      # The programs that listen on port 53 at this address, or on every address.
++      pids=$(echo "$listeners" | awk -v ns="$ns" '
++        { a = $4; sub(/:53$/, "", a); gsub(/[][]/, "", a); sub(/%.*/, "", a)
++          if (a == ns || a == "*" || a == "::" || (a == "0.0.0.0" && ns !~ /:/)) {
++            if (match($0, /pid=[0-9]+/)) print substr($0, RSTART + 4, RLENGTH - 4); else print "?" } }' | sort -u)
++      how=""
++      if [ -z "$pids" ]; then
++        how="where nothing listens on port 53: Zimbra's unbound, stopped"
++      fi
++      for pid in $pids; do
++        exe=$(readlink -f /proc/$pid/exe 2>/dev/null)
++        case "$exe" in
++          /opt/zimbra/*) how="served by Zimbra's unbound ($exe, pid $pid)" ;;
++          "") how="served by a program this check cannot name" ;;
++        esac
++      done
++      if [ -n "$how" ]; then
++        echo ""
++        echo "ERROR: zimbra-dnscache is installed, and this system resolves names through it:"
++        echo "  $f: nameserver $ns, $how."
++        echo "This version no longer delivers zimbra-dnscache: the upgrade removes it, and never changes resolv.conf."
++        echo "Point the system at another resolver (systemd-resolved, or the network's own), check that names"
++        echo "still resolve, then run install.sh again. Nothing has been changed."
++        echo ""
++        exit 1
++      fi
++    done
++  done
++}
++
+ 
+ removeExistingInstall() {
+   if [ $INSTALLED = "yes" ]; then
+diff --git a/rpmconf/Install/install.sh b/rpmconf/Install/install.sh
+index 9b8cf6e3d..e9cfe3127 100755
+--- a/rpmconf/Install/install.sh
++++ b/rpmconf/Install/install.sh
+@@ -212,6 +212,9 @@ fi
+ 
+ checkRequired
+ 
++# zcs-ng: before anything changes (Util/utilfunc.sh).
++checkDnscacheResolver
++
+ installable_platform=$(cat ${MYDIR}/.BUILD_PLATFORM)
+ 
+ if [ x"$PLATFORM" = x"$installable_platform" -a x"${ALLOW_PLATFORM_OVERRIDE}" = "xyes" ]; then
+diff --git a/rpmconf/Install/zmsetup.pl b/rpmconf/Install/zmsetup.pl
+index 3917b8c62..67034486b 100755
+--- a/rpmconf/Install/zmsetup.pl
++++ b/rpmconf/Install/zmsetup.pl
+@@ -656,6 +656,13 @@ sub isEnabled {
+           progress("Service spell enabled, but zimbra-spell is not installed: left out of the enabled services.\n");
+           next;
+         }
++        # zcs-ng: zimbra-dnscache is no longer built, and an upgrade purges it (DEPRECATED_PACKAGES_IN_10). Its service
++        # stays enabled in LDAP: counted here, it would be written back into zimbraServiceEnabled
++        # (configSetEnabledServices), and zmcontrol would start an unbound that is gone.
++        if ($service eq "dnscache" && !isInstalled("zimbra-dnscache")) {
++          progress("Service dnscache enabled, but zimbra-dnscache is not installed: left out of the enabled services.\n");
++          next;
++        }
+         if (exists $packageServiceMap{$service}) {
+           detail ("Marking $service as an enabled service.")
+             if ($debug);
+-- 
+2.54.0 (Apple Git-157)
+

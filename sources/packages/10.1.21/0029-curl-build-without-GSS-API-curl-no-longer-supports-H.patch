@@ -1,0 +1,93 @@
+From 2c5cf1a3125a4989e9edcce75990d61c40d10a7f Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] curl: build without GSS-API, curl no longer supports Heimdal
+
+curl dropped Heimdal in November 2025 (docs/HISTORY.md). Without GNU
+GSS's gss.h, configure now requires the three MIT headers, and
+Heimdal 1.5.3 has no gssapi/gssapi_generic.h, so --with-gssapi=OZC
+stopped the 8.23.0 build:
+
+  configure: error: MIT or GNU GSS library required, but not found
+
+Build --without-gssapi. curl loses Negotiate (SPNEGO) and Kerberos
+authentication for HTTP, FTP, SOCKS5 and SASL GSSAPI. Nothing in
+Zimbra asks for them: saslauthd's zimbra mechanism, the one caller of
+libcurl, posts its SOAP request with a CA file and timeouts only, and
+no Zimbra script passes --negotiate, --krb or --delegation. Taking
+MIT's GSS-API from the build host instead would put two gss_*
+implementations in one process, since cyrus-sasl links Heimdal's.
+
+zimbra-heimdal-dev leaves the Build-Depends and pkgadd_deb: the recipe
+names only what it uses, and curl no longer waits for heimdal.
+libcurl.so.4 no longer needs libgssapi.so.3. The RPM spec and
+pkgadd_rpm are left as they are.
+---
+ thirdparty/curl/Makefile                     | 2 +-
+ thirdparty/curl/zimbra-curl/debian/changelog | 3 +++
+ thirdparty/curl/zimbra-curl/debian/control   | 2 +-
+ thirdparty/curl/zimbra-curl/debian/rules     | 6 +++++-
+ 4 files changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/thirdparty/curl/Makefile b/thirdparty/curl/Makefile
+index 8e0181c..275d889 100644
+--- a/thirdparty/curl/Makefile
++++ b/thirdparty/curl/Makefile
+@@ -32,7 +32,7 @@ pkgadd_rpm:
+ 	$(PKG_EXTRACT) zimbra-base zimbra-openssl-$(PKG_DEV) zimbra-heimdal-$(PKG_DEV) perl-libwww-perl zlib-devel
+ 
+ pkgadd_deb:
+-	$(PKG_EXTRACT) zimbra-base zimbra-openssl-$(PKG_DEV) zimbra-heimdal-$(PKG_DEV)
++	$(PKG_EXTRACT) zimbra-base zimbra-openssl-$(PKG_DEV)
+ 
+ pkgrm: pkgrm%
+ 
+diff --git a/thirdparty/curl/zimbra-curl/debian/changelog b/thirdparty/curl/zimbra-curl/debian/changelog
+index 82d8af8..95eb419 100644
+--- a/thirdparty/curl/zimbra-curl/debian/changelog
++++ b/thirdparty/curl/zimbra-curl/debian/changelog
+@@ -3,6 +3,9 @@ zimbra-curl (VERSION-1zimbra8.7b4ZAPPEND) unstable; urgency=medium
+   * zcs-ng: Upgraded curl to 8.23.0 (109 CVEs fixed since 7.49.1, among
+     them CVE-2016-8622, CVE-2018-14618, CVE-2019-3822, CVE-2022-32221,
+     CVE-2026-11856 and CVE-2026-18924)
++  * zcs-ng: Build without GSS-API: curl no longer supports Heimdal, and
++    nothing in Zimbra uses Negotiate or Kerberos through curl. No longer
++    build-depends on zimbra-heimdal-dev
+ 
+  -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
+ 
+diff --git a/thirdparty/curl/zimbra-curl/debian/control b/thirdparty/curl/zimbra-curl/debian/control
+index da79f8f..703cc07 100644
+--- a/thirdparty/curl/zimbra-curl/debian/control
++++ b/thirdparty/curl/zimbra-curl/debian/control
+@@ -1,6 +1,6 @@
+ Source: zimbra-curl
+ Build-Depends: debhelper (>= 9), m4, dpkg-dev (>= 1.15.7), zimbra-openssl-dev (>= 3.0.9-1zimbra8.8b1ZAPPEND),
+- zimbra-heimdal-dev (>= 1.5.3-1zimbra8.7b4ZAPPEND), libz-dev
++ libz-dev
+ Section: utils
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+diff --git a/thirdparty/curl/zimbra-curl/debian/rules b/thirdparty/curl/zimbra-curl/debian/rules
+index 7aed3b4..ff99920 100755
+--- a/thirdparty/curl/zimbra-curl/debian/rules
++++ b/thirdparty/curl/zimbra-curl/debian/rules
+@@ -11,10 +11,14 @@ export DEB_LDFLAGS_MAINT_APPEND=-Wl,-rpath,OZCL
+ # nghttp2, brotli, zstd) are turned off by name, so that the features of the package do not depend on what the
+ # build host has installed, and stay those of the 7.49.1 package, built without them. Without libpsl, configure
+ # stops unless told --without-libpsl.
++# zcs-ng: curl dropped Heimdal in November 2025 (docs/HISTORY.md): without GNU GSS, configure wants the three MIT
++# headers, and Heimdal has no gssapi/gssapi_generic.h. Build without GSS-API: no Negotiate or Kerberos
++# authentication (HTTP, FTP, SOCKS5, SASL GSSAPI), which nothing in Zimbra asks libcurl or curl for. MIT's
++# library from the build host is not an option: cyrus-sasl loads Heimdal's gss_* in the same process.
+ override_dh_auto_configure:
+ 	./configure --prefix=OZC \
+ 	--disable-ldap --disable-ldaps \
+-	--with-gssapi=OZC \
++	--without-gssapi \
+ 	--with-openssl=OZC \
+ 	--without-gnutls \
+ 	--with-ca-bundle=OZCS/curl/ca-bundle.crt \
+-- 
+2.54.0 (Apple Git-157)
+

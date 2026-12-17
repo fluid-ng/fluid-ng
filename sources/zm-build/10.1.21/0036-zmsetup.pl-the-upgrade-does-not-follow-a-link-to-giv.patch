@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 22:07:06 +0100
+Subject: [PATCH 36/36] zmsetup.pl: the upgrade does not follow a link to give
+ redo.log to zimbra (CVE-2026-137850)
+
+On an upgrade, zmsetup.pl runs as root and gives
+/opt/zimbra/redolog/redo.log to the zimbra user. It now runs chown
+without a shell and with -h, and leaves redo.log alone when it is a
+symbolic link, as zm-core-utils 0029 does in libexec/zimbra.
+---
+ rpmconf/Install/zmsetup.pl | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/rpmconf/Install/zmsetup.pl b/rpmconf/Install/zmsetup.pl
+index 67034486b..4d74dec32 100755
+--- a/rpmconf/Install/zmsetup.pl
++++ b/rpmconf/Install/zmsetup.pl
+@@ -7472,8 +7472,10 @@ sub applyConfig {
+   if ($config{STARTSERVERS} eq "yes") {
+     # bug 6270
+     if (isEnabled("zimbra-store")) {
+-      qx(chown zimbra:zimbra /opt/zimbra/redolog/redo.log)
+-        if (($platform =~ m/DEBIAN/ || $platform =~ m/UBUNTU/) && ! $newinstall);
++      # zcs-ng: no shell, chown -h, and a symbolic link is left alone.
++      system('chown', '-h', 'zimbra:zimbra', '/opt/zimbra/redolog/redo.log')
++        if (($platform =~ m/DEBIAN/ || $platform =~ m/UBUNTU/) && ! $newinstall
++            && ! -l '/opt/zimbra/redolog/redo.log' && -f '/opt/zimbra/redolog/redo.log');
+     }
+ 
+     sub prevVersionBelow880 {

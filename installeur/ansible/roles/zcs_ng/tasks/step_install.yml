@@ -1,0 +1,42 @@
+---
+# A first installation: install with MODULES empty (the packages of the modules need Zimbra's), then the packages of
+# the modules and configure with every module named, as docs/installeur.md has it by hand.
+# On an installed server, status is the guard: install changes nothing there, and says so; what differs from the
+# inventory is configure's.
+- name: Server
+  ansible.builtin.include_tasks: facts.yml
+
+- name: Not during an upgrade
+  ansible.builtin.include_tasks: no_upgrade.yml
+
+- name: First installation
+  when: not zcs_ng__installed
+  block:
+    - name: Administrator password
+      ansible.builtin.include_tasks: admin_password.yml
+      when: zcs_ng_admin_password is defined
+
+    - name: Installer
+      ansible.builtin.include_tasks: installer.yml
+
+    - name: Archive
+      ansible.builtin.include_tasks: archive.yml
+
+    - name: Answers file, without the modules
+      ansible.builtin.include_tasks: answers.yml
+      vars:
+        zcs_ng__modules_in_answers: []
+
+    - name: Installation
+      ansible.builtin.include_tasks: run.yml
+      vars:
+        zcs_ng__command: install
+        zcs_ng__changes: always
+
+    - name: Modules
+      ansible.builtin.include_tasks: apply.yml
+      when: zcs_ng_modules | length > 0
+
+- name: Server already installed
+  ansible.builtin.include_tasks: installed.yml
+  when: zcs_ng__installed

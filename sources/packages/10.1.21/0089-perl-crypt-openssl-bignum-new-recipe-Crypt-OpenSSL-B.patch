@@ -1,0 +1,315 @@
+From 8a7675f668e811ac9e34f7785c287260228e8ca4 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-crypt-openssl-bignum: new recipe, Crypt-OpenSSL-Bignum
+ 0.09
+
+New recipe, required by Crypt-OpenSSL-RSA 0.41 (next patch): RSA.pm
+loads Crypt::OpenSSL::Bignum since 0.38 (use Crypt::OpenSSL::Bignum;
+0.33 required it in get_key_parameters only), and no recipe provided
+it. RSA 0.35 to 0.37 would correct the advisory that CPANSA lists for
+0.33 without it, but 0.38 to 0.41 also fix memory errors in the XS
+code of RSA (a double free, BIO leaks, a static buffer shared between
+threads), on the path of incoming mail: Mail::DKIM, under amavis,
+loads with it public keys that come from DNS. Hence RSA 0.41, and this
+recipe.
+
+Crypt-OpenSSL-Bignum 0.09 (2017-12-01) is the last release. It links
+to our libcrypto as perl-crypt-openssl-rsa does: LIBS and INC on the
+command line of Makefile.PL, LD_RUN_PATH for the run path. Its tests
+run at build time. It comes just before perl-crypt-openssl-rsa in
+build-order.
+---
+ build-order                                   |  1 +
+ perl-versions.def                             |  1 +
+ thirdparty/perl-crypt-openssl-bignum/Makefile | 58 +++++++++++++++++++
+ .../debian/changelog                          |  5 ++
+ .../debian/compat                             |  1 +
+ .../debian/control                            | 14 +++++
+ .../debian/copyright                          | 37 ++++++++++++
+ .../debian/rules                              | 29 ++++++++++
+ .../debian/source/format                      |  1 +
+ .../debian/watch                              |  2 +
+ .../rpm/SPECS/crypt-openssl-bignum.spec       | 43 ++++++++++++++
+ 11 files changed, 192 insertions(+)
+ create mode 100644 thirdparty/perl-crypt-openssl-bignum/Makefile
+ create mode 100644 thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/changelog
+ create mode 100644 thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/compat
+ create mode 100644 thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/control
+ create mode 100644 thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/copyright
+ create mode 100755 thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/rules
+ create mode 100644 thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/source/format
+ create mode 100644 thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/watch
+ create mode 100644 thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/rpm/SPECS/crypt-openssl-bignum.spec
+
+diff --git a/build-order b/build-order
+index 2bc3de2..472447b 100644
+--- a/build-order
++++ b/build-order
+@@ -67,6 +67,7 @@ thirdparty/opendkim
+ thirdparty/zeromq
+ zimbra/perl-base
+ thirdparty/perl-crypt-openssl-random
++thirdparty/perl-crypt-openssl-bignum
+ thirdparty/perl-crypt-openssl-rsa
+ thirdparty/perl-net-cidr
+ thirdparty/perl-socket-linux
+diff --git a/perl-versions.def b/perl-versions.def
+index 99b0c78..8584706 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -12,6 +12,7 @@ CONVERT_ASN1			:= 0.34
+ CONVERT_BINHEX			:= 1.124
+ CONVERT_TNEF			:= 0.18
+ CONVERT_UULIB			:= 1.5
++CRYPT_OPENSSL_BIGNUM		:= 0.09
+ CRYPT_OPENSSL_RANDOM		:= 0.11
+ CRYPT_OPENSSL_RSA		:= 0.33
+ CRYPT_SALTEDHASH		:= 0.12
+diff --git a/thirdparty/perl-crypt-openssl-bignum/Makefile b/thirdparty/perl-crypt-openssl-bignum/Makefile
+new file mode 100644
+index 0000000..234d330
+--- /dev/null
++++ b/thirdparty/perl-crypt-openssl-bignum/Makefile
+@@ -0,0 +1,58 @@
++PKG_ROOT := $(shell pwd)
++
++include $(PKG_ROOT)/../../package.def
++
++pvers := $(CRYPT_OPENSSL_BIGNUM)
++pname := Crypt-OpenSSL-Bignum
++pname_lc := crypt-openssl-bignum
++
++pfile := $(pname)-$(pvers).tar.gz
++psrc_file := $(SRC_DIR)/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/K/KM/KMX/$(pfile)
++zname := zimbra-perl-$(pname_lc)
++zspec := $(pname_lc).spec
++
++.PHONY: all clean build getsrc pkgadd pkgrm setup
++
++all: clean getsrc build pkgrm1
++
++# $(@D) == directory part of the target
++getsrc: $(psrc_file)
++$(psrc_file):
++	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
++
++pkgadd:
++	$(PKG_EXTRACT) zimbra-perl-base zimbra-openssl-$(PKG_DEV)
++
++pkgrm: pkgrm%
++pkgrm%:
++	$(PKG_PURGE) zimbra-base
++
++setup:
++	$(generic-setup)
++
++build: setup pkgadd build_$(PKG_EXT)
++
++build_rpm: specfile = SPECS/$(zspec)
++build_rpm:
++	$(CD) $(PLATFORM_DIR)/$(zname)/rpm && \
++	$(replace-pkginfo) $(specfile) && \
++	$(replace-pathinfo) $(specfile) && \
++	$(replace-perl-modinfo) $(specfile) && \
++	$(MKDIR) BUILD BUILDROOT RPMS SOURCES SRPMS && \
++	$(CP) $(psrc_file) SOURCES/$(zname)-$(pvers).tar.gz && \
++	$(PKG_BUILD) $(specfile)
++
++build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
++build_deb: z_shlibs = $(subst $(zname)/,,$(wildcard $(zname)/debian/z*.shlibs))
++build_deb:
++	$(CD) $(PLATFORM_DIR)/$(zname) && \
++	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
++	$(replace-pathinfo) debian/rules && \
++	$(replace-perl-modinfo) debian/changelog debian/control debian/copyright debian/watch && \
++	$(CP) $(psrc_file) ../$(z_tgz) && \
++	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
++	$(PKG_BUILD)
++
++clean: pkgrm
++	$(generic-clean)
+diff --git a/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/changelog b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/changelog
+new file mode 100644
+index 0000000..0c0b81c
+--- /dev/null
++++ b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/changelog
+@@ -0,0 +1,5 @@
++zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Initial Release, for Crypt-OpenSSL-RSA 0.41.
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
+diff --git a/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/compat b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/compat
+new file mode 100644
+index 0000000..f599e28
+--- /dev/null
++++ b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/compat
+@@ -0,0 +1 @@
++10
+diff --git a/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/control b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/control
+new file mode 100644
+index 0000000..79d3cfd
+--- /dev/null
++++ b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/control
+@@ -0,0 +1,14 @@
++Source: zimbra-perl-MODNORMNAME
++Section: perl
++Priority: optional
++Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
++Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-openssl-dev (>= 3.0.9-1zimbra8.8b1ZAPPEND)
++Standards-Version: 3.9.5
++Homepage: https://metacpan.org/release/MODNAME
++
++Package: zimbra-perl-MODNORMNAME
++Architecture: any
++Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base
++Description: Crypt::OpenSSL::Bignum - OpenSSL's multiprecision integer arithmetic
++ Bindings to the big numbers of OpenSSL's libcrypto. Crypt::OpenSSL::RSA
++ loads it with RSA.pm since 0.38.
+diff --git a/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/copyright b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/copyright
+new file mode 100644
+index 0000000..294a227
+--- /dev/null
++++ b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/copyright
+@@ -0,0 +1,37 @@
++Format: http://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
++Source: https://metacpan.org/release/MODNAME
++Upstream-Contact: kmx@cpan.org
++Upstream-Name: MODNAME
++
++Files: *
++Copyright: 2003 Ian Robertson
++License: Artistic or GPL-1+
++
++Files: debian/*
++Copyright: 2026, zcs-ng <zcs-ng@localhost>
++License: GPL-2
++
++License: Artistic
++ This program is free software; you can redistribute it and/or modify
++ it under the terms of the Artistic License, which comes with Perl.
++ .
++ On Debian systems, the complete text of the Artistic License can be
++ found in `/usr/share/common-licenses/Artistic'.
++
++License: GPL-1+
++ This program is free software; you can redistribute it and/or modify
++ it under the terms of the GNU General Public License as published by
++ the Free Software Foundation; either version 1, or (at your option)
++ any later version.
++ .
++ On Debian systems, the complete text of version 1 of the GNU General
++ Public License can be found in `/usr/share/common-licenses/GPL-1'.
++
++License: GPL-2
++ This program is free software; you can redistribute it and/or modify
++ it under the terms of the GNU General Public License as published by
++ the Free Software Foundation; either version 2 of the License, or
++ (at your option) any later version.
++ .
++ On Debian systems, the full text of the GNU General Public License
++ version 2 can be found in `/usr/share/common-licenses/GPL-2'.
+diff --git a/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/rules b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/rules
+new file mode 100755
+index 0000000..7b1039c
+--- /dev/null
++++ b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/rules
+@@ -0,0 +1,29 @@
++#!/usr/bin/make -f
++
++PERL_ARCHNAME := $(shell perl -MConfig -E 'say $$Config{archname}')
++
++%:
++	dh $@
++
++override_dh_auto_configure:
++	perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC LIB=OZCL/perl5 \
++	  INSTALLSITEMAN1DIR=OZCS/man/man1 INSTALLSITEMAN3DIR=OZCS/man/man3 \
++	  LIBS="-LOZCL -lssl -lcrypto" INC="-IOZCI"
++
++override_dh_auto_build:
++	LD_RUN_PATH=OZCL make
++
++override_dh_shlibdeps:
++	dh_shlibdeps --dpkg-shlibdeps-params=--ignore-missing-info
++
++override_dh_auto_test:
++	PERL5LIB=OZCL/perl5 dh_auto_test
++
++# dh_perl needs to know about our custom location for modules
++override_dh_perl:
++	dh_perl OZCL/perl5
++
++override_dh_auto_install:
++	dh_auto_install
++	rm -f $(CURDIR)/debian/$(shell dh_listpackages)/OZCL/perl5/$(PERL_ARCHNAME)/perllocal.pod
++	rm -f $(CURDIR)/debian/$(shell dh_listpackages)/OZCL/perl5/$(PERL_ARCHNAME)/auto/*/*/*/.packlist
+diff --git a/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/source/format b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/source/format
+new file mode 100644
+index 0000000..163aaf8
+--- /dev/null
++++ b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/source/format
+@@ -0,0 +1 @@
++3.0 (quilt)
+diff --git a/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/watch b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/watch
+new file mode 100644
+index 0000000..9d9d093
+--- /dev/null
++++ b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/debian/watch
+@@ -0,0 +1,2 @@
++version=3
++https://metacpan.org/release/MODNAME .*/MODNAME-v?(\d[\d.-]*)\.(?:tar(?:\.gz|\.bz2)?|tgz)$
+diff --git a/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/rpm/SPECS/crypt-openssl-bignum.spec b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/rpm/SPECS/crypt-openssl-bignum.spec
+new file mode 100644
+index 0000000..2fc4590
+--- /dev/null
++++ b/thirdparty/perl-crypt-openssl-bignum/zimbra-perl-crypt-openssl-bignum/rpm/SPECS/crypt-openssl-bignum.spec
+@@ -0,0 +1,43 @@
++Summary:            Crypt::OpenSSL::Bignum - OpenSSL's multiprecision integer arithmetic
++Name:               zimbra-perl-MODNORMNAME
++Version:            VERSION
++Release:            ITERATIONZAPPEND
++License:            GPL+ or Artistic
++Source:             %{name}-%{version}.tar.gz
++Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
++Group:              Development/Languages
++BuildRequires:      zimbra-perl-base, zimbra-openssl-devel >= 3.0.9-1zimbra8.8b1ZAPPEND
++Requires:           zimbra-perl-base, zimbra-openssl-libs >= 3.0.9-1zimbra8.8b1ZAPPEND
++AutoReqProv:        no
++URL:                https://metacpan.org/release/MODNAME
++
++%description
++Bindings to the big numbers of OpenSSL's libcrypto. Crypt::OpenSSL::RSA
++loads it with RSA.pm since 0.38.
++
++%define debug_package %{nil}
++
++%prep
++%setup -n MODNAME-%{version}
++
++%build
++LDFLAGS="-Wl,-rpath,OZCL"; export LDFLAGS; \
++CFLAGS="-O2 -g"; export CFLAGS; \
++perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC LIB=OZCL/perl5 \
++ INSTALLSITEMAN1DIR=OZCS/man/man1 INSTALLSITEMAN3DIR=OZCS/man/man3 \
++ LIBS="-LOZCL -lssl -lcrypto" INC="-IOZCI"
++LD_RUN_PATH=OZCL make
++
++# remove .packlist and perllocal.pod
++#  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
++#  $(DESTINSTALLSITEARCH)/perllocal.pod
++%define perl_archname %(perl -MConfig -e 'print $Config{archname}')
++%install
++make install DESTDIR=${RPM_BUILD_ROOT}
++rm -f %{buildroot}OZCL/perl5/%{perl_archname}/perllocal.pod
++rm -f %{buildroot}OZCL/perl5/%{perl_archname}/auto/*/*/*/.packlist
++
++%files
++%defattr(-,root,root)
++OZCL
++OZCS/man
+-- 
+2.54.0 (Apple Git-157)
+

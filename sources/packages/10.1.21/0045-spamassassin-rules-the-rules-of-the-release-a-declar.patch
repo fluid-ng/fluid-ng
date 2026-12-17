@@ -1,0 +1,82 @@
+From cda7a5669937ab955027480e96db61ea41950b4f Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH 45/45] spamassassin-rules: the rules of the release, a
+ declared source
+
+build_deb and build_rpm ran sa-update, which fetched the day's rules
+from the network: an offline build could not work, nothing could be
+pinned, and the package changed with the day it was built.
+
+- the rules are those the SpamAssassin project publishes with the
+  release, Mail-SpamAssassin-rules-$(MAIL_SPAMASSASSIN).$(rules_rev).tgz
+  on archive.apache.org (r1916528 for 4.0.1), signed by the key
+  sa-update trusts; getsrc fetches it like any source;
+- the build unpacks it where sa-update wrote the channel's rules
+  (rules/updates_spamassassin_org), and checks them with
+  spamassassin --lint, as sa-update did before installing them.
+
+A server updates its rules afterwards with sa-update (zmsaupdate).
+---
+ thirdparty/spamassassin-rules/Makefile | 30 ++++++++++++++++++++++----
+ 1 file changed, 26 insertions(+), 4 deletions(-)
+
+diff --git a/thirdparty/spamassassin-rules/Makefile b/thirdparty/spamassassin-rules/Makefile
+index 3cefeb0..f89836a 100644
+--- a/thirdparty/spamassassin-rules/Makefile
++++ b/thirdparty/spamassassin-rules/Makefile
+@@ -6,9 +6,24 @@ pname_lc := spamassassin-rules
+ zname := zimbra-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+-.PHONY: all clean build pkgadd pkgrm setup
++# The rules are a declared source: those the SpamAssassin project publishes with the release (MAIL_SPAMASSASSIN),
++# signed by the key sa-update trusts, and kept on archive.apache.org. sa-update fetched the day's rules from the
++# network at every build: an offline build could not work, nothing could be pinned, and the package changed with
++# the day it was built. A server updates its rules afterwards with sa-update (zmsaupdate). The rules of another
++# release have another revision: rules_rev goes with MAIL_SPAMASSASSIN.
++rules_rev := r1916528
++pfile := Mail-SpamAssassin-rules-$(MAIL_SPAMASSASSIN).$(rules_rev).tgz
++psrc_file := $(SRC_DIR)/$(pfile)
++purl := https://archive.apache.org/dist/spamassassin/source/$(pfile)
+ 
+-all: clean build pkgrm1
++.PHONY: all clean build getsrc pkgadd pkgrm setup
++
++all: clean getsrc build pkgrm1
++
++# $(@D) == directory part of the target
++getsrc: $(psrc_file)
++$(psrc_file):
++	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
+ 
+ build: setup pkgadd build_$(PKG_EXT)
+ 
+@@ -24,15 +39,22 @@ setup:
+ 
+ build_rpm: specfile = SPECS/$(zspec)
+ build_rpm:
+-	/opt/zimbra/common/bin/sa-update --nogpg --updatedir=$(PLATFORM_DIR)/rules && \
++	$(RM) -rf $(PLATFORM_DIR)/rules && $(MKDIR) $(PLATFORM_DIR)/rules/updates_spamassassin_org && \
++	$(TAR) -xzf $(psrc_file) -C $(PLATFORM_DIR)/rules/updates_spamassassin_org && \
++	/opt/zimbra/common/bin/spamassassin --lint -C $(PLATFORM_DIR)/rules/updates_spamassassin_org && \
+ 	$(CD) $(PLATFORM_DIR)/$(zname)/rpm && \
+ 	$(replace-pkginfo) $(specfile) && \
+ 	$(replace-pathinfo) $(specfile) && \
+ 	$(MKDIR) BUILD BUILDROOT RPMS SOURCES SRPMS && \
+ 	$(PKG_BUILD) $(specfile)
+ 
++# The tree sa-update wrote (rules/updates_spamassassin_org), from the pinned file, checked by spamassassin --lint
++# as sa-update checked the rules before installing them.
++build_deb: z_rules = $(PLATFORM_DIR)/$(zname)/rules/updates_spamassassin_org
+ build_deb:
+-	/opt/zimbra/common/bin/sa-update --nogpg --updatedir=$(PLATFORM_DIR)/$(zname)/rules && \
++	$(RM) -rf $(PLATFORM_DIR)/$(zname)/rules && $(MKDIR) $(z_rules) && \
++	$(TAR) -xzf $(psrc_file) -C $(z_rules) && \
++	/opt/zimbra/common/bin/spamassassin --lint -C $(z_rules) && \
+ 	$(CD) $(PLATFORM_DIR)/$(zname) && \
+ 	$(replace-pkginfo) debian/changelog && \
+ 	$(replace-pathinfo) debian/rules && \
+-- 
+2.54.0 (Apple Git-157)
+

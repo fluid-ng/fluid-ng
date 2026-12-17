@@ -1,0 +1,33 @@
+From 2d4e910e044529186b79ac7fcde909882e04f977 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 14:50:56 +0100
+Subject: [PATCH] erlang, rabbitmq-server: leave build-order
+
+zimbra-rabbitmq-server and zimbra-erlang served only Zimbra's own
+zimbra-onlyoffice, an optional package of install.sh taken from Zimbra's
+onlyoffice-1010 repository, which zcs-ng does not ship: document editing
+goes through zcs-ng-office-ds, which needs neither. No package of the
+recipes, of Zimbra's 1010 index nor of the GA archive depends on them;
+only zimbra-rabbitmq-server depends on zimbra-erlang. They leave
+build-order, so the chain no longer builds them; their recipes stay. A
+server that has them keeps the packages it has.
+---
+ build-order | 2 --
+ 1 file changed, 2 deletions(-)
+
+diff --git a/build-order b/build-order
+index 1077429..2bc3de2 100644
+--- a/build-order
++++ b/build-order
+@@ -10,8 +10,6 @@ zimbra/store-base
+ zimbra/osl
+ zimbra/os-requirements
+ thirdparty/openssl
+-thirdparty/erlang
+-thirdparty/rabbitmq-server
+ thirdparty/libxml2
+ thirdparty/libltdl
+ thirdparty/libbsd
+-- 
+2.54.0 (Apple Git-157)
+

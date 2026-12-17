@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Satyanarayana Pasupuleti <44722238+satya73@users.noreply.github.com>
+Date: Fri, 30 Oct 2026 15:26:35 +0530
+Subject: [PATCH 01/10] ZS-176: remove OnlyOffice chown from zmsetup as
+ permissions are handled by zm-onlyoffice postinst (#335)
+
+(cherry picked from commit f043281980141cc18408fefa506dcecb8decf94e)
+---
+ rpmconf/Install/zmsetup.pl | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/rpmconf/Install/zmsetup.pl b/rpmconf/Install/zmsetup.pl
+index 827a4de2c..c86baf41e 100755
+--- a/rpmconf/Install/zmsetup.pl
++++ b/rpmconf/Install/zmsetup.pl
+@@ -7532,7 +7532,6 @@ sub configureOnlyoffice {
+     if ($configStatus{configOnlyoffice} ne "CONFIGURED" || $newinstall) {
+           qx(chmod +x /opt/zimbra/onlyoffice/bin/zmonlyofficeconfig);
+           qx(chmod 775 /opt/zimbra/onlyoffice/bin/process_id.json);
+-          qx(chown -R zimbra:zimbra /opt/zimbra/onlyoffice/documentserver/);
+           qx(chown zimbra:zimbra /opt/zimbra/onlyoffice/bin/process_id.json);
+ 
+           # on new install
+-- 
+2.54.0 (Apple Git-157)
+

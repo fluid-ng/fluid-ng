@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 15:00:00 +0100
+Subject: [PATCH] upgrade: a purge dpkg refuses leaves the package to install;
+ the apr libraries go
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+What removeUnsupportedPackagesIfInstalled guarantees, as it purges
+DEPRECATED_PACKAGES_IN_10 on upgrade:
+
+- zimbra-spell-components that no longer depends on zimbra-httpd nor
+  zimbra-php (2.0.24, which zcs-ng-spell depends on) is not offered to
+  dpkg: "FOUND, kept".
+- On Debian, a package whose purge dpkg refuses stays selected to
+  install (dpkg --set-selections), and install.sh writes "kept" with
+  dpkg's "X depends on Y" lines. A tool that honours the selections
+  (dselect-upgrade, aptitude) leaves it in place.
+- zimbra-apr-util-lib and zimbra-apr-lib, Zimbra's apr and apr-util
+  libraries, are in the list, before zimbra-apache-base: only httpd used
+  them, and they held zimbra-apache-base.
+---
+ rpmconf/Install/Util/globals.sh  |  8 ++++++--
+ rpmconf/Install/Util/utilfunc.sh | 31 ++++++++++++++++++++++++++++++-
+ 2 files changed, 36 insertions(+), 3 deletions(-)
+
+diff --git a/rpmconf/Install/Util/globals.sh b/rpmconf/Install/Util/globals.sh
+index a7c7c78b8..d9da7b826 100755
+--- a/rpmconf/Install/Util/globals.sh
++++ b/rpmconf/Install/Util/globals.sh
+@@ -62,8 +62,10 @@ zimbra-network-modules-ng"
+ 
+ # zcs-ng: the spell checker is zcs-ng-spell, without httpd nor PHP; zimbra-spell and zimbra-apache are no longer
+ # built. An upgrade purges the old checker's packages one by one (dpkg --purge), each after those that depend on it.
+-# zimbra-spell-components 2.0.24 keeps aspell's dictionaries: zcs-ng-spell depends on it, so dpkg leaves it in place.
+-# An older one, on a server without zcs-ng-spell, is purged, or it would hold zimbra-php and zimbra-httpd.
++# zimbra-spell-components 2.0.24 keeps aspell's dictionaries, and zcs-ng-spell depends on it: install.sh leaves it
++# (removeUnsupportedPackagesIfInstalled). An older one, which holds zimbra-php and zimbra-httpd, is purged.
++# zimbra-apr-util-lib and zimbra-apr-lib are Zimbra's apr 1.5.2 and apr-util 1.6.1 libraries: only httpd used
++# them, and they hold zimbra-apache-base. A purge that dpkg refuses leaves the package installed, to install.
+ DEPRECATED_PACKAGES_IN_10="zimbra-zimlet-restore-contacts \
+ zimbra-zimlet-duplicate-contacts \
+ zimbra-spell \
+@@ -74,6 +76,8 @@ zimbra-php \
+ zimbra-httpd \
+ zimbra-apr-util \
+ zimbra-apr \
++zimbra-apr-util-lib \
++zimbra-apr-lib \
+ zimbra-apache-base"
+ 
+ MYDIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
+diff --git a/rpmconf/Install/Util/utilfunc.sh b/rpmconf/Install/Util/utilfunc.sh
+index 8da07cc2d..7f30111a8 100755
+--- a/rpmconf/Install/Util/utilfunc.sh
++++ b/rpmconf/Install/Util/utilfunc.sh
+@@ -1716,16 +1716,45 @@ removeZextrasPackagesIfInstalled() {
+ 	done
+ }
+ 
++# zcs-ng: does the installed zimbra-spell-components still depend on zimbra-httpd or zimbra-php? Upstream's does (2.0.23
++# and before); 2.0.24 keeps only aspell's dictionaries, and zcs-ng-spell depends on it.
++spellComponentsHoldApache() {
++	if [ "x$PACKAGEEXT" = "xdeb" ]; then
++		dpkg-query -W -f='${Depends}\n' zimbra-spell-components 2>/dev/null \
++			| grep -qE '(^|[ ,])zimbra-(httpd|php)([ ,(]|$)'
++	else
++		$PACKAGEQUERY --requires zimbra-spell-components 2>/dev/null | grep -qE '^zimbra-(httpd|php)( |$)'
++	fi
++}
++
+ removeUnsupportedPackagesIfInstalled() {
+ 	for i in $DEPRECATED_PACKAGES_IN_10; do
+ 		echo ""
+ 		echo "Remove $i if it is installed ..."
+ 		isInstalled $i
++		# zcs-ng: a zimbra-spell-components that no longer holds httpd nor PHP stays. Asked to purge it, dpkg refuses
++		# (zcs-ng-spell depends on it) but leaves it selected for purge, and a tool that honours the selections
++		# (dselect-upgrade, aptitude) would then remove it, and zcs-ng-spell with it.
++		if [ x$PKGINSTALLED != "x" ] && [ "$i" = "zimbra-spell-components" ] && ! spellComponentsHoldApache; then
++			echo "   $i FOUND, kept: it depends neither on zimbra-httpd nor on zimbra-php"
++			continue
++		fi
+ 		if [ x$PKGINSTALLED != "x" ]; then
+ 			echo -n "   $i FOUND..."
+ 			echo ""
+ 			echo -n "   Removing $i..."
+-			$PACKAGERM $i >/dev/null 2>&1
++			zcsngPurgeOut=`$PACKAGERM $i 2>&1`
++			# zcs-ng: a purge that dpkg refuses (a package still depends on this one) leaves it installed but
++			# selected for purge. The selection goes back to install, and the reason is said.
++			if [ $? != 0 ] && [ "x$PACKAGEEXT" = "xdeb" ]; then
++				isInstalled $i
++				if [ x$PKGINSTALLED != "x" ]; then
++					echo "$i install" | dpkg --set-selections
++					echo "kept: dpkg refused to purge it, its selection is back to install"
++					echo "$zcsngPurgeOut" | grep -E 'depends on' | sed 's/^ */      /'
++					continue
++				fi
++			fi
+ 			echo "done"
+ 		fi
+ 	done
+-- 
+2.54.0 (Apple Git-157)
+

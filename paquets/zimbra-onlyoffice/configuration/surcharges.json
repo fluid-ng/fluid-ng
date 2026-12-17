@@ -1,0 +1,29 @@
+{
+  "log": {
+    "filePath": "/opt/zimbra/onlyoffice/documentserver/server/Common/config/log4js/logconfig.json"
+  },
+  "storage": {
+    "fs": {
+      "folderPath": "/opt/zimbra/onlyoffice/documentserver/App_Data/cache/files"
+    }
+  },
+  "services": {
+    "CoAuthoring": {
+      "server": {
+        "host": "127.0.0.1",
+        "port": 8000,
+        "docbuilderEnable": false
+      },
+      "sql": {
+        "type": "mysql",
+        "dbHost": "localhost",
+        "dbPort": 7306,
+        "dbName": "onlyoffice",
+        "dbUser": "zimbra"
+      },
+      "requestDefaults": {
+        "rejectUnauthorized": false
+      }
+    }
+  }
+}

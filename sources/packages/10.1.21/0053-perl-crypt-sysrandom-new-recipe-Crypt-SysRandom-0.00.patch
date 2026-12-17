@@ -1,0 +1,302 @@
+From 7e0d5c5aaa35518b092132e705feecce36c9263b Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 23:00:00 +0100
+Subject: [PATCH] perl-crypt-sysrandom: new recipe, Crypt-SysRandom 0.007
+
+Crypt-SaltedHash 0.10 and later draw their salts from
+Crypt::SysRandom::random_bytes instead of rand(), and need it at run
+time. No recipe provided it, and Ubuntu packages it from 25.10 only,
+neither in jammy nor in noble. Crypt-SysRandom 0.007 (2025-02-05, the
+last one published eight days ago or more) is pure Perl: on Linux it
+reads /dev/urandom, or takes Crypt::SysRandom::XS when it is there,
+which we do not build. Its prerequisites are in Perl itself (Carp,
+Exporter, Errno).
+
+The recipe is perl-crypt-saltedhash's, and comes just before it in
+build-order.
+---
+ build-order                                   |  1 +
+ perl-versions.def                             |  1 +
+ thirdparty/perl-crypt-sysrandom/Makefile      | 58 +++++++++++++++++++
+ .../debian/changelog                          |  5 ++
+ .../zimbra-perl-crypt-sysrandom/debian/compat |  1 +
+ .../debian/control                            | 14 +++++
+ .../debian/copyright                          | 37 ++++++++++++
+ .../zimbra-perl-crypt-sysrandom/debian/rules  | 23 ++++++++
+ .../debian/source/format                      |  1 +
+ .../zimbra-perl-crypt-sysrandom/debian/watch  |  2 +
+ .../rpm/SPECS/crypt-sysrandom.spec            | 41 +++++++++++++
+ 11 files changed, 184 insertions(+)
+ create mode 100644 thirdparty/perl-crypt-sysrandom/Makefile
+ create mode 100644 thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/changelog
+ create mode 100644 thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/compat
+ create mode 100644 thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/control
+ create mode 100644 thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/copyright
+ create mode 100755 thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/rules
+ create mode 100644 thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/source/format
+ create mode 100644 thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/watch
+ create mode 100644 thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/rpm/SPECS/crypt-sysrandom.spec
+
+diff --git a/build-order b/build-order
+index 72459c9..7c964cd 100644
+--- a/build-order
++++ b/build-order
+@@ -140,6 +140,7 @@ thirdparty/perl-convert-uulib
+ thirdparty/perl-file-tail
+ thirdparty/perl-file-grep
+ thirdparty/perl-data-uuid
++thirdparty/perl-crypt-sysrandom
+ thirdparty/perl-crypt-saltedhash
+ thirdparty/perl-archive-zip
+ thirdparty/perl-error
+diff --git a/perl-versions.def b/perl-versions.def
+index 12ec630..80e20ff 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -15,6 +15,7 @@ CONVERT_UULIB			:= 1.5
+ CRYPT_OPENSSL_RANDOM		:= 0.11
+ CRYPT_OPENSSL_RSA		:= 0.33
+ CRYPT_SALTEDHASH		:= 0.09
++CRYPT_SYSRANDOM			:= 0.007
+ DATA_UUID			:= 1.221
+ DATE_CALC			:= 6.4
+ DATE_MANIP			:= 6.90
+diff --git a/thirdparty/perl-crypt-sysrandom/Makefile b/thirdparty/perl-crypt-sysrandom/Makefile
+new file mode 100644
+index 0000000..50da938
+--- /dev/null
++++ b/thirdparty/perl-crypt-sysrandom/Makefile
+@@ -0,0 +1,58 @@
++PKG_ROOT := $(shell pwd)
++
++include $(PKG_ROOT)/../../package.def
++
++pvers := $(CRYPT_SYSRANDOM)
++pname := Crypt-SysRandom
++pname_lc := crypt-sysrandom
++
++pfile := $(pname)-$(pvers).tar.gz
++psrc_file := $(SRC_DIR)/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/L/LE/LEONT/$(pfile)
++zname := zimbra-perl-$(pname_lc)
++zspec := $(pname_lc).spec
++
++.PHONY: all clean build getsrc pkgadd pkgrm setup
++
++all: clean getsrc build pkgrm1
++
++# $(@D) == directory part of the target
++getsrc: $(psrc_file)
++$(psrc_file):
++	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
++
++pkgadd:
++	$(PKG_EXTRACT) zimbra-perl-base
++
++pkgrm: pkgrm%
++pkgrm%:
++	$(PKG_PURGE) zimbra-base
++
++setup:
++	$(generic-setup)
++
++build: setup pkgadd build_$(PKG_EXT)
++
++build_rpm: specfile = SPECS/$(zspec)
++build_rpm:
++	$(CD) $(PLATFORM_DIR)/$(zname)/rpm && \
++	$(replace-pkginfo) $(specfile) && \
++	$(replace-pathinfo) $(specfile) && \
++	$(replace-perl-modinfo) $(specfile) && \
++	$(MKDIR) BUILD BUILDROOT RPMS SOURCES SRPMS && \
++	$(CP) $(psrc_file) SOURCES/$(zname)-$(pvers).tar.gz && \
++	$(PKG_BUILD) $(specfile)
++
++build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
++build_deb: z_shlibs = $(subst $(zname)/,,$(wildcard $(zname)/debian/z*.shlibs))
++build_deb:
++	$(CD) $(PLATFORM_DIR)/$(zname) && \
++	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
++	$(replace-pathinfo) debian/rules && \
++	$(replace-perl-modinfo) debian/changelog debian/control debian/copyright debian/watch && \
++	$(CP) $(psrc_file) ../$(z_tgz) && \
++	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
++	$(PKG_BUILD)
++
++clean: pkgrm
++	$(generic-clean)
+diff --git a/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/changelog b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/changelog
+new file mode 100644
+index 0000000..ce70b11
+--- /dev/null
++++ b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/changelog
+@@ -0,0 +1,5 @@
++zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Initial Release, for Crypt-SaltedHash 0.12.
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 23:00:00 +0100
+diff --git a/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/compat b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/compat
+new file mode 100644
+index 0000000..f599e28
+--- /dev/null
++++ b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/compat
+@@ -0,0 +1 @@
++10
+diff --git a/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/control b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/control
+new file mode 100644
+index 0000000..1281871
+--- /dev/null
++++ b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/control
+@@ -0,0 +1,14 @@
++Source: zimbra-perl-MODNORMNAME
++Section: perl
++Priority: optional
++Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
++Build-Depends: debhelper (>= 9), zimbra-perl-base
++Standards-Version: 3.9.5
++Homepage: https://metacpan.org/release/MODNAME
++
++Package: zimbra-perl-MODNORMNAME
++Architecture: all
++Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base
++Description: Crypt::SysRandom - Perl interface to system randomness
++ Random bytes from the system's source of randomness (/dev/urandom on Linux).
++ Crypt::SaltedHash draws its salts from it.
+diff --git a/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/copyright b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/copyright
+new file mode 100644
+index 0000000..73a9b40
+--- /dev/null
++++ b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/copyright
+@@ -0,0 +1,37 @@
++Format: http://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
++Source: https://metacpan.org/release/MODNAME
++Upstream-Contact: fawaka@gmail.com
++Upstream-Name: MODNAME
++
++Files: *
++Copyright: 2025 Leon Timmermans
++License: Artistic or GPL-1+
++
++Files: debian/*
++Copyright: 2026, zcs-ng <zcs-ng@localhost>
++License: GPL-2
++
++License: Artistic
++ This program is free software; you can redistribute it and/or modify
++ it under the terms of the Artistic License, which comes with Perl.
++ .
++ On Debian systems, the complete text of the Artistic License can be
++ found in `/usr/share/common-licenses/Artistic'.
++
++License: GPL-1+
++ This program is free software; you can redistribute it and/or modify
++ it under the terms of the GNU General Public License as published by
++ the Free Software Foundation; either version 1, or (at your option)
++ any later version.
++ .
++ On Debian systems, the complete text of version 1 of the GNU General
++ Public License can be found in `/usr/share/common-licenses/GPL-1'.
++
++License: GPL-2
++ This program is free software; you can redistribute it and/or modify
++ it under the terms of the GNU General Public License as published by
++ the Free Software Foundation; either version 2 of the License, or
++ (at your option) any later version.
++ .
++ On Debian systems, the full text of the GNU General Public License
++ version 2 can be found in `/usr/share/common-licenses/GPL-2'.
+diff --git a/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/rules b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/rules
+new file mode 100755
+index 0000000..668170b
+--- /dev/null
++++ b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/rules
+@@ -0,0 +1,23 @@
++#!/usr/bin/make -f
++
++%:
++	dh $@
++
++override_dh_auto_configure:
++	perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
++	  INSTALLSITEMAN1DIR=OZCS/man/man1 INSTALLSITEMAN3DIR=OZCS/man/man3 \
++	  LIB=OZCL/perl5
++
++# these need to know about our custom location for modules
++override_dh_perl:
++	dh_perl OZCL/perl5
++
++override_dh_auto_test:
++
++# remove .packlist and perllocal.pod
++#  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
++#  $(DESTINSTALLSITEARCH)/perllocal.pod
++PERL_ARCHNAME := $(shell perl -MConfig -e 'print $$Config{archname}')
++override_dh_auto_install:
++	dh_auto_install
++	rm -rf $(CURDIR)/debian/$(shell dh_listpackages)/OZCL/perl5/$(PERL_ARCHNAME)
+diff --git a/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/source/format b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/source/format
+new file mode 100644
+index 0000000..163aaf8
+--- /dev/null
++++ b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/source/format
+@@ -0,0 +1 @@
++3.0 (quilt)
+diff --git a/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/watch b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/watch
+new file mode 100644
+index 0000000..9d9d093
+--- /dev/null
++++ b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/debian/watch
+@@ -0,0 +1,2 @@
++version=3
++https://metacpan.org/release/MODNAME .*/MODNAME-v?(\d[\d.-]*)\.(?:tar(?:\.gz|\.bz2)?|tgz)$
+diff --git a/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/rpm/SPECS/crypt-sysrandom.spec b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/rpm/SPECS/crypt-sysrandom.spec
+new file mode 100644
+index 0000000..853b8bc
+--- /dev/null
++++ b/thirdparty/perl-crypt-sysrandom/zimbra-perl-crypt-sysrandom/rpm/SPECS/crypt-sysrandom.spec
+@@ -0,0 +1,41 @@
++Summary:            Crypt::SysRandom - Perl interface to system randomness
++Name:               zimbra-perl-MODNORMNAME
++Version:            VERSION
++Release:            ITERATIONZAPPEND
++License:            GPL+ or Artistic
++Source:             %{name}-%{version}.tar.gz
++Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
++Group:              Development/Languages
++BuildRequires:      zimbra-perl-base
++Requires:           zimbra-perl-base
++AutoReqProv:        no
++URL:                https://metacpan.org/release/MODNAME
++
++%description
++Random bytes from the system's source of randomness
++
++%define debug_package %{nil}
++
++%prep
++%setup -n MODNAME-%{version}
++
++%build
++perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
++ INSTALLSITEMAN1DIR=OZCS/man/man1 INSTALLSITEMAN3DIR=OZCS/man/man3 \
++ INSTALLMAN3DIR=OZCS/man/man1 INSTALLVENDORMAN3DIR=OZCS/man/man1 \
++ INSTALLMAN3DIR=OZCS/man/man3 INSTALLVENDORMAN3DIR=OZCS/man/man3 \
++ LIB=OZCL/perl5
++PERL5LIB=OZCL/perl5 make
++
++# remove .packlist and perllocal.pod
++#  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
++#  $(DESTINSTALLSITEARCH)/perllocal.pod
++%define perl_archname %(perl -MConfig -e 'print $Config{archname}')
++%install
++make install DESTDIR=${RPM_BUILD_ROOT}
++rm -rf %{buildroot}OZCL/perl5/%{perl_archname}
++
++%files
++%defattr(-,root,root)
++OZCL
++OZCS/man
+-- 
+2.54.0 (Apple Git-157)
+

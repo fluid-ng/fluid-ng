@@ -1,0 +1,71 @@
+From 9ad5e255a16f5877a4c5f8655d48ec6356e03eec Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 7 Nov 2026 23:20:43 +0100
+Subject: [PATCH] openjdk-cacerts: take the root store of a released NSS, in
+ getsrc
+
+The recipe downloaded certdata.txt from the tip of mozilla-central
+during the build: each build could get a different root store, and a
+build without network failed.
+
+The store now comes from the changeset of NSS_3_132_RTM, declared as
+the recipe's source (psrc_extra), fetched by getsrc and only read by
+the build. Changing the store is a reviewed change of nss_version and
+nss_node.
+---
+ thirdparty/openjdk-cacerts/Makefile | 21 +++++++++++++++------
+ 1 file changed, 15 insertions(+), 6 deletions(-)
+
+diff --git a/thirdparty/openjdk-cacerts/Makefile b/thirdparty/openjdk-cacerts/Makefile
+index dcc92fb7..1f242fe5 100644
+--- a/thirdparty/openjdk-cacerts/Makefile
++++ b/thirdparty/openjdk-cacerts/Makefile
+@@ -8,9 +8,21 @@ zspec := $(pname_lc).spec
+ 
+ .PHONY: all clean build pkgadd getsrc pkgrm setup
+ 
++# Mozilla's root store, from a released NSS (the changeset of the tag NSS_3_132_RTM), not from the tip of
++# mozilla-central: two builds give the same store, and changing the store is a reviewed change of these lines.
++# It is the recipe's source (psrc_extra), fetched by getsrc and never during the build.
++nss_version := 3.132
++nss_node := 66b805f1dbb845491af1f877ec8c999e578f3d20
++psrc_extra := $(SRC_DIR)/certdata-nss-$(nss_version).txt
++
+ all: clean build pkgrm1
+ 
+-build: setup pkgadd getsrc build_$(PKG_EXT)
++build: setup pkgadd $(psrc_extra) build_$(PKG_EXT)
++
++getsrc: $(psrc_extra)
++$(psrc_extra):
++	$(MKDIR) $(@D) && \
++	wget -O $@ https://hg.mozilla.org/projects/nss/raw-file/$(nss_node)/lib/ckfw/builtins/certdata.txt
+ 
+ pkgadd:
+ 	$(PKG_EXTRACT) zimbra-openjdk
+@@ -24,12 +36,9 @@ setup:
+ 	$(CP) cacerts.empty $(PLATFORM_DIR)/$(zname)/cacerts
+ 	chmod 644 $(PLATFORM_DIR)/$(zname)/cacerts
+ 
+-getsrc:
+-	wget -O $(PLATFORM_DIR)/certdata.txt https://hg.mozilla.org/mozilla-central/raw-file/tip/security/nss/lib/ckfw/builtins/certdata.txt
+-
+ build_rpm: specfile = SPECS/$(zspec)
+ build_rpm:
+-	./import-cacerts -f $(PLATFORM_DIR)/certdata.txt -o $(PLATFORM_DIR)
++	./import-cacerts -f $(psrc_extra) -o $(PLATFORM_DIR)
+ 	$(CD) $(PLATFORM_DIR)/$(zname)/rpm && \
+ 	$(replace-pkginfo) $(specfile) && \
+ 	$(replace-pathinfo) $(specfile) && \
+@@ -37,7 +46,7 @@ build_rpm:
+ 	$(PKG_BUILD) $(specfile)
+ 
+ build_deb:
+-	./import-cacerts -f $(PLATFORM_DIR)/certdata.txt -o $(PLATFORM_DIR)
++	./import-cacerts -f $(psrc_extra) -o $(PLATFORM_DIR)
+ 	$(CD) $(PLATFORM_DIR)/$(zname) && \
+ 	$(replace-pkginfo) debian/changelog && \
+ 	$(replace-pathinfo) debian/rules && \
+-- 
+2.54.0 (Apple Git-157)
+

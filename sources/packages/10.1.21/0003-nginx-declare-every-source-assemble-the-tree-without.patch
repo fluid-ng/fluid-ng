@@ -1,0 +1,119 @@
+From 07ef609654073acbf4b4b5ef0420cd450e329491 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 7 Nov 2026 22:52:29 +0100
+Subject: [PATCH 3/3] nginx: declare every source, assemble the tree without
+ network
+
+getsrc was a phony target that ran on every build: it downloaded nginx over plain
+http, unchecked, cloned nginx-tcp-keepalive from GitHub and reset it to
+NGINX_HTTP_KEEPALIVE, then assembled zimbra-nginx-$(pvers).tar.gz. An offline build
+could not work, and nothing could be pinned.
+
+- nginx comes from https://nginx.org, as psrc_file;
+- the keepalive module is a second source (psrc_extra): the uncompressed git archive
+  of the NGINX_HTTP_KEEPALIVE commit, with the prefix the tree used. git's tar output
+  does not depend on the git version, so the file can be pinned by its SHA-256;
+  user and system git configuration are left out, they could change the archive;
+- getsrc only fetches what is missing; zimbra-nginx-$(pvers).tar.gz is assembled from
+  the declared files and zmmodules (already in this directory) when the build needs
+  it, without network;
+- the copy of zmmodules into the build directory is dropped: build_deb extracts the
+  same files from the assembled tarball over it.
+---
+ thirdparty/nginx/Makefile | 57 ++++++++++++++++++++++-----------------
+ 1 file changed, 33 insertions(+), 24 deletions(-)
+
+diff --git a/thirdparty/nginx/Makefile b/thirdparty/nginx/Makefile
+index e282aeb8..2cd5de59 100644
+--- a/thirdparty/nginx/Makefile
++++ b/thirdparty/nginx/Makefile
+@@ -7,37 +7,46 @@ pvers := $(NGINX_VERSION)
+ pname := nginx
+ zname := zimbra-$(pname)
+ pfile := $(pname)-$(pvers).tar.gz
+-purl  := http://nginx.org/download/$(pname)-$(pvers).tar.gz
++purl  := https://nginx.org/download/$(pfile)
+ psrc_file := $(SRC_DIR)/$(pfile)
+ psrc_final_file := $(SRC_DIR)/$(zname)-$(pvers).tar.gz
+ zspec := $(pname).spec
+ zmodules := zmmodules
+ 
++# The TCP keepalive module is a second source, pinned by its commit: the git archive of that commit, uncompressed
++# (git's tar output does not depend on the git version, its gzip output may). No user or system git configuration,
++# which could change the archive (core.autocrlf, tar.umask).
++keepalive_name := nginx-tcp-keepalive
++keepalive_repo := https://github.com/nviennot/$(keepalive_name).git
++keepalive_dir := nviennot-$(keepalive_name)
++psrc_extra := $(SRC_DIR)/$(keepalive_name)-$(NGINX_HTTP_KEEPALIVE).tar
++git_pure := GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git
++
+ .PHONY: all getsrc setup build clean pkgadd pkgrm
+ 
+ all: clean getsrc build pkgrm1
+ 
+-getsrc:
+-	mkdir -p $(SRC_DIR)
+-	mkdir -p $(psrctmp)
+-	mkdir -p $(psrctmp)/$(pname)-$(pvers)-zimbra/
+-	cd $(psrctmp) && \
+-	$(WGET) $(purl) && \
+-	$(TAR) -xvf $(pname)-$(pvers).tar.gz && \
+-	cp -pr $(pname)-$(pvers)/* $(psrctmp)/$(pname)-$(pvers)-zimbra/
+-	cd $(PLATFORM_DIR)
+-	mkdir -p $(psrctmp)/$(pname)-$(pvers)-zimbra/modules
+-	cd $(psrctmp)/$(pname)-$(pvers)-zimbra/modules && \
+-	git clone https://github.com/nviennot/nginx-tcp-keepalive.git nviennot-nginx-tcp-keepalive >/dev/null 2>&1 && \
+-	cd nviennot-nginx-tcp-keepalive && \
+-	git reset --hard $(NGINX_HTTP_KEEPALIVE) >/dev/null 2>&1 && \
+-	rm -rf .git
+-	cp -rp $(zmodules) $(psrctmp)/$(pname)-$(pvers)-zimbra/
+-	cd $(psrctmp) && tar cfz $(zname)-$(pvers).tar.gz $(pname)-$(pvers)-zimbra
+-	mv $(psrctmp)/$(zname)-$(pvers).tar.gz $(SRC_DIR)
+-	rm -rf $(psrctmp)
+-	mkdir -p $(PLATFORM_DIR)/$(zname)/$(zmodules)
+-	cp -rp $(zmodules) $(PLATFORM_DIR)/$(zname)/
++# $(@D) == directory part of the target
++getsrc: $(psrc_file) $(psrc_extra)
++$(psrc_file):
++	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
++$(psrc_extra):
++	$(MKDIR) $(@D) && $(RM) -rf $@.git && \
++	$(git_pure) clone -q --bare $(keepalive_repo) $@.git && \
++	$(git_pure) -C $@.git archive --format=tar --prefix=$(keepalive_dir)/ $(NGINX_HTTP_KEEPALIVE) > $@.part && \
++	$(RM) -rf $@.git && $(MV) $@.part $@
++
++# The tree the package builds from: nginx, the keepalive module and zmmodules (in this directory), assembled
++# from the declared sources, without network.
++$(psrc_final_file): $(psrc_file) $(psrc_extra)
++	$(RM) -rf $(psrctmp) && $(MKDIR) $(psrctmp) && \
++	$(TAR) -xzf $(psrc_file) -C $(psrctmp) && \
++	$(MV) $(psrctmp)/$(pname)-$(pvers) $(psrctmp)/$(pname)-$(pvers)-zimbra && \
++	$(MKDIR) $(psrctmp)/$(pname)-$(pvers)-zimbra/modules && \
++	$(TAR) -xf $(psrc_extra) -C $(psrctmp)/$(pname)-$(pvers)-zimbra/modules && \
++	$(CP) -rp $(zmodules) $(psrctmp)/$(pname)-$(pvers)-zimbra/ && \
++	$(CD) $(psrctmp) && $(TAR) czf $@.part $(pname)-$(pvers)-zimbra && $(MV) $@.part $@
++	$(RM) -rf $(psrctmp)
+ 
+ pkgadd:
+ 	$(PKG_EXTRACT) zimbra-base zimbra-openssl-$(PKG_DEV) zimbra-cyrus-sasl-$(PKG_DEV)
+@@ -52,7 +61,7 @@ setup:
+ build: pkgadd setup build_$(PKG_EXT)
+ 
+ build_rpm: specfile = SPECS/$(zspec)
+-build_rpm:
++build_rpm: $(psrc_final_file)
+ 	$(CD) $(PLATFORM_DIR)/$(zname)/rpm && \
+ 	$(replace-pkginfo) $(specfile) && \
+ 	$(replace-pathinfo) $(specfile) && \
+@@ -63,7 +72,7 @@ build_rpm:
+ 
+ build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
+ build_deb: z_shlibs = $(subst $(zname)/,,$(wildcard $(zname)/debian/z*.shlibs))
+-build_deb:
++build_deb: $(psrc_final_file)
+ 	$(CD) $(PLATFORM_DIR)/$(zname) && \
+ 	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
+ 	$(replace-pathinfo) debian/rules && \
+-- 
+2.54.0 (Apple Git-157)
+

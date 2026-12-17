@@ -1,0 +1,37 @@
+From 2e41a611f35871be16d0a286f6b5867a90a1a193 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] perl-soap-lite: leave out the test that needs Test::Warn on
+ Ubuntu too
+
+t/Issues/rt88915.t loads Test::Warn, which no recipe provides: on
+Ubuntu, the test dies at compile time and dh_auto_test fails. The rpm
+build already leaves it out (build_rpm); build_deb now does the same.
+The other 54 test files run as before.
+---
+ thirdparty/perl-soap-lite/Makefile | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/thirdparty/perl-soap-lite/Makefile b/thirdparty/perl-soap-lite/Makefile
+index 28e5576..99eec98 100644
+--- a/thirdparty/perl-soap-lite/Makefile
++++ b/thirdparty/perl-soap-lite/Makefile
+@@ -49,6 +49,7 @@ build_rpm:
+ 	$(CP) $(psrc_file) SOURCES/$(zname)-$(pvers).tar.gz && \
+ 	$(PKG_BUILD) $(specfile)
+ 
++# As build_rpm does, t/Issues/rt88915.t is left out: it needs Test::Warn, which no recipe provides.
+ build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
+ build_deb: z_shlibs = $(subst $(zname)/,,$(wildcard $(zname)/debian/z*.shlibs))
+ build_deb:
+@@ -58,6 +59,7 @@ build_deb:
+ 	$(replace-perl-modinfo) debian/changelog debian/control debian/copyright debian/watch && \
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+ 	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
++	$(RM) t/Issues/rt88915.t && \
+ 	$(PKG_BUILD)
+ 
+ clean: pkgrm
+-- 
+2.54.0 (Apple Git-157)
+

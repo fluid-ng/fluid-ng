@@ -1,0 +1,108 @@
+From 4cd058f0ab1f4cadb06bc4f2843d03fe4400a383 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 23:00:00 +0100
+Subject: [PATCH] perl-crypt-saltedhash: upgrade to 0.12
+
+Crypt-SaltedHash 0.12 (2026-05-23) draws its salts from the system's
+randomness (Crypt::SysRandom) instead of rand(), and compares in
+constant time: the two advisories that cover 0.09. zmldappasswd,
+zmldapinit and zmldapapplyldif hash the passwords of LDAP's technical
+accounts with it, and these salted hashes are stored in the directory
+(inventaire-tiers.md, family 4). It depends on zimbra-perl-crypt-sysrandom,
+to build and at run time. Crypt-SaltedHash is now published by RRWO.
+---
+ perl-versions.def                                          | 2 +-
+ thirdparty/perl-crypt-saltedhash/Makefile                  | 4 ++--
+ .../zimbra-perl-crypt-saltedhash/debian/changelog          | 7 +++++++
+ .../zimbra-perl-crypt-saltedhash/debian/control            | 5 +++--
+ .../rpm/SPECS/crypt-saltedhash.spec                        | 4 ++--
+ 5 files changed, 15 insertions(+), 7 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 80e20ff..692051b 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -14,7 +14,7 @@ CONVERT_TNEF			:= 0.18
+ CONVERT_UULIB			:= 1.5
+ CRYPT_OPENSSL_RANDOM		:= 0.11
+ CRYPT_OPENSSL_RSA		:= 0.33
+-CRYPT_SALTEDHASH		:= 0.09
++CRYPT_SALTEDHASH		:= 0.12
+ CRYPT_SYSRANDOM			:= 0.007
+ DATA_UUID			:= 1.221
+ DATE_CALC			:= 6.4
+diff --git a/thirdparty/perl-crypt-saltedhash/Makefile b/thirdparty/perl-crypt-saltedhash/Makefile
+index e4d8094..b7fadd0 100644
+--- a/thirdparty/perl-crypt-saltedhash/Makefile
++++ b/thirdparty/perl-crypt-saltedhash/Makefile
+@@ -8,7 +8,7 @@ pname_lc := crypt-saltedhash
+ 
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/G/GS/GSHANK/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/R/RR/RRWO/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+@@ -22,7 +22,7 @@ $(psrc_file):
+ 	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
+ 
+ pkgadd:
+-	$(PKG_EXTRACT) zimbra-perl-base
++	$(PKG_EXTRACT) zimbra-perl-base zimbra-perl-crypt-sysrandom
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+diff --git a/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/debian/changelog b/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/debian/changelog
+index 7c71deb..ae64739 100644
+--- a/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/debian/changelog
++++ b/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded Crypt-SaltedHash to 0.12, published by its maintainer RRWO.
++    Salts from Crypt::SysRandom: depends on zimbra-perl-crypt-sysrandom
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 23:00:00 +0100
++
+ zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+diff --git a/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/debian/control b/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/debian/control
+index 0baa50e..70c69d3 100644
+--- a/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/debian/control
++++ b/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/debian/control
+@@ -2,12 +2,13 @@ Source: zimbra-perl-MODNORMNAME
+ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-Build-Depends: debhelper (>= 9), zimbra-perl-base
++Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-perl-crypt-sysrandom
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/MODNAME
+ 
+ Package: zimbra-perl-MODNORMNAME
+ Architecture: all
+-Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base
++Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base,
++ zimbra-perl-crypt-sysrandom
+ Description: Crypt::SaltedHash - Perl interface to functions that assist in working with salted hashes
+  Perl interface to functions that assist in working\r\nwith salted hashes.
+diff --git a/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/rpm/SPECS/crypt-saltedhash.spec b/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/rpm/SPECS/crypt-saltedhash.spec
+index 7f5d420..00c6d9d 100644
+--- a/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/rpm/SPECS/crypt-saltedhash.spec
++++ b/thirdparty/perl-crypt-saltedhash/zimbra-perl-crypt-saltedhash/rpm/SPECS/crypt-saltedhash.spec
+@@ -6,8 +6,8 @@ License:            GPL+ or Artistic
+ Source:             %{name}-%{version}.tar.gz
+ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+-BuildRequires:      zimbra-perl-base
+-Requires:           zimbra-perl-base
++BuildRequires:      zimbra-perl-base, zimbra-perl-crypt-sysrandom
++Requires:           zimbra-perl-base, zimbra-perl-crypt-sysrandom
+ AutoReqProv:        no
+ URL:                https://metacpan.org/release/MODNAME
+ 
+-- 
+2.54.0 (Apple Git-157)
+

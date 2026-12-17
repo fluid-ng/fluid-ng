@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 21:34:43 +0100
+Subject: [PATCH] ant-global: Implementation-Version without the GA number
+
+The zimbra-jar target wrote the GA label (<release>_GA_<n>) into the
+manifest of every jar built with ant-global.xml: zm-ajax, zm-admin-ajax,
+zm-taglib and zm-charset among others. The packages that ship them
+changed bytes at each GA while keeping their version.
+
+Implementation-Version now takes <major>.<minor>.<micro>, the value of
+Specification-Version. The GA number stays visible through the version
+of zimbra-core and the .zcsng-version file that BuildInfo reads.
+---
+ ant-global.xml | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/ant-global.xml b/ant-global.xml
+index 3db7366..3f50290 100644
+--- a/ant-global.xml
++++ b/ant-global.xml
+@@ -532,6 +532,8 @@
+           </then>
+         </if>
+         <echo>building jar from ${jar.build.dir}</echo>
++        <!-- Implementation-Version without the GA number, like Specification-Version, so that the same
++             sources give the same jar from one GA to the next. The number is in the version of zimbra-core. -->
+         <if>
+             <isset property="zimbra.extension.class"/>
+             <then>
+@@ -540,7 +542,7 @@
+                     <attribute name="Main-Class" value="com.zimbra.buildinfo.Version" />
+                     <attribute name="Implementation-Vendor" value="Zimbra Software, LLC"/>
+                     <attribute name="Implementation-Title" value="${implementation.title}"/>
+-                    <attribute name="Implementation-Version" value="${zimbra.buildinfo.version}"/>
++                    <attribute name="Implementation-Version" value="${zimbra.buildinfo.majorversion}.${zimbra.buildinfo.minorversion}.${zimbra.buildinfo.microversion}"/>
+                     <attribute name="Specification-Vendor" value="Zimbra Software, LLC"/>
+                     <attribute name="Specification-Title" value="Zimbra Collaboration Suite"/>
+                     <attribute name="Specification-Version" value="${zimbra.buildinfo.majorversion}.${zimbra.buildinfo.minorversion}.${zimbra.buildinfo.microversion}"/>
+@@ -554,7 +556,7 @@
+                     <attribute name="Main-Class" value="com.zimbra.buildinfo.Version" />
+                     <attribute name="Implementation-Vendor" value="Zimbra Software, LLC"/>
+                     <attribute name="Implementation-Title" value="${implementation.title}"/>
+-                    <attribute name="Implementation-Version" value="${zimbra.buildinfo.version}"/>
++                    <attribute name="Implementation-Version" value="${zimbra.buildinfo.majorversion}.${zimbra.buildinfo.minorversion}.${zimbra.buildinfo.microversion}"/>
+                     <attribute name="Specification-Vendor" value="Zimbra Software, LLC"/>
+                     <attribute name="Specification-Title" value="Zimbra Collaboration Suite"/>
+                     <attribute name="Specification-Version" value="${zimbra.buildinfo.majorversion}.${zimbra.buildinfo.minorversion}.${zimbra.buildinfo.microversion}"/>
+-- 
+2.54.0 (Apple Git-157)
+

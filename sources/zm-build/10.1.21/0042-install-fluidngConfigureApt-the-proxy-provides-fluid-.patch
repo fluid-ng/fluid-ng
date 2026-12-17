@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <dev@fluid-ng.com>
+Date: Sun, 6 Dec 2026 13:00:00 +0100
+Subject: [PATCH] install: fluidngConfigureApt, the proxy provides
+ fluid-ng-nginx-d, zimbra-core carries .fluidng-version
+
+The renaming (#286), in the archive:
+
+- zimbra-proxy provides the capability fluid-ng-nginx-d (no version): the
+  installer reads it to know that this proxy includes the routes of the
+  modules from the new directory too (zm-nginx-conf 0012). No archive number is
+  written in a module's dependency.
+- fluidngConfigureApt is zcsngConfigureApt under its new name, which stays as
+  a wrapper. It reads FLUIDNG_APT and FLUIDNG_APT_URI first, then the old
+  variables; the mode zcs-ng is the old name of fluid-ng. The source, the pin
+  and the key keep their file names; the pin names fluid-ng-* and zcs-ng-*.
+- zimbra-core writes opt/zimbra/.fluidng-version, the same number as
+  .zcsng-version, which stays.
+
+The patches already published are not rewritten.
+---
+ instructions/bundling-scripts/zimbra-core.sh |  8 ++++
+ rpmconf/Install/Util/utilfunc.sh             | 41 ++++++++++++--------
+ rpmconf/Spec/zimbra-proxy.deb                |  1 +
+ 3 files changed, 33 insertions(+), 17 deletions(-)
+
+diff --git a/instructions/bundling-scripts/zimbra-core.sh b/instructions/bundling-scripts/zimbra-core.sh
+index 2db1de0c1..0d8508244 100755
+--- a/instructions/bundling-scripts/zimbra-core.sh
++++ b/instructions/bundling-scripts/zimbra-core.sh
+@@ -218,6 +218,14 @@ main()
+       echo "zimbra-core: cannot write opt/zimbra/.zcsng-version." 1>&2
+       exit 1
+    fi
++   # The renaming (#286): the same number under the new name, which BuildInfo, the web client and the console read first; the
++   # old file stays for what still reads it.
++   if ! printf '%s\n' "${zcsngVersion}" > ${repoDir}/zm-build/${currentPackage}/opt/zimbra/.fluidng-version \
++      || ! chmod 644 ${repoDir}/zm-build/${currentPackage}/opt/zimbra/.fluidng-version
++   then
++      echo "zimbra-core: cannot write opt/zimbra/.fluidng-version." 1>&2
++      exit 1
++   fi
+ 
+    Copy ${repoDir}/zm-build/rpmconf/Img/connection_failed.gif                                       ${repoDir}/zm-build/${currentPackage}/opt/zimbra/logger/db/work/connection_failed.gif
+    Copy ${repoDir}/zm-build/rpmconf/Img/data_not_available.gif                                      ${repoDir}/zm-build/${currentPackage}/opt/zimbra/logger/db/work/data_not_available.gif
+diff --git a/rpmconf/Install/Util/utilfunc.sh b/rpmconf/Install/Util/utilfunc.sh
+index 3c5adb7e7..e49571fe7 100755
+--- a/rpmconf/Install/Util/utilfunc.sh
++++ b/rpmconf/Install/Util/utilfunc.sh
+@@ -2320,7 +2320,7 @@ configurePackageServer() {
+   echo -e ""
+   response="no"
+   if [ x"$USE_ZIMBRA_PACKAGE_SERVER" = "x" ]; then
+-    askYN "Use the zcs-ng package repository" "Y"
++    askYN "Use the fluid-ng package repository" "Y"
+     if [ $response = "yes" ]; then
+       USE_ZIMBRA_PACKAGE_SERVER="yes"
+     fi
+@@ -2329,7 +2329,7 @@ configurePackageServer() {
+   if [ x"$USE_ZIMBRA_PACKAGE_SERVER" = "xyes" ]; then # Handle automated installations correctly
+     echo ""
+     echo "Configuring package repository"
+-    zcsngConfigureApt || exit 1
++    fluidngConfigureApt || exit 1
+   fi
+ }
+ 
+@@ -2343,19 +2343,26 @@ configurePackageServer() {
+ # removed. With our repository, a pin puts it before any other origin, even at a lower version.
+ # Nothing is written when it is already in place. zcs-ng-installer runs this function too, from
+ # /opt/zimbra/libexec/installer/util on an installed server. Returns 1, with a message, on any failure.
+-zcsngConfigureApt() {
++# fluid-ng (the renaming, #286): the function under its new name. FLUIDNG_APT and FLUIDNG_APT_URI are read first, then the
++# ZCSNG_APT* of before; the mode « zcs-ng » is the old name of « fluid-ng ». The files keep their names (the source, the
++# pin and the key of our repository), the pin names both generations of our packages. zcsngConfigureApt stays, for an
++# installer of before the renaming that calls it.
++zcsngConfigureApt() { fluidngConfigureApt "$@"; }
++fluidngConfigureApt() {
+   local repo uri host comp key f tmp changed=0
++  ZCSNG_APT=${FLUIDNG_APT:-${ZCSNG_APT:-fluid-ng}}
++  ZCSNG_APT_URI=${FLUIDNG_APT_URI:-${ZCSNG_APT_URI:-}}
++  [ "$ZCSNG_APT" != zcs-ng ] || ZCSNG_APT=fluid-ng
+   local keydir=/etc/apt/keyrings src=/etc/apt/sources.list.d/zcs-ng.sources pin=/etc/apt/preferences.d/zcs-ng
+   case "$PLATFORM" in
+     UBUNTU22_64) repo="jammy" ;;
+     UBUNTU24_64) repo="noble" ;;
+     *) echo "ERROR: zcs-ng installs on Ubuntu 22.04 and 24.04 only, not on $PLATFORM"; return 1 ;;
+   esac
+-  ZCSNG_APT=${ZCSNG_APT:-zcs-ng}
+   case "$ZCSNG_APT" in
+-    zcs-ng) uri=${ZCSNG_APT_URI:-https://apt.eyona.com}; comp=main; key=zcs-ng-apt.asc ;;
++    fluid-ng) uri=${ZCSNG_APT_URI:-https://apt.eyona.com}; comp=main; key=zcs-ng-apt.asc ;;
+     miroir-zimbra) uri=${ZCSNG_APT_URI:-https://miroir.eyona.com/apt-zimbra}; comp=zimbra; key=zimbra-apt.asc ;;
+-    *) echo "ERROR: ZCSNG_APT is zcs-ng or miroir-zimbra, not '$ZCSNG_APT'"; return 1 ;;
++    *) echo "ERROR: FLUIDNG_APT is fluid-ng or miroir-zimbra, not '$ZCSNG_APT'"; return 1 ;;
+   esac
+   uri=${uri%/}
+   if ! [[ $uri =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]]; then
+@@ -2373,13 +2380,13 @@ zcsngConfigureApt() {
+     if cmp -s "$t" "$1"; then rm -f "$t"; return 0; fi
+     install -d -m 755 -o root -g root "$(dirname "$1")"
+     install -m "$2" -o root -g root "$t" "$1" && rm -f "$t" || { rm -f "$t"; return 1; }
+-    echo "zcs-ng apt: $1 written"
++    echo "fluid-ng apt: $1 written"
+     changed=1
+   }
+   zcsngPut "$keydir/$key" 644 < "$MYDIR/util/$key" || return 1
+-  if [ "$ZCSNG_APT" = "zcs-ng" ]; then
++  if [ "$ZCSNG_APT" = "fluid-ng" ]; then
+     zcsngPut "$src" 644 << EOF || return 1
+-# Written by the zcs-ng installer (zcsngConfigureApt). Do not edit: rerun it.
++# Written by the fluid-ng installer (fluidngConfigureApt). Do not edit: rerun it.
+ Types: deb
+ URIs: $uri
+ Suites: $repo
+@@ -2388,15 +2395,15 @@ Architectures: amd64
+ Signed-By: $keydir/$key
+ EOF
+     zcsngPut "$pin" 644 << EOF || return 1
+-Explanation: Written by the zcs-ng installer (zcsngConfigureApt). Do not edit: rerun it.
+-Explanation: zcs-ng packages win over Zimbra's and zcsplus's, even at a lower version.
+-Package: zimbra-* zcs-ng-*
++Explanation: Written by the fluid-ng installer (fluidngConfigureApt). Do not edit: rerun it.
++Explanation: fluid-ng packages win over Zimbra's and zcsplus's, even at a lower version.
++Package: zimbra-* fluid-ng-* zcs-ng-*
+ Pin: origin $host
+ Pin-Priority: 1001
+ EOF
+   else
+     zcsngPut "$src" 644 << EOF || return 1
+-# Written by the zcs-ng installer (zcsngConfigureApt). Do not edit: rerun it.
++# Written by the fluid-ng installer (fluidngConfigureApt). Do not edit: rerun it.
+ # Zimbra's FOSS repositories from our mirror, until the zcs-ng repository is online.
+ Types: deb
+ URIs: $uri/87 $uri/1000 $uri/1010
+@@ -2406,14 +2413,14 @@ Architectures: amd64
+ Signed-By: $keydir/$key
+ EOF
+     # The pin is for our repository only: never give Zimbra's packages a priority over ours.
+-    if [ -e "$pin" ]; then rm -f "$pin"; echo "zcs-ng apt: $pin removed"; changed=1; fi
++    if [ -e "$pin" ]; then rm -f "$pin"; echo "fluid-ng apt: $pin removed"; changed=1; fi
+   fi
+   for f in /etc/apt/sources.list.d/zimbra.list /etc/apt/sources.list.d/zimbra.sources \
+            /etc/apt/sources.list.d/zimbra-onlyoffice.list /etc/apt/sources.list.d/zimbra-onlyoffice.sources; do
+-    if grep -qs 'zimbra\.com' "$f"; then rm -f "$f"; echo "zcs-ng apt: $f removed"; changed=1; fi
++    if grep -qs 'zimbra\.com' "$f"; then rm -f "$f"; echo "fluid-ng apt: $f removed"; changed=1; fi
+   done
+   if [ -e /etc/apt/trusted.gpg.d/zimbra.gpg ]; then
+-    rm -f /etc/apt/trusted.gpg.d/zimbra.gpg; echo "zcs-ng apt: /etc/apt/trusted.gpg.d/zimbra.gpg removed"; changed=1
++    rm -f /etc/apt/trusted.gpg.d/zimbra.gpg; echo "fluid-ng apt: /etc/apt/trusted.gpg.d/zimbra.gpg removed"; changed=1
+   fi
+ 
+   # The source is in effect once apt lists it. Not enough after an update: when a signature fails, apt keeps
+@@ -2427,7 +2434,7 @@ EOF
+     printf '%s\n' "$out" >> $LOGFILE
+     while IFS= read -r line; do
+       case "$line" in
+-        W:*"$uri"*|E:*"$uri"*|Err:*"$uri"*) rc=1; echo "zcs-ng apt: $line" ;;
++        W:*"$uri"*|E:*"$uri"*|Err:*"$uri"*) rc=1; echo "fluid-ng apt: $line" ;;
+       esac
+     done <<< "$out"
+     if [ $rc != 0 ] || ! zcsngInUse "$check"; then
+diff --git a/rpmconf/Spec/zimbra-proxy.deb b/rpmconf/Spec/zimbra-proxy.deb
+index a4168b875..b0fd15294 100644
+--- a/rpmconf/Spec/zimbra-proxy.deb
++++ b/rpmconf/Spec/zimbra-proxy.deb
+@@ -6,3 +6,4 @@ Section: Mail
+ Priority: optional
+ Architecture: @@ARCH@@
+ Depends: zimbra-core, zimbra-proxy-components, zimbra-memcached, zimbra-nginx (>= 1.30.8)
++Provides: fluid-ng-nginx-d

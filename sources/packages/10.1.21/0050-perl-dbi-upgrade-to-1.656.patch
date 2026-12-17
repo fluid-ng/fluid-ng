@@ -1,0 +1,61 @@
+From 632d463711e80d7db2ac886ad3b5a7861f953250 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 23:00:00 +0100
+Subject: [PATCH] perl-dbi: upgrade to 1.656
+
+DBI 1.656 (2026-10-18) covers the twenty advisories that CPANSA lists
+for 1.634, overflows in its C code among them. None is reachable from
+the mail in our use (inventaire-tiers.md, family 4): an upkeep
+upgrade. DBI is now published by HMBRAND, as a .tgz.
+---
+ perl-versions.def                                    | 2 +-
+ thirdparty/perl-dbi/Makefile                         | 4 ++--
+ thirdparty/perl-dbi/zimbra-perl-dbi/debian/changelog | 6 ++++++
+ 3 files changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index c7a0e3f..3192b0d 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -21,7 +21,7 @@ DATE_MANIP			:= 6.90
+ DB_FILE				:= 1.835
+ DBD_MYSQL			:= 4.050
+ DBD_SQLITE			:= 1.48
+-DBI				:= 1.634
++DBI				:= 1.656
+ DIGEST_HMAC			:= 1.03
+ DIGEST_SHA1			:= 2.13
+ EMAIL_DATE_FORMAT		:= 1.005
+diff --git a/thirdparty/perl-dbi/Makefile b/thirdparty/perl-dbi/Makefile
+index 7377382..97c6f4a 100644
+--- a/thirdparty/perl-dbi/Makefile
++++ b/thirdparty/perl-dbi/Makefile
+@@ -6,9 +6,9 @@ pvers := $(DBI)
+ pname := DBI
+ pname_lc := dbi
+ 
+-pfile := $(pname)-$(pvers).tar.gz
++pfile := $(pname)-$(pvers).tgz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/T/TI/TIMB/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/H/HM/HMBRAND/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+diff --git a/thirdparty/perl-dbi/zimbra-perl-dbi/debian/changelog b/thirdparty/perl-dbi/zimbra-perl-dbi/debian/changelog
+index e6d5ea6..f3a378d 100644
+--- a/thirdparty/perl-dbi/zimbra-perl-dbi/debian/changelog
++++ b/thirdparty/perl-dbi/zimbra-perl-dbi/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-dbi (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded DBI to 1.656, published by its maintainer HMBRAND as a .tgz
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 23:00:00 +0100
++
+ zimbra-perl-dbi (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+-- 
+2.54.0 (Apple Git-157)
+

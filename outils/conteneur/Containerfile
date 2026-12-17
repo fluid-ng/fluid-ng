@@ -1,0 +1,25 @@
+# Environnement de construction Zimbra FOSS (zm-build), Ubuntu 22.04.
+# Image de base épinglée par digest : ubuntu:jammy-20260930 (publiée le 2026-10-17).
+FROM docker.io/library/ubuntu@sha256:0a9887931b0e38af2e3487ed39e29436b0535c4f3f52e57745baaf79d1898956
+
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
+
+# Un JDK par transaction dpkg : configurés ensemble, leurs postinst se disputent le lien
+# /usr/share/binfmts/jar (« error creating symbolic link '/usr/share/binfmts/jar.dpkg-tmp' »).
+# Java 8 compile (chaîne Synacor : « Created-By: 1.8.0_362 », -source 8).
+RUN mkdir -p /usr/share/binfmts \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends openjdk-8-jdk-headless ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /usr/share/binfmts \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ant ant-optional ant-contrib maven \
+      git ruby perl lsb-release build-essential debhelper dpkg-dev fakeroot rsync curl wget zip unzip file sudo \
+      libwww-perl libxml-simple-perl libdata-uuid-perl libnet-dns-perl libipc-run-perl \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd -m -s /bin/bash build \
+ && echo 'build ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/build
+USER build
+WORKDIR /home/build

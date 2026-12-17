@@ -1,0 +1,215 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 10:00:00 +0100
+Subject: [PATCH 7/7] zmspellctl and zmapachectl leave zimbra-core; zmrcd
+ forgets spell
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The spell checker of Classic is zcs-ng-spell; zimbra-spell, zimbra-apache
+and httpd have left the archive (zm-build 0010). These two scripts only
+ran Zimbra's httpd for the old checker:
+- with httpd gone, zmapachectl start exits 0, so zmcontrol said « Starting
+  spell...Done. » for a spell service still enabled in LDAP, and started
+  nothing;
+- with zimbra-httpd and the checker's httpd configuration still on the
+  server (a purge that did not happen, a server arranged by hand), that
+  service would start httpd on *:7780 again, the port zcs-ng-spell
+  listens on.
+Without them, zmcontrol says it skips the service (« missing or not
+executable »). zmrcd loses « start spell » and « stop spell », which ran
+zmspellctl. zmcontrol is left as it is.
+---
+ src/bin/zmapachectl | 97 ---------------------------------------------
+ src/bin/zmspellctl  | 54 -------------------------
+ src/libexec/zmrcd   |  2 -
+ 3 files changed, 153 deletions(-)
+ delete mode 100755 src/bin/zmapachectl
+ delete mode 100755 src/bin/zmspellctl
+
+diff --git a/src/bin/zmapachectl b/src/bin/zmapachectl
+deleted file mode 100755
+index 8c48af10..00000000
+--- a/src/bin/zmapachectl
++++ /dev/null
+@@ -1,97 +0,0 @@
+-#!/bin/bash
+-# 
+-# ***** BEGIN LICENSE BLOCK *****
+-# Zimbra Collaboration Suite Server
+-# Copyright (C) 2005, 2007, 2008, 2009, 2010, 2013, 2014, 2015, 2016 Synacor, Inc.
+-#
+-# This program is free software: you can redistribute it and/or modify it under
+-# the terms of the GNU General Public License as published by the Free Software Foundation,
+-# version 2 of the License.
+-#
+-# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+-# without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+-# See the GNU General Public License for more details.
+-# You should have received a copy of the GNU General Public License along with this program.
+-# If not, see <https://www.gnu.org/licenses/>.
+-# ***** END LICENSE BLOCK *****
+-# 
+-
+-BASE=/opt/zimbra
+-APACHECTL=$BASE/common/bin/apachectl
+-CONF=$BASE/conf/httpd.conf
+-PIDFILE=$BASE/log/httpd.pid
+-
+-case "$1" in
+-	start)
+-		if [ -f $APACHECTL ]; then
+-      echo -n "Starting apache..."
+-			$APACHECTL -k $1 -f $CONF
+-      status=$?
+-      if [ $status = 0 ]; then
+-        echo "done."
+-      else
+-        echo "failed."
+-      fi
+-			exit $status
+-		fi
+-		exit 0
+-	;;
+-  reload|graceful)
+-		if [ -f $APACHECTL ]; then
+-      echo -n "Reloading apache..."
+-			$APACHECTL -k graceful -f $CONF
+-      status=$?
+-      if [ $status = 0 ]; then
+-        echo "done."
+-      else
+-        echo "failed."
+-      fi
+-			exit $status
+-		fi
+-		exit 0
+-	;;
+-  restart)
+-    $0 stop
+-    sleep 1
+-    $0 start
+-  ;;
+-	stop)
+-		if [ -f $PIDFILE ]; then
+-			if [ -f $APACHECTL ]; then
+-        echo -n "Stopping apache..."
+-				$APACHECTL -k $1 -f $CONF
+-        status=$?
+-        if [ $status = 0 ]; then
+-          echo "done."
+-        else
+-          echo "failed."
+-        fi
+-			  exit $status
+-			fi
+-		fi
+-		exit 0
+-	;;
+-	status)
+-    if [ -f $PIDFILE ]; then
+-		  pid=$(cat $PIDFILE)
+-      if [ x"$pid" = "x" ]; then
+-        echo "apache is not running."
+-        exit 1
+-      fi
+-    else
+-      echo "apache is not running."
+-      exit 1
+-    fi
+-    if ps --no-headers -p $pid -o cmd 2>/dev/null |grep httpd >/dev/null 2>&1; then
+-      echo "apache is running."
+-      exit 0
+-    else 
+-      echo "apache is not running."
+-		  exit 1
+-    fi
+-	;;
+-	*)
+-		echo "$0 start|stop|restart|reload|graceful|status"
+-		exit 1
+-	;;
+-esac
+diff --git a/src/bin/zmspellctl b/src/bin/zmspellctl
+deleted file mode 100755
+index b4aad889..00000000
+--- a/src/bin/zmspellctl
++++ /dev/null
+@@ -1,54 +0,0 @@
+-#!/bin/bash
+-# 
+-# ***** BEGIN LICENSE BLOCK *****
+-# Zimbra Collaboration Suite Server
+-# Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2013, 2014, 2016 Synacor, Inc.
+-#
+-# This program is free software: you can redistribute it and/or modify it under
+-# the terms of the GNU General Public License as published by the Free Software Foundation,
+-# version 2 of the License.
+-#
+-# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+-# without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+-# See the GNU General Public License for more details.
+-# You should have received a copy of the GNU General Public License along with this program.
+-# If not, see <https://www.gnu.org/licenses/>.
+-# ***** END LICENSE BLOCK *****
+-# 
+-
+-BASE=/opt/zimbra
+-SCRIPTS="zmapachectl"
+-
+-case "$1" in 
+-	start)
+-		for i in $SCRIPTS; do
+-			/opt/zimbra/bin/$i start
+-		done
+-	;;
+-	stop)
+-		for i in $SCRIPTS; do
+-			/opt/zimbra/bin/$i stop
+-		done
+-	;;
+-	restart|reload)
+-		for i in $SCRIPTS; do
+-			/opt/zimbra/bin/$i $1
+-		done
+-	;;
+-	status)
+-		STATUS=0
+-		for i in $SCRIPTS; do
+-			/opt/zimbra/bin/$i status > /dev/null 2>&1
+-			R=$?
+-			if [ $R -ne "0" ]; then
+-				echo "$i is not running"
+-				STATUS=$R
+-			fi
+-		done
+-		exit $STATUS
+-	;;
+-	*)
+-		echo "$0 start|stop|restart|reload|status"
+-		exit 1
+-	;;
+-esac
+diff --git a/src/libexec/zmrcd b/src/libexec/zmrcd
+index 4c41569e..3408db0e 100755
+--- a/src/libexec/zmrcd
++++ b/src/libexec/zmrcd
+@@ -30,14 +30,12 @@ my %SIMPLE_COMMANDS = (
+    "start antispam"   => "/opt/zimbra/bin/zmantispamctl start",
+    "start antivirus"  => "/opt/zimbra/bin/zmantivirusctl start",
+    "start snmp"       => "/opt/zimbra/bin/zmswatchctl start",
+-   "start spell"      => "/opt/zimbra/bin/zmspellctl start",
+    "stop mailbox"     => "/opt/zimbra/bin/zmstorectl stop",
+    "stop ldap"        => "/opt/zimbra/bin/ldap stop",
+    "stop mta"         => "/opt/zimbra/bin/zmmtactl stop",
+    "stop antispam"    => "/opt/zimbra/bin/zmantispamctl stop",
+    "stop antivirus"   => "/opt/zimbra/bin/zmantivirusctl stop",
+    "stop snmp"        => "/opt/zimbra/bin/zmswatchctl stop",
+-   "stop spell"       => "/opt/zimbra/bin/zmspellctl stop",
+    "status"           => "/opt/zimbra/bin/zmcontrol status",
+    "startup"          => "/opt/zimbra/bin/zmcontrol startup",
+    "shutdown"         => "/opt/zimbra/bin/zmcontrol shutdown",
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,74 @@
+From eea1c458a4bc9f6c9eb042bb6f4c620fd7913998 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 23:00:00 +0100
+Subject: [PATCH] logwatch, prepflog: leave build-order and
+ zimbra-core-components
+
+amavis-logwatch, postfix-logwatch and prepflog are installed through
+the Depends of zimbra-core-components and called by nothing: no
+script of Zimbra names them. They leave build-order, and the Depends
+(Requires for rpm) of zimbra-core-components. Their recipes stay. A
+server upgraded keeps the packages it has.
+---
+ build-order                                                 | 3 ---
+ .../core-components/zimbra-core-components/debian/control   | 6 +++---
+ .../zimbra-core-components/rpm/SPECS/core-components.spec   | 5 ++---
+ 3 files changed, 5 insertions(+), 9 deletions(-)
+
+diff --git a/build-order b/build-order
+index 7a1b82f..0704d69 100644
+--- a/build-order
++++ b/build-order
+@@ -26,14 +26,11 @@ thirdparty/tcmalloc
+ thirdparty/rsync
+ thirdparty/altermime
+ thirdparty/bdb
+-thirdparty/amavis-logwatch
+-thirdparty/postfix-logwatch
+ thirdparty/amavisd
+ thirdparty/openjdk
+ thirdparty/openjdk-cacerts
+ thirdparty/jetty-distribution
+ thirdparty/pflogsumm
+-thirdparty/prepflog
+ thirdparty/apr
+ thirdparty/aspell
+ thirdparty/aspell-am
+diff --git a/zimbra/core-components/zimbra-core-components/debian/control b/zimbra/core-components/zimbra-core-components/debian/control
+index ca523e4..ba4f2fb 100644
+--- a/zimbra/core-components/zimbra-core-components/debian/control
++++ b/zimbra/core-components/zimbra-core-components/debian/control
+@@ -11,10 +11,10 @@ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends},
+  zimbra-base, zimbra-os-requirements (>= 1.0.5-1zimbra8.7b1ZAPPEND), zimbra-perl (>= 1.0.9-1zimbra8.7b1ZAPPEND), zimbra-pflogsumm,
+  zimbra-openssl (>= 3.5.1-1zimbra8.8b1ZAPPEND), zimbra-curl (>= 7.49.1-1zimbra8.7b4ZAPPEND), zimbra-cyrus-sasl (>= 2.1.28-1zimbra8.7b4ZAPPEND),
+  zimbra-rsync (>= 3.4.1-1zimbra8.7b2ZAPPEND),
+- zimbra-mariadb-lib (>= 10.1.25-1zimbra8.7b3ZAPPEND), zimbra-openldap-client (>= 2.5.17-1zimbra10.0b2ZAPPEND), zimbra-prepflog,
++ zimbra-mariadb-lib (>= 10.1.25-1zimbra8.7b3ZAPPEND), zimbra-openldap-client (>= 2.5.17-1zimbra10.0b2ZAPPEND),
+  zimbra-tcmalloc-lib, zimbra-perl-innotop (>= 1.9.1-1zimbra8.7b4ZAPPEND), zimbra-openjdk (>= 17.0.19-1zimbra8.8b1ZAPPEND),
+- zimbra-openjdk-cacerts (>= 1.0.13-1zimbra8.7b1ZAPPEND), zimbra-osl (>= 3.0.0-1zimbra10.0b1ZAPPEND), zimbra-amavis-logwatch,
+- zimbra-postfix-logwatch (>= 1.40.03-1zimbra8.7b1ZAPPEND), zimbra-rrdtool
++ zimbra-openjdk-cacerts (>= 1.0.13-1zimbra8.7b1ZAPPEND), zimbra-osl (>= 3.0.0-1zimbra10.0b1ZAPPEND),
++ zimbra-rrdtool
+ Description: Zimbra components for core package
+  Zimbra core components pulls in all the packages used by
+  zimbra-core
+diff --git a/zimbra/core-components/zimbra-core-components/rpm/SPECS/core-components.spec b/zimbra/core-components/zimbra-core-components/rpm/SPECS/core-components.spec
+index e96b7bb..a57a3c4 100644
+--- a/zimbra/core-components/zimbra-core-components/rpm/SPECS/core-components.spec
++++ b/zimbra/core-components/zimbra-core-components/rpm/SPECS/core-components.spec
+@@ -10,10 +10,9 @@ Requires:           zimbra-cyrus-sasl >= 2.1.28-1zimbra8.7b4ZAPPEND
+ Requires:           zimbra-rsync >= 3.4.1-1zimbra8.7b2ZAPPEND
+ Requires:           zimbra-mariadb-libs >= 10.1.25-1zimbra8.7b3ZAPPEND, zimbra-openldap-client >= 2.5.17-1zimbra10.0b2ZAPPEND
+ Requires:           zimbra-osl >= 3.0.0-1zimbra10.0b1ZAPPEND
+-Requires:           zimbra-prepflog, zimbra-tcmalloc-libs, zimbra-perl-innotop >= 1.9.1-1zimbra8.7b4ZAPPEND
++Requires:           zimbra-tcmalloc-libs, zimbra-perl-innotop >= 1.9.1-1zimbra8.7b4ZAPPEND
+ Requires:           zimbra-openjdk >= 17.0.19-1zimbra8.8b1ZAPPEND, zimbra-openjdk-cacerts >= 1.0.13-1zimbra8.7b1ZAPPEND
+-Requires:           zimbra-amavis-logwatch
+-Requires:           zimbra-postfix-logwatch >= 1.40.03-1zimbra8.7b1ZAPPEND, zimbra-rrdtool
++Requires:           zimbra-rrdtool
+ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+ AutoReqProv:        no
+-- 
+2.54.0 (Apple Git-157)
+

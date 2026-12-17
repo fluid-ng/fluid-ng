@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 5 Dec 2026 10:51:29 +0000
+Subject: [PATCH] Gal: accept only a plain attribute name in a search term
+
+The name of the attribute in a <cond> of a search filter (SearchGal,
+SearchCalendarResources, admin SearchCalendarResources) became part of the
+LDAP filter as it is; only the value was escaped. The parser now accepts a
+name that is a letter followed by letters, digits, hyphens or underscores,
+and refuses the others as an invalid request.
+
+CVE-2026-93636.
+---
+ .../src/java/com/zimbra/cs/gal/GalExtraSearchFilter.java | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/store/src/java/com/zimbra/cs/gal/GalExtraSearchFilter.java b/store/src/java/com/zimbra/cs/gal/GalExtraSearchFilter.java
+index ba53407f08..d2690028ca 100644
+--- a/store/src/java/com/zimbra/cs/gal/GalExtraSearchFilter.java
++++ b/store/src/java/com/zimbra/cs/gal/GalExtraSearchFilter.java
+@@ -19,6 +19,7 @@ package com.zimbra.cs.gal;
+ import java.util.Iterator;
+ import java.util.Set;
+ import java.util.Stack;
++import java.util.regex.Pattern;
+ 
+ import com.zimbra.common.account.ZAttrProvisioning;
+ import com.zimbra.common.service.ServiceException;
+@@ -37,6 +38,12 @@ import com.zimbra.cs.mailbox.Contact;
+ 
+ public class GalExtraSearchFilter {
+ 
++    /**
++     * The name of an attribute in a search term becomes part of the LDAP filter as it is (only the value is
++     * escaped there): accept only a plain name, a letter then letters, digits, hyphens or underscores.
++     */
++    private static final Pattern ATTR_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{0,127}");
++
+     public static EntrySearchFilter parseSearchFilter(Element request) throws ServiceException {
+         Element filterElem = request.getOptionalElement(AccountConstants.E_ENTRY_SEARCH_FILTER);
+         if (filterElem == null) {
+@@ -70,6 +77,8 @@ public class GalExtraSearchFilter {
+             String attr = termElem.getAttribute(AccountConstants.A_ENTRY_SEARCH_FILTER_ATTR);
+             if (attr == null)
+                 throw ServiceException.INVALID_REQUEST("Missing search term attr", null);
++            if (!ATTR_NAME.matcher(attr).matches())
++                throw ServiceException.INVALID_REQUEST("Invalid search term attr", null);
+             String op = termElem.getAttribute(AccountConstants.A_ENTRY_SEARCH_FILTER_OP);
+             if (op == null)
+                 throw ServiceException.INVALID_REQUEST("Missing search term op", null);
+-- 
+2.43.0
+

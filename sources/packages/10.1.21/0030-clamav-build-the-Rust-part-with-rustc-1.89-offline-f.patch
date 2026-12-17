@@ -1,0 +1,118 @@
+From 0f174ca32cffcb071c27a4aa78fb9592e977310a Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] clamav: build the Rust part with rustc 1.89, offline, from
+ the vendored crates
+
+ClamAV builds libclamav_rust with cargo since 1.0. Zimbra's recipe
+installed a toolchain through rustup (install_rust_toolchain.sh, in the
+"all" target, which the build chain does not run), and debian/control
+did not name one, so a clean build host stopped at:
+
+  Could NOT find Rust (missing: cargo_EXECUTABLE)
+
+The crates are vendored in the tarball (.cargo/vendor, put in place of
+crates.io by .cargo/config.toml), and FindRust.cmake passes --offline
+when that directory exists. In 1.4.6, image 0.25.9 needs rustc 1.85
+and zune-jpeg 0.5.8 rustc 1.87 (1.4.3 needed 1.73), while the rustc
+and cargo of jammy and noble are 1.75: Build-Depends and pkgadd_deb
+take Ubuntu's versioned rustc-1.89 and cargo-1.89, the same 1.89.0 in
+both suites. debian/rules puts /usr/lib/rust-1.89/bin first in PATH,
+sets CARGO_HOME inside debian/ (also given to cmake, whose FindRust
+looks in ~/.cargo/bin first) so that nothing from the build host's
+~/.cargo takes part, and sets CARGO_NET_OFFLINE.
+
+dh_clean deletes every *.orig, among them the 193 Cargo.toml.orig of
+.cargo/vendor that each .cargo-checksum.json lists, and cargo then
+refuses the vendored sources:
+
+  error: failed to calculate checksum of: .../.cargo/vendor/base64/Cargo.toml.orig
+
+override_dh_clean keeps them (-XCargo.toml.orig). The RPM spec and
+pkgadd_rpm are left as they are.
+---
+ thirdparty/clamav/Makefile                      |  2 +-
+ .../clamav/zimbra-clamav/debian/changelog       |  2 ++
+ thirdparty/clamav/zimbra-clamav/debian/control  |  3 ++-
+ thirdparty/clamav/zimbra-clamav/debian/rules    | 17 +++++++++++++++++
+ 4 files changed, 22 insertions(+), 2 deletions(-)
+
+diff --git a/thirdparty/clamav/Makefile b/thirdparty/clamav/Makefile
+index da916e6..aa21683 100644
+--- a/thirdparty/clamav/Makefile
++++ b/thirdparty/clamav/Makefile
+@@ -32,7 +32,7 @@ pkgadd_rpm:
+ pkgadd_deb:
+ 	$(PKG_EXTRACT) zimbra-base zimbra-openssl-$(PKG_DEV) zimbra-libxml2-$(PKG_DEV) \
+ 	zimbra-libmilter-$(PKG_DEV) cmake libz-dev libncurses5-dev \
+-	libpcre2-dev libjson-c-dev libbz2-dev check libcurl4-openssl-dev
++	libpcre2-dev libjson-c-dev libbz2-dev check libcurl4-openssl-dev rustc-1.89 cargo-1.89
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+diff --git a/thirdparty/clamav/zimbra-clamav/debian/changelog b/thirdparty/clamav/zimbra-clamav/debian/changelog
+index d57b2a6..51f2915 100644
+--- a/thirdparty/clamav/zimbra-clamav/debian/changelog
++++ b/thirdparty/clamav/zimbra-clamav/debian/changelog
+@@ -1,6 +1,8 @@
+ zimbra-clamav (VERSION-1zimbra8.8b4ZAPPEND) unstable; urgency=medium
+ 
+   * zcs-ng: Rebuilt against libxml2 2.15.4 (libxml2.so.16)
++  * zcs-ng: Build-Depends on rustc-1.89 and cargo-1.89: the vendored crates
++    need rustc 1.87, and the Rust part builds offline from them
+ 
+  -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
+ 
+diff --git a/thirdparty/clamav/zimbra-clamav/debian/control b/thirdparty/clamav/zimbra-clamav/debian/control
+index 7c72ae5..6eef93a 100644
+--- a/thirdparty/clamav/zimbra-clamav/debian/control
++++ b/thirdparty/clamav/zimbra-clamav/debian/control
+@@ -1,6 +1,7 @@
+ Source: zimbra-clamav
+ Build-Depends: debhelper (>= 9), m4, dpkg-dev (>= 1.15.7), zimbra-openssl-dev (>= 3.0.9-1zimbra8.8b1ZAPPEND), zimbra-libxml2-dev,
+- libz-dev, zimbra-libmilter-dev, libncurses5-dev, libpcre2-dev, libjson-c-dev, libbz2-dev, check
++ libz-dev, zimbra-libmilter-dev, libncurses5-dev, libpcre2-dev, libjson-c-dev, libbz2-dev, check,
++ rustc-1.89, cargo-1.89
+ Section: utils
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+diff --git a/thirdparty/clamav/zimbra-clamav/debian/rules b/thirdparty/clamav/zimbra-clamav/debian/rules
+index fc1d8c2..744e585 100755
+--- a/thirdparty/clamav/zimbra-clamav/debian/rules
++++ b/thirdparty/clamav/zimbra-clamav/debian/rules
+@@ -4,15 +4,32 @@ export DEB_BUILD_OPTIONS=nocheck
+ # Ensure rpath is set correctly
+ export DEB_LDFLAGS_MAINT_APPEND=-LOZCL -Wl,-rpath,OZCL
+ export DEB_CPPFLAGS_MAINT_APPEND=-IOZCI
++# zcs-ng: libclamav_rust is built by cargo from the crates vendored in the tarball (.cargo/vendor, which
++# .cargo/config.toml puts in place of crates.io); FindRust.cmake adds --offline when that directory exists.
++# Among them, image 0.25.9 needs rustc 1.85 and zune-jpeg 0.5.8 rustc 1.87, while the rustc and cargo of
++# jammy and noble are 1.75: take Ubuntu's versioned toolchain, 1.89 in both suites. CARGO_HOME in the build
++# tree, so that nothing from ~/.cargo of the build host (a rustup toolchain, a config.toml) takes part, and
++# CARGO_NET_OFFLINE, so that a crate missing from the tarball stops the build instead of being downloaded.
++export PATH := /usr/lib/rust-1.89/bin:$(PATH)
++export CARGO_HOME := $(CURDIR)/debian/cargo-home
++export CARGO_NET_OFFLINE := true
+ 
+ %:
+ 	dh $@
+ 
++# zcs-ng: dh_clean deletes every *.orig, among them the 193 Cargo.toml.orig of .cargo/vendor, which the
++# .cargo-checksum.json of each crate lists. Without -X, cargo refuses the vendored sources:
++#   error: failed to calculate checksum of: .../.cargo/vendor/base64/Cargo.toml.orig
++#   Caused by: failed to open file `.../.cargo/vendor/base64/Cargo.toml.orig`
++override_dh_clean:
++	dh_clean -XCargo.toml.orig
++
+ override_dh_auto_configure:
+ 	cd cmake && cmake .. \
+ 	-DCMAKE_BUILD_TYPE="Release" \
+ 	-DCLAMAV_USER=zimbra \
+ 	-DCLAMAV_GROUP=zimbra \
++	-DCARGO_HOME="$(CARGO_HOME)" \
+ 	-DOPENSSL_INCLUDE_DIR="OZCI" \
+ 	-DOPENSSL_CRYPTO_LIBRARY="OZCL/libcrypto.so" \
+ 	-DOPENSSL_SSL_LIBRARY="OZCL/libssl.so" \
+-- 
+2.54.0 (Apple Git-157)
+

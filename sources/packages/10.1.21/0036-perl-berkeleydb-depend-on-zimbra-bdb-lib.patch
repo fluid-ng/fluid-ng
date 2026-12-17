@@ -1,0 +1,29 @@
+From 4938176f968dc5511fe3242ad3ef7c2e5105422e Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] perl-berkeleydb: depend on zimbra-bdb-lib
+
+BerkeleyDB.so links libdb-5.2.so, which only zimbra-bdb-lib provides. The package is Architecture: all,
+so dh_shlibdeps computes nothing for it and only the Depends written in the control count: name
+zimbra-bdb-lib there, as perl-db-file does.
+---
+ .../perl-berkeleydb/zimbra-perl-berkeleydb/debian/control      | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/perl-berkeleydb/zimbra-perl-berkeleydb/debian/control b/thirdparty/perl-berkeleydb/zimbra-perl-berkeleydb/debian/control
+index 7804bdc..580ed40 100644
+--- a/thirdparty/perl-berkeleydb/zimbra-perl-berkeleydb/debian/control
++++ b/thirdparty/perl-berkeleydb/zimbra-perl-berkeleydb/debian/control
+@@ -8,7 +8,8 @@ Homepage: https://metacpan.org/release/MODNAME
+ 
+ Package: zimbra-perl-MODNORMNAME
+ Architecture: all
+-Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base
++Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base,
++ zimbra-bdb-lib
+ Description: BerkeleyDB - Perl extension for Berkeley DB version 2, 3, 4 or 5
+  This Perl module provides an interface to most of the functionality available
+  in Berkeley DB versions 2, 3, 5 and 6. In general it is safe to assume that
+-- 
+2.54.0 (Apple Git-157)
+

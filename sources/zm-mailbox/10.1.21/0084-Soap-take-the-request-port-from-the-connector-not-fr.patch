@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 5 Dec 2026 11:15:02 +0000
+Subject: [PATCH] Soap: take the request port from the connector, not from the
+ Host header
+
+SoapServlet recorded req.getServerPort() as the port of the request. That
+value follows the Host header, which the client writes, so a request on any
+port could name the port of the MTA authentication (zimbraMtaAuthPort), where
+AuthRequest accepts app-specific passwords. The request port is now
+req.getLocalPort(), the port of the connector that took the request.
+
+CVE-2026-137845.
+---
+ store/src/java/com/zimbra/soap/SoapServlet.java | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/store/src/java/com/zimbra/soap/SoapServlet.java b/store/src/java/com/zimbra/soap/SoapServlet.java
+index 4f1c422405..1588137516 100644
+--- a/store/src/java/com/zimbra/soap/SoapServlet.java
++++ b/store/src/java/com/zimbra/soap/SoapServlet.java
+@@ -315,7 +315,8 @@ public class SoapServlet extends ZimbraServlet {
+         remoteIp.addToLoggingContext();
+ 
+         //checkAuthToken(req.getCookies(), context);
+-        context.put(SoapEngine.REQUEST_PORT, req.getServerPort());
++        // the port of the connector that took the request, not the port of the Host header (the client writes that one)
++        context.put(SoapEngine.REQUEST_PORT, req.getLocalPort());
+         context.put(SoapEngine.ORIG_REQUEST_USER_AGENT, req.getHeader(HeaderConstants.HTTP_HEADER_ORIG_USER_AGENT));
+         Element envelope = null;
+         try {
+-- 
+2.43.0
+

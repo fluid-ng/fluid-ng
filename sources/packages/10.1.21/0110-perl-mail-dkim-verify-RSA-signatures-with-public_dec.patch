@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 30 Nov 2026 10:41:45 +0100
+Subject: [PATCH 110/110] perl-mail-dkim: verify RSA signatures with
+ public_decrypt
+
+verify-with-public-decrypt.patch: _verify_digest_rsa() recovers the
+block an RSA signature carries with Crypt::OpenSSL::RSA's
+public_decrypt(), without padding, instead of encrypt(), without
+padding: the same raw public operation, asked as a verification. The
+result is compared with the expected encoding as before.
+
+A signature shorter than the key's modulus still fails, now as "bad RSA
+signature" rather than with an OpenSSL error text. In t/verifier.t,
+bad_1.txt still fails, and the check that runs only when the detail
+names OpenSSL is then skipped, as that test provides. Every other test
+of the suite gives the same result.
+
+The patch applies after the two of the upgrade, in debian/patches/series
+and in the rpm spec.
+---
+ .../patches/verify-with-public-decrypt.patch  | 27 +++++++++++++++++++
+ .../zimbra-perl-mail-dkim/debian/changelog    |  1 +
+ .../debian/patches/series                     |  1 +
+ .../rpm/SPECS/mail-dkim.spec                  |  2 ++
+ 4 files changed, 31 insertions(+)
+ create mode 100644 thirdparty/perl-mail-dkim/patches/verify-with-public-decrypt.patch
+
+diff --git a/thirdparty/perl-mail-dkim/patches/verify-with-public-decrypt.patch b/thirdparty/perl-mail-dkim/patches/verify-with-public-decrypt.patch
+new file mode 100644
+index 0000000..ccc8f65
+--- /dev/null
++++ b/thirdparty/perl-mail-dkim/patches/verify-with-public-decrypt.patch
+@@ -0,0 +1,27 @@
++Description: verify RSA signatures with public_decrypt
++ _verify_digest_rsa() recovers the block an RSA signature carries with
++ Crypt::OpenSSL::RSA's public_decrypt(), without padding, instead of
++ encrypt(), without padding: the same raw public operation, asked as a
++ verification. The result is compared with the expected encoding as
++ before.
++ .
++ A signature shorter than the key's modulus still fails, now as "bad RSA
++ signature" rather than with an OpenSSL error text: in t/verifier.t,
++ bad_1.txt still fails, and the check that runs only when the detail
++ names OpenSSL is skipped, as that test provides.
++Author: zcs-ng
++Forwarded: no
++
++--- a/lib/Mail/DKIM/PublicKey.pm
+++++ b/lib/Mail/DKIM/PublicKey.pm
++@@ -450,8 +450,9 @@
++         return;
++     }
++ 
+++    # zcs-ng: public_decrypt, the raw public RSA operation asked as a verification
++     $rsa_pub->use_no_padding;
++-    my $verify_result = $rsa_pub->encrypt($signature);
+++    my $verify_result = $rsa_pub->public_decrypt($signature);
++ 
++     my $k = $rsa_pub->size;
++     my $expected = calculate_EM( $digest_algorithm, $digest, $k );
+diff --git a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/changelog b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/changelog
+index 94bc0ab..a0f9e9f 100644
+--- a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/changelog
++++ b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/changelog
+@@ -1,6 +1,7 @@
+ zimbra-perl-MODNORMNAME (VERSION-1zimbra8.8b1ZAPPEND) unstable; urgency=high
+ 
+   * zcs-ng: Upgraded Mail-DKIM to 1.20261116, CryptX loaded only for Ed25519
++  * zcs-ng: RSA signatures verified with public_decrypt
+ 
+  -- zcs-ng <zcs-ng@localhost>  Mon, 30 Nov 2026 10:32:52 +0100
+ 
+diff --git a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series
+index 4309b96..c4fbbc3 100644
+--- a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series
++++ b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/debian/patches/series
+@@ -1,2 +1,3 @@
+ lazy-load-ed25519.patch
+ skip-ed25519-tests.patch
++verify-with-public-decrypt.patch
+diff --git a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/rpm/SPECS/mail-dkim.spec b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/rpm/SPECS/mail-dkim.spec
+index 216a756..ca20756 100644
+--- a/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/rpm/SPECS/mail-dkim.spec
++++ b/thirdparty/perl-mail-dkim/zimbra-perl-mail-dkim/rpm/SPECS/mail-dkim.spec
+@@ -6,6 +6,7 @@ License:            GPL+ or Artistic
+ Source:             %{name}-%{version}.tar.gz
+ Patch0:             lazy-load-ed25519.patch
+ Patch1:             skip-ed25519-tests.patch
++Patch2:             verify-with-public-decrypt.patch
+ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+ BuildRequires:      zimbra-perl-base, zimbra-perl-crypt-openssl-rsa >= 0.33-1zimbra8.8b1ZAPPEND, zimbra-perl-digest-sha1
+@@ -36,6 +37,7 @@ RFC4870, for DomainKeys
+ %setup -n MODNAME-%{version}
+ %patch0 -p1
+ %patch1 -p1
++%patch2 -p1
+ 
+ %build
+ perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
+-- 
+2.54.0 (Apple Git-157)
+

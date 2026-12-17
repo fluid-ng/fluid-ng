@@ -1,0 +1,176 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 21:34:43 +0100
+Subject: [PATCH] BuildInfo: take the GA number from .zcsng-version, not from
+ the jar
+
+BuildInfoGenerated and the jar manifests carried the GA label
+(<release>_GA_<n>), so zimbrastore.jar and the other jars of
+common-core-jar changed bytes at each GA while their package kept its
+version.
+
+The build now writes <major>.<minor>.<micro> where it wrote the label:
+BuildInfoGenerated.VERSION, an empty BUILDNUM, and Implementation-Version
+in the manifests (the value of Specification-Version). RELEASE, DATE and
+RELCLASS do not change.
+
+BuildInfo reads <zimbra_home>/.zcsng-version, installed by zimbra-core,
+once in its static initializer, like .platform. When the file holds
+<major>.<minor>.<micro>_GA_<n> for the jar's own version, alone on its
+line, VERSION takes it and BUILDNUM takes <n>: GetVersionInfo, GetInfo,
+the refresh block, the startup log line, IMAP ID, the IMAP and POP banners
+and X-Mailer show the label as before. A missing, unreadable or malformed
+file leaves the jar's values; it never fails the class initialization.
+---
+ build-common.xml                              |  6 ++-
+ store/build.xml                               |  7 ++-
+ .../java/com/zimbra/cs/util/BuildInfo.java    | 54 +++++++++++++++++++
+ 3 files changed, 63 insertions(+), 4 deletions(-)
+
+diff --git a/build-common.xml b/build-common.xml
+index 185d317..4b0766d 100644
+--- a/build-common.xml
++++ b/build-common.xml
+@@ -538,6 +538,8 @@
+           </then>
+         </antcontrib:if>
+         <echo>building jar from ${jar.build.dir}</echo>
++        <!-- Implementation-Version without the GA number, like Specification-Version, so that the same
++             sources give the same jar from one GA to the next. The number is in the version of zimbra-core. -->
+         <antcontrib:if>
+             <isset property="zimbra.extension.class"/>
+             <then>
+@@ -546,7 +548,7 @@
+                     <attribute name="Main-Class" value="com.zimbra.buildinfo.Version" />
+                     <attribute name="Implementation-Vendor" value="Zimbra Software, LLC"/>
+                     <attribute name="Implementation-Title" value="${implementation.title}"/>
+-                    <attribute name="Implementation-Version" value="${zimbra.buildinfo.version}"/>
++                    <attribute name="Implementation-Version" value="${zimbra.buildinfo.majorversion}.${zimbra.buildinfo.minorversion}.${zimbra.buildinfo.microversion}"/>
+                     <attribute name="Specification-Vendor" value="Zimbra Software, LLC"/>
+                     <attribute name="Specification-Title" value="Zimbra Collaboration Suite"/>
+                     <attribute name="Specification-Version" value="${zimbra.buildinfo.majorversion}.${zimbra.buildinfo.minorversion}.${zimbra.buildinfo.microversion}"/>
+@@ -560,7 +562,7 @@
+                     <attribute name="Main-Class" value="com.zimbra.buildinfo.Version" />
+                     <attribute name="Implementation-Vendor" value="Zimbra Software, LLC"/>
+                     <attribute name="Implementation-Title" value="${implementation.title}"/>
+-                    <attribute name="Implementation-Version" value="${zimbra.buildinfo.version}"/>
++                    <attribute name="Implementation-Version" value="${zimbra.buildinfo.majorversion}.${zimbra.buildinfo.minorversion}.${zimbra.buildinfo.microversion}"/>
+                     <attribute name="Specification-Vendor" value="Zimbra Software, LLC"/>
+                     <attribute name="Specification-Title" value="Zimbra Collaboration Suite"/>
+                     <attribute name="Specification-Version" value="${zimbra.buildinfo.majorversion}.${zimbra.buildinfo.minorversion}.${zimbra.buildinfo.microversion}"/>
+diff --git a/store/build.xml b/store/build.xml
+index 1688e64..d937453 100644
+--- a/store/build.xml
++++ b/store/build.xml
+@@ -108,6 +108,9 @@
+   </target>
+   <target name="generate-buildinfo" depends="build-init,set-dev-version">
+     <mkdir dir="${build.dir}/buildinfo/com/zimbra/cs/util"/>
++    <!-- No GA number in the jar: VERSION is <major>.<minor>.<micro> and BUILDNUM is empty, so that the same
++         sources give the same bytes from one GA to the next. BuildInfo takes both from the .zcsng-version
++         file that zimbra-core installs. -->
+     <echo file="${build.dir}/buildinfo/com/zimbra/cs/util/BuildInfoGenerated.java">
+             package com.zimbra.cs.util;
+ 
+@@ -117,8 +120,8 @@
+                 public static final String MICROVERSION = "${zimbra.buildinfo.microversion}";
+                 public static final String RELCLASS = "${zimbra.buildinfo.relclass}";
+                 public static final String RELNUM = "${zimbra.buildinfo.relnum}";
+-                public static final String BUILDNUM = "${zimbra.buildinfo.buildnum}";
+-                public static final String VERSION = "${zimbra.buildinfo.version}";
++                public static final String BUILDNUM = "";
++                public static final String VERSION = "${zimbra.buildinfo.majorversion}.${zimbra.buildinfo.minorversion}.${zimbra.buildinfo.microversion}";
+                 public static final String RELEASE = "${zimbra.buildinfo.release}";
+                 public static final String DATE = "${DSTAMP}-${TSTAMP}";
+                 public static final String HOST = "${zimbra.buildinfo.host}";
+diff --git a/store/src/java/com/zimbra/cs/util/BuildInfo.java b/store/src/java/com/zimbra/cs/util/BuildInfo.java
+index 42003f8..55e7fda 100644
+--- a/store/src/java/com/zimbra/cs/util/BuildInfo.java
++++ b/store/src/java/com/zimbra/cs/util/BuildInfo.java
+@@ -19,8 +19,11 @@ package com.zimbra.cs.util;
+ 
+ import java.io.BufferedReader;
+ import java.io.File;
++import java.io.FileInputStream;
+ import java.io.FileReader;
+ import java.io.IOException;
++import java.nio.charset.StandardCharsets;
++import java.util.regex.Pattern;
+ 
+ import com.zimbra.common.localconfig.LC;
+ import com.zimbra.common.util.ByteUtil;
+@@ -31,6 +34,10 @@ public final class BuildInfo {
+     public static final String TYPE_NETWORK = "NETWORK";
+     public static final String TYPE_FOSS = "FOSS";
+ 
++    /** Installed by zimbra-core next to .platform: one line, e.g. {@code 10.1.21_GA_99}. */
++    static final String INSTALLED_VERSION_FILE = ".zcsng-version";
++    private static final int INSTALLED_VERSION_MAX_BYTES = 64;
++
+     public static final String TYPE;     /* whether this is a FOSS or NETWORK installation */
+     public static final String VERSION;
+     public static final String RELEASE;
+@@ -69,6 +76,16 @@ public final class BuildInfo {
+             System.out.println("build information not available: " + e);
+         }
+ 
++        // The jar carries no GA number, so that a package built from the same sources has the same bytes
++        // from one GA to the next. zimbra-core, whose version changes with each GA, installs the number in
++        // INSTALLED_VERSION_FILE; it is read once, here. The jar's values stay when the file is missing,
++        // unreadable or not of the form <major>.<minor>.<micro>_GA_<n> for this jar's version.
++        String installed = getInstalledVersion(majorversion + "." + minorversion + "." + microversion);
++        if (installed != null) {
++            version = installed;
++            buildnum = installed.substring(installed.lastIndexOf('_') + 1);
++        }
++
+         VERSION = version;
+         TYPE = type;
+         RELEASE = release;
+@@ -87,6 +104,43 @@ public final class BuildInfo {
+         }
+     }
+ 
++    /**
++     * Returns the version in {@code <zimbra_home>/.zcsng-version} if it is {@code <jarVersion>_GA_<n>}, alone on
++     * its line, otherwise {@code null}. Never throws: a missing or bad file only means the jar's values are kept.
++     */
++    static String getInstalledVersion(String jarVersion) {
++        try {
++            return parseInstalledVersion(new File(LC.zimbra_home.value(), INSTALLED_VERSION_FILE), jarVersion);
++        } catch (RuntimeException | LinkageError e) {
++            System.err.println("Ignoring " + INSTALLED_VERSION_FILE + ": " + e);
++            return null;
++        }
++    }
++
++    static String parseInstalledVersion(File file, String jarVersion) {
++        if (!file.exists()) {
++            return null;
++        }
++        try {
++            // One byte more than allowed, to tell a longer file from one of exactly the maximum.
++            byte[] content = ByteUtil.getPartialContent(new FileInputStream(file),
++                    INSTALLED_VERSION_MAX_BYTES + 1, INSTALLED_VERSION_MAX_BYTES + 1);
++            String line = new String(content, StandardCharsets.US_ASCII);
++            if (content.length <= INSTALLED_VERSION_MAX_BYTES) {
++                if (line.endsWith("\n")) {
++                    line = line.substring(0, line.length() - 1);
++                }
++                if (Pattern.matches(Pattern.quote(jarVersion) + "_GA_[0-9]+", line)) {
++                    return line;
++                }
++            }
++            System.err.format("Ignoring %s: not %s_GA_<n> on a single line.%n", file, jarVersion);
++        } catch (IOException | RuntimeException e) {
++            System.err.format("Ignoring %s: %s%n", file, e);
++        }
++        return null;
++    }
++
+     private static String getType() {
+         File licenseBin = new File("/opt/zimbra/bin/zmlicense");
+         return licenseBin.exists() ? TYPE_NETWORK : TYPE_FOSS;
+-- 
+2.54.0 (Apple Git-157)
+

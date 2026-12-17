@@ -1,0 +1,585 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 13:00:00 +0100
+Subject: [PATCH 05/10] install: zcs-ng apt sources, with the keys of the
+ archive
+
+The installation no longer reaches Zimbra: no repo.zimbra.com, no key
+server, no files.zimbra.com. configurePackageServer now calls
+zcsngConfigureApt, which writes one deb822 source, chosen by ZCSNG_APT:
+
+- zcs-ng (default): our repository, ZCSNG_APT_URI (https://apt.eyona.com
+  by default), component main, signed by our key;
+- miroir-zimbra: until ours is online, Zimbra's FOSS repositories 87,
+  1000 and 1010 as our mirror serves them (https://miroir.eyona.com/
+  apt-zimbra by default), signed by Zimbra's key.
+
+The key comes from util/ next to install.sh (zcs-ng-apt.asc,
+zimbra-apt.asc, shipped in the archive and in zimbra-core), is copied to
+/etc/apt/keyrings and trusted for this source only (Signed-By). With our
+repository, a pin (Pin-Priority 1001 on its host) puts it before any
+other origin, even at a lower version; in mirror mode the pin is
+removed, so that Zimbra's packages never win over ours. Zimbra's own
+source files and /etc/apt/trusted.gpg.d/zimbra.gpg, which apt trusts for
+every source, are removed. Nothing is written when it is in place.
+
+After apt-get update, the source must be listed by apt-cache policy and
+apt must not have warned about it: when a signature fails, apt keeps the
+previous indexes and only warns. No pipe into grep -q, so the function
+also works under pipefail (zcs-ng-installer runs it from zimbra-core's
+copy). apt-transport-https is no longer installed: apt has had https for
+years. Only Ubuntu 22.04 and 24.04 are accepted; the RPM branch, which
+imported keys from files.zimbra.com, is gone. ZCSNG_APT and
+ZCSNG_APT_URI are saved with the other answers.
+---
+ instructions/bundling-scripts/zcs-bundle.sh  |   2 +
+ instructions/bundling-scripts/zimbra-core.sh |   2 +
+ rpmconf/Install/Util/utilfunc.sh             | 327 ++++++-------------
+ rpmconf/Install/Util/zcs-ng-apt.asc          |  16 +
+ rpmconf/Install/Util/zimbra-apt.asc          | 122 +++++++
+ 5 files changed, 243 insertions(+), 226 deletions(-)
+ create mode 100644 rpmconf/Install/Util/zcs-ng-apt.asc
+ create mode 100644 rpmconf/Install/Util/zimbra-apt.asc
+
+diff --git a/instructions/bundling-scripts/zcs-bundle.sh b/instructions/bundling-scripts/zcs-bundle.sh
+index 84c242463..661c5e9df 100755
+--- a/instructions/bundling-scripts/zcs-bundle.sh
++++ b/instructions/bundling-scripts/zcs-bundle.sh
+@@ -42,6 +42,8 @@ cp -f ${repoDir}/zm-build/rpmconf/Install/Util/modules/getconfig.sh
+ cp -f ${repoDir}/zm-build/rpmconf/Install/Util/modules/packages.sh                      ${ZCS_REL}/util/modules
+ cp -f ${repoDir}/zm-build/rpmconf/Install/Util/modules/postinstall.sh                   ${ZCS_REL}/util/modules
+ cp -f ${repoDir}/zm-build/rpmconf/Install/Util/utilfunc.sh                              ${ZCS_REL}/util
++cp -f ${repoDir}/zm-build/rpmconf/Install/Util/zcs-ng-apt.asc                            ${ZCS_REL}/util
++cp -f ${repoDir}/zm-build/rpmconf/Install/Util/zimbra-apt.asc                            ${ZCS_REL}/util
+ cp -f ${repoDir}/zm-build/rpmconf/Install/install.sh                                    ${ZCS_REL}/
+ cp -f ${repoDir}/zm-core-utils/src/libexec/zmdbintegrityreport                          ${ZCS_REL}/bin
+ cp -f ${repoDir}/zm-mailbox/store/build/dist/versions-init.sql                          ${ZCS_REL}/data
+diff --git a/instructions/bundling-scripts/zimbra-core.sh b/instructions/bundling-scripts/zimbra-core.sh
+index 9aeff3c91..3d4905790 100755
+--- a/instructions/bundling-scripts/zimbra-core.sh
++++ b/instructions/bundling-scripts/zimbra-core.sh
+@@ -207,6 +207,8 @@ main()
+    Copy ${repoDir}/zm-build/rpmconf/Install/Util/modules/packages.sh                                ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/modules/packages.sh
+    Copy ${repoDir}/zm-build/rpmconf/Install/Util/modules/postinstall.sh                             ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/modules/postinstall.sh
+    Copy ${repoDir}/zm-build/rpmconf/Install/Util/utilfunc.sh                                        ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/utilfunc.sh
++   Copy ${repoDir}/zm-build/rpmconf/Install/Util/zcs-ng-apt.asc                                      ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/zcs-ng-apt.asc
++   Copy ${repoDir}/zm-build/rpmconf/Install/Util/zimbra-apt.asc                                      ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/zimbra-apt.asc
+    Copy ${repoDir}/zm-build/rpmconf/Install/install.sh                                              ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/install.sh
+    Copy ${repoDir}/zm-build/rpmconf/Install/postinstall.pm                                          ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/postinstall.pm
+    Copy ${repoDir}/zm-build/rpmconf/Install/preinstall.pm                                           ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/preinstall.pm
+diff --git a/rpmconf/Install/Util/utilfunc.sh b/rpmconf/Install/Util/utilfunc.sh
+index d3bdb53f8..8da07cc2d 100755
+--- a/rpmconf/Install/Util/utilfunc.sh
++++ b/rpmconf/Install/Util/utilfunc.sh
+@@ -110,6 +110,8 @@ INSTALL_PACKAGES="$INSTALL_PACKAGES"
+ INSTALL_WEBAPPS="$INSTALL_WEBAPPS"
+ USE_ZIMBRA_PACKAGE_SERVER=$USE_ZIMBRA_PACKAGE_SERVER
+ PACKAGE_SERVER=$PACKAGE_SERVER
++ZCSNG_APT=$ZCSNG_APT
++ZCSNG_APT_URI=$ZCSNG_APT_URI
+ EOF
+ 
+ }
+@@ -2102,250 +2104,123 @@ verifyLdapServer() {
+ configurePackageServer() {
+   echo -e ""
+   response="no"
+-  TMP_PACKAGE_SERVER="repo.zimbra.com"
+   if [ x"$USE_ZIMBRA_PACKAGE_SERVER" = "x" ]; then
+-    askYN "Use Zimbra's package repository" "Y"
++    askYN "Use the zcs-ng package repository" "Y"
+     if [ $response = "yes" ]; then
+       USE_ZIMBRA_PACKAGE_SERVER="yes"
+-      PACKAGE_SERVER="repo.zimbra.com"
+-      response="no"
+-      echo $HOSTNAME | egrep -qe 'eng.zimbra.com$|lab.zimbra.com$|zimbradev.com$' > /dev/null 2>&1
+-      if [ $? = 0 ]; then
+-        askYN "Use internal development repo" "N"
+-        if [ $response = "yes" ]; then
+-          PACKAGE_SERVER="repo-dev.eng.zimbra.com"
+-        else
+-          response="no"
+-          askYN "Use internal production mirror" "N"
+-          if [ $response = "yes" ]; then
+-            PACKAGE_SERVER="repo.eng.zimbra.com"
+-          fi
+-        fi
+-      fi
+     fi
+   fi
+ 
+   if [ x"$USE_ZIMBRA_PACKAGE_SERVER" = "xyes" ]; then # Handle automated installations correctly
+-    echo "";
+-    if [ x"$PACKAGE_SERVER" = "x" ]; then # Allow config files w/ no PACKAGE_SERVER variable set
+-      PACKAGE_SERVER=$TMP_PACKAGE_SERVER
+-    fi
+-    echo $PLATFORM | egrep -q "UBUNTU|DEBIAN"
+-    if [ $? = 0 ]; then
+-      if [ $PLATFORM = "UBUNTU24_64" ]; then
+-        repo="noble"
+-      elif [ $PLATFORM = "UBUNTU22_64" ]; then
+-        repo="jammy"	      
+-      elif [ $PLATFORM = "UBUNTU20_64" ]; then
+-        repo="focal"
+-      elif [ $PLATFORM = "UBUNTU18_64" ]; then
+-        repo="bionic"
+-      elif [ $PLATFORM = "UBUNTU16_64" ]; then
+-        repo="xenial"
+-      elif [ $PLATFORM = "UBUNTU14_64" ]; then
+-        repo="trusty"
+-      elif [ $PLATFORM = "UBUNTU12_64" ]; then
+-        repo="precise"
+-      else
+-        print "Aborting, unknown platform: $PLATFORM"
+-        exit 1
+-      fi
+-      gpg --list-keys --keyring /etc/apt/trusted.gpg.d/zimbra.gpg 2>/dev/null | grep -w 254F9170B966D193D6BAD300D5CEF8BF9BE6ED79 >/dev/null
+-      if [ $? -ne 0 ]; then
+-        echo "Importing Zimbra GPG key"
+-        gpg --no-default-keyring --keyring /tmp/zimbra.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys 9BE6ED79 >>$LOGFILE 2>&1
+-        if [ $? -ne 0 ]; then
+-          echo "ERROR: Unable to retrive Zimbra GPG key for package validation"
+-          echo "Please fix system to allow normal package installation before proceeding"
+-          exit 1
+-        else
+-	  gpg --no-default-keyring --keyring /tmp/zimbra.gpg --export > /etc/apt/trusted.gpg.d/zimbra.gpg
+-          if [ $? -ne 0 ]; then
+-            echo "ERROR: Unable to export Zimbra GPG key for package validation"
+-	    exit 1
+-	  else
+-	    rm -f /tmp/zimbra.gpg
+-	  fi
+-        fi
+-      fi
+-      echo
+-      echo "Configuring package repository"
+-      apt-get install -y apt-transport-https >>$LOGFILE 2>&1
+-      if [ $? -ne 0 ]; then
+-        echo "ERROR: Unable to install packages via apt-get"
+-        echo "Please fix system to allow normal package installation before proceeding"
+-        exit 1
+-      fi
+-if [ "$PLATFORM" = "UBUNTU24_64" ]; then
+-  cat > /etc/apt/sources.list.d/zimbra.sources << EOF
+-Types: deb deb-src
+-URIs: https://$PACKAGE_SERVER/apt/87
+-Suites: $repo
+-Components: zimbra
+-Architectures: amd64
+-Signed-By: /etc/apt/trusted.gpg.d/zimbra.gpg
+-
+-Types: deb
+-URIs: https://$PACKAGE_SERVER/apt/1000
+-Suites: $repo
+-Components: zimbra
+-Architectures: amd64
+-Signed-By: /etc/apt/trusted.gpg.d/zimbra.gpg
+-
++    echo ""
++    echo "Configuring package repository"
++    zcsngConfigureApt || exit 1
++  fi
++}
++
++# zcs-ng: the apt sources of the server, in place of Zimbra's (zcs-ng, docs/fabrication.md, « Dépôt apt »).
++# ZCSNG_APT picks them:
++#   zcs-ng         our repository, ZCSNG_APT_URI (https://apt.eyona.com by default), signed by our key;
++#   miroir-zimbra  until ours is online: Zimbra's FOSS repositories (87, 1000, 1010) as our mirror serves
++#                  them, ZCSNG_APT_URI (https://miroir.eyona.com/apt-zimbra by default), signed by Zimbra.
++# The key comes from util/ next to this script, never from a key server, and apt trusts it for this source
++# only (Signed-By). Zimbra's own sources, and its key in trusted.gpg.d that apt trusts for every source, are
++# removed. With our repository, a pin puts it before any other origin, even at a lower version.
++# Nothing is written when it is already in place. zcs-ng-installer runs this function too, from
++# /opt/zimbra/libexec/installer/util on an installed server. Returns 1, with a message, on any failure.
++zcsngConfigureApt() {
++  local repo uri host comp key f tmp changed=0
++  local keydir=/etc/apt/keyrings src=/etc/apt/sources.list.d/zcs-ng.sources pin=/etc/apt/preferences.d/zcs-ng
++  case "$PLATFORM" in
++    UBUNTU22_64) repo="jammy" ;;
++    UBUNTU24_64) repo="noble" ;;
++    *) echo "ERROR: zcs-ng installs on Ubuntu 22.04 and 24.04 only, not on $PLATFORM"; return 1 ;;
++  esac
++  ZCSNG_APT=${ZCSNG_APT:-zcs-ng}
++  case "$ZCSNG_APT" in
++    zcs-ng) uri=${ZCSNG_APT_URI:-https://apt.eyona.com}; comp=main; key=zcs-ng-apt.asc ;;
++    miroir-zimbra) uri=${ZCSNG_APT_URI:-https://miroir.eyona.com/apt-zimbra}; comp=zimbra; key=zimbra-apt.asc ;;
++    *) echo "ERROR: ZCSNG_APT is zcs-ng or miroir-zimbra, not '$ZCSNG_APT'"; return 1 ;;
++  esac
++  uri=${uri%/}
++  if ! [[ $uri =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]]; then
++    echo "ERROR: ZCSNG_APT_URI is not an http(s) address: '$uri'"; return 1
++  fi
++  host=${uri#*://}; host=${host%%/*}; host=${host%%:*}
++  if [ ! -s "$MYDIR/util/$key" ]; then
++    echo "ERROR: $MYDIR/util/$key is missing"; return 1
++  fi
++
++  # zcsngPut <file> <mode>: stdin becomes <file>, owned by root, only if it differs.
++  zcsngPut() {
++    local t; t=$(mktemp)
++    cat > "$t"
++    if cmp -s "$t" "$1"; then rm -f "$t"; return 0; fi
++    install -d -m 755 -o root -g root "$(dirname "$1")"
++    install -m "$2" -o root -g root "$t" "$1" && rm -f "$t" || { rm -f "$t"; return 1; }
++    echo "zcs-ng apt: $1 written"
++    changed=1
++  }
++  zcsngPut "$keydir/$key" 644 < "$MYDIR/util/$key" || return 1
++  if [ "$ZCSNG_APT" = "zcs-ng" ]; then
++    zcsngPut "$src" 644 << EOF || return 1
++# Written by the zcs-ng installer (zcsngConfigureApt). Do not edit: rerun it.
+ Types: deb
+-URIs: https://$PACKAGE_SERVER/apt/1010
++URIs: $uri
+ Suites: $repo
+-Components: zimbra
++Components: main
+ Architectures: amd64
+-Signed-By: /etc/apt/trusted.gpg.d/zimbra.gpg
++Signed-By: $keydir/$key
+ EOF
+-
+-  if [ "x$ZMTYPE_INSTALLABLE" = "xNETWORK" ]; then
+-    cat >> /etc/apt/sources.list.d/zimbra.sources << EOF
+-
+-Types: deb
+-URIs: https://$PACKAGE_SERVER/apt/1000-ne
+-Suites: $repo
+-Components: zimbra
+-Architectures: amd64
+-Signed-By: /etc/apt/trusted.gpg.d/zimbra.gpg
+-
+-Types: deb
+-URIs: https://$PACKAGE_SERVER/apt/1010-ne
+-Suites: $repo
+-Components: zimbra
+-Architectures: amd64
+-Signed-By: /etc/apt/trusted.gpg.d/zimbra.gpg
++    zcsngPut "$pin" 644 << EOF || return 1
++Explanation: Written by the zcs-ng installer (zcsngConfigureApt). Do not edit: rerun it.
++Explanation: zcs-ng packages win over Zimbra's and zcsplus's, even at a lower version.
++Package: zimbra-* zcs-ng-*
++Pin: origin $host
++Pin-Priority: 1001
+ EOF
+-
+-    cat > /etc/apt/sources.list.d/zimbra-onlyoffice.sources << EOF
++  else
++    zcsngPut "$src" 644 << EOF || return 1
++# Written by the zcs-ng installer (zcsngConfigureApt). Do not edit: rerun it.
++# Zimbra's FOSS repositories from our mirror, until the zcs-ng repository is online.
+ Types: deb
+-URIs: https://$PACKAGE_SERVER/apt/onlyoffice-1010
++URIs: $uri/87 $uri/1000 $uri/1010
+ Suites: $repo
+ Components: zimbra
+ Architectures: amd64
+-Signed-By: /etc/apt/trusted.gpg.d/zimbra.gpg
+-EOF
+-  fi
+-
+-else
+-  cat > /etc/apt/sources.list.d/zimbra.list << EOF
+-deb     [arch=amd64] https://$PACKAGE_SERVER/apt/87 $repo zimbra
+-deb-src [arch=amd64] https://$PACKAGE_SERVER/apt/87 $repo zimbra
+-deb     [arch=amd64] https://$PACKAGE_SERVER/apt/1000 $repo zimbra
+-deb     [arch=amd64] https://$PACKAGE_SERVER/apt/1010 $repo zimbra
+-EOF
+-
+-  if [ "x$ZMTYPE_INSTALLABLE" = "xNETWORK" ]; then
+-    cat >> /etc/apt/sources.list.d/zimbra.list << EOF
+-deb     [arch=amd64] https://$PACKAGE_SERVER/apt/1000-ne $repo zimbra
+-deb     [arch=amd64] https://$PACKAGE_SERVER/apt/1010-ne $repo zimbra
+-EOF
+-
+-    cat > /etc/apt/sources.list.d/zimbra-onlyoffice.list << EOF
+-deb     [arch=amd64] https://$PACKAGE_SERVER/apt/onlyoffice-1010 $repo zimbra
+-EOF
+-  fi
+-fi
+-      apt-get update >>$LOGFILE 2>&1
+-      if [ $? -ne 0 ]; then
+-        echo "ERROR: Unable to install packages via apt-get"
+-        echo "Please fix system to allow normal package installation before proceeding"
+-        exit 1
+-      fi
+-    else
+-      if [ $PLATFORM = "RHEL6_64" ]; then
+-        repo="rhel6"
+-      elif [ $PLATFORM = "RHEL7_64" ]; then
+-        repo="rhel7"
+-     elif [ $PLATFORM = "RHEL8_64" ]; then
+-        repo="rhel8"
+-     elif [ $PLATFORM = "RHEL9_64" ]; then
+-	repo="rhel9"
+-      else
+-        print "Aborting, unknown platform: $PLATFORM"
+-        exit 1
+-      fi
+-      if [ $PLATFORM = "RHEL9_64" ]; then
+-	      rpm -q gpg-pubkey-7c66bd84-6583eafa > /dev/null
+-      else
+-	      rpm -q gpg-pubkey-0f30c305-5564be70 > /dev/null
+-      fi
+-      if [ $? -ne 0 ]; then
+-        echo "Importing Zimbra GPG key"
+-	if [ $PLATFORM = "RHEL9_64" ]; then
+-		rpm --import https://files.zimbra.com/downloads/security/public-sha-256.key >>$LOGFILE 2>&1
+-	else
+-		rpm --import https://files.zimbra.com/downloads/security/public.key >>$LOGFILE 2>&1
+-	fi
+-        if [ $? -ne 0 ]; then
+-          echo "ERROR: Unable to retrive Zimbra GPG key for package validation"
+-          echo "Please fix system to allow normal package installation before proceeding"
+-          exit 1
+-        fi
+-      fi
+-      echo
+-      echo "Configuring package repository"
+-cat > /etc/yum.repos.d/zimbra.repo <<EOF
+-[zimbra]
+-name=Zimbra RPM Repository
+-baseurl=https://$PACKAGE_SERVER/rpm/87/$repo
+-gpgcheck=1
+-enabled=1
+-[zimbra-1000-oss]
+-name=Zimbra New RPM Repository
+-baseurl=https://$PACKAGE_SERVER/rpm/1000/$repo
+-gpgcheck=1
+-enabled=1
+-[zimbra-1010-oss]
+-name=Zimbra 1010 OSS RPM Repository
+-baseurl=https://$PACKAGE_SERVER/rpm/1010/$repo
+-gpgcheck=1
+-enabled=1
+-EOF
+-      yum --disablerepo=* --enablerepo=zimbra clean metadata >>$LOGFILE 2>&1
+-      yum check-update --disablerepo=* --enablerepo=zimbra --noplugins >>$LOGFILE 2>&1
+-      yum --disablerepo=* --enablerepo=zimbra-1000-oss clean metadata >>$LOGFILE 2>&1
+-      yum check-update --disablerepo=* --enablerepo=zimbra-1000-oss --noplugins >>$LOGFILE 2>&1
+-      yum --disablerepo=* --enablerepo=zimbra-1010-oss clean metadata >>$LOGFILE 2>&1
+-      yum check-update --disablerepo=* --enablerepo=zimbra-1010-oss --noplugins >>$LOGFILE 2>&1
+-if [ x"$ZMTYPE_INSTALLABLE" = "xNETWORK" ]; then
+-cat >> /etc/yum.repos.d/zimbra.repo <<EOF
+-[zimbra-1000-network]
+-name=Zimbra New RPM Repository
+-baseurl=https://$PACKAGE_SERVER/rpm/1000-ne/$repo
+-gpgcheck=1
+-enabled=1
+-EOF
+-cat >> /etc/yum.repos.d/zimbra.repo <<EOF
+-[zimbra-1010-network]
+-name=Zimbra 1010 NW RPM Repository
+-baseurl=https://$PACKAGE_SERVER/rpm/1010-ne/$repo
+-gpgcheck=1
+-enabled=1
+-EOF
+-cat > /etc/yum.repos.d/zimbra-onlyoffice.repo <<EOF
+-[zimbra-onlyoffice]
+-name=Zimbra Onlyoffice RPM Repository
+-baseurl=https://$PACKAGE_SERVER/rpm/onlyoffice-1010/$repo
+-gpgcheck=1
+-enabled=1
++Signed-By: $keydir/$key
+ EOF
+-      yum --disablerepo=* --enablerepo=zimbra-1000-network clean metadata >>$LOGFILE 2>&1
+-      yum check-update --disablerepo=* --enablerepo=zimbra-1000-network --noplugins >>$LOGFILE 2>&1
+-      yum --disablerepo=* --enablerepo=zimbra-1010-network clean metadata >>$LOGFILE 2>&1
+-      yum check-update --disablerepo=* --enablerepo=zimbra-1010-network --noplugins >>$LOGFILE 2>&1
+-      yum --disablerepo=* --enablerepo=zimbra-onlyoffice clean metadata >>$LOGFILE 2>&1
+-      yum check-update --disablerepo=* --enablerepo=zimbra-onlyoffice --noplugins >>$LOGFILE 2>&1
+-
+-fi
+-      if [ $? -ne 0 -a $? -ne 100 ]; then
+-        echo "ERROR: yum check-update failed"
+-        echo "Please validate ability to install packages"
+-        exit 1
+-      fi
+-    fi
++    # The pin is for our repository only: never give Zimbra's packages a priority over ours.
++    if [ -e "$pin" ]; then rm -f "$pin"; echo "zcs-ng apt: $pin removed"; changed=1; fi
+   fi
++  for f in /etc/apt/sources.list.d/zimbra.list /etc/apt/sources.list.d/zimbra.sources \
++           /etc/apt/sources.list.d/zimbra-onlyoffice.list /etc/apt/sources.list.d/zimbra-onlyoffice.sources; do
++    if grep -qs 'zimbra\.com' "$f"; then rm -f "$f"; echo "zcs-ng apt: $f removed"; changed=1; fi
++  done
++  if [ -e /etc/apt/trusted.gpg.d/zimbra.gpg ]; then
++    rm -f /etc/apt/trusted.gpg.d/zimbra.gpg; echo "zcs-ng apt: /etc/apt/trusted.gpg.d/zimbra.gpg removed"; changed=1
++  fi
++
++  # The source is in effect once apt lists it. Not enough after an update: when a signature fails, apt keeps
++  # the previous indexes and only warns, so its messages about our address are read too. No pipeline into
++  # grep -q: under pipefail (zcs-ng-installer), the writer's SIGPIPE would turn a match into a failure.
++  zcsngInUse() { local p; p=$(apt-cache policy 2>/dev/null); [[ $p == *" $1 $repo/$comp "* ]]; }
++  local check=$uri out rc line
++  [ "$ZCSNG_APT" = "miroir-zimbra" ] && check=$uri/1010
++  if [ $changed = 1 ] || ! zcsngInUse "$check"; then
++    out=$(LC_ALL=C apt-get update 2>&1); rc=$?
++    printf '%s\n' "$out" >> $LOGFILE
++    while IFS= read -r line; do
++      case "$line" in
++        W:*"$uri"*|E:*"$uri"*|Err:*"$uri"*) rc=1; echo "zcs-ng apt: $line" ;;
++      esac
++    done <<< "$out"
++    if [ $rc != 0 ] || ! zcsngInUse "$check"; then
++      echo "ERROR: apt does not use $check ($repo/$comp): address, network or signature; see $LOGFILE"
++      return 1
++    fi
++  fi
++  return 0
+ }
+ 
+ 
+diff --git a/rpmconf/Install/Util/zcs-ng-apt.asc b/rpmconf/Install/Util/zcs-ng-apt.asc
+new file mode 100644
+index 000000000..032cf5c28
+--- /dev/null
++++ b/rpmconf/Install/Util/zcs-ng-apt.asc
+@@ -0,0 +1,16 @@
++-----BEGIN PGP PUBLIC KEY BLOCK-----
++
++mDMEau+1lBYJKwYBBAHaRw8BAQdA/Wb77v3JOuDx10tYiM2nly5rBBU1/KYCEPOO
++wZc/G6O0J3pjcy1uZyAoZMOpcMO0dCBhcHQpIDx6Y3MtbmdAZXlvbmEuY29tPoiZ
++BBMWCgBBFiEEMv3qjmk+ClIzlNhgfnhmA/i2ZHMFAmrvtZQCGwEFCQWjmoAFCwkI
++BwICIgIGFQoJCAsCBBYCAwECHgcCF4AACgkQfnhmA/i2ZHM70gD8D9kB5vJCSHHj
++SsNeP27fAjfyy2DjuONUVbDLFKX6UocBAPhO7o+KHkIXtXxYjO/sBywd3pyWzAB4
++bwRsucOdMmEOuDMEau+1lBYJKwYBBAHaRw8BAQdATUrRG3LYTPE9rtYDNPgwLK4K
++biAXBny2idsW+/AXOHWI9QQYFgoAJhYhBDL96o5pPgpSM5TYYH54ZgP4tmRzBQJq
++77WUAhsCBQkDwmcAAIEJEH54ZgP4tmRzdiAEGRYKAB0WIQTbmUvd+5sQ1+heWGQS
++RzW0RqvFLQUCau+1lAAKCRASRzW0RqvFLROpAP9aQzf/+OE66fsA64/dsriQaiVy
++iyrpPHmfc0wh3Qb4EgEArJMCsAmXKN9Sltubb1et0N2ZQMrZXgkfoFoyoDKVpw/D
++vgD+K2JwQK3ybvQv0N2rfih8lk6QzPZqzbaJd92ZXaq6duQBAO5YBUjx74WawqNd
++0NWwYGXAr0ZrdlI2BYacfsMDgHQN
++=8Cys
++-----END PGP PUBLIC KEY BLOCK-----
+diff --git a/rpmconf/Install/Util/zimbra-apt.asc b/rpmconf/Install/Util/zimbra-apt.asc
+new file mode 100644
+index 000000000..84347b3b7
+--- /dev/null
++++ b/rpmconf/Install/Util/zimbra-apt.asc
+@@ -0,0 +1,122 @@
++-----BEGIN PGP PUBLIC KEY BLOCK-----
++Comment: Hostname: 
++Version: Hockeypuck 2.2
++
++xsFNBFULI+4BEADUcyHiRb0EFOzyRizPTkM5Z2qZ7YKFJyrbvABxX59rWqpNo2Qa
++WD+o/phOn1jGtzt1oehDpYfh5Tf79hDtQ+DEM2xZrx3KBoXWQCIvUhEnBcEc7SIA
++mdRjQOo1G3CfwBZUsLfKI+q2NTNslSUIqFs14y6xppDCtH9e90n3HbtPMqngutLM
++21dG812dUEIxZCJQK/FiJOe0tSPIuU1fSas64ZCyIaaD8n2waqaHH82f723kuQ4A
++/M7blRW9ZO1FAOADMMSR3oTdTm4d5Y9s8zIy+NRyaVgA+clClvWxVwgDv7ndF+Qw
++lUrhxQfrbrwYqD1g+MbBRNrFZkn3S7vjxgzhLcEJY4Fv/QzmNRAN/x1g5t8GyTbE
++yca/wZkyrZ3UJsVCQYKCb2ANTTxct1tCqZSYzvZwTx0q7Ha0guXuHK+8iU/4RV6i
++koTcgu7/TDxR4Hvcyb+inm1ZcW0iiftd79QvohXfihrBUWFzue4oMVA3TyXMNCEA
++Dli+CvwaAdG77e+BZ59ZEbWIx+mPfHTVXl97xrDVBjoEcepn14aguUa1Ec1dngqf
++j2EfDD8oXWExA4v/BgymulzdOgU4sreL8LzcoeuWx1hAGOkJoU8nTGrQx4AfKUMG
++qZOPKQNMHIGKDfyyGrA0eCS1SIQiArTRtf9medJ7sejEzCgFC4Ot25kFIwARAQAB
++zTZaaW1icmEgUGFja2FnaW5nIFNlcnZpY2VzIDxwYWNrYWdpbmctZGV2ZWxAemlt
++YnJhLmNvbT7CwXgEEwECACIFAlULI+4CGwMGCwkIBwMCBhUIAgkKCwQWAgMBAh4B
++AheAAAoJENXO+L+b5u15D1kP/3T/9E/4FLdTf4OAeVjAtE1Qz6X2fcdZhoG7oJLI
++W3rQLysZwDQBkuogkw/xUAWmH2ygtS0ox3Jw2SmZy1Tlku1MAfUFCCQiZ8Gu3+ry
++2velNJG82i8deViDoG43VEGeCzBd7NQkPqYGEAajt01Ip+KzmerLTXag99wx5HwA
++xvXcobdZz9K9mi1jam8Khqyvov+9v9swFzjVl0NOIOwrzu0XeIafJdfP/hGuvVgw
++BErZN9+5uQAoyGdbtm9xoySXgy4+IX3YXQBnid4B9EOspOoGYy1Tbv3Fg5Gld5kE
++KtHW1GLBMsYRjeLl+aaide2/4hdyTODV2S6wOpm/9f/h/Cwo4USkOEhOqboz3ieN
++hkdsCTrinoZWkb/9q2nqFpP0Yn6NbnD4agChwB8lhdAWMHk/3YVhQnFmECej/1O9
++FKDPQTYkh8R8n/hhoUXPnf6M+B1sE8sAXQ2ymaeMz3lct7YTuiEQeIijAPKRhev8
++YQ9jO1+J5Gn8hDYgWNZj2excu1ASq8feJ0AHTQiNpD6To/58MiPyI7YvtAFmfSVd
++DK1Xv9wtzuwyIG6r2xAi9h7Yiyeu+WkBoK9VZkEpL7hMVtdaslurBAPiw9J6Cx8H
++iilsZ/Bvwxamc+B7h4GSZVqONBPA5kGVC69mpSQ+y/bGgXRDeOROZLJHjb/1xkfD
++J+F4wsGXBBABCABBFiEEgwEcUV2RTfgIIYaBo2XGWErdxWEFAmgY9gcFgwWk7AAD
++BQF4GYY8W14+XStbQC5demltYnJhXC5jb20+JAAACgkQo2XGWErdxWEKdBAAsDRB
++YugLfMeeKtQa41uNNiVUEj2GTasrZJJdOsYEuJVQM3EVhylrTHSYgcrntnjI7yRR
++YUZsiRgae2E5DAbzb7uPAfE1B7rd3/m8ub+SLJ/DzbvaESd9ZbwqUq19IBtdw1RR
++CKO5kYUjIet0iMQ2P6HDXFyFFIDMYJJ0u8Bzyf2bkhZjWfQg2qhzGLZKeuGOPb7V
++PFMebcqSynZ+w+GR98Bt9XqK9EiRawOJ8m9dBh5XUJd2FQkt3f30T6kufNznkf6B
++yPnQWE2mNqFis1dKDyU3INfDIK+gcDydNUYaTMDMrkE/pixKmkysoxUG34DfyVOd
++F6XrK0cPwrWRzMNMF0Nzq5cldT2etPV7WAwIG+j11XA88gzcfHn6FaE1r5Zuh5MI
++bruyIh8Dkvpnqxcxpnxq1b2otLLvK/mfBefhsqlc10iPspo+UotuSDLbkDi5BwUI
++WaWqhKNtEWzrz8Hl0KyKyOUy7fr+SG+qamtX+I+fisW7oA09d38iW5evvrjq84wB
++KcuyVr59FpJsS6iPqxnSwTjkHk/zMQCVonjm9D+2oxGSI/yLBNwFWfP+sP7JbLKa
++RIewC5rfixhBORBvKinjM5OkQxDMSDuJLHUnp0KURst5NbEZajq0fxHTCLpHgVJa
++gph4KmUIVcr5rhStOwD4ECQCH3EX2OM0LToVckbOwU0EVQsj7gEQANo8zmfQT6e8
++SCkYTs25SzUdTsZNf9XNNfEG5rnblKAuWVewJPuDs6ij5+h/IvgcaecNRGOkIzng
++DKV4p8aXBxcifNTyHXqImCdKA975alapjpWRQzZvujQ0TaCU+HWlQUBRiKlIG3xw
++OP+4+iimDj8dVhSoWuetqQ77aTDANKolUdVFgwtJIgyHttH3B/MZRIhMkyxqrPQz
++7XHHbsT0YfhL/T/638bXH+Ftv+G7DMiUwXBMr6gC8LvZxjDbtwdb/dRrONj/xbnv
++xzPgCyQ3QqWWeKQOAhuvL3WGtHUAyLybM9CqPCrKw5EJ3Cl7OYnU/tcrIZv/TXBe
++yqSQSFYDiAmudsKK/feFxE8F3OojQFzzAIYR206NutvVP+qK/daRmff3O0dDY1CO
++1CcpMs2DKw3REpp+HaFRVD1mwfOhXZAet0K02SckyxCYXeuroD2P6kec8MGTDN9p
++dEkLYLi9QbhsDIIphovcSbFBcwC9Qv0gjpl3Ue8y5TOhdcOx60wSn3EMAHxeoMR+
++SO9//Q9jdCnAc89HLRC4zuPS/7fHpnP2+uNL1469etpUP7L2PopcBK/3IeAvNLYX
++kaiw7+PJysJt6Zdjq63LEVaCl5EJU4v3ClwUAVx6FwtJukyQxKJWjDNzQc50ghOD
++tch5uj6cNaKQ9sE7pCCzS6sEd10NA2w/ABEBAAHCwV8EGAECAAkFAlULI+4CGwwA
++CgkQ1c74v5vm7XlsyxAAty4IkKonlOdh/vEso1khCR88ExJjJBt0wHLUDnYaJDb/
++rjMZEpxFJkLSjCend0ZOOccP3Co5qqrBOEJyZ3FB5u1+bzRmBdsDj4xrkkt3bpnv
++jgMIIEq2j6p7lib1YJ8Ud5JPlJwZwVR+vqtvGrHl7CMGiI58Yh3N/334rehfL+Xv
++D8d8zfnuDaNOEiiytc3GXrv9w30mPLxenMVm1hVDbFl/KJtsmrQfxFPSyrtY+FyD
++6pnD7cEaADYAcvtmVi8PmYmUhTxbHv0GdvNfjEjuLuc2x00isobqF9XOqhmkoDZk
++H4kNQC6lvNPwWpZjKRpltnInw6w2ZZ1Z5m2R/e12wzwsh11WeDXFu8NZyj+rt/Vs
++K8iSKPs81CzKmI7TOxoJROR8v/qW7mZKXlCQ+gnFSHpg2pZLiOw9fQJXnHX3HVQK
++Yz7uYBawvW7C8zifG/kcvz1eiq0pUj4bHunAtBWCyS3nN3prDDlp/MISnFNbAn11
++ZNZUtnyoKuha46w0n831CKtDTD0RODKtWfy7Q5pbc5WaAH1t9ev3c2iH3gZFShAh
++PbQ/a6Df4p2/zMipd61tCnK/aXEw3i+knBAhUecpMkFiUreEPX+9ZGbPsHV5s9KX
+++MUDFiZ2LomBpInHjZu8dUc04sgjT7DpfMoNAytdyIZlMUOcH0jF7ZaEl4gQAX7O
++wU0EVQslEAEQALXvKhJreGXsDKoZwiQPkkcGXfUkBfywz6BlR3E5u17n3veAplRa
++YlBEmQhhF+3u/sOzQ18DcTRuHnPxWaZXtabjhE7xeLs901YbGodE/j+qahfw+Vh+
++gGZqnaniAkS2K43yIFwjaSUvjgr6O/Tv941ZHiSfc5xDr/3Tl4Rw/X26dF4q4AsK
++7k1HE70S+m+pF5bd444Nx5IvPCkuVxD8c4YKYWLWqrjpsDC0wO5KxhYoUuNzhFWm
++aLLyObuq/scfMA0ILVgRFKlx2QxL2edzLt5bV3Esz2VNUTEU9JVGJuotaB2La0vW
++QtUbVV8YZsyRwPYNhWvxwj1K4g2mgic60hGaCvmV5oxjMonLXVHBKsY0ItueDp/0
++lgcfaQ/rQbHzyzdauytQIWK1/zygzHzqeDxX9EJ5gV6smgN6XbP4EySA3vsq4EHu
++GkF5DM/GOhjp/x/2RTQz2lMtYwydbItxJEssnUkB7wnI2yExewE/oAU6yhJszf65
++shUI9C0HZ9maHQSf6h1kWKAKVwJjLN56CGtp1wvkFBBa08ODIxWt+ETZ4KKseJc7
++uWCUb1M0z9e4LD+R8IA15H9RJOLqAF0H9MDSIGLLmQwT+rtVrH0vuhx1eqZwLxdQ
++19ske0Dk3nETeEhZasn9GYnV5YzbAX7lPXYr4XboVtVQmn/Z7phBh3/bABEBAAHC
++w5UEGAEKACACGwIWIQQlT5FwuWbRk9a60wDVzvi/m+bteQUCZ9ejJwIpwV0gBBkB
++AgAGBQJVCyUQAAoJEFI00rc7aZbHlksP/1p7YEOR/R8z2LFdbc8wiMdawZTwF1CX
++eyhstu9trCiGVjGxxNd/60m6YXqeE3QnRgLKyA+5dKDycjlENfJ+iNoyv5T40swK
++n8M51PWLPaVYS8sUE+HfsYgBXEWmjZcGLSWfCS/PUC7WqEFQo8gYQRxaXmmDW9jy
++IKw+n3aanhB31MntY5d/nvOGOxdvrF6tYObG8jIjYK59VvvDrJGWuqBFLeCTgMzr
++j4eBE00XhIbrSlnqtENDyYbkf6e4jsoU1kIXOZdnMzuJbJolAABANM9Sb6GNVT7z
++MdFIMHs4y8RH3x6kwBzFFcmCaBPnuc+q/koQIXMfH2CAsvSuPjnxTeq/o+n3ti+v
++8LzPsCXzSBa3Nq+30A+5k2z3Jp59mpdVl6kyqdivMSjFUnhdAZpYB0hpawnWcSB3
++pdv8bs5yq6P2Slgg/LxR73Nz0QEUUyZjuiIomyj03Wmbr823Yng1+Qywa6NwAcAi
++2jjjeqGRlh0ibEBsWYPih1TmD3p1UK2zV59iwe245lRnmDXKqmQzPYaGhqbmn0X4
++59vBtqL1u1w66BRMwqcWHfAHlUGfNK24RdzmkT4j52EQqSDM0BqrX5S8sskxKXNN
+++nl0lo+Ak0pCatj24Ce7v6LZpxvEYgIvZE+3r4RmgLFNmv3tYUYy6MNRcIzR3gU+
++i2U01WClJjWQCRDVzvi/m+btecS8D/4lQZJF+4JvNLjW27C55kVX1uUPv2y7A97n
++Y6CjCPAkEh59Q+/kYP7z9gklELz6uydHLTaWjV8VuZHc4nC1lZ5nwTPRFKUbEynZ
++Q3fIZoOauQGyAmtrQym9CJNbaSj7el6BNjDh1Ku3wkYCU28KUK7lXMrLj6CnyNi8
++2HkcZiCryrEGbUutOzDhSZY69nKzl82r+DUeo1132BWEuiJgoXozjC4f1gGgCp/E
++JCh2xnl85uOcWJDrSckhdBYHKsDMaVXUWWgVh8k9IkSmyZrm+cMuQapHSAWJwzC8
++V8K+yXApRc2vcxbtNA/pm69eNGcPAyqN98UlJ1b/wrbA6eeDvs69GfS+IiC6JUD0
++NChruJiZtxhcw1FL6gRUxLyUXq+P2erpIpPjRIkUvjQVX3zxm6CHmk3aepMSdmhi
++/69xQG3Tyez10GYlL1jR1sOnflfnQKG4zg5C442EFLE2mX7SI4cXnoQUf5kwlIRK
++g6ZRiYfJ0uQkOZRWhxWxRmwGEHchK8xlDr0olOnNSap3DWSMBitzXRdxwnVgwgEq
++rURDSTssvK46nCPebEd3V7t2rqsPtXEW9uSz7pokM8t1zG1WNDsj+J/dPM3L+GRS
++XRbeECTu6fRfrgvfMkW8ihTnQyXhGfNniV+aqfcebJXj9XnYGmvQadLolddnlYEv
++L5Z3QAuCTsLDhAQYAQIADwUCVQslEAIbAgUJEswDAAIpCRDVzvi/m+btecFdIAQZ
++AQIABgUCVQslEAAKCRBSNNK3O2mWx5ZLD/9ae2BDkf0fM9ixXW3PMIjHWsGU8BdQ
++l3sobLbvbawohlYxscTXf+tJumF6nhN0J0YCysgPuXSg8nI5RDXyfojaMr+U+NLM
++Cp/DOdT1iz2lWEvLFBPh37GIAVxFpo2XBi0lnwkvz1Au1qhBUKPIGEEcWl5pg1vY
++8iCsPp92mp4Qd9TJ7WOXf57zhjsXb6xerWDmxvIyI2CufVb7w6yRlrqgRS3gk4DM
++64+HgRNNF4SG60pZ6rRDQ8mG5H+nuI7KFNZCFzmXZzM7iWyaJQAAQDTPUm+hjVU+
++8zHRSDB7OMvER98epMAcxRXJgmgT57nPqv5KECFzHx9ggLL0rj458U3qv6Pp97Yv
++r/C8z7Al80gWtzavt9APuZNs9yaefZqXVZepMqnYrzEoxVJ4XQGaWAdIaWsJ1nEg
++d6Xb/G7Ocquj9kpYIPy8Ue9zc9EBFFMmY7oiKJso9N1pm6/Nt2J4NfkMsGujcAHA
++Ito443qhkZYdImxAbFmD4odU5g96dVCts1efYsHtuOZUZ5g1yqpkMz2Ghoam5p9F
+++Ofbwbai9btcOugUTMKnFh3wB5VBnzStuEXc5pE+I+dhEKkgzNAaq1+UvLLJMSlz
++Tfp5dJaPgJNKQmrY9uAnu7+i2acbxGICL2RPt6+EZoCxTZr97WFGMujDUXCM0d4F
++PotlNNVgpSY1kOGRD/92iS0QITufLKYMJIyQQwLwJZ6vCVoqy+byybQklCTuUl8C
++QV2vpTh28kiQGOurkGOKzaEbj7eYl9PveJAfAXXhC3Gbo2IqcRICgEP3AfBk8SGN
++QBExhI6tURfuIXZ4MSImX3/T177JDvT3eZrHzav9OqmlHGUcqTYVdQKMq5+LmCwc
++iKrPy2Q3TR1+l+ntqtRxvl2A/A3Pi5senycAdLA6I9qSMwDnjh8KfdUygb3/iihU
++1jjVj2L7071l2LK3SBea+N0WxMoz8wTjfwdnHfwMW1l4wJTixywE3QPJEp13CRf3
++pf8Vu4XO/MOIQfiVShNvNTdlXfdpWJB6lqy2MLMEpJ9Hc6Nm9h4g+EvdqA3OIf9V
++LB7m5EBNTz3Xz/Ba7i9uyXt7DhDor29k3FhodJZm5eLXiEgXt84p4P+Tq8KzDR6J
++xPm2pgkZIboTJ4PLpkKxe96LbDuEggKUr0oNVnhxoMAInnGCo4KTfybk0nf0od51
++5o2pc5BxcNAbzuIfDFKOBdVaYUkCxPqHEaaqcmyp47vA/3oAqqm2CbzVuX4770N0
++zMCCKD4VUt2Fe4nAheSTCjC3cJKhddQoci55MCnK9c25CTYUmKkaIIKsi7WGq1P+
++ynQQ9Ei3dnDk2v3oqeEmgWMyz9wRdJ+BQ5sEcN7O8jA5enHSzuCLsJ0hmUmoaw==
++=Rpk6
++-----END PGP PUBLIC KEY BLOCK-----
+-- 
+2.54.0 (Apple Git-157)
+

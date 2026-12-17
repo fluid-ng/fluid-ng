@@ -1,0 +1,16 @@
+Package: zimbra-onlyoffice
+Version: {version}
+Architecture: amd64
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Pre-Depends: fluid-ng-migrer
+Depends: jq, openssl, zimbra-nginx, libstdc++6 (>= 10)
+Section: mail
+Priority: optional
+Homepage: https://github.com/ONLYOFFICE/DocumentServer
+Description: ONLYOFFICE Document Server pour Zimbra (fluid-ng)
+ Binaires officiels d'ONLYOFFICE Document Server {version_amont}, repris sans
+ modification (onlyoffice-documentserver, SHA-256 {sha256_amont}) et
+ installés sous /opt/zimbra/onlyoffice comme le paquet zcsplus. Le service
+ docservice écoute en HTTP sur 127.0.0.1:8000 ; un relais TLS (nginx de
+ Zimbra) reprend le port 7084 attendu par le proxy et le mailbox.

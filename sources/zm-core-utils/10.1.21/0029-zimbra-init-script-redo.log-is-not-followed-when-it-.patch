@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 21:39:13 +0100
+Subject: [PATCH 29/30] zimbra init script: redo.log is not followed when it is
+ a link (CVE-2026-137850)
+
+The init script runs as root and gives redo.log to zimbra before
+zmcontrol starts. It now skips a symbolic link and changes the owner
+of the path itself (chown -h), never of what a link points to.
+---
+ src/libexec/zimbra | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/libexec/zimbra b/src/libexec/zimbra
+index 91892ad1..c6454764 100755
+--- a/src/libexec/zimbra
++++ b/src/libexec/zimbra
+@@ -40,8 +40,8 @@ is_zimbra_license_daemon_installed() {
+ }
+ 
+ command() {
+-    if [ -f /opt/zimbra/redolog/redo.log ]; then
+-        chown -f zimbra:zimbra /opt/zimbra/redolog/redo.log
++    if [ -f /opt/zimbra/redolog/redo.log ] && [ ! -L /opt/zimbra/redolog/redo.log ]; then
++        chown -h -f zimbra:zimbra /opt/zimbra/redolog/redo.log
+     fi
+ 
+     runuser -l zimbra -c "zmcontrol $1 </dev/null"

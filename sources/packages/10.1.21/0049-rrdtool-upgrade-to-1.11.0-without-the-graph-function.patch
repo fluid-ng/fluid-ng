@@ -1,0 +1,132 @@
+From d1aa4e6d159e1ec5f2d0027a20cb0924233e840c Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 23:00:00 +0100
+Subject: [PATCH] rrdtool: upgrade to 1.11.0, without the graph functions
+
+Zimbra calls create, update, info and fetch (zmlogger, zmrrdfetch),
+never graph. rrdtool 1.11.0 is built without its graph functions
+(rrdcgi and xport go with them), without the XML restore, rrdcached,
+documents, examples, and bindings other than Perl. librrd then needs
+glib only, Ubuntu's: zimbra-libart, zimbra-libpng and zimbra-freetype
+are no longer build dependencies, and leave build-order, since no
+other recipe asks for them.
+
+- RRDTOOL_VERSION 1.11.0, from the GitHub release, the only place it
+  is published;
+- the soname becomes librrd.so.8, and librrd_th goes: the shlibs
+  says librrd 8;
+- RRDs.so is linked to librrd by its own Makefile.PL: the LIBS list
+  of --with-perl-options goes.
+
+The RRD files zmlogger writes are of format 0003 with both versions,
+and 1.11.0 reads the older files as they are. The rpm side is left as
+it was.
+---
+ build-order                                            |  3 ---
+ thirdparty/rrdtool/Makefile                            |  7 ++++---
+ thirdparty/rrdtool/zimbra-rrdtool/debian/control       |  3 +--
+ thirdparty/rrdtool/zimbra-rrdtool/debian/rules         | 10 +++++++---
+ .../zimbra-rrdtool/debian/zimbra-rrdtool-lib.shlibs    |  3 +--
+ versions.def                                           |  2 +-
+ 6 files changed, 14 insertions(+), 14 deletions(-)
+
+diff --git a/build-order b/build-order
+index 0704d69..72459c9 100644
+--- a/build-order
++++ b/build-order
+@@ -18,9 +18,6 @@ thirdparty/libltdl
+ thirdparty/libbsd
+ thirdparty/libevent
+ thirdparty/libsodium
+-thirdparty/libart
+-thirdparty/libpng
+-thirdparty/freetype
+ thirdparty/libmilter
+ thirdparty/tcmalloc
+ thirdparty/rsync
+diff --git a/thirdparty/rrdtool/Makefile b/thirdparty/rrdtool/Makefile
+index 10fbc30..5fe259f 100644
+--- a/thirdparty/rrdtool/Makefile
++++ b/thirdparty/rrdtool/Makefile
+@@ -6,7 +6,8 @@ pvers := $(RRDTOOL_VERSION)
+ pname := rrdtool
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://oss.oetiker.ch/rrdtool/pub/archive/$(pfile)
++# Published as a file attached to the GitHub release only, unsigned: pinned in outils/miroir/fichiers.json of zcs-ng.
++purl := https://github.com/oetiker/rrdtool-1.x/releases/download/v$(pvers)/$(pfile)
+ zname := zimbra-$(pname)
+ zspec := $(pname).spec
+ 
+@@ -25,9 +26,9 @@ pkgadd_rpm:
+ 	$(PKG_EXTRACT) zimbra-base zimbra-libart-$(PKG_DEV) zimbra-libpng-$(PKG_DEV) \
+ 	zimbra-freetype-$(PKG_DEV) bzip2-devel zlib-devel pkgconfig perl-devel
+ 
++# Without the graph functions, librrd needs glib only, Ubuntu's (Build-Depends): no zimbra-libart, -libpng, -freetype.
+ pkgadd_deb:
+-	$(PKG_EXTRACT) zimbra-base zimbra-libart-$(PKG_DEV) zimbra-libpng-$(PKG_DEV) \
+-	zimbra-freetype-$(PKG_DEV)
++	$(PKG_EXTRACT) zimbra-base
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+diff --git a/thirdparty/rrdtool/zimbra-rrdtool/debian/control b/thirdparty/rrdtool/zimbra-rrdtool/debian/control
+index 05746f3..0a71aa0 100644
+--- a/thirdparty/rrdtool/zimbra-rrdtool/debian/control
++++ b/thirdparty/rrdtool/zimbra-rrdtool/debian/control
+@@ -1,7 +1,6 @@
+ Source: zimbra-rrdtool
+ Build-Depends: debhelper (>= 9), m4, dpkg-dev (>= 1.15.7), libz-dev, libbz2-dev,
+- zimbra-libpng-dev, zimbra-libart-dev,
+- zimbra-freetype-dev, pkg-config
++ libglib2.0-dev, pkg-config
+ Section: utils
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+diff --git a/thirdparty/rrdtool/zimbra-rrdtool/debian/rules b/thirdparty/rrdtool/zimbra-rrdtool/debian/rules
+index df95948..209d214 100755
+--- a/thirdparty/rrdtool/zimbra-rrdtool/debian/rules
++++ b/thirdparty/rrdtool/zimbra-rrdtool/debian/rules
+@@ -9,11 +9,15 @@ export DEB_CFLAGS_MAINT_APPEND=-fPIC
+ %:
+ 	dh $@ --without autoreconf
+ 
++# Zimbra calls create, update, info and fetch (zmlogger, zmrrdfetch), never graph: no graph functions (rrdcgi and
++# xport go with them), no XML restore, no rrdcached, and Perl as the only binding. librrd then needs glib only.
+ override_dh_auto_configure:
+ 	./configure --prefix=OZC \
+-	--disable-tcl --disable-ruby --disable-python \
+-	--with-perl-options="INSTALL_BASE=OZC LIB=OZCL/perl5 \
+-	LIBS='-LOZCL -lm -lpng -lz -lfreetype' INSTALLSITEMAN3DIR='OZCS/man/man3'"
++	--disable-rrd_graph --disable-rrdcgi --disable-rrd_restore --disable-rrdcached \
++	--disable-docs --disable-examples \
++	--disable-tcl --disable-ruby --disable-python --disable-lua \
++	--disable-libdbi --disable-librados --disable-libwrap \
++	--with-perl-options="INSTALL_BASE=OZC LIB=OZCL/perl5 INSTALLSITEMAN3DIR='OZCS/man/man3'"
+ 
+ override_dh_strip:
+ 	dh_strip -pzimbra-rrdtool-lib --dbg-package=zimbra-rrdtool-lib-dbg
+diff --git a/thirdparty/rrdtool/zimbra-rrdtool/debian/zimbra-rrdtool-lib.shlibs b/thirdparty/rrdtool/zimbra-rrdtool/debian/zimbra-rrdtool-lib.shlibs
+index c6f39e8..52b65d0 100644
+--- a/thirdparty/rrdtool/zimbra-rrdtool/debian/zimbra-rrdtool-lib.shlibs
++++ b/thirdparty/rrdtool/zimbra-rrdtool/debian/zimbra-rrdtool-lib.shlibs
+@@ -1,2 +1 @@
+-librrd 2 zimbra-rrdtool-lib (>= VERSION-ITERATION)
+-librrd_th 2 zimbra-rrdtool-lib (>= VERSION-ITERATION)
++librrd 8 zimbra-rrdtool-lib (>= VERSION-ITERATION)
+diff --git a/versions.def b/versions.def
+index 1f69c20..897bb7a 100644
+--- a/versions.def
++++ b/versions.def
+@@ -152,7 +152,7 @@ RABBITMQ_VERSION        := 3.10.7
+ 
+ ERLANG_VERSION          := 25.0.3
+ 
+-RRDTOOL_VERSION		:= 1.2.30
++RRDTOOL_VERSION		:= 1.11.0
+ 
+ RSYNC_VERSION		:= 3.4.1
+ 
+-- 
+2.54.0 (Apple Git-157)
+

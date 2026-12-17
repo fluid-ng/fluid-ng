@@ -1,0 +1,38 @@
+name: Bug report
+description: Something does not work as documented.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. **For a security flaw, do not use this form**: see [SECURITY.md](https://github.com/fluid-ng/fluid-ng/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Fluid-NG version
+      description: The release (GA number or version) and the package or module involved, for example "GA 150, fluid-ng-front 0.9".
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Distribution and release, for example "Ubuntu 22.04".
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected, what you got. Add the exact text of any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines only. Remove passwords, tokens, addresses and names you do not want to publish.
+      render: text
+    validations:
+      required: false

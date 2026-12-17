@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 07:07:59 +0100
+Subject: [PATCH 39/39] install: the answers file is read as text, and must be
+ root's
+
+install.sh reads the answers file as zmsetup.pl -c does: each key is
+the text after its first "=", without double quotes. It takes only the
+keys of its own configuration (those saveConfig lists, and
+VERIFYMSGDB); nothing in the file is run. The file, and every directory
+on its path, must be root's and not writable by group or others (a
+directory with the sticky bit excepted).
+
+checkRequired compares the host name with the names of /etc/hosts as
+text. Hardening.
+---
+ rpmconf/Install/Util/utilfunc.sh | 35 ++++++++++++++++++++++++++++++--
+ rpmconf/Install/install.sh       |  3 ++-
+ 2 files changed, 35 insertions(+), 3 deletions(-)
+
+diff --git a/rpmconf/Install/Util/utilfunc.sh b/rpmconf/Install/Util/utilfunc.sh
+index ad8c3a96f..fc36428c2 100755
+--- a/rpmconf/Install/Util/utilfunc.sh
++++ b/rpmconf/Install/Util/utilfunc.sh
+@@ -128,10 +128,41 @@ loadConfig() {
+   perl -pi -e 's/\r//' "$FILE"
+   echo ""
+   echo -n "Loading configuration data from $FILE..."
+-  source "$FILE"
++  # Read as text, as zmsetup.pl -c reads it: each key is the text after its first "=", without double quotes. Only
++  # the keys of the installer's own configuration are taken (saveConfig above, and VERIFYMSGDB); zmsetup.pl reads
++  # the others itself. Nothing in the file is run.
++  local k v
++  for k in REMOVE UPGRADE HOSTNAME SERVICEIP LDAPHOST LDAPPORT SMTPHOST SNMPTRAPHOST SMTPSOURCE SMTPDEST SNMPNOTIFY \
++           SMTPNOTIFY STARTSERVERS LDAPROOTPW LDAPZIMBRAPW LDAPPOSTPW LDAPREPPW LDAPAMAVISPW LDAPNGINXPW CREATEDOMAIN \
++           CREATEADMIN CREATEADMINPASS MODE ALLOWSELFSIGNED RUNAV RUNSA AVUSER AVDOMAIN INSTALL_PACKAGES INSTALL_WEBAPPS \
++           USE_ZIMBRA_PACKAGE_SERVER PACKAGE_SERVER ZCSNG_APT ZCSNG_APT_URI VERIFYMSGDB; do
++    if v=$(awk -v k="$k" 'index($0, k "=") == 1 { v = substr($0, length(k) + 2); gsub(/"/, "", v); f = 1 }
++                          END { if (!f) exit 1; print v }' "$FILE"); then
++      printf -v "$k" '%s' "$v"
++    fi
++  done
+   echo "done"
+ }
+ 
++# The answers file is read by root, here and by zmsetup.pl -c: it must be root's, and so must every directory on its
++# path, none of them writable by group or others (but for a directory with the sticky bit). Prints the canonical path
++# of the file.
++checkConfigFile() {
++  local f d o m
++  f=$(readlink -f -- "$1") && [ -f "$f" ] || { echo "ERROR: cannot read the configuration file $1" >&2; return 1; }
++  d=$f
++  while :; do
++    read -r o m <<< "$(stat -c '%u %a' -- "$d")"
++    if [ "$o" != 0 ] || { (( 8#$m & 8#022 )) && { [ "$d" = "$f" ] || ! (( 8#$m & 8#1000 )); }; }; then
++      echo "ERROR: $d is not root's alone: the configuration file $f is not read" >&2
++      return 1
++    fi
++    [ "$d" = / ] && break
++    d=$(dirname -- "$d")
++  done
++  echo "$f"
++}
++
+ # All ask functions take 2 args:
+ #  Prompt
+ #  Default (optional)
+@@ -476,7 +507,7 @@ EOF
+       exit 1
+     fi
+ 
+-    H_LINE=`sed -e 's/#.*//' /etc/hosts | awk '{ for (i = 2; i <=NF; i++) { if ($i ~ /^'$HOSTNAME'$/) { print $0; } } }'`
++    H_LINE=`sed -e 's/#.*//' /etc/hosts | awk -v h="$HOSTNAME" '{ for (i = 2; i <= NF; i++) { if ($i == h) { print $0; } } }'`
+     IP=`echo ${H_LINE} | awk '{ print $1 }'`
+     INVALID_IP=0
+ 
+diff --git a/rpmconf/Install/install.sh b/rpmconf/Install/install.sh
+index 590edb50b..770e38c10 100755
+--- a/rpmconf/Install/install.sh
++++ b/rpmconf/Install/install.sh
+@@ -203,7 +203,8 @@ displayLicense
+ checkUser root
+ 
+ if [ $AUTOINSTALL = "yes" ]; then
+-	loadConfig $DEFAULTFILE
++	DEFAULTFILE=$(checkConfigFile "$DEFAULTFILE") || exit 1
++	loadConfig "$DEFAULTFILE"
+ fi
+ 
+ checkRequired
+-- 
+2.54.0 (Apple Git-157)
+

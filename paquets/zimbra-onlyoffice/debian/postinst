@@ -1,0 +1,71 @@
+#!/bin/sh
+# zcs-ng — zimbra-onlyoffice : postinstallation.
+set -e
+
+case "$1" in
+  configure)
+    # Propriété (ZS-176, comme zm-onlyoffice cd06c5875d) : l'arbre reste à root, car root en exécute
+    # les scripts (zmonlyofficeconfig, polices, flush-cache) et les binaires ; s'il appartenait à
+    # zimbra, l'utilisateur zimbra deviendrait root. En marche, zimbra n'écrit qu'à deux endroits
+    # (relevé sur un hôte en service) : bin/process_id.json (zmonlyofficectl) et App_Data/cache
+    # (docservice). preinst a vidé l'arbre ; ce qui reste d'une installation antérieure (polices,
+    # api.js, local.json) est remis à root, sans suivre de lien symbolique (chown -h).
+    OO=/opt/zimbra/onlyoffice
+    APPDATA=$OO/documentserver/App_Data
+    find "$OO" \( -path "$APPDATA/cache" -o -path "$OO/bin/process_id.json" \) -prune \
+      -o \( ! -user root -o ! -group root \) -exec chown -h root:root {} +
+    find "$OO" -perm -0002 ! -type l -exec chmod o-w {} +
+    # Ce que l'amont ne rend pas lisible par tous (sa configuration est en 0640 : default.json,
+    # production-linux.json… ; onlyofficeconfig.json aussi) reste lisible par docservice et converter,
+    # qui tournent en zimbra : groupe zimbra, sans droit d'écriture pour le groupe. Sans cela,
+    # docservice s'arrête au démarrage (« default.json cannot be read … EACCES », zcsng2).
+    find "$OO" \( -path "$APPDATA/cache" -o -path "$OO/bin/process_id.json" \) -prune \
+      -o \( -type f ! -perm -0004 -o -type d ! -perm -0005 \) -exec chmod g-w {} + -exec chgrp -h zimbra {} +
+    find "$OO" \( -path "$APPDATA/cache" -o -path "$OO/bin/process_id.json" \) -prune \
+      -o -type d -group zimbra -exec chmod g+rx {} +
+    # local.json (secret JWT, mot de passe de la base) : lu par docservice, écrit par root seul
+    LOCAL_JSON=$OO/documentserver/server/Common/config/local.json
+    if [ -f "$LOCAL_JSON" ] && [ ! -L "$LOCAL_JSON" ]; then
+      chown root:zimbra "$LOCAL_JSON"
+      chmod 0640 "$LOCAL_JSON"
+    fi
+    # App_Data : traversable par zimbra, pas modifiable ; le cache, à zimbra
+    if [ -L "$APPDATA" ]; then rm -f "$APPDATA"; fi
+    install -d -o root -g zimbra -m 0750 "$APPDATA"
+    if [ -L "$APPDATA/cache" ]; then rm -f "$APPDATA/cache"; fi
+    install -d -o zimbra -g zimbra -m 0750 "$APPDATA/cache"
+    chown -hR zimbra:zimbra "$APPDATA/cache"
+    if [ -f "$OO/bin/process_id.json" ] && [ ! -L "$OO/bin/process_id.json" ]; then
+      chown zimbra:zimbra "$OO/bin/process_id.json"
+      chmod 0644 "$OO/bin/process_id.json"
+    fi
+
+    # cache des modules natifs que les binaires pkg (docservice, converter) extraient au démarrage
+    rm -rf /opt/zimbra/.cache/pkg
+    mkdir -m 0755 -p /opt/zimbra/.cache/pkg
+    chown -R zimbra:zimbra /opt/zimbra/.cache
+
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload
+    fi
+    # Le relais a changé de nom : le migrateur refait l'activation de l'ancienne unité sous la nouvelle, et ôte l'ancienne.
+    # Appelé avec ou sans systemd, comme dans les autres modules.
+    /usr/lib/fluid-ng/fluid-ng-migrer apres zimbra-onlyoffice
+    if [ -d /run/systemd/system ]; then
+      systemctl enable fluid-ng-onlyoffice-relais.service >/dev/null 2>&1 || true
+    fi
+
+    # Zimbra arrêté : zmsetup.pl appellera « zmonlyofficeconfig install » (comme avec zcsplus)
+    if su - zimbra -c "/opt/zimbra/bin/zmmailboxdctl status" >/dev/null 2>&1; then
+      /opt/zimbra/onlyoffice/bin/zmonlyofficeconfig new \
+        || echo "fluid-ng : zmonlyofficeconfig new a échoué, à relancer à la main" >&2
+    fi
+
+    if [ -d /run/systemd/system ]; then
+      systemctl restart fluid-ng-onlyoffice-relais.service \
+        || echo "fluid-ng : le relais TLS n'a pas démarré (journalctl -u fluid-ng-onlyoffice-relais)" >&2
+    fi
+    ;;
+esac
+
+exit 0

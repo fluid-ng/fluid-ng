@@ -1,0 +1,42 @@
+From 2cf9e6ec8566d2c48b4eacda044afe9263b3c018 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 17 Nov 2026 23:45:00 +0000
+Subject: [PATCH] master.cf: drop disable_dns_lookups from smtp-amavis
+
+Postfix 3.10 warns that support for disable_dns_lookups will be removed. The setting
+already had no effect: zmconfigd sets smtp_dns_support_level in main.cf
+(zimbraMtaSmtpDnsSupportLevel, "enabled" by default), and a non-empty
+smtp_dns_support_level overrides disable_dns_lookups (Postfix smtp.c). Dropping
+it keeps the behaviour exactly as it is.
+---
+ conf/postfix/master.cf    | 1 -
+ conf/postfix/master.cf.in | 1 -
+ 2 files changed, 2 deletions(-)
+
+diff --git a/conf/postfix/master.cf b/conf/postfix/master.cf
+index f33963a..63d3e10 100644
+--- a/conf/postfix/master.cf
++++ b/conf/postfix/master.cf
+@@ -81,7 +81,6 @@ bsmtp     unix  -       n       n       -       -       pipe
+ smtp-amavis unix -      -       n       -       10  smtp
+ 	-o smtp_data_done_timeout=1200
+ 	-o smtp_send_xforward_command=yes
+-	-o disable_dns_lookups=yes
+ 	-o max_use=20
+ 127.0.0.1:10025 inet n  -       n       -       -  smtpd
+ 	-o content_filter=
+diff --git a/conf/postfix/master.cf.in b/conf/postfix/master.cf.in
+index 6770f90..7a56cfa 100644
+--- a/conf/postfix/master.cf.in
++++ b/conf/postfix/master.cf.in
+@@ -117,7 +117,6 @@ bsmtp     unix  -       n       n       -       -       pipe
+ smtp-amavis unix -      -       n       -       %%zimbraAmavisMaxServers%%  smtp
+ 	-o smtp_data_done_timeout=1200
+ 	-o smtp_send_xforward_command=yes
+-	-o disable_dns_lookups=yes
+ 	-o smtpd_sasl_auth_enable=no
+ 	-o max_use=20
+ [%%zimbraLocalBindAddress%%]:10025 inet n  -       n       -       -  smtpd
+-- 
+2.43.0
+

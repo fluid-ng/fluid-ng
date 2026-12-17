@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 21:00:00 +0100
+Subject: [PATCH] Log /ng and /ngadmin without their query string
+
+The query string of the zcs-ng webmail (/ng) and administration
+console (/ngadmin) may hold what the user searched for. The access
+log of the web proxy now keeps their path and writes "?-" for the
+query that was cut, in the request and in a Referer from these
+paths, whatever its host. Every other request, and a request to
+these paths without a query string, is logged as before, byte for
+byte. An absent header still maps to "-"; an empty Referer header,
+logged "" before, is now logged "-".
+
+The error log is not changed: an error of nginx on such a request
+still writes the whole request line there.
+---
+ conf/nginx/nginx.conf.web.template | 20 ++++++++++++++++++--
+ 1 file changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/conf/nginx/nginx.conf.web.template b/conf/nginx/nginx.conf.web.template
+index 89b4a01..2edfb21 100644
+--- a/conf/nginx/nginx.conf.web.template
++++ b/conf/nginx/nginx.conf.web.template
+@@ -148,10 +148,26 @@ http
+     ${web.login.upstream.disable}    zmauth;
+     ${web.login.upstream.disable} }
+ 
++    # zcs-ng: the access log keeps the path of /ng and /ngadmin (the webmail
++    # and the console) without its query string, which may hold what the user
++    # searched for. "?-" stands for the query that was cut, in the request and
++    # in a Referer from these paths, on any host. Any other request is logged
++    # as before. "" maps to "-": an absent header is logged "-", as before.
++    map $request_uri $zcsng_log_request_uri {
++        default $request_uri;
++        "" "-";
++        "~^(?<zcsng_log_path>/ng(admin)?(/[^?]*)?)[?]" "$zcsng_log_path?-";
++    }
++    map $http_referer $zcsng_log_referer {
++        default $http_referer;
++        "" "-";
++        "~^(?<zcsng_log_referer_head>https?://[^/?#]+/ng(admin)?(/[^?#]*)?)[?#]" "$zcsng_log_referer_head?-";
++    }
++
+     # Enable Access logs for web traffic
+     log_format upstream '$remote_addr:$remote_port - $remote_user [$time_local]  '
+-      '"$request_method $scheme://$host$request_uri $server_protocol" $status $bytes_sent '
+-      '"$http_referer" "$http_user_agent" "$upstream_addr" "$server_addr:$server_port"';
++      '"$request_method $scheme://$host$zcsng_log_request_uri $server_protocol" $status $bytes_sent '
++      '"$zcsng_log_referer" "$http_user_agent" "$upstream_addr" "$server_addr:$server_port"';
+     access_log ${web.logfile} upstream;
+ 
+     # Set proxy timeout
+-- 
+2.54.0 (Apple Git-157)
+

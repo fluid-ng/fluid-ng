@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 07:08:11 +0100
+Subject: [PATCH 33/33] zmfixperms: /opt/zimbra/.saveconfig is left to root
+
+The installer keeps /opt/zimbra/.saveconfig at root:root 700 and reads
+it as root (zm-build); zmfixperms leaves its owner and mode as they
+are. Hardening.
+---
+ src/libexec/zmfixperms | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+
+diff --git a/src/libexec/zmfixperms b/src/libexec/zmfixperms
+index 6023f777..4c472ddc 100755
+--- a/src/libexec/zmfixperms
++++ b/src/libexec/zmfixperms
+@@ -448,9 +448,7 @@ if [ -d /opt/zimbra ]; then
+     chown ${zimbra_user}:${zimbra_group} /opt/zimbra/.platform
+   fi
+ 
+-  if [ -d /opt/zimbra/.saveconfig/ ]; then
+-    chown ${zimbra_user}:${zimbra_group} /opt/zimbra/.saveconfig/
+-  fi
++  # /opt/zimbra/.saveconfig is left to root: the installer writes it and reads it back as root.
+ 
+   for i in .zmmailbox_history .zmprov_history .bash_history; do
+     if [ ! -f /opt/zimbra/${i} ]; then
+-- 
+2.54.0 (Apple Git-157)
+

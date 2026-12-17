@@ -1,0 +1,98 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 10:09:05 +0100
+Subject: [PATCH] Calendar: a delivered REPLY changes only the sender's own
+ attendee entry
+
+A REPLY or COUNTER that arrives by mail is limited to the attendee that
+matches its From: ParsedMessage.getFromAddress, the address of a From
+header that holds exactly one. The Sender header is not read, since
+DMARC checks the From alone. A message without such a From changes no
+attendee.
+
+CVE-2026-93628.
+---
+ .../java/com/zimbra/cs/mailbox/CalendarItem.java   |  9 ++++++---
+ store/src/java/com/zimbra/cs/mailbox/Mailbox.java  | 13 +++++++++----
+ .../src/java/com/zimbra/cs/mime/ParsedMessage.java | 14 ++++++++++++++
+ 3 files changed, 29 insertions(+), 7 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/mailbox/CalendarItem.java b/store/src/java/com/zimbra/cs/mailbox/CalendarItem.java
+index fd05dc2704..6c748a4a78 100644
+--- a/store/src/java/com/zimbra/cs/mailbox/CalendarItem.java
++++ b/store/src/java/com/zimbra/cs/mailbox/CalendarItem.java
+@@ -3313,16 +3313,19 @@ public abstract class CalendarItem extends MailItem {
+         List<ZAttendee> attendees = reply.getAttendees();
+ 
+         String senderAddress = null;
+-        if (sender != null && !sender.isEmpty()) {
++        boolean checkSender = sender != null && !sender.isEmpty();
++        if (checkSender) {
+             try {
+                 JavaMailInternetAddress address = new JavaMailInternetAddress(sender);
+                 senderAddress = address.getAddress();
+             } catch (AddressException e) {
+-                // ignore invalid sender address.
++                // An invalid sender matches no attendee.
+             }
+         }
+ 
+-        if (senderAddress != null && !attendees.isEmpty()) {
++        if (checkSender && StringUtil.isNullOrEmpty(senderAddress)) {
++            attendees.clear();
++        } else if (senderAddress != null && !attendees.isEmpty()) {
+             AccountAddressMatcher acctMatcher = null;
+             Account acct = Provisioning.getInstance().get(AccountBy.name, senderAddress);
+             if (acct != null) {
+diff --git a/store/src/java/com/zimbra/cs/mailbox/Mailbox.java b/store/src/java/com/zimbra/cs/mailbox/Mailbox.java
+index ebb87f87dd..a2bdc864ca 100644
+--- a/store/src/java/com/zimbra/cs/mailbox/Mailbox.java
++++ b/store/src/java/com/zimbra/cs/mailbox/Mailbox.java
+@@ -6340,10 +6340,15 @@ public class Mailbox implements MailboxStore {
+             try {
+                 CalendarPartInfo cpi = pm.getCalendarPartInfo();
+                 if (cpi != null && CalendarItem.isAcceptableInvite(getAccount(), cpi)) {
+-                    if (ICalTok.REPLY.equals(cpi.method)) {
+-                        processICalReplies(octxt, cpi.cal, null);
+-                    } else if (ICalTok.COUNTER.equals(cpi.method)) {
+-                        processICalReplies(octxt, cpi.cal, pm.getSender());
++                    if (ICalTok.REPLY.equals(cpi.method) || ICalTok.COUNTER.equals(cpi.method)) {
++                        // The From limits the reply to its own attendee entry; a message without a single From
++                        // address changes no attendee. The Sender is not read: DMARC checks the From alone.
++                        String sender = pm.getFromAddress();
++                        if (StringUtil.isNullOrEmpty(sender)) {
++                            ZimbraLog.calendar.info("Ignoring calendar %s without a single From address", cpi.method);
++                        } else {
++                            processICalReplies(octxt, cpi.cal, sender);
++                        }
+                     }
+                 }
+             } catch (Exception e) {
+diff --git a/store/src/java/com/zimbra/cs/mime/ParsedMessage.java b/store/src/java/com/zimbra/cs/mime/ParsedMessage.java
+index 895081ee9c..74a6e74772 100644
+--- a/store/src/java/com/zimbra/cs/mime/ParsedMessage.java
++++ b/store/src/java/com/zimbra/cs/mime/ParsedMessage.java
+@@ -812,6 +812,20 @@ public final class ParsedMessage {
+         return getSenderEmail(true);
+     }
+ 
++    /**
++     * Returns the address of the <tt>From</tt> header when that header holds exactly one address, else
++     * {@code null}. Unlike {@link #getSenderEmail(boolean)}, the <tt>Sender</tt> header is never read: DMARC checks
++     * the <tt>From</tt> alone.
++     */
++    public String getFromAddress() {
++        InternetAddress[] froms = Mime.parseAddressHeader(getMimeMessage(), "From", false);
++        if (froms.length != 1) {
++            return null;
++        }
++        String address = froms[0].getAddress();
++        return StringUtil.isNullOrEmpty(address) ? null : address;
++    }
++
+     /**
+      * If fromFirst is true, returns the email address of the first <tt>From</tt>
+      * or <tt>Sender</tt> header.  If fromFirst is false, returns the email address
+-- 
+2.43.0
+

@@ -1,0 +1,236 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 15:00:00 +0000
+Subject: [PATCH] AutoDiscoverServlet: bounded body, one Request read
+ (CVE-2026-137857)
+
+The body was read without limit, and every Request element of the
+document was walked, each with a search through all its descendants,
+before any authentication. A body above 16 KiB is now refused (413),
+only the Request child of the root element is read, and its fields
+are its direct children. A request without AcceptableResponseSchema
+is still refused (400), as before. The warnings no longer copy the
+body.
+
+AutoDiscoverServletTest: testRequestReachesAuthentication,
+testMissingSchemaIsRefused, testLargeBodyIsRefused,
+testOnlyTheFirstLevelIsRead.
+---
+ .../cs/service/AutoDiscoverServletTest.java   | 69 +++++++++++++++++++
+ .../cs/service/AutoDiscoverServlet.java       | 64 +++++++++++------
+ 2 files changed, 113 insertions(+), 20 deletions(-)
+
+diff --git a/store/src/java-test/com/zimbra/cs/service/AutoDiscoverServletTest.java b/store/src/java-test/com/zimbra/cs/service/AutoDiscoverServletTest.java
+index f3d7b9ac58..67992f9e72 100644
+--- a/store/src/java-test/com/zimbra/cs/service/AutoDiscoverServletTest.java
++++ b/store/src/java-test/com/zimbra/cs/service/AutoDiscoverServletTest.java
+@@ -17,6 +17,10 @@
+ 
+ package com.zimbra.cs.service;
+ 
++import java.net.URL;
++import java.nio.charset.StandardCharsets;
++import java.util.HashMap;
++
+ import javax.xml.XMLConstants;
+ import javax.xml.parsers.DocumentBuilderFactory;
+ import javax.xml.parsers.ParserConfigurationException;
+@@ -24,9 +28,11 @@ import javax.xml.transform.TransformerFactory;
+ 
+ import org.junit.Assert;
+ import org.junit.Before;
++import org.junit.BeforeClass;
+ import org.junit.Test;
+ 
+ import com.zimbra.common.util.Constants;
++import com.zimbra.cs.mailbox.MailboxTestUtil;
+ 
+ 
+ /**
+@@ -35,6 +41,11 @@ import com.zimbra.common.util.Constants;
+  */
+ public class AutoDiscoverServletTest {
+ 
++    @BeforeClass
++    public static void init() throws Exception {
++        MailboxTestUtil.initServer();
++    }
++
+     /**
+      * @throws java.lang.Exception
+      */
+@@ -72,4 +83,62 @@ public class AutoDiscoverServletTest {
+         Assert.assertEquals("", factory.getAttribute(XMLConstants.ACCESS_EXTERNAL_DTD));
+         Assert.assertEquals("", factory.getAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET));
+     }
++
++    private static final String REQUEST_NS = "http://schemas.microsoft.com/exchange/autodiscover/mobilesync/requestschema/2006";
++    private static final String SCHEMA = "<AcceptableResponseSchema>"
++        + "http://schemas.microsoft.com/exchange/autodiscover/mobilesync/responseschema/2006</AcceptableResponseSchema>";
++
++    /** Keeps the status the servlet sends. */
++    private static final class StatusResponse extends MockHttpServletResponse {
++        int status;
++
++        @Override
++        public void sendError(int sc, String msg) {
++            status = sc;
++        }
++    }
++
++    private static int post(String body) throws Exception {
++        MockHttpServletRequest req = new MockHttpServletRequest(body.getBytes(StandardCharsets.UTF_8),
++            new URL("https://mail.example.invalid/autodiscover/autodiscover.xml"), "text/xml", 443, "192.0.2.1",
++            new HashMap<String, String>());
++        StatusResponse resp = new StatusResponse();
++        new AutoDiscoverServlet().doPost(req, resp);
++        return resp.status;
++    }
++
++    /** A well-formed request without credentials reaches the authentication, which asks for them. */
++    @Test
++    public void testRequestReachesAuthentication() throws Exception {
++        Assert.assertEquals(401, post("<Autodiscover xmlns=\"" + REQUEST_NS + "\"><Request>"
++            + "<EMailAddress>user@example.invalid</EMailAddress>" + SCHEMA + "</Request></Autodiscover>"));
++    }
++
++    /** A request without a response schema is refused, as it always was. */
++    @Test
++    public void testMissingSchemaIsRefused() throws Exception {
++        Assert.assertEquals(400, post("<Autodiscover xmlns=\"" + REQUEST_NS + "\"><Request>"
++            + "<EMailAddress>user@example.invalid</EMailAddress></Request></Autodiscover>"));
++    }
++
++    /** A body far larger than any autodiscover request is refused before it is parsed. */
++    @Test
++    public void testLargeBodyIsRefused() throws Exception {
++        StringBuilder padding = new StringBuilder();
++        for (int i = 0; i < 64 * 1024; i++) {
++            padding.append(' ');
++        }
++        Assert.assertEquals(413, post("<Autodiscover xmlns=\"" + REQUEST_NS + "\"><Request>"
++            + "<EMailAddress>user@example.invalid</EMailAddress>" + SCHEMA + "</Request>" + padding
++            + "</Autodiscover>"));
++    }
++
++    /**
++     * Only the Request child of the root and its own children are read: an address further down does not count.
++     */
++    @Test
++    public void testOnlyTheFirstLevelIsRead() throws Exception {
++        Assert.assertEquals(400, post("<Autodiscover xmlns=\"" + REQUEST_NS + "\"><Request><Request>"
++            + "<EMailAddress>user@example.invalid</EMailAddress>" + SCHEMA + "</Request></Request></Autodiscover>"));
++    }
+ }
+diff --git a/store/src/java/com/zimbra/cs/service/AutoDiscoverServlet.java b/store/src/java/com/zimbra/cs/service/AutoDiscoverServlet.java
+index c82e182d55..c1b60d7c67 100644
+--- a/store/src/java/com/zimbra/cs/service/AutoDiscoverServlet.java
++++ b/store/src/java/com/zimbra/cs/service/AutoDiscoverServlet.java
+@@ -68,6 +68,9 @@ public class AutoDiscoverServlet extends ZimbraServlet {
+     private static final long serialVersionUID = 1921058393177879727L;
+     private static final Log log = LogFactory.getLog(AutoDiscoverServlet.class);
+ 
++    /** An autodiscover request is a few hundred bytes: a much larger body is refused before it is parsed. */
++    private static final int MAX_REQUEST_BYTES = 16 * 1024;
++
+     private static final String BASIC_AUTH_HEADER = "Authorization";
+     private static final String WWW_AUTHENTICATE_HEADER = "WWW-Authenticate";
+     private static final String WWW_AUTHENTICATE_VALUE = "BASIC realm=\"Zimbra\"";
+@@ -174,8 +177,16 @@ public class AutoDiscoverServlet extends ZimbraServlet {
+ 
+         log.info("Handling autodiscover request...");
+ 
+-        byte[] reqBytes = null;
+-        reqBytes = ByteUtil.getContent(req.getInputStream(), req.getContentLength());
++        if (req.getContentLength() > MAX_REQUEST_BYTES) {
++            sendError(resp, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "Request too large");
++            return;
++        }
++        byte[] reqBytes = ByteUtil.getPartialContent(req.getInputStream(), MAX_REQUEST_BYTES + 1,
++            req.getContentLength());
++        if (reqBytes != null && reqBytes.length > MAX_REQUEST_BYTES) {
++            sendError(resp, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "Request too large");
++            return;
++        }
+         if (reqBytes == null) {
+             log.warn("No content found in the request");
+             sendError(resp, 600, "No content found in the request");
+@@ -201,32 +212,32 @@ public class AutoDiscoverServlet extends ZimbraServlet {
+             DocumentBuilderFactory docBuilderFactory = makeDocumentBuilderFactory();
+             DocumentBuilder docBuilder = docBuilderFactory.newDocumentBuilder();
+             Document doc = docBuilder.parse(new InputSource(new StringReader(content)));
+-            NodeList nList = doc.getElementsByTagName("Request");
+-
+-            for (int i = 0; i < nList.getLength(); i++) {
+-                Node node = nList.item(i);
+-                if (node.getNodeType() == Node.ELEMENT_NODE) {
+-                    Element element = (Element) node;
+-                    email = getTagValue("EMailAddress", element);
+-                    responseSchema = getTagValue("AcceptableResponseSchema", element);
+-
+-                    if (email != null)
+-                        break;
+-                }
++            // One Request, child of the root element; its fields are its own children.
++            Element request = childElement(doc.getDocumentElement(), "Request");
++            if (request != null) {
++                email = childText(request, "EMailAddress");
++                responseSchema = childText(request, "AcceptableResponseSchema");
+             }
+         } catch (Exception e) {
+-            log.warn("cannot parse body: %s", content);
++            log.warn("cannot parse body (%d bytes)", reqBytes.length);
+             sendError(resp, HttpServletResponse.SC_BAD_REQUEST, "Body cannot be parsed");
+             return;
+         }
+ 
+         //Return an error if there's no email address specified!
+         if (email == null || email.length() == 0) {
+-            log.warn("No Email address is specified in the Request, %s", content);
++            log.warn("No Email address is specified in the Request (%d bytes)", reqBytes.length);
+             sendError(resp, HttpServletResponse.SC_BAD_REQUEST, "No Email address is specified in the Request");
+             return;
+         }
+ 
++        // A request without a response schema is refused, as it always was: authenticate() needs one.
++        if (responseSchema == null || responseSchema.length() == 0) {
++            log.warn("No response schema is specified in the Request (%d bytes)", reqBytes.length);
++            sendError(resp, HttpServletResponse.SC_BAD_REQUEST, "No response schema is specified in the Request");
++            return;
++        }
++
+         //Return an error if the response schema doesn't match ours!
+         if (responseSchema != null && responseSchema.length() > 0) {
+ 
+@@ -417,11 +428,24 @@ public class AutoDiscoverServlet extends ZimbraServlet {
+         return nodes;
+     }
+ 
+-    private static String getTagValue(String tag, Element element) {
+-        NodeList nlList = element.getElementsByTagName(tag).item(0).getChildNodes();
+-        Node nValue = nlList.item(0);
++    private static Element childElement(Element parent, String name) {
++        if (parent == null) {
++            return null;
++        }
++        for (Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
++            if (n.getNodeType() == Node.ELEMENT_NODE && name.equals(n.getNodeName())) {
++                return (Element) n;
++            }
++        }
++        return null;
++    }
+ 
+-        return nValue.getNodeValue();
++    private static String childText(Element parent, String name) {
++        Element element = childElement(parent, name);
++        if (element == null || element.getFirstChild() == null) {
++            return null;
++        }
++        return element.getFirstChild().getNodeValue();
+     }
+ 
+     private static void sendError(HttpServletResponse resp, int errCode, String reason) throws IOException {
+-- 
+2.43.0
+

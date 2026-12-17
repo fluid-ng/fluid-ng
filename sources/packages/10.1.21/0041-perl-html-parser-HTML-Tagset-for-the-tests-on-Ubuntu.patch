@@ -1,0 +1,36 @@
+From 7598ce0a7bd6b5f822040db577576daad4f8984b Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH 41/45] perl-html-parser: HTML::Tagset for the tests on Ubuntu
+ too
+
+The tests of HTML::LinkExtor and HTML::TokeParser (t/linkextor-base.t,
+t/linkextor-rel.t, t/tokeparser.t) load HTML::Tagset. The recipe
+installs it for the build on RHEL (perl-HTML-Tagset) and nothing on
+Ubuntu, where no package of the build provides it: the three tests fail
+on "Can't locate HTML/Tagset.pm". libhtml-tagset-perl is the Ubuntu
+package of HTML::Tagset; it is installed for the build and purged after,
+as on RHEL.
+
+The packages themselves do not change: on RHEL the spec also requires
+perl-HTML-Tagset at run time, on Ubuntu the control does not.
+---
+ thirdparty/perl-html-parser/Makefile | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/thirdparty/perl-html-parser/Makefile b/thirdparty/perl-html-parser/Makefile
+index 29daced..f26dbf1 100644
+--- a/thirdparty/perl-html-parser/Makefile
++++ b/thirdparty/perl-html-parser/Makefile
+@@ -21,7 +21,7 @@ getsrc: $(psrc_file)
+ $(psrc_file):
+ 	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
+ 
+-html-tagset = $(if $(filter RHEL8_64 RHEL9_64,$(BUILD_PLATFORM)),perl-HTML-Tagset)
++html-tagset = $(if $(filter RHEL8_64 RHEL9_64,$(BUILD_PLATFORM)),perl-HTML-Tagset)$(if $(filter UBUNTU%,$(BUILD_PLATFORM)),libhtml-tagset-perl)
+ 
+ pkgadd:
+ 	$(PKG_EXTRACT) zimbra-perl-base $(html-tagset)
+-- 
+2.54.0 (Apple Git-157)
+

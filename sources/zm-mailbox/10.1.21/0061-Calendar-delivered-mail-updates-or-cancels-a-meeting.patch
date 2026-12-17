@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 10:09:06 +0100
+Subject: [PATCH] Calendar: delivered mail updates or cancels a meeting only
+ from its organizer
+
+Mail delivered without an authenticated user (LMTP, data source import)
+updates or cancels an existing calendar item only when its From is the
+ORGANIZER: the same address, or an address of the same local account.
+On a calendar item this mailbox organizes, its From must be this
+mailbox. The Sender header and the organizer's SENT-BY are not read:
+DMARC checks the From alone, and the SENT-BY is the message's own word.
+A delegate's invitation carries the organizer in its From. Otherwise the
+message is kept and the calendar item is left as it is; the zimbra.calendar
+log says why.
+
+CVE-2026-93627.
+---
+ .../java/com/zimbra/cs/mailbox/Message.java   | 32 +++++++++++++++++++
+ 1 file changed, 32 insertions(+)
+
+diff --git a/store/src/java/com/zimbra/cs/mailbox/Message.java b/store/src/java/com/zimbra/cs/mailbox/Message.java
+index bae96af921..9e4ced8bef 100644
+--- a/store/src/java/com/zimbra/cs/mailbox/Message.java
++++ b/store/src/java/com/zimbra/cs/mailbox/Message.java
+@@ -72,6 +72,7 @@ import com.zimbra.cs.mime.UUEncodeConverter;
+ import com.zimbra.cs.redolog.RedoLogProvider;
+ import com.zimbra.cs.redolog.op.CreateCalendarItemPlayer;
+ import com.zimbra.cs.redolog.op.RedoableOp;
++import com.zimbra.cs.service.mail.CalendarUtils;
+ import com.zimbra.cs.service.util.ItemId;
+ import com.zimbra.cs.session.PendingModifications.Change;
+ import com.zimbra.cs.store.MailboxBlob;
+@@ -1102,6 +1103,24 @@ public class Message extends MailItem {
+         }
+     }
+ 
++    /**
++     * Whether the From of the message is the organizer: its address, or an address of the same local account. The
++     * Sender is not read, as DMARC checks the From alone; nor is the SENT-BY, which is the message's own word.
++     */
++    private static boolean senderIsOrganizer(ParsedMessage pm, ZOrganizer org) throws ServiceException {
++        String from = pm.getFromAddress();
++        return org != null && from != null && CalendarUtils.belongToSameAccount(org.getAddress(), from);
++    }
++
++    /**
++     * Whether the From of the message is an address of this account.
++     */
++    private static boolean senderIsAccount(ParsedMessage pm, AccountAddressMatcher acctMatcher)
++            throws ServiceException {
++        String from = pm.getFromAddress();
++        return from != null && acctMatcher.matches(from);
++    }
++
+     /**
+      * Update {@code status.calItem} and {@code calendarItemInfos}
+      */
+@@ -1169,6 +1188,16 @@ public class Message extends MailItem {
+                 return;
+             }
+             status.calItem = mMailbox.getCalendarItemByUid(octxt, cur.getUid());
++            // Mail delivered without an authenticated user acts on the calendar only when its From is the
++            // organizer, and on a calendar item this mailbox organizes only when its From is this mailbox.
++            boolean senderMayAct = true;
++            if (octxt == null || octxt.getAuthenticatedUser() == null) {
++                senderMayAct = senderIsOrganizer(pm, cur.getOrganizer());
++                Invite defInv = status.calItem != null ? status.calItem.getDefaultInviteOrNull() : null;
++                if (senderMayAct && defInv != null && defInv.isOrganizer()) {
++                    senderMayAct = senderIsAccount(pm, acctMatcher);
++                }
++            }
+             if (applyToCalendar &&
+                 !ICalTok.REPLY.equals(methodTok) && // replies are handled elsewhere (in Mailbox.addMessage())
+                 !ICalTok.COUNTER.equals(methodTok) && !ICalTok.DECLINECOUNTER.equals(methodTok)) {
+@@ -1222,6 +1251,9 @@ public class Message extends MailItem {
+                         ZimbraLog.calendar.info("Ignoring calendar request emailed from organizer to self, " +
+                                 "possibly in a mail loop involving mailing lists and/or forwards; " +
+                                 "calItemId=" + status.calItem.getId() + ", msgId=" + getId());
++                    } else if (!senderMayAct) {
++                        ZimbraLog.calendar.info("Calendar %s not applied, the sender is not the organizer; " +
++                                "calItemId=%d, msgId=%d", method, status.calItem.getId(), getId());
+                     } else {
+                         // When updating an existing calendar item, ignore the
+                         // passed-in folderId which will usually be Inbox.  Leave
+-- 
+2.43.0
+

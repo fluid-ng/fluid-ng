@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 13:00:00 +0000
+Subject: [PATCH] form action: block the whole value when the host is ours
+ (CVE-2026-137855)
+
+The host of a form action was compared without case, but only its
+lower-case form was replaced in the action, so an action whose host
+differs in case was kept as it was. DefangFilter and
+ActionAttributePolicy now replace the whole action.
+
+testFormActionHostCase in DefangFilterTest and OwaspHtmlSanitizerTest.
+---
+ .../com/zimbra/cs/html/DefangFilterTest.java  | 20 +++++++++++++++++++
+ .../cs/html/owasp/OwaspHtmlSanitizerTest.java | 13 ++++++++++++
+ .../java/com/zimbra/cs/html/DefangFilter.java |  3 +--
+ .../owasp/policies/ActionAttributePolicy.java |  2 +-
+ 4 files changed, 35 insertions(+), 3 deletions(-)
+
+diff --git a/store/src/java-test/com/zimbra/cs/html/DefangFilterTest.java b/store/src/java-test/com/zimbra/cs/html/DefangFilterTest.java
+index c490ccfeef..7a89bc5deb 100644
+--- a/store/src/java-test/com/zimbra/cs/html/DefangFilterTest.java
++++ b/store/src/java-test/com/zimbra/cs/html/DefangFilterTest.java
+@@ -1507,4 +1507,24 @@ public class DefangFilterTest {
+         BrowserDefang defanger = DefangFactory.getDefanger(MimeConstants.CT_TEXT_HTML);
+         Assert.assertTrue(defanger instanceof OwaspDefang);
+     }
++
++    /**
++     * The host of a form action is compared without case: the whole action must then be blocked, not only a
++     * lower-case copy of its host that the action may not contain.
++     */
++    @Test
++    public void testFormActionHostCase() throws IOException {
++        RequestContext reqContext = new RequestContext();
++        reqContext.setVirtualHost("mail.zimbra.com");
++        ZThreadLocal.setContext(reqContext);
++        try {
++            String html = "<form action=\"http://MAIL.Zimbra.com/service/soap/ModifyFilterRulesRequest\" method=\"POST\">";
++            String result = DefangFactory.getDefanger(MimeConstants.CT_TEXT_HTML)
++                .defang(new ByteArrayInputStream(html.getBytes()), true);
++            Assert.assertTrue(result, result.contains("SAMEHOSTFORMPOST-BLOCKED"));
++            Assert.assertFalse(result, result.toLowerCase().contains("mail.zimbra.com"));
++        } finally {
++            ZThreadLocal.unset();
++        }
++    }
+ }
+diff --git a/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java b/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java
+index b71f3dcf4c..5eb5db9e6e 100644
+--- a/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java
++++ b/store/src/java-test/com/zimbra/cs/html/owasp/OwaspHtmlSanitizerTest.java
+@@ -778,4 +778,17 @@ public class OwaspHtmlSanitizerTest {
+         Assert.assertFalse("No url() may stay: " + result, result.toLowerCase().contains("url("));
+         Assert.assertTrue("The other declarations stay: " + result, result.matches("(?s).*color:\\s*red.*"));
+     }
++
++    /**
++     * The host of a form action is compared without case: the whole action must then be blocked, not only a
++     * lower-case copy of its host that the action may not contain.
++     */
++    @Test
++    public void testFormActionHostCase() throws IOException {
++        String html = "<form action=\"http://MAIL.Zimbra.com/service/soap/ModifyFilterRulesRequest\" method=\"POST\">";
++        String result = new OwaspHtmlSanitizer(html, true, "mail.zimbra.com").sanitize();
++        Assert.assertTrue(result, result.contains("SAMEHOSTFORMPOST-BLOCKED"));
++        Assert.assertFalse(result, result.toLowerCase().contains("mail.zimbra.com"));
++        ZThreadLocal.unset();
++    }
+ }
+diff --git a/store/src/java/com/zimbra/cs/html/DefangFilter.java b/store/src/java/com/zimbra/cs/html/DefangFilter.java
+index 05cfad843b..648ce3c311 100644
+--- a/store/src/java/com/zimbra/cs/html/DefangFilter.java
++++ b/store/src/java/com/zimbra/cs/html/DefangFilter.java
+@@ -845,8 +845,7 @@ public class DefangFilter extends DefaultFilter {
+                  String formActionHost = url.getHost().toLowerCase();
+ 
+                 if (formActionHost.equalsIgnoreCase(reqVirtualHost)) {
+-                    value = value.replace(formActionHost, "SAMEHOSTFORMPOST-BLOCKED");
+-                    attributes.setValue(i, value);
++                    attributes.setValue(i, "SAMEHOSTFORMPOST-BLOCKED");
+                 }
+             } catch (MalformedURLException e) {
+                 ZimbraLog.soap
+diff --git a/store/src/java/com/zimbra/cs/html/owasp/policies/ActionAttributePolicy.java b/store/src/java/com/zimbra/cs/html/owasp/policies/ActionAttributePolicy.java
+index 3731150900..fcc65f5666 100644
+--- a/store/src/java/com/zimbra/cs/html/owasp/policies/ActionAttributePolicy.java
++++ b/store/src/java/com/zimbra/cs/html/owasp/policies/ActionAttributePolicy.java
+@@ -45,7 +45,7 @@ public class ActionAttributePolicy implements AttributePolicy {
+                 String formActionHost = url.getHost().toLowerCase();
+ 
+                 if (formActionHost.equalsIgnoreCase(reqVirtualHost)) {
+-                    value = value.replace(formActionHost, "SAMEHOSTFORMPOST-BLOCKED");
++                    value = "SAMEHOSTFORMPOST-BLOCKED";
+                 }
+             } catch (MalformedURLException e) {
+                 ZimbraLog.soap.warn("Error parsing URL, possible relative URL." + e.getMessage());
+-- 
+2.43.0
+

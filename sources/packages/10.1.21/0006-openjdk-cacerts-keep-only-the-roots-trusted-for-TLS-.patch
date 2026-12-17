@@ -1,0 +1,44 @@
+From 39c776ab4247cc44c77365cf0246be6af8c85300 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 00:33:38 +0100
+Subject: [PATCH] openjdk-cacerts: keep only the roots trusted for TLS servers
+
+import-cacerts removed the roots marked NOT_TRUSTED or TRUST_UNKNOWN,
+and kept everything else, so the roots Mozilla trusts for e-mail only
+(S/MIME, CKT_NSS_MUST_VERIFY_TRUST for server auth) ended up in Java's
+TLS trust store: 49 of 169 roots in NSS 3.132.
+
+A root is now kept only if its trust object has CKA_TRUST_SERVER_AUTH
+CKT_NSS_TRUSTED_DELEGATOR, as Ubuntu's ca-certificates does: 118 roots.
+---
+ thirdparty/openjdk-cacerts/import-cacerts | 14 +++++++++-----
+ 1 file changed, 9 insertions(+), 5 deletions(-)
+
+diff --git a/thirdparty/openjdk-cacerts/import-cacerts b/thirdparty/openjdk-cacerts/import-cacerts
+index 53373247..16a7671c 100755
+--- a/thirdparty/openjdk-cacerts/import-cacerts
++++ b/thirdparty/openjdk-cacerts/import-cacerts
+@@ -47,11 +47,15 @@ while (<DERFH>) {
+ }
+ close DERFH;
+ 
+-# Purge all untrusted CA Certs
+-my @untrusted = qx(egrep -l "TRUST_UNKNOWN|NOT_TRUSTED" $tmpdir/*.der);
+-foreach my $untrust (@untrusted) {
+-  chomp($untrust);
+-  unlink $untrust or warn "Could not unlink untrusted cert $untrust: $!";
++# Keep only the roots Mozilla trusts to issue TLS server certificates. This store is Java's TLS trust store:
++# a root trusted for e-mail (S/MIME) only, or not trusted at all, stays out, as in Ubuntu's ca-certificates.
++# Each split file holds one certificate and its trust object (it ends at CKA_TRUST_STEP_UP_APPROVED).
++foreach my $split ( glob("$tmpdir/*.der") ) {
++  open( my $fh, "<", $split ) or die "Unable to open $split: $!";
++  my $object = do { local $/; <$fh> };
++  close $fh;
++  next if $object =~ /^CKA_TRUST_SERVER_AUTH CK_TRUST CKT_NSS_TRUSTED_DELEGATOR$/m;
++  unlink $split or die "Could not unlink $split: $!";
+ }
+ 
+ my @trusted = glob("$tmpdir/*.der");
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,53 @@
+From bd93b22898f665dd953d25ba896580eb7d9a2e97 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 7 Nov 2026 22:01:50 +0100
+Subject: [PATCH 2/2] rabbitmq-server: fetch Elixir in getsrc, not during the build
+
+setup downloaded Precompiled.zip with wget at build time. Declare it as a second source
+(psrc_extra), fetched by getsrc, so that an offline build with its sources in place works.
+The SHA-512 check of the recipe is kept, on the declared file.
+---
+ thirdparty/rabbitmq-server/Makefile | 15 +++++++++------
+ 1 file changed, 9 insertions(+), 6 deletions(-)
+
+diff --git a/thirdparty/rabbitmq-server/Makefile b/thirdparty/rabbitmq-server/Makefile
+index 7271a605..a516b96f 100644
+--- a/thirdparty/rabbitmq-server/Makefile
++++ b/thirdparty/rabbitmq-server/Makefile
+@@ -21,10 +21,15 @@ elixir_sha512 := 38eb2281032b0cb096ef5e61f048c5374d6fb9bf4078ab8f9526a42e16e7c66
+ 
+ all: clean getsrc build pkgrm1
+ 
++# Elixir is a second source: fetched by getsrc like the first one, never during the build.
++psrc_extra := $(SRC_DIR)/elixir-$(elixir_version)-$(elixir_archive)
++
+ # $(@D) == directory part of the target
+-getsrc: $(psrc_file)
++getsrc: $(psrc_file) $(psrc_extra)
+ $(psrc_file):
+ 	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
++$(psrc_extra):
++	$(MKDIR) $(@D) && $(WGET) -O $@ $(elixir_url)
+ 
+ pkgadd: pkgadd_$(PKG_EXT)
+ 
+@@ -39,13 +44,11 @@ pkgrm: pkgrm%
+ pkgrm%:
+ 	$(PKG_PURGE) zimbra-base
+ 
+-setup:
++setup: $(psrc_extra)
+ 	$(generic-setup)
+-	$(CD) $(SRC_DIR) && \
+-	$(WGET) $(elixir_url) && \
+-	printf '%s  %s\n' '$(elixir_sha512)' '$(elixir_archive)' | sha512sum --check --status && \
++	printf '%s  %s\n' '$(elixir_sha512)' '$(psrc_extra)' | sha512sum --check --status && \
+ 	$(MKDIR) $(elixir_dir) && \
+-	unzip -q $(elixir_archive) -d $(elixir_dir)
++	unzip -q $(psrc_extra) -d $(elixir_dir)
+ 
+ build: pkgadd setup build_$(PKG_EXT)
+ 
+-- 
+2.54.0 (Apple Git-157)
+

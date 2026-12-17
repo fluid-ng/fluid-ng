@@ -1,0 +1,56 @@
+From aa0f38d2c35525d432608d7d2e09d51b691054b9 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] zeromq: upgrade to 4.1.7
+
+ZeroMQ carries amavisd's internal messages (amavis-mc). 4.1.4 misses
+CVE-2019-13132 (9.8): a client that connects to a socket listening with
+CURVE can overflow the stack. 4.1.7 (2019-07-08), the last release of
+the 4.1 branch, fixes it, with a few bug fixes.
+
+Same ABI: libtool version 5:3:0, so libzmq.so.5 as with 4.1.4 (5:0:0).
+perl-zmq-libzmq3, the only recipe that links it, does not need a
+rebuild for it. The configure line (--with-libsodium, --with-relaxed)
+does not change.
+
+The tarball is the GitHub release asset, with the SHA-1 of the
+release's SHA1SUMS. Every file it shares with the tag v4.1.7 of
+github.com/zeromq/zeromq4-1 is identical; the files only in the tarball
+are generated (autotools output, man pages, ChangeLog). The tag has a
+good signature by Luca Boccassi's subkey
+EA0D112C019884BF72A7D1BC4B29668050785162 (primary key
+A9EA9081724FFAE0484C35A1A81CEA22BC8C7E2E, the same on
+keyserver.ubuntu.com and on his GitHub account), made in 2019; the
+subkey was revoked in 2022 as superseded, not as compromised.
+---
+ thirdparty/zeromq/zimbra-zeromq/debian/changelog | 6 ++++++
+ versions.def                                     | 2 +-
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/zeromq/zimbra-zeromq/debian/changelog b/thirdparty/zeromq/zimbra-zeromq/debian/changelog
+index b47a8f95..1f47e681 100644
+--- a/thirdparty/zeromq/zimbra-zeromq/debian/changelog
++++ b/thirdparty/zeromq/zimbra-zeromq/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-zeromq (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded ZeroMQ to 4.1.7 (CVE-2019-13132)
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-zeromq (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=medium
+ 
+   * Upgraded libsodium to 1.0.19
+diff --git a/versions.def b/versions.def
+index 5c2b4eb2..bf478856 100644
+--- a/versions.def
++++ b/versions.def
+@@ -163,4 +163,4 @@ UNBOUND_VERSION		:= 1.26.2
+ 
+ XML_VERSION		:= 2.9.4
+ 
+-ZMQ_VERSION		:= 4.1.4
++ZMQ_VERSION		:= 4.1.7
+-- 
+2.54.0 (Apple Git-157)
+

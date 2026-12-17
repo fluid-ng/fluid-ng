@@ -1,0 +1,98 @@
+From fff2b3a5433b762e84790e69874986f71edeb0e5 Mon Sep 17 00:00:00 2001
+From: Gopal-Moolchandani
+ <142574581+Gopal-Moolchandani@users.noreply.github.com>
+Date: Mon, 20 Jul 2026 16:26:33 +0530
+Subject: [PATCH 06/28] ZBUG-5577 : Existing filters not shown in the Web UI in
+ Corp
+
+(cherry picked from commit b0d4b6791eaff7b27a8f59f0050f70abcb2a1e10)
+---
+ .../zimbra/common/util/DateParserTest.java    | 46 +++++++++++++++++++
+ .../com/zimbra/common/util/DateParser.java    |  6 ++-
+ .../com/zimbra/cs/filter/RuleManager.java     |  2 +
+ 3 files changed, 53 insertions(+), 1 deletion(-)
+ create mode 100644 common/src/java-test/com/zimbra/common/util/DateParserTest.java
+
+diff --git a/common/src/java-test/com/zimbra/common/util/DateParserTest.java b/common/src/java-test/com/zimbra/common/util/DateParserTest.java
+new file mode 100644
+index 0000000000..f0eb83d921
+--- /dev/null
++++ b/common/src/java-test/com/zimbra/common/util/DateParserTest.java
+@@ -0,0 +1,46 @@
++
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Server
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++
++package com.zimbra.common.util;
++
++import java.util.Date;
++import org.junit.Test;
++import static org.junit.Assert.assertNotNull;
++
++/**
++ * Verifies DateParser does not throw when timezone is null (covers the NPE fix).
++ */
++public class DateParserTest {
++
++    @Test
++    public void testFormatWithNullTimezone() {
++        DateParser dp = new DateParser("yyyyMMdd");
++        dp.setTimezone(null); // previously could cause NPE
++        String out = dp.format(new Date());
++        assertNotNull("Formatted string should not be null", out);
++    }
++
++    @Test
++    public void testParseWithNullTimezone() {
++        DateParser dp = new DateParser("yyyyMMdd");
++        dp.setTimezone(null); // previously could cause NPE
++        // parse a valid date string for the pattern
++        Date d = dp.parse("20200101");
++        assertNotNull("Parsed date should not be null", d);
++    }
++}
+\ No newline at end of file
+diff --git a/common/src/java/com/zimbra/common/util/DateParser.java b/common/src/java/com/zimbra/common/util/DateParser.java
+index 8777eac810..978ccf1039 100644
+--- a/common/src/java/com/zimbra/common/util/DateParser.java
++++ b/common/src/java/com/zimbra/common/util/DateParser.java
+@@ -52,7 +52,11 @@ public class DateParser {
+             mFormatterHolder.set(formatter);
+         }
+ 
+-        formatter.setTimeZone(TimeZone.getTimeZone(timezone));
++        if (null != timezone) {
++            formatter.setTimeZone(TimeZone.getTimeZone(timezone));
++        } else {
++            ZimbraLog.mailbox.debug("timezone is null, proceeding with default timezone");
++        }
+         return formatter;
+     }
+ 
+diff --git a/store/src/java/com/zimbra/cs/filter/RuleManager.java b/store/src/java/com/zimbra/cs/filter/RuleManager.java
+index fc03649df3..9b184e6cda 100644
+--- a/store/src/java/com/zimbra/cs/filter/RuleManager.java
++++ b/store/src/java/com/zimbra/cs/filter/RuleManager.java
+@@ -352,6 +352,8 @@ public final class RuleManager {
+             throw ServiceException.PARSE_ERROR("parsing Sieve script", e);
+         }
+         SieveToSoap sieveToSoap = new SieveToSoap(getRuleNames(account.getAttr(sieveScriptAttrName)));
++        String tzId = account.getAttr(Provisioning.A_zimbraPrefTimeZoneId);
++        Sieve.DATE_PARSER.setTimezone((StringUtil.isNullOrEmpty(tzId) ? TimeZone.getDefault().getID() : tzId));
+         sieveToSoap.accept(node);
+         return sieveToSoap.toFilterRules();
+     }

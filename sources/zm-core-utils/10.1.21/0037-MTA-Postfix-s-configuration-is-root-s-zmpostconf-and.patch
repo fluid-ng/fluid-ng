@@ -1,0 +1,743 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 09:28:06 +0100
+Subject: [PATCH 37/37] MTA: Postfix's configuration is root's; zmpostconf and
+ zmpostfix check what zimbra asks
+
+main.cf, master.cf and the tag_as_*.re files in /opt/zimbra/common/conf
+are root's. Two programs, run through sudo, are the way for zimbra to
+change them:
+
+- zmpostconf -e and -X change main.cf, for the keys that zmconfigd
+  posts only. The change is made on a copy; then every key of the list,
+  with its $name references expanded, must fit its class: fixed keys
+  keep the compiled default, import_environment keeps names of the
+  default, TLS files and lookup tables stay under /opt/zimbra/conf,
+  /opt/zimbra/ssl or /opt/zimbra/common/conf (static:<word> aside), and
+  values are printable ASCII without quotes or braces. A refusal names
+  the key and its class, never the value, on stderr and in syslog (tag
+  zmpostconf), and leaves main.cf as it was. --check runs the same
+  check on main.cf as it is.
+- zmpostfix start|stop|reload|status|flush|check runs postfix once
+  zmpostconf --check passes. At start and reload, each copy that
+  zmconfigd drafts in /opt/zimbra/conf/mta is read as zimbra and
+  compared with its template line by line, six directives aside; a copy
+  that matches is put in place, root 644. A refusal goes to stderr and
+  to syslog (tag zmpostfix, "REFUSED"), with the file and the line
+  number; postfix then runs on the copies in place, and does not start
+  or reload when a file has no checked copy in place.
+
+bin/postconf sends -e and -X to zmpostconf and runs postconf itself to
+read. bin/postfix and zmmtactl go through zmpostfix and zmpostconf;
+bin/qshape passes -s or -p and one queue name. zmfixperms keeps
+common/conf and its files root's, and /opt/zimbra/conf/mta zimbra's
+(750). Hardening.
+---
+ src/bin/postconf       |   6 +-
+ src/bin/postfix        |   7 +-
+ src/bin/qshape         |  11 +-
+ src/bin/zmmtactl       |   3 +-
+ src/libexec/zmfixperms |  29 ++--
+ src/libexec/zmpostconf | 293 +++++++++++++++++++++++++++++++++++++++++
+ src/libexec/zmpostfix  | 268 +++++++++++++++++++++++++++++++++++++
+ 7 files changed, 590 insertions(+), 27 deletions(-)
+ create mode 100644 src/libexec/zmpostconf
+ create mode 100644 src/libexec/zmpostfix
+
+diff --git a/src/bin/postconf b/src/bin/postconf
+index 83fefdf0..daec84d7 100644
+--- a/src/bin/postconf
++++ b/src/bin/postconf
+@@ -23,4 +23,8 @@ if [ ! -x /opt/zimbra/common/sbin/postconf ]; then
+   exit 1
+ fi
+ 
+-sudo /opt/zimbra/common/sbin/postconf "$@"
++# A change goes through zmpostconf, run by root, which checks every key and value; reading needs no root.
++case "$1" in
++  -e|-X) exec sudo /opt/zimbra/libexec/zmpostconf "$@" ;;
++esac
++exec /opt/zimbra/common/sbin/postconf "$@"
+diff --git a/src/bin/postfix b/src/bin/postfix
+index 3e8a4cf9..124fddd9 100644
+--- a/src/bin/postfix
++++ b/src/bin/postfix
+@@ -37,8 +37,7 @@ rewriteconfig() {
+ 
+ if [ "x$1" = "xstatus" -o "x$1" = "xstart" ]; then
+   if [ ! -f /opt/zimbra/common/conf/main.cf ]; then
+-    touch /opt/zimbra/common/conf/main.cf
+-    /opt/zimbra/common/sbin/postconf -e mail_owner=${postfix_mail_owner} setgid_group=${postfix_setgid_group}
++    sudo /opt/zimbra/libexec/zmpostconf -e mail_owner=${postfix_mail_owner} setgid_group=${postfix_setgid_group}
+   fi
+   sudo /opt/zimbra/libexec/zmmtastatus 2> /dev/null
+ 	R=$?
+@@ -66,5 +65,7 @@ if [ -f /etc/aliases ]; then
+   sudo /opt/zimbra/common/sbin/postalias /etc/aliases
+ fi
+ 
+-sudo /opt/zimbra/common/sbin/postfix "$@"
++# zmpostfix, run by root, takes the command word only; at start and reload it puts the checked copies of master.cf
++# and the tag_as_*.re files in place.
++sudo /opt/zimbra/libexec/zmpostfix "$1"
+ 
+diff --git a/src/bin/qshape b/src/bin/qshape
+index d434b525..22153fc2 100644
+--- a/src/bin/qshape
++++ b/src/bin/qshape
+@@ -24,4 +24,13 @@ if [ x"$ID" != "xzimbra" ]; then
+   exit 1
+ fi
+ 
+-sudo /opt/zimbra/common/sbin/qshape.pl "$@"
++# qshape.pl runs as root: an optional -s or -p, then at most one queue name (sudoers.d/02_zimbra-mta).
++args=("$@")
++if [ "$1" = "-s" ] || [ "$1" = "-p" ]; then
++  shift
++fi
++if [ $# -gt 1 ] || { [ $# = 1 ] && ! [[ "$1" =~ ^(incoming|active|deferred|hold|maildrop|corrupt)$ ]]; }; then
++  echo "usage: qshape [-s|-p] [incoming|active|deferred|hold|maildrop|corrupt]"
++  exit 1
++fi
++sudo /opt/zimbra/common/sbin/qshape.pl "${args[@]}"
+diff --git a/src/bin/zmmtactl b/src/bin/zmmtactl
+index fa1e8db7..af70baf6 100755
+--- a/src/bin/zmmtactl
++++ b/src/bin/zmmtactl
+@@ -41,8 +41,7 @@ fi
+ rewriteconfig() {
+   echo -n "Rewriting configuration files..."
+   if [ ! -f /opt/zimbra/common/conf/main.cf ]; then
+-    touch /opt/zimbra/common/conf/main.cf
+-    /opt/zimbra/bin/postconf -e mail_owner=${postfix_mail_owner} setgid_group=${postfix_setgid_group}
++    sudo /opt/zimbra/libexec/zmpostconf -e mail_owner=${postfix_mail_owner} setgid_group=${postfix_setgid_group}
+   fi
+   /opt/zimbra/libexec/configrewrite antispam antivirus opendkim mta sasl  > /dev/null 2>&1
+   if [ $? = 0 ]; then
+diff --git a/src/libexec/zmfixperms b/src/libexec/zmfixperms
+index cd71d41c..f45c3df1 100755
+--- a/src/libexec/zmfixperms
++++ b/src/libexec/zmfixperms
+@@ -406,20 +406,16 @@ if [ -d /opt/zimbra ]; then
+     chown -R ${root_user}:${root_group} /opt/zimbra/common
+     chmod 755 /opt/zimbra/common
+ 
++    # Postfix's configuration is root's. zimbra changes main.cf through zmpostconf, and drafts master.cf and the
++    # tag_as_*.re files in /opt/zimbra/conf/mta, which zmpostfix checks against their templates and puts here.
+     if [ -d /opt/zimbra/common/conf ]; then
+-      chown -R ${root_user}:${zimbra_group} /opt/zimbra/common/conf
+-      chmod 775 /opt/zimbra/common/conf
++      chown -R ${root_user}:${root_group} /opt/zimbra/common/conf
++      chmod 755 /opt/zimbra/common/conf
+ 
+-      for i in master.cf master.cf.in bysender bysender.lmdb tag_as_foreign.re tag_as_foreign.re.in tag_as_originating.re tag_as_originating.re.in;
++      for i in main.cf master.cf master.cf.in bysender bysender.lmdb snmp.conf tag_as_foreign.re tag_as_foreign.re.in tag_as_originating.re tag_as_originating.re.in;
+       do
+         if [ -f /opt/zimbra/common/conf/${i} ]; then
+-          chown -f ${zimbra_user}:${zimbra_group} /opt/zimbra/common/conf/${i};
+-        fi
+-      done
+-
+-      for i in snmp.conf main.cf; do
+-        if [ -f /opt/zimbra/common/conf/${i} ]; then
+-          chown -f ${root_user}:${root_group} /opt/zimbra/common/conf/${i};
++          chmod 644 /opt/zimbra/common/conf/${i};
+         fi
+       done
+     fi
+@@ -948,16 +944,9 @@ if [ -x /opt/zimbra/common/sbin/postfix ]; then
+     chgrp -f ${postfix_suid_group} /opt/zimbra/common/sbin/postdrop
+     chmod -f u=rwx,g=rsx,o=rx /opt/zimbra/common/sbin/postdrop
+   fi
+-  if [ -e /opt/zimbra/common/conf ]; then
+-    if [ -f /opt/zimbra/common/conf/master.cf.in ]; then
+-      chown -f ${zimbra_user}:${zimbra_group} /opt/zimbra/common/conf/master.cf.in
+-    fi
+-    if [ -f /opt/zimbra/common/conf/tag_as_foreign.re ]; then
+-      chown -f ${zimbra_user}:${zimbra_group} /opt/zimbra/common/conf/tag_as_foreign.re
+-    fi
+-    if [ -f /opt/zimbra/common/conf/tag_as_originating.re ]; then
+-      chown -f ${zimbra_user}:${zimbra_group} /opt/zimbra/common/conf/tag_as_originating.re
+-    fi
++  if [ -d /opt/zimbra/conf/mta ]; then
++    chown ${zimbra_user}:${zimbra_group} /opt/zimbra/conf/mta
++    chmod 750 /opt/zimbra/conf/mta
+   fi
+ 
+   # Postjournal specific permissions
+diff --git a/src/libexec/zmpostconf b/src/libexec/zmpostconf
+new file mode 100644
+index 00000000..dd1bd5aa
+--- /dev/null
++++ b/src/libexec/zmpostconf
+@@ -0,0 +1,293 @@
++#!/usr/bin/perl
++#
++# zcs-ng: the only way for the zimbra account to change main.cf through sudo (sudoers.d/02_zimbra-mta).
++#
++#     zmpostconf -e key=value [key=value ...]
++#     zmpostconf -X key [key ...]
++#     zmpostconf --check
++#
++# Every key is in the closed list below. The change is first made on a copy of main.cf; then the value of every
++# key of the list, with its $name references expanded (postconf -x), must fit the class of the key:
++#   - fixed: the compiled default (postconf -d);
++#   - import_environment: empty, or names taken from the compiled default, as they are there;
++#   - TLS files: empty, or a path under /opt/zimbra/conf/ or /opt/zimbra/ssl/;
++#   - text: printable ASCII, no quote, no brace, 4096 bytes at most.
++# In every value, a lookup table (type:...) is hash, lmdb, btree, cdb, regexp, pcre, cidr, texthash or ldap, with
++# an optional proxy: in front, on a path under /opt/zimbra/conf/ or /opt/zimbra/common/conf/ (or /etc/aliases for
++# alias_maps), or static:<word>, a constant that reads nothing (postscreen_whitelist_interfaces = static:all by
++# default); smtpd_milters and non_smtpd_milters name sockets, not tables.
++# policy_time_limit and smtp_transport_rate_delay are parameters of a master.cf service: postconf knows them only
++# when master.cf defines the service, so master.cf, when there is one, is copied next to main.cf, and these two
++# are the only keys that postconf -x may leave out.
++# Only then is the checked copy renamed over main.cf, root 644. Otherwise main.cf is left as it was, a line on
++# stderr and in syslog (tag zmpostconf, facility mail, the message starts with "REFUSED") names the key and its
++# class, never the value, and the exit code is 2. --check runs the same check on main.cf as it is, and changes
++# nothing (zmpostfix runs it before postfix).
++#
++# Reading needs no sudo: bin/postconf runs postconf itself when the first argument is neither -e nor -X.
++
++use strict;
++use warnings;
++use Fcntl qw(:DEFAULT :flock :mode);
++use POSIX qw(_exit);
++
++my $CONF     = '/opt/zimbra/common/conf';
++my $POSTCONF = '/opt/zimbra/common/sbin/postconf';
++my $LOCK     = '/run/zmpostconf.lock';
++my $WORK     = "$CONF/.zmpostconf";
++my $LOCKED   = 0;    # set once the lock is held: only then is the work directory this call's to clean
++my $MAXLEN   = 4096;
++my $LOGGER   = '/usr/bin/logger';
++
++%ENV = (PATH => '/usr/sbin:/usr/bin:/sbin:/bin', LANG => 'C', LC_ALL => 'C');
++umask 022;
++
++# The keys zmconfigd posts (conf/zmconfigd.cf, POSTCONF and POSTCONFD), plus the two that bin/postfix and zmmtactl
++# set on a new main.cf.
++my @KEYS = qw(
++  address_verify_negative_refresh_time address_verify_poll_count address_verify_poll_delay
++  address_verify_positive_refresh_time alias_maps always_add_missing_headers bounce_notice_recipient
++  bounce_queue_lifetime broken_sasl_auth_clients canonical_maps command_directory content_filter
++  daemon_directory default_process_limit delay_warning_time header_checks hopcount_limit import_environment
++  in_flow_delay inet_protocols lmdb_map_size lmtp_connection_cache_destinations lmtp_connection_cache_time_limit
++  lmtp_host_lookup lmtp_tls_CAfile lmtp_tls_CApath lmtp_tls_ciphers lmtp_tls_exclude_ciphers lmtp_tls_loglevel
++  lmtp_tls_mandatory_ciphers lmtp_tls_mandatory_protocols lmtp_tls_protocols lmtp_tls_security_level
++  local_header_rewrite_clients mail_owner mailbox_size_limit mailq_path manpage_directory max_use
++  maximal_backoff_time maximal_queue_lifetime message_size_limit milter_command_timeout milter_connect_timeout
++  milter_content_timeout milter_default_action minimal_backoff_time mydestination myhostname mynetworks myorigin
++  newaliases_path non_smtpd_milters notify_classes policy_time_limit postscreen_access_list
++  postscreen_bare_newline_action postscreen_bare_newline_enable postscreen_bare_newline_ttl
++  postscreen_blacklist_action postscreen_cache_cleanup_interval postscreen_cache_retention_time
++  postscreen_command_count_limit postscreen_dnsbl_action postscreen_dnsbl_max_ttl postscreen_dnsbl_min_ttl
++  postscreen_dnsbl_reply_map postscreen_dnsbl_sites postscreen_dnsbl_threshold postscreen_dnsbl_ttl
++  postscreen_dnsbl_whitelist_threshold postscreen_greet_action postscreen_greet_ttl
++  postscreen_non_smtp_command_action postscreen_non_smtp_command_enable postscreen_non_smtp_command_ttl
++  postscreen_pipelining_action postscreen_pipelining_enable postscreen_pipelining_ttl
++  postscreen_upstream_proxy_protocol postscreen_watchdog_timeout postscreen_whitelist_interfaces
++  propagate_unmatched_extensions queue_directory queue_run_delay recipient_delimiter relayhost
++  sender_canonical_maps sendmail_path setgid_group smtp_cname_overrides_servername smtp_dns_support_level
++  smtp_fallback_relay smtp_generic_maps smtp_helo_name smtp_sasl_auth_enable smtp_sasl_mechanism_filter
++  smtp_sasl_password_maps smtp_sasl_security_options smtp_tls_CAfile smtp_tls_CApath smtp_tls_ciphers
++  smtp_tls_dane_insecure_mx_policy smtp_tls_loglevel smtp_tls_mandatory_ciphers smtp_tls_mandatory_protocols
++  smtp_tls_protocols smtp_tls_security_level smtp_transport_rate_delay smtpd_banner smtpd_client_auth_rate_limit
++  smtpd_client_port_logging smtpd_client_restrictions smtpd_data_restrictions smtpd_end_of_data_restrictions
++  smtpd_error_sleep_time smtpd_hard_error_limit smtpd_helo_required smtpd_milters smtpd_proxy_timeout
++  smtpd_recipient_restrictions smtpd_reject_unlisted_recipient smtpd_reject_unlisted_sender
++  smtpd_relay_restrictions smtpd_sasl_auth_enable smtpd_sasl_authenticated_header smtpd_sasl_security_options
++  smtpd_sasl_tls_security_options smtpd_sender_login_maps smtpd_sender_restrictions smtpd_soft_error_limit
++  smtpd_tls_ask_ccert smtpd_tls_auth_only smtpd_tls_CAfile smtpd_tls_CApath smtpd_tls_ccert_verifydepth
++  smtpd_tls_cert_file smtpd_tls_ciphers smtpd_tls_dh1024_param_file smtpd_tls_exclude_ciphers smtpd_tls_key_file
++  smtpd_tls_loglevel smtpd_tls_mandatory_ciphers smtpd_tls_mandatory_protocols smtpd_tls_protocols
++  smtpd_tls_received_header smtpd_tls_security_level smtputf8_enable tls_append_default_CA transport_maps
++  unverified_recipient_defer_code virtual_alias_domains virtual_alias_expansion_limit virtual_alias_maps
++  virtual_mailbox_domains virtual_mailbox_maps virtual_transport
++);
++my %KNOWN = map { $_ => 1 } @KEYS;
++
++# Keys that name a directory, a program or an account of Postfix: only the compiled default.
++my %FIXED = map { $_ => 1 } qw(command_directory daemon_directory queue_directory mail_owner setgid_group
++  sendmail_path mailq_path newaliases_path manpage_directory);
++my %TLSFILE = map { $_ => 1 } qw(smtpd_tls_cert_file smtpd_tls_key_file smtpd_tls_dh1024_param_file
++  smtpd_tls_CAfile smtpd_tls_CApath smtp_tls_CAfile smtp_tls_CApath lmtp_tls_CAfile lmtp_tls_CApath);
++my %MILTER = map { $_ => 1 } qw(smtpd_milters non_smtpd_milters);
++my %SERVICE = map { $_ => 1 } qw(policy_time_limit smtp_transport_rate_delay);
++
++# Every lookup table type of Postfix 3.10 (postconf -m and postconf(5)); a value word that starts with one of
++# them followed by ":" is a table.
++my %TABLE = map { $_ => 1 } qw(btree cdb cidr dbm environ fail hash inline internal lmdb ldap memcache mongodb
++  mysql netinfo nis nisplus pcre pgsql pipemap proxy randmap regexp sdbm socketmap sqlite static tcp texthash
++  unionmap unix);
++my %TABLE_OK = map { $_ => 1 } qw(hash lmdb btree cdb regexp pcre cidr texthash ldap);
++
++my $COMPONENT = qr{[A-Za-z0-9_-][A-Za-z0-9._-]*};
++
++sub refuse {
++    my ($msg) = @_;
++    print STDERR "zmpostconf: refused: $msg; main.cf unchanged\n";
++    my $pid = fork();
++    if (defined $pid && $pid == 0) {
++        open(STDIN, '<', '/dev/null');
++        open(STDOUT, '>', '/dev/null');
++        open(STDERR, '>', '/dev/null');
++        no warnings 'exec';
++        exec { $LOGGER } 'logger', '-t', 'zmpostconf', '-p', 'mail.err', '--', "REFUSED $msg; main.cf unchanged";
++        _exit(127);
++    }
++    waitpid($pid, 0) if defined $pid;
++    clean_work() if $LOCKED;
++    exit 2;
++}
++
++# Postfix pauses on a configuration file changed less than two seconds ago, in steps of 300 ms, to let it cool
++# down. The copies are this program's own, under the lock: they are dated two seconds back before postconf reads
++# them.
++sub cool {
++    my $t = time() - 2;
++    utime($t, $t, "$WORK/main.cf") or refuse("cannot date the copy: $!");
++    utime($t, $t, "$WORK/master.cf") or refuse("cannot date the copy: $!") if -e "$WORK/master.cf";
++}
++
++# Copies $CONF/<name> into the work directory, without following a link; a missing file is left out when
++# $optional, and is an empty copy otherwise.
++sub copy_in {
++    my ($name, $optional) = @_;
++    my $found = sysopen(my $in, "$CONF/$name", O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
++    if (!$found) {
++        $!{ENOENT} or refuse("$name cannot be read: $!");
++        return if $optional;
++    }
++    sysopen(my $out, "$WORK/$name", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644)
++        or refuse("cannot write the copy: $!");
++    if ($found) {
++        my @s = stat($in);
++        S_ISREG($s[2]) or refuse("$name is not a regular file");
++        local $/;
++        my $text = <$in>;
++        print $out $text if defined $text;
++        close($in);
++    }
++    close($out) or refuse("cannot write the copy: $!");
++}
++
++# The work directory holds main.cf, master.cf and, while postconf -e runs, main.cf.tmp; nothing else is ever made
++# there.
++sub clean_work {
++    return unless -d $WORK && !-l $WORK;
++    unlink("$WORK/main.cf", "$WORK/main.cf.tmp", "$WORK/master.cf");
++    rmdir($WORK);
++}
++
++sub under {
++    my ($path, @dirs) = @_;
++    foreach my $d (@dirs) {
++        return 1 if $path =~ m{\A\Q$d\E/(?:$COMPONENT/)*$COMPONENT\z};
++    }
++    return 0;
++}
++
++# Runs postconf with fixed arguments, no shell; returns its standard output, or refuses.
++sub postconf_out {
++    my @args = @_;
++    my $pid = open(my $fh, '-|');
++    defined $pid or refuse("cannot run postconf: $!");
++    if ($pid == 0) {
++        open(STDERR, '>', '/dev/null');
++        no warnings 'exec';
++        exec { $POSTCONF } 'postconf', @args;
++        _exit(127);
++    }
++    local $/;
++    my $out = <$fh>;
++    close($fh) or refuse("postconf failed (code " . ($? >> 8) . ")");
++    return defined $out ? $out : '';
++}
++
++sub check_value {
++    my ($key, $val, $defaults) = @_;
++    if ($FIXED{$key}) {
++        $val eq $defaults->{$key} or refuse("$key (class fixed: the compiled default only)");
++        return;
++    }
++    length($val) <= $MAXLEN or refuse("$key (longer than $MAXLEN bytes)");
++    $val =~ /\A[\x20-\x7e]*\z/ or refuse("$key (class text: printable ASCII only)");
++    $val =~ /['"{}]/ and refuse("$key (class text: no quote and no brace)");
++    if ($key eq 'import_environment') {
++        my %ok = map { $_ => 1 } split(/[\s,]+/, $defaults->{import_environment});
++        foreach my $w (split(/[\s,]+/, $val)) {
++            next if $w eq '';
++            $ok{$w} or refuse("$key (class import_environment: names of the compiled default only)");
++        }
++        return;
++    }
++    if ($TLSFILE{$key}) {
++        $val eq '' or under($val, '/opt/zimbra/conf', '/opt/zimbra/ssl')
++            or refuse("$key (class TLS file: empty, or under /opt/zimbra/conf or /opt/zimbra/ssl)");
++        return;
++    }
++    return if $MILTER{$key};
++    foreach my $w (split(/[\s,]+/, $val)) {
++        next unless $w =~ /\A([a-z][a-z0-9]*):/ && $TABLE{$1};
++        my $t = $w;
++        $t =~ s/\Aproxy://;
++        my ($type, $path) = $t =~ /\A([a-z][a-z0-9]*):(.*)\z/;
++        next if defined $type && $type eq 'static' && $w eq $t;
++        defined $type && $TABLE_OK{$type}
++            or refuse("$key (class table: type hash, lmdb, btree, cdb, regexp, pcre, cidr, texthash, ldap or static)");
++        under($path, '/opt/zimbra/conf', '/opt/zimbra/common/conf')
++            || ($key eq 'alias_maps' && $path eq '/etc/aliases')
++            or refuse("$key (class table: a path under /opt/zimbra/conf or /opt/zimbra/common/conf)");
++    }
++}
++
++# 1. The arguments: -e key=value ..., -X key ... or --check, nothing else.
++my $mode = shift(@ARGV) // '';
++($mode eq '-e' || $mode eq '-X') && @ARGV || ($mode eq '--check' && !@ARGV)
++    or refuse('usage: zmpostconf -e key=value ... | -X key ... | --check');
++my (@args, %raw);
++foreach my $a (@ARGV) {
++    my ($key, $val);
++    if ($mode eq '-e') {
++        ($key, $val) = $a =~ /\A([A-Za-z0-9_]+)=(.*)\z/s or refuse('an argument is not key=value');
++    } else {
++        $key = $a;
++        $key =~ /\A[A-Za-z0-9_]+\z/ or refuse('an argument is not a key');
++    }
++    $KNOWN{$key} or refuse("$key (not in the list of keys)");
++    if (defined $val) {
++        length($val) <= $MAXLEN or refuse("$key (longer than $MAXLEN bytes)");
++        $val =~ /\A[\x20-\x7e]*\z/ or refuse("$key (class text: printable ASCII only)");
++        $val =~ /['"]/ and refuse("$key (class text: no quote)");
++    }
++    $raw{$key} = $val if defined $val;
++    push(@args, $a);
++}
++
++# 2. One change at a time, in a directory only root can write.
++sysopen(my $lock, $LOCK, O_RDWR | O_CREAT | O_NOFOLLOW, 0600) or refuse("cannot open the lock: $!");
++flock($lock, LOCK_EX) or refuse("cannot take the lock: $!");
++$LOCKED = 1;
++my @d = lstat($CONF) or refuse("$CONF is missing");
++S_ISDIR($d[2]) && $d[4] == 0 && !($d[2] & 022)
++    or refuse("$CONF is not a directory of root without group or other write (run zmfixperms)");
++
++# 3. The copy: main.cf as it is (or empty), and master.cf when there is one, in a directory of root's that only
++#    this program uses, under the lock; postconf -c changes the copy of main.cf.
++my $tmp = $WORK;
++clean_work();
++mkdir($tmp, 0700) or refuse("cannot make the work directory: $!");
++copy_in('main.cf', 0);
++copy_in('master.cf', 1);
++cool();
++if ($mode ne '--check') {
++    postconf_out('-c', $tmp, $mode, @args);
++    cool();
++}
++
++# 4. Every key of the list, expanded, against its class.
++my %defaults;
++foreach my $line (split(/\n/, postconf_out('-d', keys %FIXED, 'import_environment'))) {
++    $defaults{$1} = $2 if $line =~ /\A(\S+) = ?(.*)\z/;
++}
++foreach my $k (keys %FIXED, 'import_environment') {
++    defined $defaults{$k} or refuse("$k (no compiled default)");
++}
++foreach my $k (grep { $FIXED{$_} } keys %raw) {
++    $raw{$k} eq $defaults{$k} or refuse("$k (class fixed: the compiled default only)");
++}
++my %seen;
++foreach my $line (split(/\n/, postconf_out('-c', $tmp, '-x', @KEYS))) {
++    my ($key, $val) = $line =~ /\A(\S+) = ?(.*)\z/ or refuse('postconf -x printed a line of another form');
++    $KNOWN{$key} or refuse('postconf -x printed a key outside the list');
++    $seen{$key} = 1;
++    check_value($key, $val, \%defaults);
++}
++foreach my $k (@KEYS) {
++    $seen{$k} || $SERVICE{$k} or refuse("$k (postconf -x did not print it)");
++}
++
++# 5. The checked copy replaces main.cf.
++if ($mode ne '--check') {
++    chmod(0644, "$tmp/main.cf") && rename("$tmp/main.cf", "$CONF/main.cf") or refuse("cannot replace main.cf: $!");
++}
++clean_work();
++exit 0;
+diff --git a/src/libexec/zmpostfix b/src/libexec/zmpostfix
+new file mode 100644
+index 00000000..0db71874
+--- /dev/null
++++ b/src/libexec/zmpostfix
+@@ -0,0 +1,268 @@
++#!/usr/bin/perl
++#
++# zcs-ng: the only way for the zimbra account to run postfix through sudo (sudoers.d/02_zimbra-mta).
++#
++#     zmpostfix start|stop|reload|status|flush|check
++#
++# Before any postfix command: /opt/zimbra/common/conf must be root's without group or other write, and main.cf
++# must pass zmpostconf --check. Otherwise postfix is not run, and the exit code is 1.
++#
++# zmconfigd writes master.cf, tag_as_foreign.re and tag_as_originating.re in /opt/zimbra/conf/mta/ (the drafted
++# copies, zimbra's). Postfix reads the copies in /opt/zimbra/common/conf/ (the copies in place, root's). At start
++# and reload, each drafted copy is read as zimbra (not a link, not a FIFO: a regular file of 64 KiB at most) and
++# compared line by line with its template, /opt/zimbra/common/conf/<file>.in, root's. A template line is matched
++# as it is, except for six directives, each of which stands for:
++#     %%uncomment X:y%% at the start of a line        "#" or nothing
++#     %%zimbraLocalBindAddress%%                       hex digits, ":" and "." only
++#     %%zimbraMtaTlsSecurityLevel%%                    none, may or encrypt
++#     %%zimbraMtaSaslAuthEnable%%                      yes or no
++#     %%zimbraAmavisMaxServers%%                       1 to 4 digits
++#     @@postfix_submission_smtpd_tls_key_file@@,
++#     @@postfix_submission_smtpd_tls_cert_file@@       empty, or a path under /opt/zimbra/conf/ or /opt/zimbra/ssl/
++# A template with any other directive is refused as a whole.
++#
++# A drafted copy that matches replaces the copy in place (root 644). One that does not leaves the copy in place
++# as it is: the refusal goes to stderr and to syslog (tag zmpostfix, facility mail, the message starts with
++# "REFUSED"), with the file and the line number, never the content; postfix then runs on the copies in place and
++# the exit code is the one of postfix. When a copy in place does not match its template either (first start, or
++# an upgrade from a master.cf outside these forms), postfix is neither started nor reloaded: the mail already in
++# the queue stays there, and the exit code is 1.
++
++use strict;
++use warnings;
++use Fcntl qw(:DEFAULT :flock :mode);
++use POSIX qw(_exit);
++
++my $CONF      = '/opt/zimbra/common/conf';
++my $DRAFTS    = '/opt/zimbra/conf/mta';
++my $POSTFIX   = '/opt/zimbra/common/sbin/postfix';
++my $ZMPOSTCONF = '/opt/zimbra/libexec/zmpostconf';
++my $LOGGER    = '/usr/bin/logger';
++my $LOCK      = '/run/zmpostfix.lock';
++my $MAX       = 65536;
++my @FILES     = qw(master.cf tag_as_foreign.re tag_as_originating.re);
++my %WORDS     = map { $_ => 1 } qw(start stop reload status flush check);
++
++%ENV = (PATH => '/usr/sbin:/usr/bin:/sbin:/bin', LANG => 'C', LC_ALL => 'C');
++umask 022;
++
++my $PATH = '(?:/opt/zimbra/(?:conf|ssl)/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*)?';
++my %SUBST = (
++    '%%zimbraLocalBindAddress%%'                  => '[0-9A-Fa-f:.]*',
++    '%%zimbraMtaTlsSecurityLevel%%'               => '(?:none|may|encrypt)',
++    '%%zimbraMtaSaslAuthEnable%%'                 => '(?:yes|no)',
++    '%%zimbraAmavisMaxServers%%'                  => '[0-9]{1,4}',
++    '@@postfix_submission_smtpd_tls_key_file@@'  => $PATH,
++    '@@postfix_submission_smtpd_tls_cert_file@@' => $PATH,
++);
++
++sub say_refused {
++    my ($msg) = @_;
++    print STDERR "zmpostfix: REFUSED $msg\n";
++    my $pid = fork();
++    if (defined $pid && $pid == 0) {
++        open(STDIN, '<', '/dev/null');
++        open(STDOUT, '>', '/dev/null');
++        open(STDERR, '>', '/dev/null');
++        no warnings 'exec';
++        exec { $LOGGER } 'logger', '-t', 'zmpostfix', '-p', 'mail.err', '--', "REFUSED $msg";
++        _exit(127);
++    }
++    waitpid($pid, 0) if defined $pid;
++}
++
++sub stop_here {
++    my ($msg) = @_;
++    say_refused($msg);
++    exit 1;
++}
++
++# Reads a file as root, without following a link: (content) or (undef, reason).
++sub read_root {
++    my ($path) = @_;
++    sysopen(my $fh, $path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
++        or return (undef, $!{ENOENT} ? 'missing' : 'not readable');
++    my @s = stat($fh);
++    S_ISREG($s[2]) or return (undef, 'not a regular file');
++    $s[4] == 0 && !($s[2] & 022) or return (undef, 'not root\'s, or writable by group or others');
++    $s[7] <= $MAX or return (undef, 'larger than 64 KiB');
++    local $/;
++    my $text = <$fh>;
++    return (defined $text ? $text : '');
++}
++
++# Reads a drafted copy as zimbra, in a child that has dropped root: (content) or (undef, reason).
++sub read_as_zimbra {
++    my ($path) = @_;
++    my ($uid, $gid) = (getpwnam('zimbra'))[2, 3];
++    defined $uid && $uid != 0 or return (undef, 'no zimbra account');
++    pipe(my $r, my $w) or return (undef, 'no pipe');
++    my $pid = fork();
++    defined $pid or return (undef, 'no fork');
++    if ($pid == 0) {
++        close($r);
++        $) = "$gid $gid";
++        $( = $gid;
++        POSIX::setuid($uid);
++        _exit(9) unless $< == $uid && $> == $uid && (split(' ', $())[0] == $gid && $) eq "$gid $gid";
++        sysopen(my $fh, $path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK) or _exit($!{ENOENT} ? 3 : $!{ELOOP} ? 4 : 5);
++        my @s = stat($fh);
++        _exit(6) unless S_ISREG($s[2]);
++        _exit(7) unless $s[7] <= $MAX;
++        my ($text, $n) = ('', 0);
++        while (($n = sysread($fh, my $buf, 8192)) ) {
++            $text .= $buf;
++            _exit(7) if length($text) > $MAX;
++        }
++        _exit(5) unless defined $n;
++        my $off = 0;
++        while ($off < length($text)) {
++            my $m = syswrite($w, $text, length($text) - $off, $off);
++            _exit(5) unless defined $m;
++            $off += $m;
++        }
++        _exit(0);
++    }
++    close($w);
++    my $text = '';
++    while (sysread($r, my $buf, 8192)) {
++        $text .= $buf;
++        last if length($text) > $MAX;
++    }
++    close($r);
++    waitpid($pid, 0);
++    my $code = $? & 127 ? 99 : $? >> 8;
++    return ($text) if $code == 0 && length($text) <= $MAX;
++    my %why = (3 => 'missing', 4 => 'a link', 5 => 'not readable as zimbra', 6 => 'not a regular file',
++               7 => 'larger than 64 KiB', 9 => 'could not become zimbra');
++    return (undef, $why{$code} // "reader failed ($code)");
++}
++
++sub lines { return split(/(?<=\n)/, $_[0]); }
++
++# One template line: a string to match as it is, or a regex; undef for a directive outside the six forms.
++sub matcher {
++    my ($t) = @_;
++    return $t unless ($t =~ tr/@//) >= 2 || ($t =~ tr/%//) >= 2;
++    # zmconfigd rewrites such a line: @@ values, then trailing white space dropped, then "\n", then %% values.
++    $t =~ s/\n\z//;
++    $t =~ s/\s+\z//;
++    my $re = '';
++    $re = '#?' if $t =~ s/\A%%uncomment [A-Z]+:!?[A-Za-z0-9_]+%%//;
++    while (length($t)) {
++        if ($t =~ s/\A(\@\@[^@]+\@\@|%%[^%]+%%)//) {
++            return undef unless exists $SUBST{$1};
++            $re .= $SUBST{$1};
++        } else {
++            $t =~ s/\A([^@%]+|[@%])//;
++            $re .= quotemeta($1);
++        }
++    }
++    return qr/\A$re\n\z/;
++}
++
++# Compiles a template: (list of matchers) or (undef, reason).
++sub compile_template {
++    my ($text) = @_;
++    my @m;
++    my $n = 0;
++    foreach my $l (lines($text)) {
++        $n++;
++        my $x = matcher($l);
++        defined $x or return (undef, "template line $n has a directive outside the six forms");
++        push(@m, $x);
++    }
++    return (\@m);
++}
++
++# (undef) when the text matches the template, or the reason it does not.
++sub mismatch {
++    my ($m, $text) = @_;
++    my @l = lines($text);
++    return 'its line count differs from the template' unless @l == @$m;
++    for my $i (0 .. $#l) {
++        my $x = $m->[$i];
++        my $ok = ref($x) ? $l[$i] =~ $x : $l[$i] eq $x;
++        return 'line ' . ($i + 1) . ' differs from the template' unless $ok;
++    }
++    return undef;
++}
++
++sub put_in_place {
++    my ($f, $text) = @_;
++    my $new = "$CONF/$f.new";
++    unlink($new);
++    sysopen(my $o, $new, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644) or return 0;
++    print $o $text or return 0;
++    close($o) or return 0;
++    chmod(0644, $new) or return 0;
++    return rename($new, "$CONF/$f");
++}
++
++# Checks the drafted copy of one file and puts it in place: 1 when a checked copy is in place, 0 otherwise.
++sub pose {
++    my ($f) = @_;
++    my ($tpl, $why) = read_root("$CONF/$f.in");
++    if (!defined $tpl) {
++        say_refused("$f: template $CONF/$f.in is $why");
++        return 0;
++    }
++    my ($m, $bad) = compile_template($tpl);
++    if (!defined $m) {
++        say_refused("$f: $bad");
++        return 0;
++    }
++    my ($draft, $dwhy) = read_as_zimbra("$DRAFTS/$f");
++    my ($cur) = read_root("$CONF/$f");
++    if (defined $draft) {
++        my $miss = mismatch($m, $draft);
++        if (!defined $miss) {
++            return 1 if defined $cur && $cur eq $draft;
++            return 1 if put_in_place($f, $draft);
++            say_refused("$f: the checked copy could not be put in place");
++        } else {
++            say_refused("$f: drafted copy in $DRAFTS: $miss");
++        }
++    } elsif ($dwhy ne 'missing') {
++        say_refused("$f: drafted copy in $DRAFTS is $dwhy");
++    }
++    if (defined $cur) {
++        my $miss = mismatch($m, $cur);
++        return 1 unless defined $miss;
++        say_refused("$f: no checked copy in place ($CONF/$f: $miss)");
++    } else {
++        say_refused("$f: no checked copy in place ($CONF/$f is missing or not root's)");
++    }
++    return 0;
++}
++
++my $word = $ARGV[0] // '';
++@ARGV == 1 && $WORDS{$word} or do {
++    print STDERR "usage: zmpostfix start|stop|reload|status|flush|check\n";
++    exit 2;
++};
++
++my @d = lstat($CONF);
++@d && S_ISDIR($d[2]) && $d[4] == 0 && !($d[2] & 022)
++    or stop_here("$CONF is not a directory of root without group or other write (run zmfixperms); postfix not run");
++system({ $ZMPOSTCONF } 'zmpostconf', '--check') == 0
++    or stop_here("main.cf does not pass zmpostconf --check; postfix not run");
++
++if ($word eq 'start' || $word eq 'reload') {
++    # One pose at a time: two calls would otherwise remove or rename each other's .new.
++    my $lock;
++    sysopen($lock, $LOCK, O_RDWR | O_CREAT | O_NOFOLLOW, 0600) && flock($lock, LOCK_EX)
++        or stop_here("cannot take $LOCK: $!; postfix not run");
++    my $ok = 1;
++    foreach my $f (@FILES) {
++        $ok = 0 unless pose($f);
++    }
++    $ok or stop_here("postfix $word not run: a file has no checked copy in place; the queue is left as it is");
++}
++
++{
++    no warnings 'exec';
++    exec { $POSTFIX } 'postfix', $word;
++}
++print STDERR "zmpostfix: cannot run postfix: $!\n";
++exit 1;
+-- 
+2.54.0 (Apple Git-157)
+

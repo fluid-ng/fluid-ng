@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 21:34:43 +0100
+Subject: [PATCH] bundling: normalize the zip archives of zimbra-core and
+ zimbra-store
+
+The bundle packages are built by dpkg-deb -b alone, so dh_strip_nondeterminism
+never sees them. zimbra-core and zimbra-store ship jar, zip and nar files whose
+members carry the wall-clock time of the build, and the nar a cpptasks history
+with the same times: two builds of one tree gave other bytes.
+
+When SOURCE_DATE_EPOCH is an integer, CreateDebianPackage of both now runs
+normalize-archives.pl on the staging tree, before md5sums. It drives
+File::StripNondeterminism, the library dh uses, with SOURCE_DATE_EPOCH as
+canonical time: *.jar, *.war and *.zip as dh normalizes them; *.nar through the
+zip normalizer, the lastModified attributes of its history.xml set to
+SOURCE_DATE_EPOCH in hexadecimal milliseconds. Without it, nothing changes. A
+missing library or an unreadable archive stops the package. The RPM functions
+are left as they are.
+---
+ .../bundling-scripts/normalize-archives.pl    | 82 +++++++++++++++++++
+ instructions/bundling-scripts/zimbra-core.sh  |  2 +
+ instructions/bundling-scripts/zimbra-store.sh |  2 +
+ 3 files changed, 86 insertions(+)
+ create mode 100644 instructions/bundling-scripts/normalize-archives.pl
+
+diff --git a/instructions/bundling-scripts/normalize-archives.pl b/instructions/bundling-scripts/normalize-archives.pl
+new file mode 100644
+index 000000000..d526e7039
+--- /dev/null
++++ b/instructions/bundling-scripts/normalize-archives.pl
+@@ -0,0 +1,82 @@
++#!/usr/bin/perl
++#
++# zcs-ng (reproducibility): normalize the zip archives of a bundle staging tree, before its md5sums and
++# dpkg-deb -b, the way dh_strip_nondeterminism normalizes those of the packages debhelper builds. The
++# members of these archives carried the wall-clock time of the build, so two builds of one tree differed.
++#
++#   normalize-archives.pl <staging directory>
++#
++# - *.jar, *.war and *.zip go through File::StripNondeterminism, the library dh uses, with SOURCE_DATE_EPOCH
++#   as canonical time: member times set to it, members sorted by name (META-INF/MANIFEST.MF first in a jar),
++#   Unix modes set to 644 or 755, time extra fields normalized; in a jar, the Built-By and Bnd-LastModified
++#   lines of the manifest are dropped. A signed jar is left as it is, as dh leaves it.
++# - *.nar (a zip from the NAR plugin) goes through the zip normalizer of the same library. In its
++#   */history.xml, the cpptasks build history, each lastModified="<hex>" becomes SOURCE_DATE_EPOCH in
++#   milliseconds, in hexadecimal.
++#
++# Nothing is done unless SOURCE_DATE_EPOCH is an integer: a development build keeps the upstream behaviour.
++# With it, a missing library or an unreadable archive stops the build.
++
++use strict;
++use warnings;
++use File::Find;
++
++my $dir = shift;
++die "usage: $0 <staging directory>\n" if ( !defined $dir || @ARGV );
++die "normalize-archives: $dir is not a directory\n" if ( !-d $dir );
++
++my $sde = $ENV{SOURCE_DATE_EPOCH};
++if ( !defined $sde || $sde !~ /^\d+$/ )
++{
++   print "normalize-archives: SOURCE_DATE_EPOCH is not an integer, archives left as built\n";
++   exit 0;
++}
++
++require File::StripNondeterminism;
++require File::StripNondeterminism::handlers::zip;
++File::StripNondeterminism::init();    # TZ=UTC, as dh_strip_nondeterminism does
++{
++   no warnings 'once';
++   $File::StripNondeterminism::canonical_time = $sde;
++}
++my $hex = sprintf( '%x', $sde * 1000 );
++
++# Rewrites the lastModified attributes of an extracted history.xml; true if the file changed.
++sub history_xml($)
++{
++   my ($file) = @_;
++   open( my $in, '<:raw', $file ) or die "normalize-archives: $file: $!\n";
++   my $xml = do { local $/; <$in> };
++   close($in);
++   ( my $new = $xml ) =~ s/\blastModified="[0-9A-Fa-f]+"/lastModified="$hex"/g;
++   return 0 if ( $new eq $xml );
++   open( my $out, '>:raw', $file ) or die "normalize-archives: $file: $!\n";
++   print $out $new;
++   close($out) or die "normalize-archives: $file: $!\n";
++   return 1;
++}
++
++sub nar_member($$)
++{
++   my ( $member, $time ) = @_;
++   File::StripNondeterminism::handlers::zip::normalize_member( $member, \&history_xml )
++     if ( !$member->isDirectory() && $member->fileName() =~ m{(?:^|/)history\.xml$} );
++   return $time;
++}
++
++my @archives;
++find( { no_chdir => 1, wanted => sub { push( @archives, $_ ) if ( -f $_ && !-l $_ && /\.(?:jar|war|zip|nar)$/ ) } }, $dir );
++
++my $done = 0;
++for my $f ( sort @archives )
++{
++   my $normalizer =
++     $f =~ /\.nar$/
++     ? sub { File::StripNondeterminism::handlers::zip::normalize( $_[0], member_normalizer => \&nar_member ) }
++     : File::StripNondeterminism::get_normalizer_for_file($f);
++   if ( $normalizer && $normalizer->($f) ) { $done++; next; }
++   ( my $rel = $f ) =~ s{^\Q$dir\E/*}{};
++   print "normalize-archives: $rel left as it is (signed, zip64, encrypted or not a zip)\n";
++}
++print "normalize-archives: $done of " . scalar(@archives) . " archives normalized (SOURCE_DATE_EPOCH=$sde,"
++  . " File::StripNondeterminism $File::StripNondeterminism::VERSION)\n";
+diff --git a/instructions/bundling-scripts/zimbra-core.sh b/instructions/bundling-scripts/zimbra-core.sh
+index 81850c10c..52236435e 100755
+--- a/instructions/bundling-scripts/zimbra-core.sh
++++ b/instructions/bundling-scripts/zimbra-core.sh
+@@ -41,6 +41,8 @@ CreateDebianPackage()
+    chmod 555 ${repoDir}/zm-build/${currentPackage}/DEBIAN/preinst
+    chmod 555 ${repoDir}/zm-build/${currentPackage}/DEBIAN/postinst
+ 
++   perl "${SCRIPT_DIR}/normalize-archives.pl" "${repoDir}/zm-build/${currentPackage}" || exit 1
++
+    (
+       set -e;
+       cd ${repoDir}/zm-build/${currentPackage}
+diff --git a/instructions/bundling-scripts/zimbra-store.sh b/instructions/bundling-scripts/zimbra-store.sh
+index 5ab306dde..37b537025 100755
+--- a/instructions/bundling-scripts/zimbra-store.sh
++++ b/instructions/bundling-scripts/zimbra-store.sh
+@@ -291,6 +291,8 @@ CreateDebianPackage()
+     cat ${repoDir}/zm-build/rpmconf/Spec/Scripts/${currentScript}.post >> ${repoDir}/zm-build/${currentPackage}/DEBIAN/postinst
+     chmod 555 ${repoDir}/zm-build/${currentPackage}/DEBIAN/*
+ 
++    perl "${SCRIPT_DIR}/normalize-archives.pl" "${repoDir}/zm-build/${currentPackage}" || exit 1
++
+     echo -e "\tCreate debian package" >> ${buildLogFile}
+     (cd ${repoDir}/zm-build/${currentPackage}; find . -type f ! -regex '.*jetty_base/webapps/zimbra/WEB-INF/jetty-env.xml' ! \
+         -regex '.*jetty_base/webapps/zimbraAdmin/WEB-INF/jetty-env.xml' ! -regex '.*jetty_base/modules/setuid.mod' ! \
+-- 
+2.54.0 (Apple Git-157)
+

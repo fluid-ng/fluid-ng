@@ -1,0 +1,1067 @@
+From 4fb53a0f803217bc5dfcf60efda09a6910b2682f Mon Sep 17 00:00:00 2001
+From: Ashish Gupta <ashishkhms@gmail.com>
+Date: Fri, 31 Jul 2026 14:56:33 +0530
+Subject: [PATCH 21/28] ZCS-20141: Added SAML test attributes and the relevant
+ callbacks to clear them
+
+(cherry picked from commit 031d940a536a6e331b4fdd943b54a4e87d705f96)
+---
+ .../common/account/ZAttrProvisioning.java     |  56 ++-
+ .../com/zimbra/cs/account/ZAttrConfig.java    | 420 ++++++++++++++----
+ .../com/zimbra/cs/account/ZAttrDomain.java    | 420 ++++++++++++++----
+ .../cs/account/callback/SamlTestReset.java    |  55 +++
+ .../cs/account/callback/package-info.java     |  20 +
+ 5 files changed, 762 insertions(+), 209 deletions(-)
+ create mode 100644 store/src/java/com/zimbra/cs/account/callback/SamlTestReset.java
+ create mode 100644 store/src/java/com/zimbra/cs/account/callback/package-info.java
+
+diff --git a/common/src/java/com/zimbra/common/account/ZAttrProvisioning.java b/common/src/java/com/zimbra/common/account/ZAttrProvisioning.java
+index 78eb827126..6afd99d64a 100644
+--- a/common/src/java/com/zimbra/common/account/ZAttrProvisioning.java
++++ b/common/src/java/com/zimbra/common/account/ZAttrProvisioning.java
+@@ -17024,6 +17024,23 @@ public class ZAttrProvisioning {
+     @ZAttr(id=4163)
+     public static final String A_zimbraSamlSpEntityId = "zimbraSamlSpEntityId";
+ 
++    /**
++     * Certificate used to verify signed SAML SP requests
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4166)
++    public static final String A_zimbraSamlSpSigningCertificate = "zimbraSamlSpSigningCertificate";
++
++    /**
++     * Key used to sign SP-generated SAML requests. SAML requests are
++     * unsigned if empty
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4165)
++    public static final String A_zimbraSamlSpSigningKey = "zimbraSamlSpSigningKey";
++
+     /**
+      * SAML IdP Single Sign-On URL(s). Replaces
+      * saml_redirect_login_destination and saml_post_login_destination from
+@@ -17043,34 +17060,43 @@ public class ZAttrProvisioning {
+     public static final String A_zimbraSamlSSOURL = "zimbraSamlSSOURL";
+ 
+     /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
+      *
+      * @since ZCS 10.1.21
+      */
+-    @ZAttr(id=4162)
+-    public static final String A_zimbraSamlWebclientDisabledAccountUrl = "zimbraSamlWebclientDisabledAccountUrl";
++    @ZAttr(id=4168)
++    public static final String A_zimbraSamlTestErrorMessage = "zimbraSamlTestErrorMessage";
+ 
+     /**
+-     * Certificate used to verify signed SAML SP requests
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
+      *
+      * @since ZCS 10.1.21
+      */
+-    @ZAttr(id=4166)
+-    public static final String A_zimbraSamlSpSigningCertificate = "zimbraSamlSpSigningCertificate";
++    @ZAttr(id=4169)
++    public static final String A_zimbraSamlTestNonce = "zimbraSamlTestNonce";
+ 
+     /**
+-     * Key used to sign SP-generated SAML requests. SAML requests are
+-     * unsigned if empty
++     * Timestamp when the SAML test was completed
+      *
+      * @since ZCS 10.1.21
+      */
+-    @ZAttr(id=4165)
+-    public static final String A_zimbraSamlSpSigningKey = "zimbraSamlSpSigningKey";
++    @ZAttr(id=4167)
++    public static final String A_zimbraSamlTestTimestamp = "zimbraSamlTestTimestamp";
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public static final String A_zimbraSamlWebclientDisabledAccountUrl = "zimbraSamlWebclientDisabledAccountUrl";
+ 
+     /**
+      * whether TLS is required for IMAP/POP GSSAPI auth
+diff --git a/store/src/java/com/zimbra/cs/account/ZAttrConfig.java b/store/src/java/com/zimbra/cs/account/ZAttrConfig.java
+index 8ed5e7e59e..44ec40ee82 100644
+--- a/store/src/java/com/zimbra/cs/account/ZAttrConfig.java
++++ b/store/src/java/com/zimbra/cs/account/ZAttrConfig.java
+@@ -73908,103 +73908,6 @@ public abstract class ZAttrConfig extends Entry {
+         return attrs;
+     }
+ 
+-    /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
+-     *
+-     * @return zimbraSamlWebclientDisabledAccountUrl, or null if unset
+-     *
+-     * @since ZCS 10.1.21
+-     */
+-    @ZAttr(id=4162)
+-    public String getSamlWebclientDisabledAccountUrl() {
+-        return getAttr(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, null, true);
+-    }
+-
+-    /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
+-     *
+-     * @param zimbraSamlWebclientDisabledAccountUrl new value
+-     * @throws com.zimbra.common.service.ServiceException if error during update
+-     *
+-     * @since ZCS 10.1.21
+-     */
+-    @ZAttr(id=4162)
+-    public void setSamlWebclientDisabledAccountUrl(String zimbraSamlWebclientDisabledAccountUrl) throws com.zimbra.common.service.ServiceException {
+-        HashMap<String,Object> attrs = new HashMap<String,Object>();
+-        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, zimbraSamlWebclientDisabledAccountUrl);
+-        getProvisioning().modifyAttrs(this, attrs);
+-    }
+-
+-    /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
+-     *
+-     * @param zimbraSamlWebclientDisabledAccountUrl new value
+-     * @param attrs existing map to populate, or null to create a new map
+-     * @return populated map to pass into Provisioning.modifyAttrs
+-     *
+-     * @since ZCS 10.1.21
+-     */
+-    @ZAttr(id=4162)
+-    public Map<String,Object> setSamlWebclientDisabledAccountUrl(String zimbraSamlWebclientDisabledAccountUrl, Map<String,Object> attrs) {
+-        if (attrs == null) attrs = new HashMap<String,Object>();
+-        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, zimbraSamlWebclientDisabledAccountUrl);
+-        return attrs;
+-    }
+-
+-    /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
+-     *
+-     * @throws com.zimbra.common.service.ServiceException if error during update
+-     *
+-     * @since ZCS 10.1.21
+-     */
+-    @ZAttr(id=4162)
+-    public void unsetSamlWebclientDisabledAccountUrl() throws com.zimbra.common.service.ServiceException {
+-        HashMap<String,Object> attrs = new HashMap<String,Object>();
+-        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, "");
+-        getProvisioning().modifyAttrs(this, attrs);
+-    }
+-
+-    /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
+-     *
+-     * @param attrs existing map to populate, or null to create a new map
+-     * @return populated map to pass into Provisioning.modifyAttrs
+-     *
+-     * @since ZCS 10.1.21
+-     */
+-    @ZAttr(id=4162)
+-    public Map<String,Object> unsetSamlWebclientDisabledAccountUrl(Map<String,Object> attrs) {
+-        if (attrs == null) attrs = new HashMap<String,Object>();
+-        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, "");
+-        return attrs;
+-    }
+-
+     /**
+      * Certificate used to verify signed SAML SP requests
+      *
+@@ -74154,6 +74057,329 @@ public abstract class ZAttrConfig extends Entry {
+         return attrs;
+     }
+ 
++    /**
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
++     *
++     * @return zimbraSamlTestErrorMessage, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4168)
++    public String getSamlTestErrorMessage() {
++        return getAttr(Provisioning.A_zimbraSamlTestErrorMessage, null, true);
++    }
++
++    /**
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
++     *
++     * @param zimbraSamlTestErrorMessage new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4168)
++    public void setSamlTestErrorMessage(String zimbraSamlTestErrorMessage) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestErrorMessage, zimbraSamlTestErrorMessage);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
++     *
++     * @param zimbraSamlTestErrorMessage new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4168)
++    public Map<String,Object> setSamlTestErrorMessage(String zimbraSamlTestErrorMessage, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestErrorMessage, zimbraSamlTestErrorMessage);
++        return attrs;
++    }
++
++    /**
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4168)
++    public void unsetSamlTestErrorMessage() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestErrorMessage, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4168)
++    public Map<String,Object> unsetSamlTestErrorMessage(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestErrorMessage, "");
++        return attrs;
++    }
++
++    /**
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
++     *
++     * @return zimbraSamlTestNonce, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4169)
++    public String getSamlTestNonce() {
++        return getAttr(Provisioning.A_zimbraSamlTestNonce, null, true);
++    }
++
++    /**
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
++     *
++     * @param zimbraSamlTestNonce new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4169)
++    public void setSamlTestNonce(String zimbraSamlTestNonce) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestNonce, zimbraSamlTestNonce);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
++     *
++     * @param zimbraSamlTestNonce new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4169)
++    public Map<String,Object> setSamlTestNonce(String zimbraSamlTestNonce, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestNonce, zimbraSamlTestNonce);
++        return attrs;
++    }
++
++    /**
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4169)
++    public void unsetSamlTestNonce() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestNonce, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4169)
++    public Map<String,Object> unsetSamlTestNonce(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestNonce, "");
++        return attrs;
++    }
++
++    /**
++     * Timestamp when the SAML test was completed
++     *
++     * @return zimbraSamlTestTimestamp, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4167)
++    public String getSamlTestTimestamp() {
++        return getAttr(Provisioning.A_zimbraSamlTestTimestamp, null, true);
++    }
++
++    /**
++     * Timestamp when the SAML test was completed
++     *
++     * @param zimbraSamlTestTimestamp new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4167)
++    public void setSamlTestTimestamp(String zimbraSamlTestTimestamp) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestTimestamp, zimbraSamlTestTimestamp);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Timestamp when the SAML test was completed
++     *
++     * @param zimbraSamlTestTimestamp new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4167)
++    public Map<String,Object> setSamlTestTimestamp(String zimbraSamlTestTimestamp, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestTimestamp, zimbraSamlTestTimestamp);
++        return attrs;
++    }
++
++    /**
++     * Timestamp when the SAML test was completed
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4167)
++    public void unsetSamlTestTimestamp() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestTimestamp, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Timestamp when the SAML test was completed
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4167)
++    public Map<String,Object> unsetSamlTestTimestamp(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestTimestamp, "");
++        return attrs;
++    }
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @return zimbraSamlWebclientDisabledAccountUrl, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public String getSamlWebclientDisabledAccountUrl() {
++        return getAttr(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, null, true);
++    }
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @param zimbraSamlWebclientDisabledAccountUrl new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public void setSamlWebclientDisabledAccountUrl(String zimbraSamlWebclientDisabledAccountUrl) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, zimbraSamlWebclientDisabledAccountUrl);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @param zimbraSamlWebclientDisabledAccountUrl new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public Map<String,Object> setSamlWebclientDisabledAccountUrl(String zimbraSamlWebclientDisabledAccountUrl, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, zimbraSamlWebclientDisabledAccountUrl);
++        return attrs;
++    }
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public void unsetSamlWebclientDisabledAccountUrl() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public Map<String,Object> unsetSamlWebclientDisabledAccountUrl(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, "");
++        return attrs;
++    }
++
+     /**
+      * whether TLS is required for IMAP/POP GSSAPI auth
+      *
+diff --git a/store/src/java/com/zimbra/cs/account/ZAttrDomain.java b/store/src/java/com/zimbra/cs/account/ZAttrDomain.java
+index 86d4cd0b63..da187bc304 100644
+--- a/store/src/java/com/zimbra/cs/account/ZAttrDomain.java
++++ b/store/src/java/com/zimbra/cs/account/ZAttrDomain.java
+@@ -26432,103 +26432,6 @@ public abstract class ZAttrDomain extends NamedEntry {
+         return attrs;
+     }
+ 
+-    /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
+-     *
+-     * @return zimbraSamlWebclientDisabledAccountUrl, or null if unset
+-     *
+-     * @since ZCS 10.1.21
+-     */
+-    @ZAttr(id=4162)
+-    public String getSamlWebclientDisabledAccountUrl() {
+-        return getAttr(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, null, true);
+-    }
+-
+-    /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
+-     *
+-     * @param zimbraSamlWebclientDisabledAccountUrl new value
+-     * @throws com.zimbra.common.service.ServiceException if error during update
+-     *
+-     * @since ZCS 10.1.21
+-     */
+-    @ZAttr(id=4162)
+-    public void setSamlWebclientDisabledAccountUrl(String zimbraSamlWebclientDisabledAccountUrl) throws com.zimbra.common.service.ServiceException {
+-        HashMap<String,Object> attrs = new HashMap<String,Object>();
+-        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, zimbraSamlWebclientDisabledAccountUrl);
+-        getProvisioning().modifyAttrs(this, attrs);
+-    }
+-
+-    /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
+-     *
+-     * @param zimbraSamlWebclientDisabledAccountUrl new value
+-     * @param attrs existing map to populate, or null to create a new map
+-     * @return populated map to pass into Provisioning.modifyAttrs
+-     *
+-     * @since ZCS 10.1.21
+-     */
+-    @ZAttr(id=4162)
+-    public Map<String,Object> setSamlWebclientDisabledAccountUrl(String zimbraSamlWebclientDisabledAccountUrl, Map<String,Object> attrs) {
+-        if (attrs == null) attrs = new HashMap<String,Object>();
+-        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, zimbraSamlWebclientDisabledAccountUrl);
+-        return attrs;
+-    }
+-
+-    /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
+-     *
+-     * @throws com.zimbra.common.service.ServiceException if error during update
+-     *
+-     * @since ZCS 10.1.21
+-     */
+-    @ZAttr(id=4162)
+-    public void unsetSamlWebclientDisabledAccountUrl() throws com.zimbra.common.service.ServiceException {
+-        HashMap<String,Object> attrs = new HashMap<String,Object>();
+-        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, "");
+-        getProvisioning().modifyAttrs(this, attrs);
+-    }
+-
+-    /**
+-     * SAML webclient-disabled account redirect URL. Replaces
+-     * saml_webclient_disabled_account_redirect_url from
+-     * saml-config.properties. After successful SAML authentication, if the
+-     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
+-     * redirected to this URL instead of the web client. Falls back to global
+-     * config if not set on domain.
+-     *
+-     * @param attrs existing map to populate, or null to create a new map
+-     * @return populated map to pass into Provisioning.modifyAttrs
+-     *
+-     * @since ZCS 10.1.21
+-     */
+-    @ZAttr(id=4162)
+-    public Map<String,Object> unsetSamlWebclientDisabledAccountUrl(Map<String,Object> attrs) {
+-        if (attrs == null) attrs = new HashMap<String,Object>();
+-        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, "");
+-        return attrs;
+-    }
+-
+     /**
+      * Certificate used to verify signed SAML SP requests
+      *
+@@ -26678,6 +26581,329 @@ public abstract class ZAttrDomain extends NamedEntry {
+         return attrs;
+     }
+ 
++    /**
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
++     *
++     * @return zimbraSamlTestErrorMessage, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4168)
++    public String getSamlTestErrorMessage() {
++        return getAttr(Provisioning.A_zimbraSamlTestErrorMessage, null, true);
++    }
++
++    /**
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
++     *
++     * @param zimbraSamlTestErrorMessage new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4168)
++    public void setSamlTestErrorMessage(String zimbraSamlTestErrorMessage) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestErrorMessage, zimbraSamlTestErrorMessage);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
++     *
++     * @param zimbraSamlTestErrorMessage new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4168)
++    public Map<String,Object> setSamlTestErrorMessage(String zimbraSamlTestErrorMessage, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestErrorMessage, zimbraSamlTestErrorMessage);
++        return attrs;
++    }
++
++    /**
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4168)
++    public void unsetSamlTestErrorMessage() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestErrorMessage, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Error code for SAML test failure. Format: SSO:{message_key}. Empty
++     * implies success
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4168)
++    public Map<String,Object> unsetSamlTestErrorMessage(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestErrorMessage, "");
++        return attrs;
++    }
++
++    /**
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
++     *
++     * @return zimbraSamlTestNonce, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4169)
++    public String getSamlTestNonce() {
++        return getAttr(Provisioning.A_zimbraSamlTestNonce, null, true);
++    }
++
++    /**
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
++     *
++     * @param zimbraSamlTestNonce new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4169)
++    public void setSamlTestNonce(String zimbraSamlTestNonce) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestNonce, zimbraSamlTestNonce);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
++     *
++     * @param zimbraSamlTestNonce new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4169)
++    public Map<String,Object> setSamlTestNonce(String zimbraSamlTestNonce, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestNonce, zimbraSamlTestNonce);
++        return attrs;
++    }
++
++    /**
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4169)
++    public void unsetSamlTestNonce() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestNonce, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Secret nonce for an in-progress SAML test. Format: {nonce}
++     * notAfter={timestamp}
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4169)
++    public Map<String,Object> unsetSamlTestNonce(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestNonce, "");
++        return attrs;
++    }
++
++    /**
++     * Timestamp when the SAML test was completed
++     *
++     * @return zimbraSamlTestTimestamp, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4167)
++    public String getSamlTestTimestamp() {
++        return getAttr(Provisioning.A_zimbraSamlTestTimestamp, null, true);
++    }
++
++    /**
++     * Timestamp when the SAML test was completed
++     *
++     * @param zimbraSamlTestTimestamp new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4167)
++    public void setSamlTestTimestamp(String zimbraSamlTestTimestamp) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestTimestamp, zimbraSamlTestTimestamp);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Timestamp when the SAML test was completed
++     *
++     * @param zimbraSamlTestTimestamp new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4167)
++    public Map<String,Object> setSamlTestTimestamp(String zimbraSamlTestTimestamp, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestTimestamp, zimbraSamlTestTimestamp);
++        return attrs;
++    }
++
++    /**
++     * Timestamp when the SAML test was completed
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4167)
++    public void unsetSamlTestTimestamp() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestTimestamp, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * Timestamp when the SAML test was completed
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4167)
++    public Map<String,Object> unsetSamlTestTimestamp(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlTestTimestamp, "");
++        return attrs;
++    }
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @return zimbraSamlWebclientDisabledAccountUrl, or null if unset
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public String getSamlWebclientDisabledAccountUrl() {
++        return getAttr(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, null, true);
++    }
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @param zimbraSamlWebclientDisabledAccountUrl new value
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public void setSamlWebclientDisabledAccountUrl(String zimbraSamlWebclientDisabledAccountUrl) throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, zimbraSamlWebclientDisabledAccountUrl);
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @param zimbraSamlWebclientDisabledAccountUrl new value
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public Map<String,Object> setSamlWebclientDisabledAccountUrl(String zimbraSamlWebclientDisabledAccountUrl, Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, zimbraSamlWebclientDisabledAccountUrl);
++        return attrs;
++    }
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @throws com.zimbra.common.service.ServiceException if error during update
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public void unsetSamlWebclientDisabledAccountUrl() throws com.zimbra.common.service.ServiceException {
++        HashMap<String,Object> attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, "");
++        getProvisioning().modifyAttrs(this, attrs);
++    }
++
++    /**
++     * SAML webclient-disabled account redirect URL. Replaces
++     * saml_webclient_disabled_account_redirect_url from
++     * saml-config.properties. After successful SAML authentication, if the
++     * account has zimbraFeatureWebClientEnabled set to FALSE, the user is
++     * redirected to this URL instead of the web client. Falls back to global
++     * config if not set on domain.
++     *
++     * @param attrs existing map to populate, or null to create a new map
++     * @return populated map to pass into Provisioning.modifyAttrs
++     *
++     * @since ZCS 10.1.21
++     */
++    @ZAttr(id=4162)
++    public Map<String,Object> unsetSamlWebclientDisabledAccountUrl(Map<String,Object> attrs) {
++        if (attrs == null) attrs = new HashMap<String,Object>();
++        attrs.put(Provisioning.A_zimbraSamlWebclientDisabledAccountUrl, "");
++        return attrs;
++    }
++
+     /**
+      * whether or not to show client Terms of Service
+      *
+diff --git a/store/src/java/com/zimbra/cs/account/callback/SamlTestReset.java b/store/src/java/com/zimbra/cs/account/callback/SamlTestReset.java
+new file mode 100644
+index 0000000000..04c5c7dee0
+--- /dev/null
++++ b/store/src/java/com/zimbra/cs/account/callback/SamlTestReset.java
+@@ -0,0 +1,55 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Server
++ * Copyright (C) 2007, 2008, 2009, 2010, 2011, 2013, 2014, 2016 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++
++package com.zimbra.cs.account.callback;
++
++import com.zimbra.common.service.ServiceException;
++import com.zimbra.common.util.ZimbraLog;
++import com.zimbra.cs.account.AttributeCallback;
++import com.zimbra.cs.account.Entry;
++import com.zimbra.cs.account.Provisioning;
++import java.util.HashMap;
++import java.util.Map;
++
++public class SamlTestReset extends AttributeCallback {
++    @Override
++    public void preModify(CallbackContext context, String attrName, Object attrValue,
++            Map attrsToModify, Entry entry) throws ServiceException {
++        // no pre-modify validation needed
++    }
++
++    @Override
++    public void postModify(CallbackContext context, String attrName, Entry entry) {
++        // fire only once per batch
++        if (context.isDoneAndSetIfNot(SamlTestReset.class)) {
++            return;
++        }
++        if (entry == null) {
++            return;
++        }
++        // clear all 3 test attributes — invalidate ongoing test + stale results
++        Map<String, Object> attrs = new HashMap<>();
++        attrs.put(Provisioning.A_zimbraSamlTestTimestamp, "");
++        attrs.put(Provisioning.A_zimbraSamlTestErrorMessage, "");
++        attrs.put(Provisioning.A_zimbraSamlTestNonce, "");
++        try {
++            Provisioning.getInstance().modifyAttrs(entry, attrs);
++        } catch (ServiceException e) {
++            ZimbraLog.account.warn("Failed to reset SAML test status on " + entry.getLabel(), e);
++        }
++    }
++}
+diff --git a/store/src/java/com/zimbra/cs/account/callback/package-info.java b/store/src/java/com/zimbra/cs/account/callback/package-info.java
+new file mode 100644
+index 0000000000..6125bc5729
+--- /dev/null
++++ b/store/src/java/com/zimbra/cs/account/callback/package-info.java
+@@ -0,0 +1,20 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Server
++ * Copyright (C) 2007, 2008, 2009, 2010, 2011, 2013, 2014, 2016 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++/**
++ * Callback functions triggered on LDAP attribute modification.
++ */
++package com.zimbra.cs.account.callback;

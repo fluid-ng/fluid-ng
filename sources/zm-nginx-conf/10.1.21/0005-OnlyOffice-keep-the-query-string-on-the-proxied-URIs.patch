@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <dev@fluid-ng.com>
+Date: Sat, 7 Nov 2026 14:10:22 +0100
+Subject: [PATCH 5/5] OnlyOffice: keep the query string on the proxied URIs
+
+proxy_pass with variables and an explicit URI sends that URI as is,
+without the arguments. Document Server 8 and later use socket.io, whose
+handshake is /doc/<id>/c/?EIO=4&transport=websocket: without the query
+string it answers {"code":0,"message":"Transport unknown"}, and the
+editor stays on its loading skeleton. The older SockJS transport carried
+everything in the path, which is probably why the templates never
+passed the arguments.
+
+$is_args$args is added to the three proxy_pass lines that give an
+explicit URI (info/internal, doc, spellchecker). Seen with Document
+Server 10.0 behind the proxy: polling handshake through the proxy now
+gives 0{"sid":...}, as directly on Document Server.
+---
+ conf/nginx/nginx.conf.onlyoffice.common.template | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/conf/nginx/nginx.conf.onlyoffice.common.template b/conf/nginx/nginx.conf.onlyoffice.common.template
+index f0be000..320edab 100644
+--- a/conf/nginx/nginx.conf.onlyoffice.common.template
++++ b/conf/nginx/nginx.conf.onlyoffice.common.template
+@@ -3,7 +3,7 @@ location ~* ^(/zdocument)\/([^\/]+)?\/(info|internal)(\/.*)$ {
+   allow 127.0.0.1;
+   deny all;
+   set $rel_loc $2;
+-  proxy_pass https://docservice_$rel_loc/$3$4;
++  proxy_pass https://docservice_$rel_loc/$3$4$is_args$args;
+ 
+   proxy_set_header Host $http_host;
+   proxy_set_header Upgrade $http_upgrade;
+@@ -16,7 +16,7 @@ location ~* ^(/zdocument)\/([^\/]+)?\/(info|internal)(\/.*)$ {
+ 
+ location ~ ^(/zdocument)\/([^\/]+)?(\/doc\/.*) {
+   set $rel_loc $2;
+-  proxy_pass https://docservice_$rel_loc$3;
++  proxy_pass https://docservice_$rel_loc$3$is_args$args;
+   proxy_http_version 1.1;
+ 
+   proxy_set_header Host $http_host;
+@@ -30,7 +30,7 @@ location ~ ^(/zdocument)\/([^\/]+)?(\/doc\/.*) {
+ 
+ location ~ ^(/zdocument)\/([^\/]+)?(\/spellchecker)(\/.*)$ {
+   set $rel_loc $2;
+-  proxy_pass https://spellchecker_$rel_loc$4;
++  proxy_pass https://spellchecker_$rel_loc$4$is_args$args;
+   proxy_http_version 1.1;
+   proxy_set_header Host $http_host;
+   proxy_set_header Upgrade $http_upgrade;
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Satyanarayana Pasupuleti <44722238+satya73@users.noreply.github.com>
+Date: Fri, 30 Oct 2026 15:26:10 +0530
+Subject: [PATCH 1/5] ZS-176: remove OnlyOffice chown as permissions are
+ handled by zm-onlyoffice postinst (#191)
+
+(cherry picked from commit c71311668e8235b036b3ac210d8e9f95320087c3)
+---
+ src/bin/zmonlyofficeinstall | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/src/bin/zmonlyofficeinstall b/src/bin/zmonlyofficeinstall
+index c72b5ef1..4b63e00c 100755
+--- a/src/bin/zmonlyofficeinstall
++++ b/src/bin/zmonlyofficeinstall
+@@ -376,7 +376,6 @@ configureOnlyoffice() {
+ 		chmod +x /opt/zimbra/onlyoffice/bin/zmonlyofficeconfig
+ 		/opt/zimbra/onlyoffice/bin/zmonlyofficeconfig
+ 		chmod 775 /opt/zimbra/onlyoffice/bin/process_id.json
+-		chown -R zimbra:zimbra /opt/zimbra/onlyoffice/
+ 		createOnlyofficeDB
+ 		if isEnabled "mailbox"; then
+ 			ONLYOFFICESTANDALONE="no"
+-- 
+2.54.0 (Apple Git-157)
+

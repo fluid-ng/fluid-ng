@@ -1,0 +1,196 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 5 Dec 2026 12:40:00 +0000
+Subject: [PATCH] Mail: a received share notification is handed on only when it
+ is well formed (CVE-2026-93641)
+
+The share part of a received message was copied as it came into the <shr>
+element the clients read. ToXML now reads it first (ShareXmlCheck): the XML
+the server writes for a share, a revocation or an expiry, with the account ids
+of the grantor and the grantee as UUIDs (the grantee of a guest share an
+address), the link an item number, the view one the server names (unknown
+included), the permissions letters, the addresses of valid syntax. A
+notification that is not so is left out, with a line in the log.
+---
+ .../zimbra/cs/service/mail/ShareXmlCheck.java | 126 ++++++++++++++++++
+ .../com/zimbra/cs/service/mail/ToXML.java     |  30 +++--
+ 2 files changed, 143 insertions(+), 13 deletions(-)
+ create mode 100644 store/src/java/com/zimbra/cs/service/mail/ShareXmlCheck.java
+
+diff --git a/store/src/java/com/zimbra/cs/service/mail/ShareXmlCheck.java b/store/src/java/com/zimbra/cs/service/mail/ShareXmlCheck.java
+new file mode 100644
+index 0000000000..a8b5e50919
+--- /dev/null
++++ b/store/src/java/com/zimbra/cs/service/mail/ShareXmlCheck.java
+@@ -0,0 +1,126 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Server
++ * Copyright (C) 2026 zcs-ng
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++package com.zimbra.cs.service.mail;
++
++import java.io.IOException;
++import java.io.Reader;
++import java.util.regex.Pattern;
++
++import javax.mail.MessagingException;
++import javax.mail.internet.MimePart;
++
++import com.zimbra.common.service.ServiceException;
++import com.zimbra.common.soap.Element;
++import com.zimbra.common.soap.MailConstants.ShareConstants;
++import com.zimbra.cs.mailbox.MailItem;
++import com.zimbra.cs.mime.Mime;
++
++/**
++ * Reads the share notification of a received message before its text is handed on in a &lt;shr&gt; element.
++ * It is the XML the server writes (ShareInfo.NotificationSender.genXmlPart): the root is share or revoke; the grantor and
++ * the grantee are account ids (UUID), the grantee of a guest share being an address; the link is an item number; the view
++ * is one the server names (unknown included, the view of a folder that has none); the permissions are letters; the
++ * addresses are of valid syntax. A notification that is not so is left out.
++ */
++final class ShareXmlCheck {
++    private static final int MAX_CHARS = 65536;
++    private static final Pattern UUID = Pattern.compile("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
++    private static final Pattern NUMBER = Pattern.compile("[0-9]{1,18}");
++    private static final Pattern PERMS = Pattern.compile("[a-zA-Z.\\-]{0,16}");
++    private static final Pattern EMAIL = Pattern.compile("[^\\s<>\"'&,;()\\[\\]\\\\]{1,128}@[^\\s<>\"'&,;()\\[\\]\\\\]{1,255}");
++
++    private ShareXmlCheck() {
++    }
++
++    /** Reads the text of the part, as the server does for &lt;shr&gt;, and checks it. */
++    static boolean isValid(MimePart mp, String defaultCharset) {
++        try {
++            Mime.repairTransferEncoding(mp);
++            StringBuilder sb = new StringBuilder();
++            try (Reader reader = Mime.getTextReader(mp.getInputStream(), mp.getContentType(), defaultCharset)) {
++                char[] buf = new char[4096];
++                int n;
++                while ((n = reader.read(buf)) > 0 && sb.length() <= MAX_CHARS) {
++                    sb.append(buf, 0, n);
++                }
++            }
++            return sb.length() <= MAX_CHARS && isValid(sb.toString());
++        } catch (IOException | MessagingException | RuntimeException e) {
++            return false;
++        }
++    }
++
++    static boolean isValid(String xml) {
++        try {
++            Element root = Element.parseXML(xml);
++            if (!ShareConstants.E_SHARE.equals(root.getName()) && !ShareConstants.E_REVOKE.equals(root.getName())) {
++                return false;
++            }
++            for (Element e : root.listElements()) {
++                String name = e.getName();
++                if (ShareConstants.E_GRANTEE.equals(name)) {
++                    if (!granteeId(e) || !email(e)) {
++                        return false;
++                    }
++                } else if (ShareConstants.E_GRANTOR.equals(name)) {
++                    if (!ok(e, ShareConstants.A_ID, UUID, false) || !email(e)) {
++                        return false;
++                    }
++                } else if (ShareConstants.E_LINK.equals(name)) {
++                    if (!ok(e, ShareConstants.A_ID, NUMBER, false) || !ok(e, ShareConstants.A_PERM, PERMS, true) || !view(e)) {
++                        return false;
++                    }
++                }
++            }
++            return true;
++        } catch (ServiceException | RuntimeException e) {
++            return false;
++        }
++    }
++
++    private static boolean ok(Element e, String attr, Pattern p, boolean mayBeEmpty) throws ServiceException {
++        String v = e.getAttribute(attr, null);
++        if (v == null || v.isEmpty()) {
++            return mayBeEmpty;
++        }
++        return p.matcher(v).matches();
++    }
++
++    private static boolean email(Element e) throws ServiceException {
++        String v = e.getAttribute(ShareConstants.A_EMAIL, null);
++        return v == null || v.isEmpty() || EMAIL.matcher(v).matches();
++    }
++
++    /** An account id, or the address of a guest; empty for a revocation that names nobody. */
++    private static boolean granteeId(Element e) throws ServiceException {
++        String v = e.getAttribute(ShareConstants.A_ID, null);
++        return v == null || v.isEmpty() || UUID.matcher(v).matches() || EMAIL.matcher(v).matches();
++    }
++
++    private static boolean view(Element e) throws ServiceException {
++        String v = e.getAttribute(ShareConstants.A_VIEW, null);
++        if (v == null || v.isEmpty()) {
++            return true;
++        }
++        for (MailItem.Type type : MailItem.Type.values()) {
++            if (type.toString().equals(v)) {
++                return true;
++            }
++        }
++        return false;
++    }
++}
+diff --git a/store/src/java/com/zimbra/cs/service/mail/ToXML.java b/store/src/java/com/zimbra/cs/service/mail/ToXML.java
+index fad047358a..09885baf8e 100644
+--- a/store/src/java/com/zimbra/cs/service/mail/ToXML.java
++++ b/store/src/java/com/zimbra/cs/service/mail/ToXML.java
+@@ -2675,20 +2675,24 @@ throws ServiceException {
+ 
+         String fname = Mime.getFilename(mp);
+         if (MimeConstants.CT_XML_ZIMBRA_SHARE.equals(ctype)) {
+-            // the <shr> share info goes underneath the top-level <m>
+-            Element shr = root.addNonUniqueElement(MailConstants.E_SHARE_NOTIFICATION);
+-            try {
+-                addContent(shr, mpi, maxSize, defaultCharset);
+-            } catch (IOException e) {
+-                if (!swallowContentExceptions) {
+-                    throw ServiceException.FAILURE("error serializing share XML", e);
+-                } else {
+-                    LOG.warn("error writing body part", e);
+-                }
+-            } catch (MessagingException e) {
+-                if (!swallowContentExceptions) {
+-                    throw ServiceException.FAILURE("error serializing share XML", e);
++            // the <shr> share info goes underneath the top-level <m>, once its identifiers are known to be well formed
++            if (ShareXmlCheck.isValid(mp, defaultCharset)) {
++                Element shr = root.addNonUniqueElement(MailConstants.E_SHARE_NOTIFICATION);
++                try {
++                    addContent(shr, mpi, maxSize, defaultCharset);
++                } catch (IOException e) {
++                    if (!swallowContentExceptions) {
++                        throw ServiceException.FAILURE("error serializing share XML", e);
++                    } else {
++                        LOG.warn("error writing body part", e);
++                    }
++                } catch (MessagingException e) {
++                    if (!swallowContentExceptions) {
++                        throw ServiceException.FAILURE("error serializing share XML", e);
++                    }
+                 }
++            } else {
++                LOG.warn("share notification left out: its identifiers are not well formed");
+             }
+         } else if (MimeConstants.CT_XML_ZIMBRA_DL_SUBSCRIPTION.equals(ctype)) {
+             // the <dlSubs> dl subscription info goes underneath the top-level <m>
+-- 
+2.43.0
+

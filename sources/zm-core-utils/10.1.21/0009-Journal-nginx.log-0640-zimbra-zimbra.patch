@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 15:00:00 +0100
+Subject: [PATCH 9/9] Journal nginx.log : 0640 zimbra:zimbra
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+nginx.log et nginx.access.log sont en 0640 zimbra:zimbra : create 0640 dans
+conf/zmlogrotate (copies tournées) et chmod 0640 dans zmfixperms (fichier
+vivant).
+---
+ conf/zmlogrotate       | 2 +-
+ src/libexec/zmfixperms | 4 ++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/conf/zmlogrotate b/conf/zmlogrotate
+index a4ee3a68..bcd28a1d 100644
+--- a/conf/zmlogrotate
++++ b/conf/zmlogrotate
+@@ -110,7 +110,7 @@
+     sharedscripts
+     missingok
+     notifempty
+-    create 0644 zimbra zimbra
++    create 0640 zimbra zimbra
+     postrotate
+       kill -USR1 `cat /opt/zimbra/log/nginx.pid 2> /dev/null` 2> /dev/null || true
+     endscript
+diff --git a/src/libexec/zmfixperms b/src/libexec/zmfixperms
+index 6237fa05..a89b8cfa 100755
+--- a/src/libexec/zmfixperms
++++ b/src/libexec/zmfixperms
+@@ -730,12 +730,12 @@ if [ -x /opt/zimbra/common/sbin/nginx ]; then
+ 
+   if [ -f /opt/zimbra/log/nginx.log ]; then
+     chown ${zimbra_user}:${zimbra_group} /opt/zimbra/log/nginx.log
+-    chmod 644 /opt/zimbra/log/nginx.log
++    chmod 0640 /opt/zimbra/log/nginx.log
+   fi
+ 
+   if [ -f /opt/zimbra/log/nginx.access.log ]; then
+     chown ${zimbra_user}:${zimbra_group} /opt/zimbra/log/nginx.access.log
+-    chmod 644 /opt/zimbra/log/nginx.access.log
++    chmod 0640 /opt/zimbra/log/nginx.access.log
+   fi
+ 
+   # changing permission will reset capabilities so set it again

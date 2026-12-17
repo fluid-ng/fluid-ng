@@ -1,0 +1,305 @@
+From dc76f294083875b3e86e98c57c870a588954f11c Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-try-tiny: new recipe, Try-Tiny 0.32
+
+New recipe, required by libwww-perl 6.83 (later in this series):
+LWP::UserAgent and LWP::Protocol load Try::Tiny (use Try::Tiny qw(try
+catch)), since libwww-perl 6.17. 6.83 is the first libwww-perl release
+past the advisory that CPANSA lists for 6.13 (our version), and the
+last one, so no corrective release does without this recipe. The tests
+of HTTP-Message 7.04 (next patches) load it too (t/request.t), hence its
+place just before perl-http-message in build-order.
+
+Try-Tiny 0.32 (2024-08-16) is the last release; pure Perl, under the MIT
+(X11) licence. Its tests run at build time.
+---
+ build-order                                   |  1 +
+ perl-versions.def                             |  1 +
+ thirdparty/perl-try-tiny/Makefile             | 58 +++++++++++++++++++
+ .../zimbra-perl-try-tiny/debian/changelog     |  5 ++
+ .../zimbra-perl-try-tiny/debian/compat        |  1 +
+ .../zimbra-perl-try-tiny/debian/control       | 14 +++++
+ .../zimbra-perl-try-tiny/debian/copyright     | 41 +++++++++++++
+ .../zimbra-perl-try-tiny/debian/rules         | 24 ++++++++
+ .../zimbra-perl-try-tiny/debian/source/format |  1 +
+ .../zimbra-perl-try-tiny/debian/watch         |  2 +
+ .../rpm/SPECS/try-tiny.spec                   | 40 +++++++++++++
+ 11 files changed, 188 insertions(+)
+ create mode 100644 thirdparty/perl-try-tiny/Makefile
+ create mode 100644 thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/changelog
+ create mode 100644 thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/compat
+ create mode 100644 thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/control
+ create mode 100644 thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/copyright
+ create mode 100755 thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/rules
+ create mode 100644 thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/source/format
+ create mode 100644 thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/watch
+ create mode 100644 thirdparty/perl-try-tiny/zimbra-perl-try-tiny/rpm/SPECS/try-tiny.spec
+
+diff --git a/build-order b/build-order
+index 6c286d3..7fa54d2 100644
+--- a/build-order
++++ b/build-order
+@@ -103,6 +103,7 @@ thirdparty/perl-compress-raw-bzip2
+ thirdparty/perl-compress-raw-zlib
+ thirdparty/perl-io-compress
+ thirdparty/perl-clone
++thirdparty/perl-try-tiny
+ thirdparty/perl-http-message
+ thirdparty/perl-http-negotiate
+ thirdparty/perl-file-listing
+diff --git a/perl-versions.def b/perl-versions.def
+index 20bf44a..3436285 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -91,6 +91,7 @@ SWATCHDOG			:= 3.2.4
+ TASK_WEAKEN			:= 1.04
+ TERM_READKEY			:= 2.33
+ TIMEDATE			:= 2.30
++TRY_TINY			:= 0.32
+ UNIX_GETRUSAGE			:= 0.03
+ UNIX_SYSLOG			:= 1.1
+ URI				:= 5.40
+diff --git a/thirdparty/perl-try-tiny/Makefile b/thirdparty/perl-try-tiny/Makefile
+new file mode 100644
+index 0000000..3749c8d
+--- /dev/null
++++ b/thirdparty/perl-try-tiny/Makefile
+@@ -0,0 +1,58 @@
++PKG_ROOT := $(shell pwd)
++
++include $(PKG_ROOT)/../../package.def
++
++pvers := $(TRY_TINY)
++pname := Try-Tiny
++pname_lc := try-tiny
++
++pfile := $(pname)-$(pvers).tar.gz
++psrc_file := $(SRC_DIR)/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/E/ET/ETHER/$(pfile)
++zname := zimbra-perl-$(pname_lc)
++zspec := $(pname_lc).spec
++
++.PHONY: all clean build getsrc pkgadd pkgrm setup
++
++all: clean getsrc build pkgrm1
++
++# $(@D) == directory part of the target
++getsrc: $(psrc_file)
++$(psrc_file):
++	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
++
++pkgadd:
++	$(PKG_EXTRACT) zimbra-perl-base
++
++pkgrm: pkgrm%
++pkgrm%:
++	$(PKG_PURGE) zimbra-base
++
++setup:
++	$(generic-setup)
++
++build: setup pkgadd build_$(PKG_EXT)
++
++build_rpm: specfile = SPECS/$(zspec)
++build_rpm:
++	$(CD) $(PLATFORM_DIR)/$(zname)/rpm && \
++	$(replace-pkginfo) $(specfile) && \
++	$(replace-pathinfo) $(specfile) && \
++	$(replace-perl-modinfo) $(specfile) && \
++	$(MKDIR) BUILD BUILDROOT RPMS SOURCES SRPMS && \
++	$(CP) $(psrc_file) SOURCES/$(zname)-$(pvers).tar.gz && \
++	$(PKG_BUILD) $(specfile)
++
++build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
++build_deb: z_shlibs = $(subst $(zname)/,,$(wildcard $(zname)/debian/z*.shlibs))
++build_deb:
++	$(CD) $(PLATFORM_DIR)/$(zname) && \
++	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
++	$(replace-pathinfo) debian/rules && \
++	$(replace-perl-modinfo) debian/changelog debian/control debian/copyright debian/watch && \
++	$(CP) $(psrc_file) ../$(z_tgz) && \
++	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
++	$(PKG_BUILD)
++
++clean: pkgrm
++	$(generic-clean)
+diff --git a/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/changelog b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/changelog
+new file mode 100644
+index 0000000..225c68d
+--- /dev/null
++++ b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/changelog
+@@ -0,0 +1,5 @@
++zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Initial Release, for libwww-perl 6.83 and HTTP-Message 7.04.
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
+diff --git a/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/compat b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/compat
+new file mode 100644
+index 0000000..f599e28
+--- /dev/null
++++ b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/compat
+@@ -0,0 +1 @@
++10
+diff --git a/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/control b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/control
+new file mode 100644
+index 0000000..706e2f6
+--- /dev/null
++++ b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/control
+@@ -0,0 +1,14 @@
++Source: zimbra-perl-MODNORMNAME
++Section: perl
++Priority: optional
++Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
++Build-Depends: debhelper (>= 9), zimbra-perl-base
++Standards-Version: 3.9.5
++Homepage: https://metacpan.org/release/MODNAME
++
++Package: zimbra-perl-MODNORMNAME
++Architecture: all
++Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base
++Description: Try::Tiny - Minimal try/catch with proper preservation of $@
++ Minimal try/catch blocks. LWP::UserAgent and LWP::Protocol load it since
++ libwww-perl 6.17, and a test of HTTP-Message 7 uses it.
+diff --git a/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/copyright b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/copyright
+new file mode 100644
+index 0000000..5ffecb4
+--- /dev/null
++++ b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/copyright
+@@ -0,0 +1,41 @@
++Format: http://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
++Source: https://metacpan.org/release/MODNAME
++Upstream-Contact: ether@cpan.org
++Upstream-Name: MODNAME
++
++Files: *
++Copyright: 2009 Yuval Kogman
++License: Expat
++
++Files: debian/*
++Copyright: 2026, zcs-ng <zcs-ng@localhost>
++License: GPL-2
++
++License: Expat
++ Permission is hereby granted, free of charge, to any person obtaining a
++ copy of this software and associated documentation files (the
++ "Software"), to deal in the Software without restriction, including
++ without limitation the rights to use, copy, modify, merge, publish,
++ distribute, sublicense, and/or sell copies of the Software, and to
++ permit persons to whom the Software is furnished to do so, subject to
++ the following conditions:
++ .
++ The above copyright notice and this permission notice shall be included
++ in all copies or substantial portions of the Software.
++ .
++ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
++ OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
++ MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
++ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
++ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
++ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
++ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++
++License: GPL-2
++ This program is free software; you can redistribute it and/or modify
++ it under the terms of the GNU General Public License as published by
++ the Free Software Foundation; either version 2 of the License, or
++ (at your option) any later version.
++ .
++ On Debian systems, the full text of the GNU General Public License
++ version 2 can be found in `/usr/share/common-licenses/GPL-2'.
+diff --git a/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/rules b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/rules
+new file mode 100755
+index 0000000..70e9b1e
+--- /dev/null
++++ b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/rules
+@@ -0,0 +1,24 @@
++#!/usr/bin/make -f
++
++%:
++	dh $@
++
++override_dh_auto_configure:
++	perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
++	  INSTALLSITEMAN1DIR=OZCS/man/man1 INSTALLSITEMAN3DIR=OZCS/man/man3 \
++	  LIB=OZCL/perl5
++
++# these need to know about our custom location for modules
++override_dh_perl:
++	dh_perl OZCL/perl5
++
++override_dh_auto_test:
++	PERL5LIB=OZCL/perl5 dh_auto_test
++
++# remove .packlist and perllocal.pod
++#  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
++#  $(DESTINSTALLSITEARCH)/perllocal.pod
++PERL_ARCHNAME := $(shell perl -MConfig -e 'print $$Config{archname}')
++override_dh_auto_install:
++	dh_auto_install
++	rm -rf $(CURDIR)/debian/$(shell dh_listpackages)/OZCL/perl5/$(PERL_ARCHNAME)
+diff --git a/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/source/format b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/source/format
+new file mode 100644
+index 0000000..163aaf8
+--- /dev/null
++++ b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/source/format
+@@ -0,0 +1 @@
++3.0 (quilt)
+diff --git a/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/watch b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/watch
+new file mode 100644
+index 0000000..9d9d093
+--- /dev/null
++++ b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/debian/watch
+@@ -0,0 +1,2 @@
++version=3
++https://metacpan.org/release/MODNAME .*/MODNAME-v?(\d[\d.-]*)\.(?:tar(?:\.gz|\.bz2)?|tgz)$
+diff --git a/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/rpm/SPECS/try-tiny.spec b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/rpm/SPECS/try-tiny.spec
+new file mode 100644
+index 0000000..25ef562
+--- /dev/null
++++ b/thirdparty/perl-try-tiny/zimbra-perl-try-tiny/rpm/SPECS/try-tiny.spec
+@@ -0,0 +1,40 @@
++Summary:            Try::Tiny - Minimal try/catch with proper preservation of $@
++Name:               zimbra-perl-MODNORMNAME
++Version:            VERSION
++Release:            ITERATIONZAPPEND
++License:            MIT
++Source:             %{name}-%{version}.tar.gz
++Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
++Group:              Development/Languages
++BuildRequires:      zimbra-perl-base
++Requires:           zimbra-perl-base
++AutoReqProv:        no
++URL:                https://metacpan.org/release/MODNAME
++
++%description
++Minimal try/catch blocks. LWP::UserAgent and LWP::Protocol load it since
++libwww-perl 6.17, and a test of HTTP-Message 7 uses it.
++
++%define debug_package %{nil}
++
++%prep
++%setup -n MODNAME-%{version}
++
++%build
++perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
++ INSTALLSITEMAN1DIR=OZCS/man/man1 INSTALLSITEMAN3DIR=OZCS/man/man3 \
++ LIB=OZCL/perl5
++PERL5LIB=OZCL/perl5 make
++
++# remove .packlist and perllocal.pod
++#  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
++#  $(DESTINSTALLSITEARCH)/perllocal.pod
++%define perl_archname %(perl -MConfig -e 'print $Config{archname}')
++%install
++make install DESTDIR=${RPM_BUILD_ROOT}
++rm -rf %{buildroot}OZCL/perl5/%{perl_archname}
++
++%files
++%defattr(-,root,root)
++OZCL
++OZCS/man
+-- 
+2.54.0 (Apple Git-157)
+

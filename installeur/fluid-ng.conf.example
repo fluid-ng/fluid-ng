@@ -1,0 +1,144 @@
+# Answers file of zcs-ng-installer. One key per line, KEY=value, no space around the "=".
+# The file is read as data: no variable, no command.
+
+# Full name of the server. `hostname -f` must return it, and it must resolve (DNS or the hosts file)
+# to an address the machine carries.
+HOSTNAME=mail.example.org
+
+# First mail domain, and its administrator (admin@DOMAIN by default).
+DOMAIN=example.org
+#ADMIN=admin@example.org
+
+# Installation archive and its SHA-256 fingerprint, mandatory as long as Zimbra is not installed.
+ARCHIVE=/var/tmp/zcs-10.1.21_GA_2.UBUNTU24_64.tgz
+ARCHIVE_SHA256=
+
+# Address of the server, if the resolution of HOSTNAME does not fit.
+#IP=192.0.2.10
+
+#TIMEZONE=Europe/Paris
+
+# First day of the week in the calendar: 0 Sunday, 1 Monday (default), ... 6 Saturday. Set on
+# the default class of service at the first installation only: an upgrade does not touch
+# an existing class. After that, it is changed through the console or with zmprov mc.
+#FIRST_DAY_OF_WEEK=1
+
+# Load balancers placed in front of the proxy, exact addresses (no range). For them only,
+# the last address of their X-Forwarded-For is taken for the client's. Leave empty when
+# the clients reach the proxy directly: their X-Forwarded-For is then ignored.
+#TRUSTED_PROXIES=192.0.2.2 192.0.2.3
+
+# zcs-ng modules to put in service, packages already installed, separated by spaces.
+# zcs-ng-admin: the administration console, on port 9071, /ngadmin/ (docs/zcs-ng-admin.md). It requires
+# a second factor: zcs-ng-2fa with it (docs/zcs-ng-2fa.md), otherwise the installer refuses.
+# zcs-ng-2fa: two-factor authentication, for the console and for whoever turns it on in the webmail.
+# zcs-ng-spell: the spell checker of Classic (docs/zcs-ng-spell.md). zimbra-spell
+# is no longer in the archive: without zcs-ng-spell, Classic has no spell checker.
+# zcs-ng-convert: preview and index of attachments, without OnlyOffice. It takes LibreOffice
+# from Ubuntu's archive, which the server must reach.
+# zcs-ng-gateway: the MCP gateway, under /mcp, read-only (docs/installeur.md). It requires
+# FIREWALL=yes or external (with external, the installer still closes 7073 on this server) and
+# zcs-ng-2fa, otherwise the installer refuses; FIREWALL=no stays refused as long as its package is there,
+# even out of MODULES. Its door stays closed until the administrator opens it
+# (zcs-ng-gateway mcp open).
+#MODULES=zcs-ng-spell zcs-ng-convert zcs-ng-eas zcs-ng-2fa zcs-ng-admin
+# Give up the spell checker (yes by default). An upgrade from an archive that had
+# zimbra-spell refuses to lose it without zcs-ng-spell in MODULES, unless SPELL=no.
+#SPELL=yes
+# Give up zcs-ng-convert without check reporting it (yes by default).
+#CONVERT=yes
+
+# OnlyOffice, the editing of documents in the webmail (docs/installeur.md, 'OnlyOffice: two packages'):
+#   (empty)  no OnlyOffice (default);
+#   local    the Document Server on this server: zcs-ng-office and zcs-ng-office-ds in MODULES;
+#   remote   the Document Server on the office machine (ROLE=office, below): zcs-ng-office alone in MODULES.
+# With OnlyOffice, MODULES also names zcs-ng-convert and zcs-ng-front, and CONVERT stays at yes. Secrets never go
+# here: configure draws them in /root/fluid-ng-installer (0600). In remote, the office machine's JWT secret is
+# copied there beforehand, to the same path (office-jwt).
+#MODULES=zcs-ng-convert zcs-ng-front zcs-ng-office zcs-ng-office-ds
+#OFFICE=local
+# In remote only: the address of the office machine's relay, and its certificate, which "status" gives on it.
+# OFFICE_CA absent: /root/fluid-ng-installer/office-ca.pem; OFFICE_CA empty: the system's authorities.
+#OFFICE_URL=https://office.example.org/
+#OFFICE_CA=/root/fluid-ng-installer/office-ca.pem
+
+# Firewall, no default value: the line is mandatory. Without it, the installer asks for it at the
+# terminal (yes or no), whatever the command, writes it at the end of this file, and refuses without
+# a terminal, or with captured output. yes: closes Zimbra's internal ports to the network (LMTP, mailboxd
+# direct, memcached, MariaDB, Document Server...), in a separate nftables table, without touching
+# the rest (SSH, monitoring). no: no table. external: an upstream firewall (shared, in front of the
+# VM) closes those ports; the installer sets no table, checks nothing upstream and
+# says at each configure what that firewall must do. The console is accepted with external, the
+# MCP gateway too: with it, the installer sets a table that closes only 7073, which must be
+# filtered by the firewall. A shared firewall often does not filter between the
+# VMs of the same network: yes stays the safe choice, even behind it. Networks allowed to reach the
+# administration console of Zimbra (7071) and that of zcs-ng-admin (9071), addresses or ranges; empty:
+# both are reachable only from the server itself.
+FIREWALL=yes
+#ADMIN_NETWORKS=192.0.2.0/24 2001:db8::/32
+
+# The console (9071) open to the whole network (docs/installeur.md, 'Console open to the network'):
+#   no (or non)    default: 9071 to ADMIN_NETWORKS only;
+#   ngadmin        9071 to everyone for /ngadmin/ only; Zimbra's administration console, the rest of 9071,
+#                  to ADMIN_NETWORKS only (403 elsewhere, by the proxy);
+#   all (or tout)  9071 to everyone, Zimbra's administration console included.
+# 7071 stays at ADMIN_NETWORKS. Requires zcs-ng-admin and zcs-ng-2fa in MODULES, and FIREWALL=yes or external. The
+# administrators' second factor is then the only barrier: each one enrols it through the webmail, then you open.
+#OPEN_CONSOLE=no
+
+# HSTS: auto (default) turns it on if the certificate is recognised by the system's authorities.
+# A browser then refuses any certificate exception for a year.
+#HSTS=auto
+
+# Where the packages missing from the archive come from (docs/installeur.md, 'Apt repository'):
+#   fluid-ng       our repository (former name: zcs-ng), signed by our key, taking precedence over any other origin;
+#                  it is the default of a server that has no repository yet; an installed server keeps its own
+#                  when APT_REPOSITORY is missing;
+#   zimbra-mirror  Zimbra's FOSS repositories, served by a mirror, signed by Zimbra: APT_URI is then
+#                  mandatory, there is no default address;
+#   no             apt left as the administrator set it.
+# APT_URI changes the address of the chosen repository.
+#APT_REPOSITORY=fluid-ng
+#APT_URI=https://apt.example.org
+# With zimbra-mirror, the address of the mirror (the installer adds 87, 1000 and 1010 to it):
+#APT_REPOSITORY=zimbra-mirror
+#APT_URI=https://miroir.example.org/apt-zimbra
+# APT_KEY: for tests only, never in production. Another copy of our key, which carries the subkey of the
+# test repositories (outils/depot/essais/zcs-ng-apt-essai.asc, copied to root, 0644). It takes the place of the
+# archive's key wherever one is written; only our primary key is admitted. With APT_REPOSITORY=fluid-ng.
+#APT_KEY=/root/zcs-ng-apt-essai.asc
+
+# Minimum memory that check asks for, in MB (7500 by default, for 8 GB advertised).
+#MIN_RAM_MB=7500
+
+# Upgrade from one major version of MariaDB to the next: how many minutes upgrade waits for mariadb-upgrade, which nothing
+# interrupts (720 by default). At least three times the duration measured on a copy (docs/installeur.md, 'MariaDB from one major version to the next').
+#MARIADB_UPGRADE_MAX_MIN=720
+
+# Migration of a zcsplus server only (docs/migration-zcsplus.md): the deployed zimlets that no package
+# carries, which prepare-upgrade lists.
+#   remove (or retirer)  upgrade removes them all, Zimbra running;
+#   keep (or garder)     they stay, and upgrade says so again;
+#   (empty)              prepare-upgrade asks at the terminal (no by default), and refuses without a terminal
+#                        (Ansible, cron) if there are any. Without such a zimlet, nothing is asked.
+#ORPHAN_ZIMLETS=keep
+
+# --- The office machine (docs/installeur.md, 'The office machine') ----------------------------------------------
+# A separate machine, without Zimbra, that carries only the Document Server, behind its relay on 443. Its answers
+# file has only these keys: ROLE, OFFICE_URL, OFFICE_CLIENTS, OFFICE_DS_ALLOW, OFFICE_CA_COURRIER, APT_REPOSITORY,
+# APT_URI, APT_KEY and FIREWALL; any other is refused. Commands: check, install, configure, status, upgrade.
+# FIREWALL is mandatory there too: yes (the installer's table), no or external.
+#ROLE=office
+# Its own name, as the mail servers reach it, without a port: the relay's certificate is drawn for it.
+#OFFICE_URL=https://office.example.org/
+# The mail servers admitted, addresses or ranges: the firewall opens only 443 to them, the relay accepts only them.
+#OFFICE_CLIENTS=192.0.2.10 2001:db8::10
+# The Document Server reaches only the loopback, these servers and the name servers. Addresses alone to open to it
+# in addition: the one a mail server's name leads to, when it is not the one it comes from (NAT,
+# load balancer). Empty by default.
+#OFFICE_DS_ALLOW=198.51.100.10
+# The authority of the mail servers' certificates (PEM); empty: the system's authorities.
+#OFFICE_CA_COURRIER=/root/ca-courrier.pem
+# fluid-ng (default, former name: zcs-ng): our repository, its key and its pin; no: apt as the administrator
+# set it, which must carry zcs-ng-office-ds. Zimbra's mirror does not have it.
+#APT_REPOSITORY=fluid-ng

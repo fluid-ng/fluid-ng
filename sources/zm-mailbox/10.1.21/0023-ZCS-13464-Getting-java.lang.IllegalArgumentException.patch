@@ -1,0 +1,27 @@
+From 61b1e93fa434ddc64bb039161affbd3da1d4635f Mon Sep 17 00:00:00 2001
+From: Shubham Sharma <shubham.sharma03@telusinternational.com>
+Date: Wed, 8 Jan 2025 14:52:50 +0530
+Subject: [PATCH 23/28] ZCS-13464: Getting 'java.lang.IllegalArgumentException'
+ in mailbox.logs for zmmboxsearch utility
+
+# Conflicts:
+#	common/src/java/com/zimbra/common/soap/Element.java
+
+(cherry picked from commit 6f2beb5c352b03dc717d42080ae944418d6855b4)
+---
+ common/src/java/com/zimbra/common/soap/Element.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/common/src/java/com/zimbra/common/soap/Element.java b/common/src/java/com/zimbra/common/soap/Element.java
+index 21346ba6b7..0774cc3b56 100644
+--- a/common/src/java/com/zimbra/common/soap/Element.java
++++ b/common/src/java/com/zimbra/common/soap/Element.java
+@@ -261,7 +261,7 @@ public abstract class Element implements Cloneable {
+         try {
+             returnValue = (uri == null) ? QName.get(mName) : QName.get(getQualifiedName(), uri);
+         } catch (IllegalArgumentException e) {
+-            ZimbraLog.soap.debug("Caught IllegalArgumentException: %s", e.getMessage());
++            ZimbraLog.soap.error("Caught IllegalArgumentException: %s", e.getMessage());
+         }
+         return returnValue;
+     }

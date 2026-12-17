@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 12:37:19 +0000
+Subject: [PATCH] Admin: restrict ConfigureZimlet to global admins
+
+ConfigureZimlet checked checkRightTODO(), an empty placeholder, so any
+delegated admin could reconfigure zimlets. The configuration is global and
+updates the default COS, so the handler now calls
+checkRight(..., PR_SYSTEM_ADMIN_ONLY), the idiom shared by the other
+system-admin-only admin handlers, and docRights is updated to match.
+
+CVE-2026-93639.
+---
+ .../com/zimbra/cs/service/admin/ConfigureZimlet.java | 12 ++++--------
+ 1 file changed, 4 insertions(+), 8 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/service/admin/ConfigureZimlet.java b/store/src/java/com/zimbra/cs/service/admin/ConfigureZimlet.java
+index 8b40ce5c44..b7a27f4a16 100644
+--- a/store/src/java/com/zimbra/cs/service/admin/ConfigureZimlet.java
++++ b/store/src/java/com/zimbra/cs/service/admin/ConfigureZimlet.java
+@@ -38,9 +38,8 @@ public class ConfigureZimlet extends AdminDocumentHandler {
+ 	@Override
+ 	public Element handle(Element request, Map<String, Object> context) throws ServiceException {
+ 
+-	    checkRightTODO();
+-
+ 		ZimbraSoapContext zsc = getZimbraSoapContext(context);
++		checkRight(zsc, context, null, AdminRight.PR_SYSTEM_ADMIN_ONLY);
+         Element content = request.getElement(MailConstants.E_CONTENT);
+         String attachment = content.getAttribute(MailConstants.A_ATTACHMENT_ID, null);
+         Upload up = FileUploadServlet.fetchUpload(zsc.getAuthtokenAccountId(), attachment, zsc.getAuthToken());
+@@ -64,12 +63,9 @@ public class ConfigureZimlet extends AdminDocumentHandler {
+ 
+ 	@Override
+ 	public void docRights(List<AdminRight> relatedRights, List<String> notes) {
+-	    notes.add(AdminRightCheckPoint.Notes.TODO);
++	    notes.add(AdminRightCheckPoint.Notes.SYSTEM_ADMINS_ONLY);
+ 
+-	    notes.add("Currently the soap gets a uploaded blob containing metadata. " +
+-	            "The zimlet name is encoded in in the blob and is decoded in ZimletUtil. " +
+-	            "We need a way to know the zimlet name (and cos name if any, currently it " +
+-	            "seems to always only update the default cos) in the SOAP handler in order to " +
+-	            "check right.");
++	    notes.add("Zimlet configuration is global and updates the default COS, " +
++	            "so this handler is reserved to global admins (CVE-2026-93639).");
+     }
+ }
+-- 
+2.43.0
+

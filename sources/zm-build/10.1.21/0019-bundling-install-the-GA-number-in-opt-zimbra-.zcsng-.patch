@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 21:34:43 +0100
+Subject: [PATCH] bundling: install the GA number in /opt/zimbra/.zcsng-version
+
+The GA label (<release>_GA_<n>) was compiled into the jars and the web
+client, so that five packages whose version does not change from one GA to
+the next (common-core-jar, common-core-libs, mbox-store-libs,
+mbox-admin-console-war, mbox-webclient-war) changed bytes at each GA under
+the same version. Those packages no longer carry it.
+
+zimbra-core, whose version is the GA, now ships the label in
+/opt/zimbra/.zcsng-version, one line next to .platform, mode 644, owned
+by root like every file of the package. It is a plain file of the package,
+not a conffile: each upgrade replaces it and a purge removes it. BuildInfo
+reads it at startup.
+
+The build stops if the label is not <major>.<minor>.<micro>_GA_<n>, the
+only form BuildInfo accepts, or if the file cannot be written.
+---
+ instructions/bundling-scripts/zimbra-core.sh | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/instructions/bundling-scripts/zimbra-core.sh b/instructions/bundling-scripts/zimbra-core.sh
+index 5223643..273354f 100755
+--- a/instructions/bundling-scripts/zimbra-core.sh
++++ b/instructions/bundling-scripts/zimbra-core.sh
+@@ -201,6 +201,24 @@ main()
+    Copy ${repoDir}/zm-build/rpmconf/Env/zimbra.ldaprc                                               ${repoDir}/zm-build/${currentPackage}/opt/zimbra/.ldaprc
+    Copy ${repoDir}/zm-build/rpmconf/Env/zimbra.platform                                             ${repoDir}/zm-build/${currentPackage}/opt/zimbra/.platform
+    Copy ${repoDir}/zm-build/rpmconf/Env/zimbra.viminfo                                              ${repoDir}/zm-build/${currentPackage}/opt/zimbra/.viminfo
++
++   # The GA number, which the jars no longer carry: BuildInfo (zimbrastore.jar) reads it here, so that the
++   # packages built from the same sources keep the same bytes from one GA to the next. A file of the package,
++   # not a conffile: each upgrade replaces it and a purge removes it. BuildInfo accepts only this form. Without
++   # the file, the GA number would be lost to the admin: no package without it.
++   zcsngVersion="${releaseNo}_${releaseCandidate}_${buildNo}"
++   if [[ ! "${zcsngVersion}" =~ ^[0-9]+\.[0-9]+\.[0-9]+_GA_[0-9]+$ ]]
++   then
++      echo "zimbra-core: ${zcsngVersion} is not <major>.<minor>.<micro>_GA_<n>, the form BuildInfo reads." 1>&2
++      exit 1
++   fi
++   if ! printf '%s\n' "${zcsngVersion}" > ${repoDir}/zm-build/${currentPackage}/opt/zimbra/.zcsng-version \
++      || ! chmod 644 ${repoDir}/zm-build/${currentPackage}/opt/zimbra/.zcsng-version
++   then
++      echo "zimbra-core: cannot write opt/zimbra/.zcsng-version." 1>&2
++      exit 1
++   fi
++
+    Copy ${repoDir}/zm-build/rpmconf/Img/connection_failed.gif                                       ${repoDir}/zm-build/${currentPackage}/opt/zimbra/logger/db/work/connection_failed.gif
+    Copy ${repoDir}/zm-build/rpmconf/Img/data_not_available.gif                                      ${repoDir}/zm-build/${currentPackage}/opt/zimbra/logger/db/work/data_not_available.gif
+    Copy ${repoDir}/zm-build/rpmconf/Install/Util/addUser.sh                                         ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/addUser.sh
+-- 
+2.54.0 (Apple Git-157)
+

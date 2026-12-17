@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 5 Dec 2026 12:10:00 +0000
+Subject: [PATCH] Contacts: the image of a shared contact is checked and
+ encoded (CVE-2026-137841)
+
+getImageUrl pasted the part name of the image into the URL as it came, and
+returned the image a Zimlet set, and the thumbnail, without a look. A part is
+now a name such as 2 or 1.2; a Zimlet image, over its whole value, an http(s)
+or data:image URL or a path starting with a slash, with no space, quote, angle
+bracket or backslash; a thumbnail base64. Anything else gives no image (a
+relative path without a slash no longer does). The two templates that write the URL into src= encode
+it with xmlAttrEncode.
+---
+ WebRoot/js/zimbraMail/abook/model/ZmContact.js | 15 +++++++++++++--
+ WebRoot/templates/abook/Contacts.template      |  4 ++--
+ 2 files changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/WebRoot/js/zimbraMail/abook/model/ZmContact.js b/WebRoot/js/zimbraMail/abook/model/ZmContact.js
+index 70cf5aae49..db3202651c 100644
+--- a/WebRoot/js/zimbraMail/abook/model/ZmContact.js
++++ b/WebRoot/js/zimbraMail/abook/model/ZmContact.js
+@@ -2207,6 +2207,12 @@ function() {
+ 
+ ZmContact.NO_MAX_IMAGE_WIDTH = ZmContact.NO_MAX_IMAGE_HEIGHT = - 1;
+ 
++// What getImageUrl accepts, over the whole value: a part name such as 2 or 1.2; a Zimlet image that is an http(s) or
++// data:image URL or a path starting with a slash, without space, quote, angle bracket or backslash; a thumbnail in base64.
++ZmContact.IMAGE_PART_RE = /^[\w.\-]+$/;
++ZmContact.ZIMLET_IMAGE_RE = /^(https?:\/\/|data:image\/|\/(?!\/))[^\s'"<>\\]*$/i;
++ZmContact.THUMBNAIL_RE = /^[A-Za-z0-9+\/=\r\n]*$/;
++
+ /**
+  * Get the image URL.
+  *
+@@ -2220,14 +2226,19 @@ ZmContact.NO_MAX_IMAGE_WIDTH = ZmContact.NO_MAX_IMAGE_HEIGHT = - 1;
+ ZmContact.prototype.getImageUrl =
+ function(maxWidth, maxHeight) {
+ 	if (this.getAttr(ZmContact.F_thumbnailPhoto)) {
+-		return "data:;base64," + this.getAttr(ZmContact.F_thumbnailPhoto);
++		return ZmContact.THUMBNAIL_RE.test(this.getAttr(ZmContact.F_thumbnailPhoto))
++			? "data:;base64," + this.getAttr(ZmContact.F_thumbnailPhoto) : null;
+ 	}
+ 
+   	var image = this.getAttr(ZmContact.F_image);
+ 	var imagePart  = image && image.part || this.getAttr(ZmContact.F_imagepart); //see bug 73146
+ 
+ 	if (!imagePart) {
+-		return this.getAttr(ZmContact.F_zimletImage);  //return zimlet populated image only if user-uploaded image is not there.
++		var zimletImage = this.getAttr(ZmContact.F_zimletImage);  //return zimlet populated image only if user-uploaded image is not there.
++		return (zimletImage && ZmContact.ZIMLET_IMAGE_RE.test(zimletImage)) ? zimletImage : null;
++	}
++	if (!ZmContact.IMAGE_PART_RE.test(String(imagePart))) {
++		return null;
+ 	}
+   	var msgFetchUrl = appCtxt.get(ZmSetting.CSFE_MSG_FETCHER_URI);
+ 	var maxWidthStyle = "";
+diff --git a/WebRoot/templates/abook/Contacts.template b/WebRoot/templates/abook/Contacts.template
+index f3ba89470a..f6fb52bb0c 100644
+--- a/WebRoot/templates/abook/Contacts.template
++++ b/WebRoot/templates/abook/Contacts.template
+@@ -305,7 +305,7 @@
+ 	<table role="presentation" class='contactGroupTable'>
+ 		<tr>
+ 		<$ if (imageUrl) { $>
+-			<td class='contactGroupTableImage' width='48'><img src='<$= imageUrl $>'
++			<td class='contactGroupTableImage' width='48'><img src='<$= AjxStringUtil.xmlAttrEncode(imageUrl) $>'
+ 			<$ if (AjxEnv.isIE) { $>
+ 				height='48'
+ 			<$ } else { $>
+@@ -360,7 +360,7 @@
+ 			<$ if (imageUrl) { $>
+ 				<td class='rowLabel'>
+ 					<div class='headerRowImage'>
+-						<img src='<$= imageUrl $>'
++						<img src='<$= AjxStringUtil.xmlAttrEncode(imageUrl) $>'
+ 				<$ if (AjxEnv.isIE) { $>
+ 					height='48'
+ 				<$ } else { $>
+-- 
+2.43.0
+

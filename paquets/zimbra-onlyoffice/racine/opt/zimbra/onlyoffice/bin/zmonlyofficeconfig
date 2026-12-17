@@ -1,0 +1,217 @@
+#!/bin/bash
+#
+# ***** BEGIN LICENSE BLOCK *****
+# Zimbra Collaboration Suite Server
+# Copyright (C) 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2016, 2021 Synacor, Inc.
+#
+# This program is free software: you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software Foundation,
+# version 2 of the License.
+#
+# This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+# without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+# See the GNU General Public License for more details.
+# You should have received a copy of the GNU General Public License along with this program.
+# If not, see <https://www.gnu.org/licenses/>.
+# ***** END LICENSE BLOCK *****
+#
+# zcs-ng : réécriture du zmonlyofficeconfig de zcsplus pour ONLYOFFICE Document Server 10.
+# Interface conservée pour zimbra-onlyoffice-patch (zmonlyofficectl, zmsetup.pl, zmonlyofficeinstall) :
+#   new | install | sans argument   configuration complète (root)
+#   update-jwt-secret <secret>      impose un secret
+#   update-db                       connexion MariaDB depuis localconfig
+#   update-certificate              recharge le relais TLS ; zmonlyofficectl l'appelle à chaque démarrage
+# Ajout :
+#   rotate-jwt-secret               tire un secret long et l'applique
+# Écarts avec zcsplus :
+#   - default.json reste celui de l'éditeur ; les valeurs du site vont dans local.json ;
+#   - secret JWT de 64 caractères hexadécimaux (zcsplus : 8 caractères tirés par $RANDOM) ;
+#     un secret existant de moins de 32 caractères est remplacé ;
+#   - le secret ne passe pas en argument de commande (environnement de jq, entrée standard de zmprov) ;
+#   - une erreur rend un code de sortie non nul (zcsplus : STATUS=$R, variable jamais définie) ;
+#   - plus d'installation de plugins depuis Internet.
+
+OO=/opt/zimbra/onlyoffice
+CONF_DIR=$OO/documentserver/server/Common/config
+LOCAL_JSON=$CONF_DIR/local.json
+JQ=/usr/bin/jq
+RELAIS_PID=/run/fluid-ng-onlyoffice/relais.pid
+SECRET_MIN=32
+
+STATUS=0
+
+echec() {
+  echo "zmonlyofficeconfig : $*" >&2
+  STATUS=1
+}
+
+usage() {
+  echo ""
+  echo "Invalid argument. Allowed :"
+  echo "new                     Configure Onlyoffice on the server"
+  echo "update-jwt-secret arg0  Update Onlyoffice server's jwt secret with the passed value"
+  echo "rotate-jwt-secret       Generate a long jwt secret and apply it"
+  echo "update-db               Update Onlyoffice server's DB connection details from config"
+  echo "update-certificate      Reload the TLS relay (fluid-ng-onlyoffice-relais)"
+  echo ""
+  exit 1
+}
+
+# commande lancée en tant que zimbra, depuis root comme depuis zimbra
+en_zimbra() {
+  if [ "$(id -un)" = zimbra ]; then
+    bash -c "$1"
+  else
+    su - zimbra -c "$1"
+  fi
+}
+
+lc() {
+  en_zimbra "/opt/zimbra/bin/zmlocalconfig -s -m nokey $1" 2>/dev/null
+}
+
+# applique le filtre jq $1 à local.json ; les valeurs arrivent par l'environnement (ZCSNG_*)
+ecrire_local() {
+  local tmp
+  tmp=$(mktemp "$CONF_DIR/.local.json.XXXXXX") || { echec "mktemp dans $CONF_DIR"; return 1; }
+  if { if [ -s "$LOCAL_JSON" ]; then cat "$LOCAL_JSON"; else echo '{}'; fi; } | "$JQ" "$1" > "$tmp"; then
+    # lisible par docservice (groupe zimbra), modifiable par root seul (ZS-176)
+    chmod 640 "$tmp"
+    chown root:zimbra "$tmp"
+    mv -f "$tmp" "$LOCAL_JSON"
+  else
+    rm -f "$tmp"
+    echec "écriture de $LOCAL_JSON"
+    return 1
+  fi
+}
+
+update_db_config() {
+  ZCSNG_DB_HOST=$(lc mysql_bind_address)
+  ZCSNG_DB_PORT=$(lc mysql_port)
+  ZCSNG_DB_USER=$(lc zimbra_mysql_user)
+  ZCSNG_DB_PASS=$(lc zimbra_mysql_password)
+  export ZCSNG_DB_HOST="${ZCSNG_DB_HOST:-localhost}" ZCSNG_DB_PORT="${ZCSNG_DB_PORT:-7306}" \
+    ZCSNG_DB_USER="${ZCSNG_DB_USER:-zimbra}" ZCSNG_DB_PASS
+  if [ -z "$ZCSNG_DB_PASS" ]; then
+    echec "zimbra_mysql_password vide dans localconfig"
+  fi
+  ecrire_local '.services.CoAuthoring.sql += {dbHost: env.ZCSNG_DB_HOST, dbPort: (env.ZCSNG_DB_PORT | tonumber), dbUser: env.ZCSNG_DB_USER, dbPass: env.ZCSNG_DB_PASS}'
+  unset ZCSNG_DB_PASS
+}
+
+lire_secret() {
+  en_zimbra "/opt/zimbra/bin/zmprov -m -l gcf zimbraDocumentEditingJwtSecret" | sed -n 's/^zimbraDocumentEditingJwtSecret: //p'
+}
+
+generer_secret() {
+  openssl rand -hex 32
+}
+
+# applique le secret de ZCSNG_JWT : LDAP (zimbraDocumentEditingJwtSecret), puis local.json
+appliquer_secret() {
+  if [ -z "$ZCSNG_JWT" ]; then
+    echec "secret JWT vide"
+    return 1
+  fi
+  printf 'mcf zimbraDocumentEditingJwtSecret %s\n' "$ZCSNG_JWT" | en_zimbra "/opt/zimbra/bin/zmprov -m -l" >/dev/null
+  if [ "$(lire_secret)" != "$ZCSNG_JWT" ]; then
+    echec "zimbraDocumentEditingJwtSecret : la valeur relue diffère de la valeur écrite"
+    return 1
+  fi
+  export ZCSNG_JWT
+  ecrire_local '.services.CoAuthoring.secret += {browser: {string: env.ZCSNG_JWT}, inbox: {string: env.ZCSNG_JWT}, outbox: {string: env.ZCSNG_JWT}, session: {string: env.ZCSNG_JWT}}'
+}
+
+configurer_secret() {
+  ZCSNG_JWT=$(lire_secret)
+  if [ -z "$ZCSNG_JWT" ]; then
+    echo "JWT Secret not set : génération d'un secret long."
+    ZCSNG_JWT=$(generer_secret)
+  elif [ ${#ZCSNG_JWT} -lt $SECRET_MIN ]; then
+    echo "Secret JWT de ${#ZCSNG_JWT} caractères (minimum $SECRET_MIN) : remplacé par un secret long."
+    ZCSNG_JWT=$(generer_secret)
+  fi
+  appliquer_secret
+  unset ZCSNG_JWT
+}
+
+polices_et_base() {
+  "$OO/bin/documentserver-generate-allfonts.sh" true || echec "génération des polices"
+  "$OO/bin/documentserver-flush-cache.sh" -r false || echec "documentserver-flush-cache"
+  # base recréée à chaque configuration, comme zcsplus : elle ne contient que l'état des conversions
+  en_zimbra "/opt/zimbra/bin/mysql -e 'DROP DATABASE IF EXISTS onlyoffice'" || echec "suppression de la base onlyoffice"
+  en_zimbra "/opt/zimbra/bin/mysql < $OO/bin/createdb.sql" || echec "création de la base onlyoffice"
+}
+
+recharger_relais() {
+  if [ -s "$RELAIS_PID" ] && kill -0 "$(cat "$RELAIS_PID")" 2>/dev/null; then
+    kill -HUP "$(cat "$RELAIS_PID")" || echec "rechargement du relais TLS"
+  fi
+}
+
+type="${1:-new}"
+
+# La configuration appartient à root (ZS-176) : tout ce qui écrit local.json ou régénère les
+# polices se lance en root. update-certificate (appelé par zmonlyofficectl, en zimbra) ne fait
+# que recharger le relais.
+case "$type" in
+  new|install|update-jwt-secret|rotate-jwt-secret|update-db)
+    if [ "$(id -u)" -ne 0 ]; then
+      echo "zmonlyofficeconfig $type : à lancer en root" >&2
+      exit 1
+    fi
+    ;;
+esac
+
+case "$type" in
+  new|install)
+    configurer_secret
+    update_db_config
+    polices_et_base
+    recharger_relais
+    echo "Onlyoffice configuration done."
+    if [ "$type" != "install" ]; then
+      echo ""
+      echo "### [INFORMATION] => Restart all the service as zimbra user. Run zmcontrol restart. ###"
+      echo "# su - zimbra -c \"zmcontrol restart\""
+    fi
+    ;;
+
+  update-jwt-secret)
+    [ "$#" -eq 2 ] || usage
+    case "$2" in
+      *[!A-Za-z0-9._~+/=-]*)
+        echo "secret refusé : caractères admis [A-Za-z0-9._~+/=-]" >&2
+        exit 1
+        ;;
+    esac
+    if [ ${#2} -lt $SECRET_MIN ]; then
+      echo "attention : secret de ${#2} caractères (minimum conseillé : $SECRET_MIN)" >&2
+    fi
+    ZCSNG_JWT="$2"
+    appliquer_secret
+    unset ZCSNG_JWT
+    ;;
+
+  rotate-jwt-secret)
+    ZCSNG_JWT=$(generer_secret)
+    appliquer_secret
+    unset ZCSNG_JWT
+    echo "Secret JWT renouvelé : redémarrer mailboxd et OnlyOffice (zmcontrol restart)."
+    ;;
+
+  update-db)
+    update_db_config
+    ;;
+
+  update-certificate)
+    recharger_relais
+    ;;
+
+  *)
+    usage
+    ;;
+esac
+
+exit $STATUS

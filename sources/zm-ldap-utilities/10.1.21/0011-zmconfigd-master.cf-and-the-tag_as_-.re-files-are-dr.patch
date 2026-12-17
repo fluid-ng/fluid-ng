@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 09:03:34 +0100
+Subject: [PATCH 11/11] zmconfigd: master.cf and the tag_as_*.re files are
+ drafted in /opt/zimbra/conf/mta
+
+The three REWRITE rules of the MTA write to /opt/zimbra/conf/mta, a
+directory of zimbra's. zmpostfix checks each drafted copy against its
+template before it puts it in /opt/zimbra/common/conf. Hardening.
+---
+ conf/zmconfigd.cf | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/conf/zmconfigd.cf b/conf/zmconfigd.cf
+index 7fb9560..cefbcdb 100644
+--- a/conf/zmconfigd.cf
++++ b/conf/zmconfigd.cf
+@@ -70,9 +70,9 @@ SECTION archiving DEPENDS amavis
+ SECTION mta DEPENDS amavis
+ 	LOCAL postjournal_enabled
+ 	MAPLOCAL zimbraSSLDHParam
+-	REWRITE common/conf/master.cf.in common/conf/master.cf
+-	REWRITE common/conf/tag_as_foreign.re.in common/conf/tag_as_foreign.re
+-	REWRITE common/conf/tag_as_originating.re.in common/conf/tag_as_originating.re
++	REWRITE common/conf/master.cf.in conf/mta/master.cf
++	REWRITE common/conf/tag_as_foreign.re.in conf/mta/tag_as_foreign.re
++	REWRITE common/conf/tag_as_originating.re.in conf/mta/tag_as_originating.re
+ 	REWRITE conf/mta_milter_options.in conf/mta_milter_options
+ 	VAR zimbraMtaEnableSmtpdPolicyd
+ 	VAR zimbraAmavisMaxServers
+-- 
+2.54.0 (Apple Git-157)
+

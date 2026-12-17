@@ -1,0 +1,158 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 10 Nov 2026 14:50:27 +0100
+Subject: [PATCH] mariadb: build offline (pinned fmt, system pcre2, no
+ downloading plugins)
+
+The container has no network; the 11.4 recipe hit the sources MariaDB's cmake
+downloads during the build:
+- libfmt: an ExternalProject fetches fmt-12.2.0.zip from github. fmt is pinned
+  (psrc_extra, fichiers.json), placed at the source root, and fmt-local.patch
+  points cmake/libfmt.cmake at ${CMAKE_SOURCE_DIR}/fmt-12.2.0.zip (URL_MD5 kept
+  so ExternalProject still verifies it); -DWITH_LIBFMT=bundled. The zip is listed
+  in debian/source/include-binaries so dpkg-source -b (3.0 quilt) can store it.
+- pcre2: mysql_release sets WITH_PCRE=bundled (ELSE block), which downloads it;
+  the build image has libpcre2-dev, so -DWITH_PCRE=system.
+- aws_key_management: mysql_release sets AWS_SDK_EXTERNAL_PROJECT=ON, which clones
+  aws-sdk-cpp; -DPLUGIN_AWS_KEY_MANAGEMENT=NO and -DAWS_SDK_EXTERNAL_PROJECT=OFF.
+- ColumnStore and DuckDB: submodule engines with downloads (boost/thrift/
+  googletest, delta-kernel-rs), absent from 10.1 and unused; -DPLUGIN_COLUMNSTORE=NO,
+  -DPLUGIN_DUCKDB=NO.
+Reviewed the 11.4.13 source: these are the only ExternalProject/DOWNLOAD on our
+path (wsrep-lib downloads boost only with DOWNLOAD_BOOST=ON, default OFF, and
+configure passes; the rest is Windows or rocksdb's java tests).
+
+Also drop the three plugins that pull libcurl, which Zimbra does not use and
+which the 10.1.25 build did not ship (none of them was present in zimbra-mariadb
+or zimbra-mariadb-lib, and neither package had a NEEDED on libcurl):
+- hashicorp_key_management (server, HashiCorp Vault KMS): -DPLUGIN_HASHICORP_KEY_MANAGEMENT=NO.
+- s3 (server, the S3 archival storage engine in storage/maria, built by default
+  when curl is found): -DPLUGIN_S3=NO.
+- remote_io (Connector/C client plugin, LOAD DATA from a URL): already off in a
+  server build -- cmake/mariadb_connector_c.cmake sets CONC_WITH_CURL OFF, which
+  gates the whole plugins/io registration, so remote_io is never built here with or
+  without our flag; -DWITH_CURL=OFF kept to state the intent.
+These are the only three curl consumers in the 11.4.13 tree. Disabling them keeps
+lib/plugin parity with 10.1.25 and keeps a network dependency (libcurl) out of the
+database that underpins the fleet. The compression providers (bzip2/lz4/lzma/lzo/
+snappy) are left enabled.
+
+The RocksDB storage engine is dropped for the same parity reason: 10.1.25 did not
+ship it either (MyRocks landed in MariaDB 10.2, after the 10.1 the fleet runs) and
+Zimbra does not use it: -DPLUGIN_ROCKSDB=NO. storage/rocksdb/CMakeLists.txt returns
+immediately on PLUGIN_ROCKSDB=NO, before the rocksdblib / rocksdb_aux_lib / sst_dump
+targets exist. It is MODULE_ONLY (ha_rocksdb.so), and its bundled rocksdblib is by
+far the largest object set in the build, so cutting it also removes the long static
+archive step and most of the compile time.
+
+The OQGraph storage engine is dropped for the same parity reason: 10.1.25 shipped no
+ha_oqgraph.so, and it only compiles when Boost is found. Without the flag a build image
+that gained Boost one day would add the engine with no one noticing: -DPLUGIN_OQGRAPH=NO.
+---
+ thirdparty/mariadb/Makefile                      | 10 +++++++++-
+ thirdparty/mariadb/patches/fmt-local.patch       | 16 ++++++++++++++++
+ .../mariadb/zimbra-mariadb/debian/patches/series |  1 +
+ thirdparty/mariadb/zimbra-mariadb/debian/rules   | 11 +++++++++++
+ .../debian/source/include-binaries               |  1 +
+ 5 files changed, 38 insertions(+), 1 deletion(-)
+ create mode 100644 thirdparty/mariadb/patches/fmt-local.patch
+ create mode 100644 thirdparty/mariadb/zimbra-mariadb/debian/source/include-binaries
+
+diff --git a/thirdparty/mariadb/Makefile b/thirdparty/mariadb/Makefile
+index f1c9dbf..e2ff176 100644
+--- a/thirdparty/mariadb/Makefile
++++ b/thirdparty/mariadb/Makefile
+@@ -7,6 +7,11 @@ pname := mariadb
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+ purl := https://archive.mariadb.org/$(pname)-$(pvers)/source/$(pfile)
++# MariaDB's cmake bundles libfmt as an ExternalProject it downloads from github; the offline container cannot
++# fetch it, so we pin fmt (psrc_extra) and point cmake/libfmt.cmake at the local copy (fmt-local.patch).
++LIBFMT_VERSION := 12.2.0
++psrc_extra := $(SRC_DIR)/fmt-$(LIBFMT_VERSION).zip
++fmt_purl := https://github.com/fmtlib/fmt/releases/download/$(LIBFMT_VERSION)/fmt-$(LIBFMT_VERSION).zip
+ zname := zimbra-$(pname)
+ zspec := $(pname).spec
+ 
+@@ -15,9 +20,11 @@ zspec := $(pname).spec
+ all: clean getsrc build pkgrm1
+ 
+ # $(@D) == directory part of the target
+-getsrc: $(psrc_file)
++getsrc: $(psrc_file) $(psrc_extra)
+ $(psrc_file):
+ 	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
++$(psrc_extra):
++	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(fmt_purl)
+ 
+ pkgadd: pkgadd_$(PKG_EXT)
+ 
+@@ -60,6 +67,7 @@ build_deb:
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+ 	$(CP) $(PKG_ROOT)/patches/*.patch debian/patches/ && \
+ 	$(TAR) xfz ../$(z_tgz) --strip-components=1 --exclude=debian && \
++	$(CP) $(psrc_extra) fmt-$(LIBFMT_VERSION).zip && \
+ 	$(PKG_BUILD)
+ 
+ clean: pkgrm
+diff --git a/thirdparty/mariadb/patches/fmt-local.patch b/thirdparty/mariadb/patches/fmt-local.patch
+new file mode 100644
+index 0000000..ca473ad
+--- /dev/null
++++ b/thirdparty/mariadb/patches/fmt-local.patch
+@@ -0,0 +1,16 @@
++Description: take the pinned fmt from the source root, not a github download (offline build).
++ URL_MD5 is kept so ExternalProject still verifies the file.
++Author: zcs-ng <zcs-ng@localhost>
++Forwarded: no
++---
++--- a/cmake/libfmt.cmake
+++++ b/cmake/libfmt.cmake
++@@ -18,7 +18,7 @@
++     SET(source URL "https://github.com/fmtlib/fmt/releases/download/11.0.2/fmt-11.0.2.zip"
++                URL_MD5 c622dca45ec3fc95254c48370a9f7a1d)
++   ELSE()
++-    SET(source URL "https://github.com/fmtlib/fmt/releases/download/12.2.0/fmt-12.2.0.zip"
+++    SET(source URL "${CMAKE_SOURCE_DIR}/fmt-12.2.0.zip"
++                URL_MD5 6083253772ad29e73a4d5920be08918e)
++   ENDIF()
++ 
+diff --git a/thirdparty/mariadb/zimbra-mariadb/debian/patches/series b/thirdparty/mariadb/zimbra-mariadb/debian/patches/series
+index a500c32..3b6096c 100644
+--- a/thirdparty/mariadb/zimbra-mariadb/debian/patches/series
++++ b/thirdparty/mariadb/zimbra-mariadb/debian/patches/series
+@@ -1 +1,2 @@
+ #mariadb.patch
++fmt-local.patch
+diff --git a/thirdparty/mariadb/zimbra-mariadb/debian/rules b/thirdparty/mariadb/zimbra-mariadb/debian/rules
+index 3674673..f34d880 100755
+--- a/thirdparty/mariadb/zimbra-mariadb/debian/rules
++++ b/thirdparty/mariadb/zimbra-mariadb/debian/rules
+@@ -34,6 +34,17 @@ override_dh_auto_configure:
+ 	-DPLUGIN_TOKUDB=NO \
+ 	-DPLUGIN_AUTH_PAM=NO \
+ 	-DPLUGIN_AUTH_PAM_V1=NO \
++	-DWITH_PCRE=system \
++	-DWITH_LIBFMT=bundled \
++	-DPLUGIN_AWS_KEY_MANAGEMENT=NO \
++	-DAWS_SDK_EXTERNAL_PROJECT=OFF \
++	-DPLUGIN_COLUMNSTORE=NO \
++	-DPLUGIN_DUCKDB=NO \
++	-DPLUGIN_ROCKSDB=NO \
++	-DPLUGIN_OQGRAPH=NO \
++	-DPLUGIN_HASHICORP_KEY_MANAGEMENT=NO \
++	-DPLUGIN_S3=NO \
++	-DWITH_CURL=OFF \
+ 	-DINSTALL_DOCDIR=share/mysql/docs \
+ 	-DINSTALL_DOCREADMEDIR=share/mysql/docs \
+ 	-DINSTALL_INFODIR=share/mysql/docs \
+diff --git a/thirdparty/mariadb/zimbra-mariadb/debian/source/include-binaries b/thirdparty/mariadb/zimbra-mariadb/debian/source/include-binaries
+new file mode 100644
+index 0000000..30a5e29
+--- /dev/null
++++ b/thirdparty/mariadb/zimbra-mariadb/debian/source/include-binaries
+@@ -0,0 +1 @@
++fmt-12.2.0.zip
+-- 
+2.54.0 (Apple Git-157)
+

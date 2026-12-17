@@ -1,0 +1,80 @@
+From 3edb317fb51eb43db4174473c499ce0e2aa8e73a Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] openldap: upgrade to 2.5.20
+
+2.5.20 (2025-05-22) is the last release of the 2.5 branch, which
+openldap.org now lists as historic, next to 2.6.16 (LTS) and 2.7.2. No
+CVE of note is known against 2.5.17; 2.5.18 to 2.5.20 fix, among
+others, the slapd-mdb IDL intersection (ITS#10233), accesslog startup
+(ITS#10170), a syncrepl assert at shutdown (ITS#10232), libldap's
+OpenSSL error handling and channel binding (ITS#10223, ITS#10224,
+ITS#10216, ITS#9952), and make the argon2 password hash defaults
+stronger (ITS#9827). The bundled LMDB goes from 0.9.32 to 0.9.33.
+
+Same ABI: ol_api_current 1 and ol_api_age 1 as in 2.5.17, so
+libldap-2.5.so.0 and liblber-2.5.so.0; liblmdb.so.0 comes from our
+liblmdb-soname patch. The three patches of the series (liblmdb-soname,
+liblmdb-keysize, sha2-strict-aliasing-fix) apply as they are, and the
+configure line does not change. Postfix, OpenDKIM and perl-net-ldapapi,
+which link these libraries, need no rebuild for it.
+
+The shlibs file still named the OpenLDAP 2.4 libraries (liblber-2.4,
+libldap-2.4, libldap_r-2.4), so dpkg-shlibdeps found no entry for the
+2.5 ones and the packages linking them did not depend on
+zimbra-openldap-lib (dh_shlibdeps runs with --ignore-missing-info). It
+now names liblber-2.5 and libldap-2.5, soname version 0.
+
+The tarball has a good signature by the OpenLDAP Project key
+3CE269B5398BC8B785645E987F67D5FD1CE1CBCE, the one of
+openldap.org/software/download/OpenLDAP/gpg-pubkey.txt, the same on
+keyserver.ubuntu.com.
+---
+ thirdparty/openldap/zimbra-openldap/debian/changelog     | 9 +++++++++
+ .../zimbra-openldap/debian/zimbra-openldap-lib.shlibs    | 5 ++---
+ versions.def                                             | 2 +-
+ 3 files changed, 12 insertions(+), 4 deletions(-)
+
+diff --git a/thirdparty/openldap/zimbra-openldap/debian/changelog b/thirdparty/openldap/zimbra-openldap/debian/changelog
+index 39739644..c00d2439 100644
+--- a/thirdparty/openldap/zimbra-openldap/debian/changelog
++++ b/thirdparty/openldap/zimbra-openldap/debian/changelog
+@@ -1,3 +1,12 @@
++zimbra-openldap (VERSION-1zimbra10.0b2ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded OpenLDAP to 2.5.20, the last 2.5 release (slapd-mdb,
++    accesslog, syncrepl and libldap OpenSSL fixes; LMDB 0.9.33)
++  * zcs-ng: shlibs names the 2.5 libraries (liblber-2.5.so.0,
++    libldap-2.5.so.0) instead of the 2.4 ones
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-openldap (VERSION-1zimbra10.0b2ZAPPEND) unstable; urgency=medium
+ 
+   * ZBUG-5376, Fix incorrect SHA256/SSHA256 hashing caused by strict aliasing optimization in GCC
+diff --git a/thirdparty/openldap/zimbra-openldap/debian/zimbra-openldap-lib.shlibs b/thirdparty/openldap/zimbra-openldap/debian/zimbra-openldap-lib.shlibs
+index 7f07fdaf..fa11f351 100644
+--- a/thirdparty/openldap/zimbra-openldap/debian/zimbra-openldap-lib.shlibs
++++ b/thirdparty/openldap/zimbra-openldap/debian/zimbra-openldap-lib.shlibs
+@@ -1,3 +1,2 @@
+-liblber-2.4 2 zimbra-openldap-lib (>= VERSION-ITERATION)
+-libldap-2.4 2 zimbra-openldap-lib (>= VERSION-ITERATION)
+-libldap_r-2.4 2 zimbra-openldap-lib (>= VERSION-ITERATION)
++liblber-2.5 0 zimbra-openldap-lib (>= VERSION-ITERATION)
++libldap-2.5 0 zimbra-openldap-lib (>= VERSION-ITERATION)
+diff --git a/versions.def b/versions.def
+index 6551734b..1f69c203 100644
+--- a/versions.def
++++ b/versions.def
+@@ -105,7 +105,7 @@ JETTY_DISTRIBUTION_VERSION := 9.4.58.v20250814
+ 
+ JUNIXSOCKET_VERSION	:= 2.0.4
+ 
+-LDAP_VERSION		:= 2.5.17
++LDAP_VERSION		:= 2.5.20
+ 
+ LIBART_VERSION		:= 2.3.21
+ 
+-- 
+2.54.0 (Apple Git-157)
+

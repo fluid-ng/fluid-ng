@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 10:15:35 +0100
+Subject: [PATCH] login: the second-factor form keeps zrememberme only as 1
+
+The hidden zrememberme field of the second-factor screen now carries 1
+or nothing, never the text of the request. The login reads only
+zrememberme == 1, so nothing else changes.
+
+CVE-2026-93638.
+---
+ WebRoot/public/login.jsp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/WebRoot/public/login.jsp b/WebRoot/public/login.jsp
+index d9939bbc84..75a4c062e1 100644
+--- a/WebRoot/public/login.jsp
++++ b/WebRoot/public/login.jsp
+@@ -551,7 +551,7 @@ if (application.getInitParameter("offlineMode") != null) {
+ 
+ 								<c:if test="${totpAuthRequired || errorCode eq 'account.TWO_FACTOR_AUTH_FAILED' || errorCode eq 'account.CODE_EXPIRED'}">
+ 									<!-- if user has selected remember me in login page and we are showing totp screen to user, then we need to maintain value of that flag as after successfull two factor authentication we will have to rewrite ZM_AUTH_TOKEN with correct expires headers -->
+-									<input type="hidden" id="zrememberme" name="zrememberme" value="${param.zrememberme}"/>
++									<input type="hidden" id="zrememberme" name="zrememberme" value="${param.zrememberme eq '1' ? '1' : ''}"/>
+ 									<input type="hidden" id="trustedDevicesEnabled" name="trustedDevicesEnabled" value="${trustedDevicesEnabled}"/>
+ 									<input type="hidden" id="tfaMethodEnabled" name="tfaMethodEnabled" value="${tfaMethodEnabled}"/>
+ 									<input type="hidden" id="maskedEmailAddress" name="maskedEmailAddress" value="${maskedEmailAddress}"/>
+-- 
+2.43.0
+

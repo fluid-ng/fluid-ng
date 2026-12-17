@@ -1,0 +1,26 @@
+name: Documentation correction
+description: A mistake, a gap or an unclear passage in the documentation, or a "to try" mark you tested.
+title: "[doc] "
+labels: ["documentation"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The page concerned. Filled in for you when you come from a link in the documentation.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing
+      description: Quote the passage if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed text
+      description: Optional. How you would write it.
+    validations:
+      required: false

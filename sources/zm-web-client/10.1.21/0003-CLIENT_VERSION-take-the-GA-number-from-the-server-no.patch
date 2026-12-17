@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 21:34:43 +0100
+Subject: [PATCH] CLIENT_VERSION: take the GA number from the server, not from
+ the build
+
+The build replaced @buildVersion@ in ZmSettings.js with the GA label
+(<release>_GA_<n>), which ended up in ZmSettings.js, Startup1_2_all.js,
+NewWindow_2_all.js and their .zgz, and through them in the cache-buster
+fingerprint: mbox-webclient-war changed bytes at each GA while keeping
+its version.
+
+The build now writes <major>.<minor>.<micro>, also kept as
+ZmSettings.BUILD_VERSION. setUserSettings sets CLIENT_VERSION to the
+first word of GetInfo's version (BuildInfo.VERSION, the label read from
+.zcsng-version) when it is <major>.<minor>.<micro>_GA_<n> for this
+client's own version. It runs before ZmRequestMgr is created, so the
+About dialog and the client version of the SOAP header show the label as
+before. Otherwise the client keeps BUILD_VERSION.
+---
+ .../js/zimbraMail/share/model/ZmSettings.js   | 22 +++++++++++++++++++
+ build.xml                                     |  5 ++++-
+ 2 files changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/WebRoot/js/zimbraMail/share/model/ZmSettings.js b/WebRoot/js/zimbraMail/share/model/ZmSettings.js
+index c2a39d1..675458c 100644
+--- a/WebRoot/js/zimbraMail/share/model/ZmSettings.js
++++ b/WebRoot/js/zimbraMail/share/model/ZmSettings.js
+@@ -60,6 +60,14 @@ ZmSettings.prototype.constructor = ZmSettings;
+ 
+ ZmSettings.BASE64_TO_NORMAL_RATIO = 1.34;
+ 
++/**
++ * The version the client is built with: <major>.<minor>.<micro>, without the GA number, so that the same
++ * sources give the same client from one GA to the next. The GA number comes from the server.
++ *
++ * @see ZmSettings#_getClientVersion
++ */
++ZmSettings.BUILD_VERSION = "@buildVersion@";
++
+ /**
+  * Creates a new setting and adds it to the settings.
+  *
+@@ -352,6 +360,7 @@ ZmSettings.prototype.setUserSettings = function(params) {
+         ZmSetting.RECENT_MESSAGES,          info.recent,
+         ZmSetting.REST_URL,                 info.rest,
+         ZmSetting.USERNAME,                 info.name,
++		ZmSetting.CLIENT_VERSION,           this._getClientVersion(info.version),
+ 		ZmSetting.EMAIL_VALIDATION_REGEX, 	info.zimbraMailAddressValidationRegex,
+ 		ZmSetting.HAB_ROOT,                 (info.habRoots && info.habRoots.hab ? info.habRoots.hab : false),
+ 		ZmSetting.SPELL_CHECK_ENABLED, 		info.isSpellCheckAvailable,
+@@ -492,6 +501,19 @@ ZmSettings.prototype.setUserSettings = function(params) {
+ 	this._updateUserFontPrefsRule();
+ };
+ 
++/**
++ * Returns the version to show for the client (About, SOAP header): the server's version, the first word of
++ * GetInfo's version (BuildInfo.VERSION, e.g. 10.1.21_GA_99), when it is <major>.<minor>.<micro>_GA_<n> for the
++ * version this client is built with; otherwise null, and the client keeps its own BUILD_VERSION.
++ *
++ * @param {string}	serverVersion	the version element of GetInfoResponse
++ * @private
++ */
++ZmSettings.prototype._getClientVersion = function(serverVersion) {
++	var m = (typeof serverVersion === "string") && serverVersion.match(/^(\d+\.\d+\.\d+)_GA_\d+(?=\s|$)/);
++	return (m && m[1] === ZmSettings.BUILD_VERSION) ? m[0] : null;
++};
++
+ 
+ ZmSettings.prototype._base64toNormalSize =
+ function(base64) {
+diff --git a/build.xml b/build.xml
+index 22f07bf..b9db549 100644
+--- a/build.xml
++++ b/build.xml
+@@ -868,7 +868,10 @@
+                 <copy todir='${settings.dir}' flatten='true'>
+                     <fileset dir='${js.dir}' includes='**/ZmSettings.js'/>
+                 </copy>
+-                <replace file="${settings.file}" token="@buildVersion@" value="${zimbra.buildinfo.version}"/>
++                <!-- <major>.<minor>.<micro> only, so that the same sources give the same client from one GA to the
++                     next; ZmSettings takes the GA number from the version of the server (GetInfo). -->
++                <replace file="${settings.file}" token="@buildVersion@"
++                         value="${zimbra.buildinfo.majorversion}.${zimbra.buildinfo.minorversion}.${zimbra.buildinfo.microversion}"/>
+                 <replace file="${settings.file}" token="@buildRelease@" value="${zimbra.buildinfo.release}"/>
+                 <replace file="${settings.file}" token="@buildDateTime@" value="${DSTAMP}-${TSTAMP}"/>
+             </then>
+-- 
+2.54.0 (Apple Git-157)
+

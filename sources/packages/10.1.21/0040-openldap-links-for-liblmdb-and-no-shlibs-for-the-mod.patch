@@ -1,0 +1,47 @@
+From 0d903c2ee9d733c1a2b430cafa290522bf9b254b Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] openldap: links for liblmdb, and no shlibs for the modules of
+ slapd
+
+The install target of liblmdb copies liblmdb.so.0 and liblmdb.so with a plain cp, which follows the
+links the build made, so zimbra-lmdb-lib and zimbra-lmdb-dev carried two more full copies of the
+library, and dh_makeshlibs generated a shlibs of its own for zimbra-lmdb-dev ("liblmdb 0
+zimbra-lmdb-dev"). Put the links back after the install.
+
+The backends and overlays of slapd are modules it loads with dlopen, and nothing links them, but they
+carry a SONAME, so dh_makeshlibs wrote a shlibs line for each of them in zimbra-openldap-server: exclude
+libexec/openldap from it.
+---
+ thirdparty/openldap/zimbra-openldap/debian/rules | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/thirdparty/openldap/zimbra-openldap/debian/rules b/thirdparty/openldap/zimbra-openldap/debian/rules
+index ecceb7b..1998b25 100755
+--- a/thirdparty/openldap/zimbra-openldap/debian/rules
++++ b/thirdparty/openldap/zimbra-openldap/debian/rules
+@@ -46,6 +46,11 @@ override_dh_auto_build:
+ override_dh_auto_install:
+ 	make install DESTDIR=$$(pwd)/debian/tmp STRIP=""
+ 	make -C libraries/liblmdb install prefix=OZC $(MAKEVARS) DESTDIR=$$(pwd)/debian/tmp STRIP=""
++	# zcs-ng: the install target of liblmdb copies liblmdb.so.0 and liblmdb.so with a plain cp, which follows
++	# the links its build made: two more full copies of the library, one of them in zimbra-lmdb-dev, for which
++	# dh_makeshlibs then generated a shlibs of its own ("liblmdb 0 zimbra-lmdb-dev"). Put the links back.
++	ln -sf liblmdb.so.0.0.0 $$(pwd)/debian/tmpOZCL/liblmdb.so.0
++	ln -sf liblmdb.so.0.0.0 $$(pwd)/debian/tmpOZCL/liblmdb.so
+ 	make -C contrib/slapd-modules/noopsrch install prefix=OZC $(MAKEVARS) DESTDIR=$$(pwd)/debian/tmp STRIP=""
+ 	make -C contrib/slapd-modules/passwd/sha2 install prefix=OZC $(MAKEVARS) DESTDIR=$$(pwd)/debian/tmp STRIP=""
+ 	rm -rf $$(pwd)/debian/tmp/opt/zimbra/data
+@@ -77,3 +82,9 @@ override_dh_install:
+ 
+ override_dh_shlibdeps:
+ 	dh_shlibdeps --dpkg-shlibdeps-params=--ignore-missing-info
++
++# zcs-ng: the backends and overlays of slapd (OZCLE/openldap) are modules that slapd loads with dlopen, and
++# nothing links them; but they carry a SONAME, so dh_makeshlibs generated a shlibs line for each of them
++# in zimbra-openldap-server. Leave them out.
++override_dh_makeshlibs:
++	dh_makeshlibs -XOZCLE/openldap/
+-- 
+2.54.0 (Apple Git-157)
+

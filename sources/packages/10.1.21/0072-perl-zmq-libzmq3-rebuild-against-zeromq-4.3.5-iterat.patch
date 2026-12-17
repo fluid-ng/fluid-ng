@@ -1,0 +1,41 @@
+From 4c465cb710fa3ba2bf9e9559541ce9f2f955df69 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 10 Nov 2026 12:00:00 +0100
+Subject: [PATCH 72/72] perl-zmq-libzmq3: rebuild against zeromq 4.3.5,
+ iteration 1zimbra8.7b3
+
+---
+ .../zimbra-perl-zmq-libzmq3/debian/changelog                | 6 ++++++
+ .../perl-zmq-libzmq3/zimbra-perl-zmq-libzmq3/debian/control | 2 +-
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/perl-zmq-libzmq3/zimbra-perl-zmq-libzmq3/debian/changelog b/thirdparty/perl-zmq-libzmq3/zimbra-perl-zmq-libzmq3/debian/changelog
+index 591cf91..686447a 100644
+--- a/thirdparty/perl-zmq-libzmq3/zimbra-perl-zmq-libzmq3/debian/changelog
++++ b/thirdparty/perl-zmq-libzmq3/zimbra-perl-zmq-libzmq3/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-zmq-libzmq3 (VERSION-1zimbra8.7b3ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: rebuild against ZeroMQ 4.3.5 (clean shlibs/Depends); iteration 1zimbra8.7b3
++
++ -- zcs-ng <zcs-ng@localhost>  Tue, 10 Nov 2026 12:00:00 +0100
++
+ zimbra-perl-zmq-libzmq3 (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
+ 
+   * Updated zeromq and Upgraded libsodium to 1.0.19
+diff --git a/thirdparty/perl-zmq-libzmq3/zimbra-perl-zmq-libzmq3/debian/control b/thirdparty/perl-zmq-libzmq3/zimbra-perl-zmq-libzmq3/debian/control
+index 4e3dac6..c747784 100644
+--- a/thirdparty/perl-zmq-libzmq3/zimbra-perl-zmq-libzmq3/debian/control
++++ b/thirdparty/perl-zmq-libzmq3/zimbra-perl-zmq-libzmq3/debian/control
+@@ -2,7 +2,7 @@ Source: zimbra-perl-zmq-libzmq3
+ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-zeromq-dev (>= 4.1.4-1zimbra8.7b2ZAPPEND), zimbra-perl-zmq-constants
++Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-zeromq-dev (>= 4.3.5-1zimbra8.7b2ZAPPEND), zimbra-perl-zmq-constants
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/ZMQ-LibZMQ3
+ 
+-- 
+2.54.0 (Apple Git-157)
+

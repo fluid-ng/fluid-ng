@@ -1,0 +1,64 @@
+From 23b990f88a64664d510597a7360f98c7cc8f1da8 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] jetty-distribution: upgrade to 9.4.58.v20250814
+
+9.4.58 (2025-08-14) is the last public release of Jetty 9.4, whose
+community support has ended. Over 9.4.57 it changes the handling of failed
+HTTP/2 requests, the fix of CVE-2025-5115 (7.5, "MadeYouReset", a denial
+of service by HTTP/2 stream resets), and moves a test class. Zimbra's
+Jetty configuration (zm-jetty-conf) does not enable HTTP/2, so this is
+hygiene rather than a fix of an exposed flaw. The later fixes of 9.4
+(CVE-2026-2332 in 9.4.60, CVE-2026-10050 in 9.4.63) are in commercial
+releases only.
+
+The distribution has the same layout as 9.4.57 (518 entries, the same
+names but for the version in the jar names), so the recipe and the debian
+rules are unchanged.
+
+The tarball from Maven Central has a good signature by Olivier Lamy's key
+F254B35617DC255D9344BCFA873A8E86B4372146, listed in KEYS.txt of
+github.com/jetty/jetty.project (branches jetty-9.4.x, jetty-12.0.x and
+jetty-12.1.x), the same on keyserver.ubuntu.com. That key is DSA-1024 and
+the signature uses SHA-1, as for earlier 9.4 releases.
+
+zm-mailbox still builds service.war against Jetty 9.4.57 (jetty.version
+in build-ivysettings.xml, jetty-servlet and jetty-servlets in
+store/build.xml), and zimbra-store depends on
+zimbra-jetty-distribution >= 9.4.57.v20241219; both stay valid with this
+package.
+---
+ .../zimbra-jetty-distribution/debian/changelog              | 6 ++++++
+ versions.def                                                | 2 +-
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/jetty-distribution/zimbra-jetty-distribution/debian/changelog b/thirdparty/jetty-distribution/zimbra-jetty-distribution/debian/changelog
+index 6ae56273..22507bfa 100644
+--- a/thirdparty/jetty-distribution/zimbra-jetty-distribution/debian/changelog
++++ b/thirdparty/jetty-distribution/zimbra-jetty-distribution/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-jetty-distribution (VERSION-2.PKG_OS_TAG) unstable; urgency=medium
++
++  * zcs-ng: Upgraded Jetty to 9.4.58.v20250814 (CVE-2025-5115)
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-jetty-distribution (VERSION-2.PKG_OS_TAG) unstable; urgency=medium
+ 
+   * Fix ZBUG-4023, Upgraded jetty to 9.4.57.v20241219
+diff --git a/versions.def b/versions.def
+index 101f032f..5950324b 100644
+--- a/versions.def
++++ b/versions.def
+@@ -101,7 +101,7 @@ JDK_ARCHIVE		:= amazon-corretto-$(JDK_VERSION)-linux-x64.tar.gz
+ JDK_ARCHIVE_ROOT	:= amazon-corretto-$(JDK_VERSION)-linux-x64
+ JDK_URL			:= https://corretto.aws/downloads/resources/$(JDK_VERSION)/$(JDK_ARCHIVE)
+ 
+-JETTY_DISTRIBUTION_VERSION := 9.4.57.v20241219
++JETTY_DISTRIBUTION_VERSION := 9.4.58.v20250814
+ 
+ JUNIXSOCKET_VERSION	:= 2.0.4
+ 
+-- 
+2.54.0 (Apple Git-157)
+

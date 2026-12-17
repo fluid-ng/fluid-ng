@@ -1,0 +1,195 @@
+From 2a97ed7fa03fbd18872e9d839198b19fabf004ef Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 15:00:00 +0100
+Subject: [PATCH] Reproducibility (mechanism A): cache-buster from a content
+ fingerprint
+
+The browser cache-buster (?v=, from zimbraCacheBusterVersion / jsVersion in web.xml)
+was build.simpleDate (a build timestamp), so it varied between two builds of the
+same source. build.xml now writes a fixed sentinel @@ZCSNG_CACHEBUST@@, and
+pkg-builder.pl replaces it with a 16-hex SHA-256 fingerprint of the served webapp
+content, in BOTH the exploded WEB-INF/web.xml and the zimbraAdmin.web.xml.in template
+that mailboxd regenerates web.xml from. Reproducible (same content gives the same
+value) and sensitive to any served-content change. Excludes WEB-INF/web.xml and
+WEB-INF/work (precompiled JSP). Hard check: packaging fails if any sentinel remains.
+---
+ build.xml      |   5 +-
+ pkg-builder.pl | 142 ++++++++++++++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 145 insertions(+), 2 deletions(-)
+
+diff --git a/build.xml b/build.xml
+index b9433c2..3828088 100644
+--- a/build.xml
++++ b/build.xml
+@@ -1169,7 +1169,10 @@ ext = BeanUtils.cook(ext);
+         <copy tofile="${build.dir}/web.xml" file='${webinf.dir}/web.xml'/>
+         <!-- replace @xyz@ tokens -->
+         <replace file="${build.dir}/web.xml" token="@prodMode@" value="${build.prod.value}"/>
+-        <replace file="${build.dir}/web.xml" token="@jsVersion@" value="${build.simpleDate}"/>
++        <!-- zcs-ng (reproducibility, mechanism A): fixed sentinel instead of a build timestamp.
++             pkg-builder.pl replaces it with a fingerprint of the served webapp content (cache-buster
++             reproducible and sensitive to real content changes), in both web.xml and the .in template. -->
++        <replace file="${build.dir}/web.xml" token="@jsVersion@" value="@@ZCSNG_CACHEBUST@@"/>
+     	<replace file="${build.dir}/web.xml" token="%%zimbraDefaultAdminSkin%%" value="${webxml.zimbraDefaultAdminSkin}"/>
+     </target>
+ 
+diff --git a/pkg-builder.pl b/pkg-builder.pl
+index 17d139d..abcea36 100755
+--- a/pkg-builder.pl
++++ b/pkg-builder.pl
+@@ -100,6 +100,145 @@ my %PKG_GRAPH = (
+ );
+ 
+ 
++# zcs-ng (reproducibility, mechanism A): replace the fixed cache-buster sentinel @@ZCSNG_CACHEBUST@@ by a
++# FINGERPRINT of the served webapp content. The ?v= cache-buster (zimbraCacheBusterVersion / jsVersion) must
++# change iff the served content changes AND be identical across two builds of the same source. A build
++# timestamp is not reproducible; SOURCE_DATE_EPOCH would miss a content change dated earlier than the newest
++# commit. A content fingerprint is both. The same value goes in the exploded WEB-INF/web.xml and in the .in
++# template that mailboxd regenerates web.xml from. Excludes WEB-INF/web.xml (which holds the value) and
++# WEB-INF/work (precompiled JSP, not reproducible and not served under ?v=).
++sub zcsng_cachebust($$$)
++{
++   my ( $stage_base_dir, $webapp_subdir, $in_file ) = @_;
++   require File::Find;
++   require Digest::SHA;
++
++   my $webapp = "$stage_base_dir/opt/zimbra/jetty_base/webapps/$webapp_subdir";
++   my $webxml = "$webapp/WEB-INF/web.xml";
++   my $in     = "$stage_base_dir/opt/zimbra/jetty_base/etc/$in_file";
++
++   # Normalize the webapp's jars/wars/zips here, BEFORE hashing them, the SAME way dh normalizes them later
++   # (dh_strip_nondeterminism, during dpkg-buildpackage), so the fingerprint covers exactly the bytes that end
++   # up in the .deb. The ant build stamps non-deterministic zip entry timestamps into these jars; dh normalizes
++   # them in the .deb, but only AFTER this fingerprint is computed, so without this the fingerprint moves
++   # between two builds of the same source while the packaged jars stay identical. We drive the very library dh
++   # uses -- File::StripNondeterminism -- with the same canonical time (SOURCE_DATE_EPOCH) and the same per-file
++   # selection (get_normalizer_for_file, which matches by file(1) magic, not just a name glob, so png/gzip/etc.
++   # are covered too). The normalizers are idempotent, so dh's later pass is a no-op. NB: the command-line
++   # `strip-nondeterminism` binary lives in a separate package NOT installed in the build image; only the
++   # library (pulled in by debhelper via dh-strip-nondeterminism) is -- so we call the library, never a binary.
++   # The build STOPS if the library is missing, or if no canonical time is set, rather than fingerprint
++   # un-normalized (or non-deterministically normalized) jars in silence.
++   eval { require File::StripNondeterminism; 1 }
++      or Die("cachebust: module File::StripNondeterminism introuvable (paquet libfile-stripnondeterminism-perl) ; l'empreinte doit porter sur les jar/zip normalisés comme dans le .deb : $@");
++   my $sde = $ENV{SOURCE_DATE_EPOCH};
++   Die("cachebust: SOURCE_DATE_EPOCH non défini ; la normalisation des jar/zip ne serait pas déterministe")
++      if ( !defined $sde || $sde eq "" );
++   File::StripNondeterminism::init();                    # TZ=UTC, exactly as dh_strip_nondeterminism does
++   {
++      no warnings 'once';                                # the normalizers read canonical_time; we only set it
++      $File::StripNondeterminism::canonical_time = $sde; # the same canonical time dh clamps entry mtimes to
++   }
++   my @files;
++   File::Find::find(
++      {  no_chdir => 1,
++         wanted   => sub { push( @files, $_ ) if ( -f $_ && !-l $_ && -w $_ ); },
++      },
++      $webapp
++   );
++   my $normalized = 0;
++   foreach my $f ( sort @files )
++   {
++      # Same selection dh makes: only files get_normalizer_for_file recognizes (jar/war/zip by magic, and
++      # png/gzip/... ) are rewritten; anything else returns undef and is left byte-for-byte untouched.
++      my $norm = File::StripNondeterminism::get_normalizer_for_file($f) or next;
++      $norm->($f);
++      $normalized++;
++   }
++   print "zcs-ng: normalisation déterministe ($webapp_subdir) : $normalized fichier(s) sur "
++      . scalar(@files) . " via File::StripNondeterminism $File::StripNondeterminism::VERSION (SOURCE_DATE_EPOCH=$sde)\n";
++
++   my @entries;
++   File::Find::find(
++      {  no_chdir => 1,
++         wanted   => sub {
++            # Regular files only, and NOT symlinks: this must match what pkg-build.pl packages
++            # (`find <stage> -type f`, which excludes symlinks). -f alone follows a symlink and would
++            # hash its target's bytes, while the .deb stores the link itself -- so a symlink to a
++            # non-reproducible target would move the fingerprint without changing the packaged file.
++            return if ( !-f $_ || -l $_ );
++            ( my $rel = $_ ) =~ s{^\Q$webapp\E/?}{};
++            return if ( $rel eq "WEB-INF/web.xml" );
++            return if ( $rel =~ m{^WEB-INF/work/} );
++            push( @entries, [ $rel, $_ ] );
++         },
++      },
++      $webapp
++   );
++
++   my $h = Digest::SHA->new(256);
++   my @rows;
++   foreach my $e ( sort { $a->[0] cmp $b->[0] } @entries )
++   {
++      open( my $fh, "<:raw", $e->[1] ) or Die("cachebust: lecture $e->[1]: $!");
++      local $/;
++      my $data = <$fh>;
++      close($fh);
++      my $raw = Digest::SHA::sha256($data);
++      $h->add( $e->[0] );
++      $h->add("\0");
++      $h->add( $raw );
++      push( @rows, "$e->[0]\t" . unpack( "H*", $raw ) );
++   }
++   my $fp = substr( $h->hexdigest, 0, 16 );
++
++   # Dump the exact "path<TAB>sha256" list the fingerprint covers, OUTSIDE the stage (build/, never
++   # build/stage/), so the dump is itself neither hashed nor packaged. Two builds of the same tree
++   # must produce the same list; diffing the two dumps names any file that is not reproducible.
++   my $dump = "build/zcsng-cachebust-$webapp_subdir.txt";
++   if ( open( my $d, ">:raw", $dump ) )
++   {
++      print $d "# zcs-ng cachebust $webapp_subdir : empreinte $fp, " . scalar(@rows) . " fichiers\n";
++      print $d "$_\n" for @rows;
++      close($d);
++      print "zcs-ng: liste de l'empreinte ($webapp_subdir) -> $dump\n";
++   }
++
++   foreach my $f ( $webxml, $in )
++   {
++      Die("cachebust: $f introuvable") if ( !-f $f );
++      open( my $r, "<:raw", $f ) or Die("cachebust: lecture $f: $!");
++      local $/;
++      my $c = <$r>;
++      close($r);
++      Die("cachebust: jeton \@\@ZCSNG_CACHEBUST\@\@ absent de $f") if ( $c !~ /\@\@ZCSNG_CACHEBUST\@\@/ );
++      $c =~ s/\@\@ZCSNG_CACHEBUST\@\@/$fp/g;
++      open( my $w, ">:raw", $f ) or Die("cachebust: écriture $f: $!");
++      print $w $c;
++      close($w);
++   }
++
++   # hard check before packaging: no sentinel may remain anywhere in the stage (web.xml / *.web.xml.in)
++   my @left;
++   File::Find::find(
++      {  no_chdir => 1,
++         wanted   => sub {
++            return if ( !-f $_ || ( $_ !~ m{/web\.xml$} && $_ !~ m{\.web\.xml\.in$} ) );
++            open( my $r, "<:raw", $_ ) or return;
++            local $/;
++            my $c = <$r>;
++            close($r);
++            push( @left, $_ ) if ( $c =~ /\@\@ZCSNG_CACHEBUST\@\@/ );
++         },
++      },
++      $stage_base_dir
++   );
++   Die("cachebust: jeton restant dans le stage : @left") if (@left);
++
++   print "zcs-ng: empreinte de cache ($webapp_subdir) = $fp\n";
++   return $fp;
++}
++
+ sub stage_zimbra_mbox_admin_console_war($)
+ {
+    my $stage_base_dir = shift;
+@@ -108,7 +247,8 @@ sub stage_zimbra_mbox_admin_console_war($)
+    System("cd $stage_base_dir/opt/zimbra/jetty_base/webapps/zimbraAdmin && jar -xf @{[getcwd()]}/build/dist/jetty/webapps/zimbraAdmin.war");
+    System("cp -r WebRoot/templates/* $stage_base_dir/opt/zimbra/conf/templates/admin/");
+    cpy_file( "WebRoot/WEB-INF/jetty-env.xml", "$stage_base_dir/opt/zimbra/jetty_base/etc/zimbraAdmin-jetty-env.xml.in");
+-   System("cat build/web.xml | sed -e '/REDIRECTBEGIN/ s/\$/ %%comment VAR:zimbraMailMode,-->,redirect%%/' -e '/REDIRECTEND/ s/^/%%comment VAR:zimbraMailMode,<!--,redirect%% /' > $stage_base_dir/opt/zimbra/jetty_base/etc/zimbraAdmin.web.xml.in");   
++   System("cat build/web.xml | sed -e '/REDIRECTBEGIN/ s/\$/ %%comment VAR:zimbraMailMode,-->,redirect%%/' -e '/REDIRECTEND/ s/^/%%comment VAR:zimbraMailMode,<!--,redirect%% /' > $stage_base_dir/opt/zimbra/jetty_base/etc/zimbraAdmin.web.xml.in");
++   zcsng_cachebust( $stage_base_dir, "zimbraAdmin", "zimbraAdmin.web.xml.in" );
+    return ["."];
+ }
+ 

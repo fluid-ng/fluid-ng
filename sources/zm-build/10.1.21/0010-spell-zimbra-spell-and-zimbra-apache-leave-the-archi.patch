@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 02:00:00 +0100
+Subject: [PATCH 10/10] spell: zimbra-spell and zimbra-apache leave the
+ archive, an upgrade purges them
+
+The spell checker of Classic is zcs-ng-spell, a service of its own at
+the address of aspell.php, without httpd nor PHP.
+
+- FOSS_package_list.pl no longer builds zimbra-spell and zimbra-apache.
+  zm-aspell stays staged: zimbra-store.sh takes robots.txt from it.
+- globals.sh: an upgrade purges the old checker's packages, one by one,
+  each after those that depend on it (DEPRECATED_PACKAGES_IN_10). Left
+  in place, they would stay at their version, and the old
+  zimbra-spell-components would hold zimbra-httpd and zimbra-php.
+  zimbra-spell-components 2.0.24 keeps aspell's dictionaries and stays:
+  zcs-ng-spell depends on it, and dpkg refuses to purge it.
+- zmsetup.pl: on an upgrade, the services come from zimbraServiceEnabled
+  in LDAP, installed or not. A spell service without zimbra-spell is
+  left out.
+  zcs-ng-spell-config install then sets its own URL.
+
+zmspellctl, zmapachectl and the rest of the spell and apache code stay;
+they no longer run.
+---
+ instructions/FOSS_package_list.pl |  2 --
+ rpmconf/Install/Util/globals.sh   | 15 ++++++++++++++-
+ rpmconf/Install/zmsetup.pl        |  8 ++++++++
+ 3 files changed, 22 insertions(+), 3 deletions(-)
+
+diff --git a/instructions/FOSS_package_list.pl b/instructions/FOSS_package_list.pl
+index 6ca43d8f6..542e0117b 100644
+--- a/instructions/FOSS_package_list.pl
++++ b/instructions/FOSS_package_list.pl
+@@ -6,8 +6,6 @@
+    "zimbra-dnscache",
+    "zimbra-snmp",
+    "zimbra-store",
+-   "zimbra-apache",
+-   "zimbra-spell",
+    "zimbra-proxy",
+    "zimbra-imapd",
+ );
+diff --git a/rpmconf/Install/Util/globals.sh b/rpmconf/Install/Util/globals.sh
+index 958709dbe..a7c7c78b8 100755
+--- a/rpmconf/Install/Util/globals.sh
++++ b/rpmconf/Install/Util/globals.sh
+@@ -60,8 +60,21 @@ zimbra-zimlet-auth \
+ zimbra-zimlet-briefcase-edit-lool \
+ zimbra-network-modules-ng"
+ 
++# zcs-ng: the spell checker is zcs-ng-spell, without httpd nor PHP; zimbra-spell and zimbra-apache are no longer
++# built. An upgrade purges the old checker's packages one by one (dpkg --purge), each after those that depend on it.
++# zimbra-spell-components 2.0.24 keeps aspell's dictionaries: zcs-ng-spell depends on it, so dpkg leaves it in place.
++# An older one, on a server without zcs-ng-spell, is purged, or it would hold zimbra-php and zimbra-httpd.
+ DEPRECATED_PACKAGES_IN_10="zimbra-zimlet-restore-contacts \
+-zimbra-zimlet-duplicate-contacts"
++zimbra-zimlet-duplicate-contacts \
++zimbra-spell \
++zimbra-apache \
++zimbra-apache-components \
++zimbra-spell-components \
++zimbra-php \
++zimbra-httpd \
++zimbra-apr-util \
++zimbra-apr \
++zimbra-apache-base"
+ 
+ MYDIR="$(CDPATH= cd "$(dirname "$0")" && pwd)"
+ if [ "$(cat ${MYDIR}/.BUILD_TYPE)" == "NETWORK" ]; then
+diff --git a/rpmconf/Install/zmsetup.pl b/rpmconf/Install/zmsetup.pl
+index d4b1ef14c..90244d62a 100755
+--- a/rpmconf/Install/zmsetup.pl
++++ b/rpmconf/Install/zmsetup.pl
+@@ -649,6 +649,14 @@ sub isEnabled {
+ 	if ($service eq "imapproxy") {
+ 		$service = "proxy";
+ 	}
++        # zcs-ng: zimbra-spell is no longer built, zcs-ng-spell answers in its place, and an upgrade purges it
++        # (DEPRECATED_PACKAGES_IN_10). Its service stays enabled in LDAP until zcs-ng-spell-config install removes
++        # it: zmsetup leaves it out here, so that it does not set the URL of aspell.php again, nor write spell back into
++        # zimbraServiceEnabled (configSetEnabledServices).
++        if ($service eq "spell" && !isInstalled("zimbra-spell")) {
++          progress("Service spell enabled, but zimbra-spell is not installed: left out of the enabled services.\n");
++          next;
++        }
+         if (exists $packageServiceMap{$service}) {
+           detail ("Marking $service as an enabled service.")
+             if ($debug);
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,57 @@
+From 5e8b4cf1077764638d276555a1ccc770c43b73f1 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-net-cidr-lite: upgrade to 0.24
+
+Net-CIDR-Lite 0.24 (2026-05-10) is past the five advisories that
+CPANSA lists for 0.21: an upkeep upgrade. Net-CIDR-Lite is now
+published by STIGTSP, under the same terms as Perl.
+---
+ perl-versions.def                                           | 2 +-
+ thirdparty/perl-net-cidr-lite/Makefile                      | 2 +-
+ .../zimbra-perl-net-cidr-lite/debian/changelog              | 6 ++++++
+ 3 files changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index de48bc7..ac32d36 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -67,7 +67,7 @@ MIME_TOOLS			:= 5.522
+ MIME_TYPES			:= 2.11
+ MOZILLA_CA			:= 20261020
+ NET_CIDR			:= 0.27
+-NET_CIDR_LITE			:= 0.21
++NET_CIDR_LITE			:= 0.24
+ NET_DNS				:= 1.57
+ NET_DNS_RESOLVER_PROGRAMMABLE	:= 0.003
+ NET_HTTP			:= 6.09
+diff --git a/thirdparty/perl-net-cidr-lite/Makefile b/thirdparty/perl-net-cidr-lite/Makefile
+index a417070..9b86ee5 100644
+--- a/thirdparty/perl-net-cidr-lite/Makefile
++++ b/thirdparty/perl-net-cidr-lite/Makefile
+@@ -8,7 +8,7 @@ pname_lc := net-cidr-lite
+ 
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/D/DO/DOUGW/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/S/ST/STIGTSP/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+diff --git a/thirdparty/perl-net-cidr-lite/zimbra-perl-net-cidr-lite/debian/changelog b/thirdparty/perl-net-cidr-lite/zimbra-perl-net-cidr-lite/debian/changelog
+index 7c71deb..366e752 100644
+--- a/thirdparty/perl-net-cidr-lite/zimbra-perl-net-cidr-lite/debian/changelog
++++ b/thirdparty/perl-net-cidr-lite/zimbra-perl-net-cidr-lite/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded Net-CIDR-Lite to 0.24
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,147 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 07:07:52 +0100
+Subject: [PATCH 37/37] install: the save directory is root's, and config.save
+ is read as text
+
+/opt/zimbra/.saveconfig is root:root 700. A directory found in any
+other state is moved aside, unread, under a dated name, and an empty
+one is made in its place. zmfixperms leaves it to root (zm-core-utils).
+
+config.save and backup.save are written by root from the output of
+the commands run as zimbra. setDefaultsFromExistingConfig reads the
+keys it uses as text, without running the file, in the raw format and
+in the key='value' one. The zimlet and wiki trees are copied into
+empty directories. Hardening.
+---
+ rpmconf/Install/Util/utilfunc.sh | 56 ++++++++++++++++++++++++++++----
+ rpmconf/Install/install.sh       |  4 +--
+ 2 files changed, 50 insertions(+), 10 deletions(-)
+
+diff --git a/rpmconf/Install/Util/utilfunc.sh b/rpmconf/Install/Util/utilfunc.sh
+index 182f73279..dc47376ef 100755
+--- a/rpmconf/Install/Util/utilfunc.sh
++++ b/rpmconf/Install/Util/utilfunc.sh
+@@ -1268,6 +1268,13 @@ runAsZimbra() {
+   su - zimbra -c "$1" >> $LOGFILE 2>&1
+ }
+ 
++# Like runAsZimbra, but the output of $2 goes to the file $1, which root creates with mode 600: zimbra never writes
++# in root's directories.
++runAsZimbraTo() {
++  echo "COMMAND: $2 > $1" >> $LOGFILE 2>&1
++  (umask 077; su - zimbra -c "$2" > "$1" 2>> $LOGFILE)
++}
++
+ shutDownSystem() {
+   runAsZimbra "zmcontrol shutdown"
+   isInstalled "zimbra-license-daemon"
+@@ -1438,7 +1445,13 @@ setDefaultsFromExistingConfig() {
+   fi
+   echo ""
+   echo "Setting defaults from saved config in $SAVEDIR/config.save"
+-  source $SAVEDIR/config.save
++  # Only the keys used below are read, as text: nothing in the file is run.
++  local k
++  for k in zimbra_server_hostname ldap_host ldap_port snmp_trap_host smtp_source smtp_destination snmp_notify \
++           smtp_notify ldap_root_password zimbra_ldap_password ldap_postfix_password ldap_replication_password \
++           ldap_amavis_password ldap_nginx_password; do
++    printf -v "$k" '%s' "$(savedConfigValue "$k" "$SAVEDIR/config.save")"
++  done
+ 
+   HOSTNAME=${zimbra_server_hostname}
+   LDAPHOST=${ldap_host}
+@@ -1472,6 +1485,34 @@ setDefaultsFromExistingConfig() {
+ 
+ }
+ 
++# Prints the value of key $1 in the saved config $2, read as text. Its lines are "key = value", as zmlocalconfig -s
++# prints them, or "key='value'" in a file saved by an older installer.
++savedConfigValue() {
++  awk -v k="$1" '
++    index($0, k " = ") == 1 { print substr($0, length(k) + 4); exit }
++    index($0, k "=\047") == 1 { v = substr($0, length(k) + 3); sub(/\047$/, "", v); print v; exit }
++  ' "$2"
++}
++
++# The save directory holds copies of the keys and of the local config, and root reads them back during the upgrade:
++# only root writes there. A directory in any other state is moved aside unread, under a dated name, and an empty one
++# is made in its place.
++prepareSaveDir() {
++  local d=$1 aside
++  if [ -L "$d" ] || { [ -e "$d" ] && [ ! -d "$d" ]; } ||
++     { [ -d "$d" ] && [ -n "$(find "$d" \( ! -user root -o ! -group root -o \( ! -type l -perm /022 \) \) -print -quit)" ]; }; then
++    aside="$d.$(date -u +%Y%m%dT%H%M%SZ).$$"
++    mv -T -- "$d" "$aside" || return 1
++    chown -h root:root "$aside"
++    if [ ! -L "$aside" ]; then
++      chmod 700 "$aside"
++    fi
++    echo "$d was not root's alone: moved aside, unread, to $aside"
++    echo "$d was not root's alone: moved aside, unread, to $aside" >> $LOGFILE 2>&1
++  fi
++  mkdir -p "$d" && chown root:root "$d" && chmod 700 "$d"
++}
++
+ restoreExistingConfig() {
+   if [ -d $RESTORECONFIG ]; then
+     RF="$RESTORECONFIG/localconfig.xml"
+@@ -1552,9 +1593,7 @@ saveExistingConfig() {
+     runAsZimbra "zmlocalconfig -e zimbra_java_home=/opt/zimbra/common/lib/jvm/java"
+     runAsZimbra "zmlocalconfig -e mailboxd_truststore=/opt/zimbra/common/lib/jvm/java/lib/security/cacerts"
+   fi
+-  if [ ! -d "$SAVEDIR" ]; then
+-    mkdir -p $SAVEDIR
+-  fi
++  prepareSaveDir "$SAVEDIR" || { echo "Unable to prepare $SAVEDIR"; exit 1; }
+   # make copies of existing save files
+   for f in localconfig.xml config.save keystore cacerts smtpd.key smtpd.crt slapd.key slapd.crt ca.key backup.save; do
+     if [ -f "${SAVEDIR}/${f}" ]; then
+@@ -1567,9 +1606,9 @@ saveExistingConfig() {
+       done
+     fi
+   done
+-  # yes, it needs massaging to be fed back in...
++  # kept as zmlocalconfig prints it, and read back by setDefaultsFromExistingConfig
+   if [ -x "/opt/zimbra/bin/zmlocalconfig" ]; then
+-    runAsZimbra "zmlocalconfig -s | sed -e \"s/ = \(.*\)/=\'\1\'/\" > $SAVEDIR/config.save"
++    runAsZimbraTo "$SAVEDIR/config.save" "zmlocalconfig -s"
+   fi
+   if [ -f "/opt/zimbra/conf/localconfig.xml" ]; then
+     cp -f /opt/zimbra/conf/localconfig.xml $SAVEDIR/localconfig.xml
+@@ -1606,13 +1645,16 @@ saveExistingConfig() {
+   if [ -f "/opt/zimbra/conf/ca/ca.pem" ]; then
+     cp -f /opt/zimbra/conf/ca/ca.pem $SAVEDIR
+   fi
++  # the trees are copied afresh: nothing is written through what an older copy left
+   if [ -d "/opt/zimbra/mailboxd/webapps/service/zimlet" ]; then
++    rm -rf "$SAVEDIR/zimlet"
+     cp -rf /opt/zimbra/mailboxd/webapps/service/zimlet $SAVEDIR
+   fi
+   if [ -x /opt/zimbra/bin/zmschedulebackup ]; then
+-    runAsZimbra "zmschedulebackup -s > $SAVEDIR/backup.save"
++    runAsZimbraTo "$SAVEDIR/backup.save" "zmschedulebackup -s"
+   fi
+   if [ -d /opt/zimbra/wiki ]; then
++    rm -rf "$SAVEDIR/wiki"
+     cp -rf /opt/zimbra/wiki $SAVEDIR
+   fi
+ 
+diff --git a/rpmconf/Install/install.sh b/rpmconf/Install/install.sh
+index e9cfe3127..3e6cca84b 100755
+--- a/rpmconf/Install/install.sh
++++ b/rpmconf/Install/install.sh
+@@ -154,9 +154,7 @@ done
+ 
+ getPlatformVars
+ 
+-mkdir -p $SAVEDIR
+-chown zimbra:zimbra $SAVEDIR 2> /dev/null
+-chmod 750 $SAVEDIR
++prepareSaveDir "$SAVEDIR" || { echo "Unable to prepare $SAVEDIR"; exit 1; }
+ 
+ echo ""
+ echo "Operations logged to $LOGFILE"
+-- 
+2.54.0 (Apple Git-157)
+

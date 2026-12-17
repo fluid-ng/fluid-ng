@@ -1,0 +1,20 @@
+From b753c23cc3e2175d9061f4dcdff6c66ddbc02caa Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] unbound: shlibs for libunbound.so.8
+
+zimbra-unbound-lib.shlibs described libunbound at soname 2, while the package ships libunbound.so.8.
+---
+ .../unbound/zimbra-unbound/debian/zimbra-unbound-lib.shlibs     | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/thirdparty/unbound/zimbra-unbound/debian/zimbra-unbound-lib.shlibs b/thirdparty/unbound/zimbra-unbound/debian/zimbra-unbound-lib.shlibs
+index ea8b0d8..a46f9c0 100644
+--- a/thirdparty/unbound/zimbra-unbound/debian/zimbra-unbound-lib.shlibs
++++ b/thirdparty/unbound/zimbra-unbound/debian/zimbra-unbound-lib.shlibs
+@@ -1 +1 @@
+-libunbound 2 zimbra-unbound-lib (>= VERSION-ITERATION)
++libunbound 8 zimbra-unbound-lib (>= VERSION-ITERATION)
+-- 
+2.54.0 (Apple Git-157)
+

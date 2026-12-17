@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Satyanarayana Pasupuleti <44722238+satya73@users.noreply.github.com>
+Date: Fri, 30 Oct 2026 15:28:59 +0530
+Subject: [PATCH 1/5] ZS-177: restrict direct access to onlyoffice docbuilder
+ endpoint (#41)
+
+(cherry picked from commit dcdfd49171fd086c318a038ea52706d5d19efc6c)
+---
+ conf/nginx/nginx.conf.onlyoffice.common.template | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/conf/nginx/nginx.conf.onlyoffice.common.template b/conf/nginx/nginx.conf.onlyoffice.common.template
+index 5e7f73c..f50e9bb 100644
+--- a/conf/nginx/nginx.conf.onlyoffice.common.template
++++ b/conf/nginx/nginx.conf.onlyoffice.common.template
+@@ -41,6 +41,12 @@ location ~ ^(/zdocument)\/([^\/]+)?(\/spellchecker)(\/.*)$ {
+ }
+ 
+ 
++# Block direct access to the native docbuilder endpoint
++location ~ ^/zdocument/[^/]+/(?i)docbuilder {
++    return 403;
++}
++
++
+ location ~ ^(\/zdocument)\/([^\/]+)(\/.*)
+ {
+   set $rel_loc $2;
+-- 
+2.54.0 (Apple Git-157)
+

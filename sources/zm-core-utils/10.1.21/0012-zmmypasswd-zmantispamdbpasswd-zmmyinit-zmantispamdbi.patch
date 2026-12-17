@@ -1,0 +1,209 @@
+From a5ff0f2453910209c18e4914581ad94849503505 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 11:00:00 +0100
+Subject: [PATCH 09/10] zmmypasswd, zmantispamdbpasswd, zmmyinit,
+ zmantispamdbinit: MariaDB passwords to zmlocalconfig -w
+
+These four set a MariaDB/antispam password with zmlocalconfig -f -e -w key,
+the value on standard input, like zmldappasswd (0005) and
+zmresetmysqlpassword (0010). The random-password branches (-r -f -e) are
+unchanged.
+
+mysql_as_root and antispam_mysql_as_root discard the client's stderr;
+success is read from the exit status, so nothing is lost.
+
+On a failed change, changed_or_fail names the mysql client's exit code
+and points to the server log (/opt/zimbra/log/mysqld.log); the client's
+output is not printed.
+
+---
+ src/bin/zmantispamdbpasswd   | 39 +++++++++++++++++-------------------
+ src/bin/zmmypasswd           | 39 +++++++++++++++++-------------------
+ src/libexec/zmantispamdbinit |  4 ++--
+ src/libexec/zmmyinit         |  4 ++--
+ 4 files changed, 40 insertions(+), 46 deletions(-)
+
+diff --git a/src/bin/zmantispamdbpasswd b/src/bin/zmantispamdbpasswd
+index 7334096..03485a6 100755
+--- a/src/bin/zmantispamdbpasswd
++++ b/src/bin/zmantispamdbpasswd
+@@ -81,7 +81,19 @@ sqlpassword=$(zmsqlquote "$newpassword")
+ # The passwords reach the client in options files read from a pipe (zmmysqlcnf), and the SQL on its standard
+ # input: none of them goes on a command line. The wrapper takes the options file in place of its own.
+ antispam_mysql_as_root() { # antispam_mysql_as_root <root password>
+-    /opt/zimbra/bin/antispam-mysql --defaults-extra-file=<(zmmysqlcnf "$1") -u root
++    # Discard the client's stderr: on a statement error MariaDB 11.4 echoes the failing statement, which here holds
++    # the password; callers read success from the exit status, never from this output.
++    /opt/zimbra/bin/antispam-mysql --defaults-extra-file=<(zmmysqlcnf "$1") -u root 2>/dev/null
++}
++
++# changed_or_fail <client exit code> <what changed>: report success, or fail with guidance. The password is in the
++# SET PASSWORD text, and on an error the MariaDB 11.4 client echoes the statement, so antispam_mysql_as_root discards
++# the client's stderr; on failure the operator is given the exit code and sent to the server log for the cause.
++changed_or_fail() {
++    if [ "$1" = 0 ]; then echo "* Changed $2"; return 0; fi
++    echo "**** PASSWORD CHANGE FAILED ($2): the mysql client exited $1. The error detail is withheld because the" >&2
++    echo "**** statement contains the password; look in /opt/zimbra/log/mysqld.log for the cause." >&2
++    exit 1
+ }
+ 
+ #
+@@ -95,12 +107,7 @@ SET PASSWORD FOR '${antispam_mysql_user}'@'127.0.0.1' = PASSWORD('${sqlpassword}
+ SET PASSWORD FOR '${antispam_mysql_user}'@'localhost' = PASSWORD('${sqlpassword}');
+ SET PASSWORD FOR '${antispam_mysql_user}'@'localhost.localdomain' = PASSWORD('${sqlpassword}');
+ EOF
+-    if [ $? = 0 ]; then
+-        echo '*' Changed antispam mysql user password
+-    else
+-        echo '****' PASSWORD CHANGE FAILED
+-        exit 1
+-    fi
++    changed_or_fail $? "antispam mysql user password"
+ fi
+ 
+ #
+@@ -117,31 +124,21 @@ if [ ${password_key} = antispam_mysql_root_password ]; then
+     cat <<EOF | antispam_mysql_as_root "${antispam_mysql_root_password}"
+ SET PASSWORD = PASSWORD('${sqlpassword}');
+ EOF
+-    if [ $? = 0 ]; then
+-        echo '*' Changed antispam mysql root user password
+-    else
+-        echo '****' PASSWORD CHANGE FAILED
+-        exit 1
+-    fi
++    changed_or_fail $? "antispam mysql root user password"
+     # Change for localhost socket clients also - useful for dev.
+     cat <<EOF | antispam_mysql_as_root "${newpassword}"
+ SET PASSWORD FOR 'root'@'localhost' = PASSWORD('${sqlpassword}');
+ SET PASSWORD FOR 'root'@'localhost.localdomain' = PASSWORD('${sqlpassword}');
+ EOF
+-    if [ $? = 0 ]; then
+-        echo '*' Changed antispam mysql root user password root@localhost
+-    else
+-        echo '****' PASSWORD CHANGE FAILED FOR root@localhost
+-        exit 1
+-    fi
++    changed_or_fail $? "antispam mysql root user password root@localhost"
+ fi
+ 
+ #
+ # Change the password in local config.  TODO: notify app server that
+ # the password has changed, for now you will have to restart mailboxd
+ #
+-if ! /opt/zimbra/bin/zmlocalconfig -f -e "${password_key}=${newpassword}"; then
+-    echo Error: command failed: /opt/zimbra/bin/zmlocalconfig -f -e ${password_key}='#'
++if ! printf '%s\n' "${newpassword}" | /opt/zimbra/bin/zmlocalconfig -f -e -w "${password_key}"; then
++    echo Error: command failed: /opt/zimbra/bin/zmlocalconfig -f -e -w ${password_key}
+     exit 1
+ fi
+ 
+diff --git a/src/bin/zmmypasswd b/src/bin/zmmypasswd
+index 5f0d52c..f31dfc1 100644
+--- a/src/bin/zmmypasswd
++++ b/src/bin/zmmypasswd
+@@ -79,7 +79,19 @@ sqlpassword=$(zmsqlquote "$newpassword")
+ # The passwords reach the client in options files read from a pipe (zmmysqlcnf), and the SQL on its standard
+ # input: none of them goes on a command line. The wrapper takes the options file in place of its own.
+ mysql_as_root() { # mysql_as_root <root password>
+-    /opt/zimbra/bin/mysql --defaults-extra-file=<(zmmysqlcnf "$1") -u root
++    # Discard the client's stderr: on a statement error MariaDB 11.4 echoes the failing statement, which here holds
++    # the password; callers read success from the exit status, never from this output.
++    /opt/zimbra/bin/mysql --defaults-extra-file=<(zmmysqlcnf "$1") -u root 2>/dev/null
++}
++
++# changed_or_fail <client exit code> <what changed>: report success, or fail with guidance. The password is in the
++# SET PASSWORD text, and on an error the MariaDB 11.4 client echoes the statement, so mysql_as_root discards the
++# client's stderr; on failure the operator is given the exit code and sent to the server log for the cause.
++changed_or_fail() {
++    if [ "$1" = 0 ]; then echo "* Changed $2"; return 0; fi
++    echo "**** PASSWORD CHANGE FAILED ($2): the mysql client exited $1. The error detail is withheld because the" >&2
++    echo "**** statement contains the password; look in /opt/zimbra/log/mysqld.log for the cause." >&2
++    exit 1
+ }
+ 
+ #
+@@ -92,12 +104,7 @@ SET PASSWORD FOR '${zimbra_mysql_user}' = PASSWORD('${sqlpassword}');
+ SET PASSWORD FOR '${zimbra_mysql_user}'@'localhost' = PASSWORD('${sqlpassword}');
+ SET PASSWORD FOR '${zimbra_mysql_user}'@'localhost.localdomain' = PASSWORD('${sqlpassword}');
+ EOF
+-    if [ $? = 0 ]; then
+-        echo '*' Changed zimbra mysql user password
+-    else
+-        echo '****' PASSWORD CHANGE FAILED
+-        exit 1
+-    fi
++    changed_or_fail $? "zimbra mysql user password"
+ fi
+ 
+ #
+@@ -109,30 +116,20 @@ if [ ${password_key} = mysql_root_password ]; then
+     cat <<EOF | mysql_as_root "${mysql_root_password}"
+ SET PASSWORD = PASSWORD('${sqlpassword}');
+ EOF
+-    if [ $? = 0 ]; then
+-        echo '*' Changed mysql root user password
+-    else
+-        echo '****' PASSWORD CHANGE FAILED
+-        exit 1
+-    fi
++    changed_or_fail $? "mysql root user password"
+     # Change for localhost socket clients also - useful for dev.
+     cat <<EOF | mysql_as_root "${newpassword}"
+ SET PASSWORD FOR 'root'@'localhost' = PASSWORD('${sqlpassword}');
+ SET PASSWORD FOR 'root'@'localhost.localdomain' = PASSWORD('${sqlpassword}');
+ EOF
+-    if [ $? = 0 ]; then
+-        echo '*' Changed mysql root user password root@localhost
+-    else
+-        echo '****' PASSWORD CHANGE FAILED FOR root@localhost
+-        exit 1
+-    fi
++    changed_or_fail $? "mysql root user password root@localhost"
+ fi
+ 
+ #
+ # Change the password in local config.  TODO: notify app server that
+ # the password has changed, for now you will have to restart mailboxd
+ #
+-if ! /opt/zimbra/bin/zmlocalconfig -f -e "${password_key}=${newpassword}"; then
+-    echo Error: command failed: /opt/zimbra/bin/zmlocalconfig -f -e ${password_key}='#'
++if ! printf '%s\n' "${newpassword}" | /opt/zimbra/bin/zmlocalconfig -f -e -w "${password_key}"; then
++    echo Error: command failed: /opt/zimbra/bin/zmlocalconfig -f -e -w ${password_key}
+     exit 1
+ fi
+diff --git a/src/libexec/zmantispamdbinit b/src/libexec/zmantispamdbinit
+index a8ff33f..ce96752 100755
+--- a/src/libexec/zmantispamdbinit
++++ b/src/libexec/zmantispamdbinit
+@@ -114,9 +114,9 @@ if [ x$sql_root_pw = "x" ]; then
+     /opt/zimbra/bin/zmlocalconfig -r -f -e antispam_mysql_password
+ else
+     echo '*' Setting password for antispam mysql root user in zimbra local config
+-    /opt/zimbra/bin/zmlocalconfig -f -e antispam_mysql_root_password=$sql_root_pw
++    printf '%s\n' "$sql_root_pw" | /opt/zimbra/bin/zmlocalconfig -f -e -w antispam_mysql_root_password
+     echo '*' Setting password for antispam mysql zimbra user in zimbra local config
+-    /opt/zimbra/bin/zmlocalconfig -f -e antispam_mysql_password=$sql_root_pw
++    printf '%s\n' "$sql_root_pw" | /opt/zimbra/bin/zmlocalconfig -f -e -w antispam_mysql_password
+ fi
+ 
+ #
+diff --git a/src/libexec/zmmyinit b/src/libexec/zmmyinit
+index b44db7f..e46ada4 100644
+--- a/src/libexec/zmmyinit
++++ b/src/libexec/zmmyinit
+@@ -161,9 +161,9 @@ if [ x$sql_root_pw = "x" ]; then
+     /opt/zimbra/bin/zmlocalconfig -r -f -e zimbra_mysql_password
+ else
+     echo '*' Setting passwd for mysql root user in zimbra localconfig
+-    /opt/zimbra/bin/zmlocalconfig -f -e mysql_root_password=$sql_root_pw
++    printf '%s\n' "$sql_root_pw" | /opt/zimbra/bin/zmlocalconfig -f -e -w mysql_root_password
+     echo '*' Setting passwd for mysql zimbra user in zimbra localconfig
+-    /opt/zimbra/bin/zmlocalconfig -f -e zimbra_mysql_password=$sql_root_pw
++    printf '%s\n' "$sql_root_pw" | /opt/zimbra/bin/zmlocalconfig -f -e -w zimbra_mysql_password
+ fi
+ 
+ #
+-- 
+2.54.0 (Apple Git-157)
+

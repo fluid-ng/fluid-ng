@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 20:53:00 +0000
+Subject: [PATCH] install: a configuration file never brings back a retired
+ package
+
+install.sh <file> (the file zmsetup's saveConfig writes) sets
+INSTALL_PACKAGES itself, and checkPackages' filter on
+DEPRECATED_PACKAGES_IN_10 is not on that way. Left in the list,
+zimbra-dnscache, zimbra-spell or zimbra-apache would be gathered from
+our apt repository, which keeps the packages of earlier GAs, then
+purged by removeExistingInstall and installed again; or reported
+missing once the repository no longer has them.
+
+- packages.sh, dropDeprecatedPackages: drops from INSTALL_PACKAGES
+  every package of DEPRECATED_PACKAGES_IN_10, with the same "Skipping"
+  message.
+- installPackages calls it before it gathers the packages, whatever
+  set INSTALL_PACKAGES.
+---
+ rpmconf/Install/Util/modules/packages.sh | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/rpmconf/Install/Util/modules/packages.sh b/rpmconf/Install/Util/modules/packages.sh
+index e9a2699c7..eae082b57 100755
+--- a/rpmconf/Install/Util/modules/packages.sh
++++ b/rpmconf/Install/Util/modules/packages.sh
+@@ -16,6 +16,23 @@
+ # ***** END LICENSE BLOCK *****
+ #
+ 
++# zcs-ng: a package that is no longer delivered (DEPRECATED_PACKAGES_IN_10) is never installed. checkPackages skips it
++# when install.sh asks; a configuration file (install.sh <file>, as zmsetup's saveConfig writes it) sets
++# INSTALL_PACKAGES itself, and that step is not on its way. Our apt repository only adds, and keeps the packages of
++# earlier GAs: left in the list, such a package would be installed again right after its purge, or reported missing.
++dropDeprecatedPackages() {
++   local package kept=""
++   for package in $INSTALL_PACKAGES;
++   do
++      if [[ " $DEPRECATED_PACKAGES_IN_10 " == *" $package "* ]]; then
++         printf "%s\n" "Skipping $package: no longer delivered"
++         continue
++      fi
++      kept="${kept:+$kept }$package"
++   done
++   INSTALL_PACKAGES="$kept"
++}
++
+ installPackages() {
+    echo
+    echo "Beginning Installation - see $LOGFILE for details..."
+@@ -105,6 +122,9 @@ installPackages() {
+    local local_pkg_names=()
+    local local_pkg_files=()
+ 
++   # zcs-ng: before the packages are gathered, whatever set INSTALL_PACKAGES.
++   dropDeprecatedPackages
++
+    local PKG;
+    for PKG in $INSTALL_PACKAGES
+    do
+-- 
+2.54.0 (Apple Git-157)
+

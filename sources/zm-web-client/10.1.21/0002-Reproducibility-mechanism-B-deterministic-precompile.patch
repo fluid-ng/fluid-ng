@@ -1,0 +1,174 @@
+From d63a2c749840647ddbc7a85ddeaf7d6efd4ea4b9 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 15:00:00 +0100
+Subject: [PATCH] Reproducibility (mechanism B): deterministic precompiled JSP
+
+Jasper (jspc, compile="true") embeds, in every generated servlet, the last-modified
+times of the JSP and of its tag/tld dependencies as _jspx_dependants -- Long constants
+in BOTH the .java and the compiled .class -- plus a "Generated at <date> UTC" comment
+in the .java. Those times are the git-checkout mtimes of the JSP/tag/tld files (copied
+with preservelastmodified) and the zm-taglib jar entry times, so the precompiled JSP
+(jetty/work/zimbra/jsp) differs between two builds of the same source. This is the last
+non-reproducible part of zm-web-client's webapp after the cache-buster fix.
+
+Fix, in jspc.compile, guarded by sde.numeric (SOURCE_DATE_EPOCH present and all digits;
+a no-op on a normal dev build, so upstream behaviour is unchanged unless a numeric value
+is set). sde.numeric, not a bare isset of env.SOURCE_DATE_EPOCH, so that an empty or
+non-numeric value is treated exactly as unset -- the same way mechanism A falls back to
+the build clock on a bad value and construire-zcs.sh halts on one before ant runs:
+  (a) jspc.sde.inputs: touch the JSP sources and their tag/tld files (jspc.src.dir) to
+      SOURCE_DATE_EPOCH before jspc, so the _jspx_dependants of those files are fixed;
+  (b) same target: normalise the zm-taglib jar on the jspc classpath (jasper reads the
+      TLDs it carries) with the File::StripNondeterminism library -- the SAME normaliser
+      dh uses, since the strip-nondeterminism command-line tool is not installed in the
+      build image (only the library, via debhelper). The ivy cache is fresh per build and
+      jspc resolves once, before this, so normalising in place is safe;
+  (c) jspc.sde.output: rewrite the "Generated at <date> UTC" comment of each generated
+      .java to a fixed date (SDE_DATE_UTC, exported by construire-zcs.sh). The comment is
+      not in the .class; the _jspx_dependants Longs are already pinned by (a) and (b). The
+      replace pattern is anchored to the start of the comment line (optional whitespace and
+      a "*" block-comment marker), so it rewrites only Jasper's header comment, not a page
+      whose template text contains "Generated at:" (emitted inside an out.write(...) line).
+  Plus a sorted jspc classpath and threadCount=1 (both under sde.numeric) so the recorded
+  _jspx_dependants SET is deterministic across builds.
+
+No new ant taskdef: touch, replaceregexp and apply are already used in this build.xml,
+and the strip-nondeterminism library is called through perl.
+---
+ build.xml | 99 +++++++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 97 insertions(+), 2 deletions(-)
+
+diff --git a/build.xml b/build.xml
+index f0ab4d2..22f07bf 100644
+--- a/build.xml
++++ b/build.xml
+@@ -15,6 +15,16 @@
+ 
+     <property environment="env"/>
+ 
++    <!-- zcs-ng (reproducibility, mechanism B): sde.numeric is set only when SOURCE_DATE_EPOCH is present AND
++         all digits. It is the single guard the mechanism-B targets use, so an empty or non-numeric value is
++         treated exactly as an unset one (upstream behaviour) — the same way mechanism A falls back to the build
++         clock on a bad value, and construire-zcs.sh halts on one before ant runs. ant's own if="env.X" would
++         treat a defined-but-empty env var as true, which is why we match the value rather than test isset. An
++         unset env var leaves ${env.SOURCE_DATE_EPOCH} as literal text, which does not match ^[0-9]+$. -->
++    <condition property="sde.numeric">
++        <matches string="${env.SOURCE_DATE_EPOCH}" pattern="^[0-9]+$"/>
++    </condition>
++
+ 	<property file="${this.zwc.basedir}/../ZimbraCustomerServices/${env.CUSTOMER_SKIN}/ZimbraWebClient/build-custom.properties" />
+ 
+     <property name="zwc.basedir" value="${this.zwc.basedir}" />
+@@ -1381,13 +1391,42 @@ ext = BeanUtils.cook(ext);
+         <property name="ivy.settings.file" value="../zm-zcs/ivysettings.xml" />
+         <ivy:resolve file="ivy-jspc.xml" />
+         <ivy:cachepath pathid="jspc.class.path" />
++        <!-- zcs-ng (reproducibility, mechanism B): ivy:cachepath lists the artifacts in disk order, which varies
++             between builds. When two jars on the classpath provide the same TLD URI (the JSTL c/fn TLDs come from
++             both taglibs-standard-impl and a jetty "container" jar), Jasper records as _jspx_dependants whichever
++             it scans first, so the generated servlet's dependency SET flips with the classpath order. A sorted
++             classpath makes one provider win every build. Used (via jspc.cp.ref) only when SOURCE_DATE_EPOCH is
++             set; a normal dev build keeps the unsorted ivy order. -->
++        <path id="jspc.class.path.sorted">
++            <sort>
++                <path refid="jspc.class.path"/>
++            </sort>
++        </path>
++        <condition property="jspc.cp.ref" value="jspc.class.path.sorted" else="jspc.class.path">
++            <isset property="sde.numeric"/>
++        </condition>
+     </target>
+ 
+     <target name="jspc">
+-        <taskdef name="jasper" classname="org.apache.jasper.JspC" classpathref="jspc.class.path"/>
++        <!-- jspc.cp.ref is set by resolve-jspc (sorted iff SOURCE_DATE_EPOCH); default to the unsorted path for
++             any caller that did not go through resolve-jspc. -->
++        <property name="jspc.cp.ref" value="jspc.class.path"/>
++        <!-- zcs-ng (reproducibility, mechanism B): JspC compiles the pages in PARALLEL by default (threadCount =
++             Runtime.availableProcessors(), one per core), and its TLD cache/scanner are shared across the threads,
++             so which page first resolves a given TLD URI decides whether that TLD's provider is recorded in that
++             page's _jspx_dependants — the recorded SET then varies between builds with thread scheduling (two
++             builds of the same tree showed it: a page records taglibs-standard-impl's c.tld but not fn.tld, its
++             neighbour neither). Serialise
++             the compilation (threadCount=1) when SOURCE_DATE_EPOCH is set, so page/TLD order is deterministic. When
++             it is not set, "1.0C" = 1 x availableProcessors, i.e. JspC's own default, so a normal dev build is
++             unchanged. (A value < 1 would make JspC throw; "1" is a plain integer, "1.0C" the per-core form.) -->
++        <condition property="jspc.threadcount" value="1" else="1.0C">
++            <isset property="sde.numeric"/>
++        </condition>
++        <taskdef name="jasper" classname="org.apache.jasper.JspC" classpathref="${jspc.cp.ref}"/>
+         <jasper listerrors="true" trimspaces="true" outputdir="${jspc.build.dir}"
+             uriroot="${jspc.src.dir}" jspfiles="${param.jspfiles}" classpath="jspc.class.path"
+-            compile="true"
++            compile="true" threadCount="${jspc.threadcount}"
+         />
+     </target>
+ 
+@@ -1397,11 +1436,67 @@ ext = BeanUtils.cook(ext);
+         <copy todir="${jspc.src.dir}" preservelastmodified="true">
+             <fileset dir='${web.dir}' includes="${custom.web.jsp.includes},h/**,public/*.jsp,WEB-INF/**"/>
+         </copy>
++        <!-- zcs-ng (reproducibility, mechanism B): Jasper embeds the last-modified times of the JSPs and of
++             their tag/tld dependencies (as _jspx_dependants, Long constants in the .java AND the compiled
++             .class) and a "Generated at" comment. Those times are the git-checkout mtimes (copied with
++             preservelastmodified above) and the zm-taglib jar entry times, so the precompiled JSP is not
++             reproducible. Below (only when SOURCE_DATE_EPOCH is set, i.e. our reproducible build; a no-op for
++             a normal dev build) we pin those input times to SOURCE_DATE_EPOCH BEFORE jspc, then rewrite the
++             comment AFTER jspc. -->
++        <antcall target="jspc.sde.inputs" inheritRefs="true"/>
+         <fileset id='jspc.fileset1' dir='${jspc.src.dir}' includes="${custom.web.jsp.includes},h/**,public/*.jsp"/>
+         <pathconvert property='jspc.files1' refid='jspc.fileset1' pathsep=',' />
+         <antcall target="jspc" inheritRefs="true">
+             <param name="param.jspfiles" value="${jspc.files1}" />
+         </antcall>
++        <antcall target="jspc.sde.output" inheritRefs="true"/>
++    </target>
++
++    <!-- zcs-ng (reproducibility, mechanism B). Guarded by sde.numeric (SOURCE_DATE_EPOCH present and all digits):
++         skipped entirely on a normal build, so upstream behaviour is unchanged unless a numeric value is set. -->
++    <target name="jspc.sde.inputs" if="sde.numeric">
++        <!-- (a) the JSP sources and their tag/tld files, in jspc.src.dir, to SOURCE_DATE_EPOCH (ms = s + "000"). -->
++        <touch millis="${env.SOURCE_DATE_EPOCH}000">
++            <fileset dir="${jspc.src.dir}"/>
++        </touch>
++        <!-- (b) the zm-taglib jar on the jspc classpath (jasper reads the TLDs it carries): normalise its zip
++             entry times the SAME way dh does, with the File::StripNondeterminism library (the strip-nondeterminism
++             command-line tool is NOT installed in the build image, only the library, via debhelper). The ivy
++             cache is fresh per build (container) and jspc resolves once, before this, so normalising in place is
++             safe. If the classpath carries no zm-taglib jar, this is a no-op (skipemptyfilesets). -->
++        <apply executable="perl" parallel="true" failonerror="true" skipemptyfilesets="true" verbose="true">
++            <arg value="-MFile::StripNondeterminism"/>
++            <arg value="-e"/>
++            <arg value="File::StripNondeterminism::init(); $File::StripNondeterminism::canonical_time = $ENV{SOURCE_DATE_EPOCH}; for my $f (@ARGV) { my $n = File::StripNondeterminism::get_normalizer_for_file($f); $n->($f) if $n; }"/>
++            <restrict>
++                <path refid="jspc.class.path"/>
++                <rsel:name xmlns:rsel="antlib:org.apache.tools.ant.types.resources.selectors" name="**/zm-taglib*.jar" handledirsep="true"/>
++            </restrict>
++        </apply>
++        <!-- Jasper also records the jar FILE's own mtime as a _jspx_dependant, not only its entry times; and the
++             normalisation above rewrites the jar, setting its filesystem mtime to now. So pin the jar file's mtime
++             to SOURCE_DATE_EPOCH too, after normalising it. -->
++        <touch millis="${env.SOURCE_DATE_EPOCH}000">
++            <restrict>
++                <path refid="jspc.class.path"/>
++                <rsel:name xmlns:rsel="antlib:org.apache.tools.ant.types.resources.selectors" name="**/zm-taglib*.jar" handledirsep="true"/>
++            </restrict>
++        </touch>
++    </target>
++
++    <target name="jspc.sde.output" if="sde.numeric">
++        <!-- (c) the "Generated at: <date> UTC" comment Jasper writes in each generated .java: replace the date
++             tail by a fixed date (SDE_DATE_UTC, exported by construire-zcs.sh from SOURCE_DATE_EPOCH). The comment
++             is not in the .class, so only the .java need this; the _jspx_dependants Longs are already pinned by
++             (a) and (b). The pattern is anchored to the comment line — start of line, optional leading whitespace
++             and a "*" block-comment continuation marker — so it rewrites only Jasper's header comment, not a page
++             whose own template text happens to contain "Generated at:" (which Jasper emits inside an out.write(...)
++             line, never at column zero). Group 1 keeps the exact comment prefix; ":?" tolerates the colon-less form. -->
++        <replaceregexp byline="true">
++            <regexp pattern="^(\s*\*?\s*)Generated at:?[^\r\n]*"/>
++            <substitution expression="\1Generated at: ${env.SDE_DATE_UTC}"/>
++            <fileset dir="${jspc.build.dir}" includes="**/*.java"/>
++        </replaceregexp>
+     </target>
+ 
+     <target name="jspc.build" depends="jspc.compile"/>

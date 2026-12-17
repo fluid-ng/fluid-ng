@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 21:00:00 +0100
+Subject: [PATCH] Stop the console path at the proxy on ports 80 and 443
+
+The zcs-ng administration console is served on the administration
+port of the proxy (9071 by default), from the module routes of
+patch 0006 (/etc/zcs-ng/nginx.d/*.admin.conf). On ports 80 and 443
+nothing routed its path, so /ngadmin/ went on to mailboxd through
+"location /", with the cookies the browser holds for the host:
+browsers do not scope cookies by port.
+
+The default and per-domain (vhn) server blocks of ports 80 and 443
+now answer 404 at the proxy for /ngadmin/ and /ngadmin. The
+locations sit after the module include: a module route for the same
+path on these ports is a duplicate, and nginx -t fails instead of
+serving the console there. The administration port is unchanged.
+---
+ conf/nginx/nginx.conf.web.http.default.template  | 8 ++++++++
+ conf/nginx/nginx.conf.web.http.template          | 8 ++++++++
+ conf/nginx/nginx.conf.web.https.default.template | 8 ++++++++
+ conf/nginx/nginx.conf.web.https.template         | 8 ++++++++
+ 4 files changed, 32 insertions(+)
+
+diff --git a/conf/nginx/nginx.conf.web.http.default.template b/conf/nginx/nginx.conf.web.http.default.template
+index 9792a3b..5c93413 100644
+--- a/conf/nginx/nginx.conf.web.http.default.template
++++ b/conf/nginx/nginx.conf.web.http.default.template
+@@ -20,6 +20,14 @@ server
+     # identical to a Zimbra one is a duplicate: nginx -t fails.
+     include                 /etc/zcs-ng/nginx.d/*.http.conf;
+ 
++    # zcs-ng: the zcs-ng administration console lives on the administration
++    # port only (*.admin.conf). Here its path stops at the proxy, so that a
++    # request to it, and the cookies a browser sends with it, never reach
++    # mailboxd. A module route for this path here is a duplicate: nginx -t
++    # fails.
++    location ^~ /ngadmin/ { return 404; }
++    location = /ngadmin { return 404; }
++
+     ${web.login.upstream.disable} location = ${web.login.upstream.url}/
+     ${web.login.upstream.disable} {   
+     ${web.login.upstream.disable}     set $mailhostport ${web.http.uport};   # replace this with *the* mailhost port
+diff --git a/conf/nginx/nginx.conf.web.http.template b/conf/nginx/nginx.conf.web.http.template
+index 7e4aa66..af58c93 100644
+--- a/conf/nginx/nginx.conf.web.http.template
++++ b/conf/nginx/nginx.conf.web.http.template
+@@ -21,6 +21,14 @@ server
+     # identical to a Zimbra one is a duplicate: nginx -t fails.
+     include                 /etc/zcs-ng/nginx.d/*.http.conf;
+ 
++    # zcs-ng: the zcs-ng administration console lives on the administration
++    # port only (*.admin.conf). Here its path stops at the proxy, so that a
++    # request to it, and the cookies a browser sends with it, never reach
++    # mailboxd. A module route for this path here is a duplicate: nginx -t
++    # fails.
++    location ^~ /ngadmin/ { return 404; }
++    location = /ngadmin { return 404; }
++
+     ${web.login.upstream.disable} location = ${web.login.upstream.url}/
+     ${web.login.upstream.disable} {
+     ${web.login.upstream.disable}     set $mailhostport ${web.http.uport};   # replace this with *the* mailhost port
+diff --git a/conf/nginx/nginx.conf.web.https.default.template b/conf/nginx/nginx.conf.web.https.default.template
+index 44fab7b..5140820 100644
+--- a/conf/nginx/nginx.conf.web.https.default.template
++++ b/conf/nginx/nginx.conf.web.https.default.template
+@@ -78,6 +78,14 @@ server
+     # identical to a Zimbra one is a duplicate: nginx -t fails.
+     include                 /etc/zcs-ng/nginx.d/*.https.conf;
+ 
++    # zcs-ng: the zcs-ng administration console lives on the administration
++    # port only (*.admin.conf). Here its path stops at the proxy, so that a
++    # request to it, and the cookies a browser sends with it, never reach
++    # mailboxd. A module route for this path here is a duplicate: nginx -t
++    # fails.
++    location ^~ /ngadmin/ { return 404; }
++    location = /ngadmin { return 404; }
++
+     ${web.login.upstream.disable} location = ${web.login.upstream.url}/
+     ${web.login.upstream.disable} {
+     ${web.login.upstream.disable}     set $mailhostport ${web.http.uport};   # replace this with *the* mailhost port
+diff --git a/conf/nginx/nginx.conf.web.https.template b/conf/nginx/nginx.conf.web.https.template
+index e4e031c..5701387 100644
+--- a/conf/nginx/nginx.conf.web.https.template
++++ b/conf/nginx/nginx.conf.web.https.template
+@@ -34,6 +34,14 @@ server
+     # identical to a Zimbra one is a duplicate: nginx -t fails.
+     include                 /etc/zcs-ng/nginx.d/*.https.conf;
+ 
++    # zcs-ng: the zcs-ng administration console lives on the administration
++    # port only (*.admin.conf). Here its path stops at the proxy, so that a
++    # request to it, and the cookies a browser sends with it, never reach
++    # mailboxd. A module route for this path here is a duplicate: nginx -t
++    # fails.
++    location ^~ /ngadmin/ { return 404; }
++    location = /ngadmin { return 404; }
++
+     ${web.login.upstream.disable} location = ${web.login.upstream.url}/
+     ${web.login.upstream.disable} {
+     ${web.login.upstream.disable}     set $mailhostport ${web.http.uport};   # replace this with *the* mailhost port
+-- 
+2.54.0 (Apple Git-157)
+

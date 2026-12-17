@@ -1,0 +1,177 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 7 Dec 2026 14:00:00 +0000
+Subject: [PATCH] CalDAV data sources: the OAuth client checks the networks an
+ external data source may reach
+
+The CalDAV client of the OAuth data sources replaces executeMethod without calling the
+one of its parent, and its import replaces getClient without the data source check, so
+neither went through the check on the networks an external data source may reach
+(zm-mailbox 0030 and 0085). The import now checks the host of the source before any
+connection, and every request of the client checks its own host (the principal, the
+hrefs a server hands back); the redirections the client follows by itself are checked
+by the parent (zm-mailbox 0085). The same keys of the localconfig apply, the whitelist
+is empty by default.
+
+CalDavOAuth2ClientTest asks a loopback server (not asked unless whitelisted); it needs
+commons-logging, which zm-store already requires, on the test classpath (ivy.xml).
+Needs zm-mailbox 0085.
+---
+ ivy.xml                                       |   1 +
+ .../utilities/CalDavOAuth2ClientTest.java     | 101 ++++++++++++++++++
+ .../handlers/impl/CalDavOAuth2DataImport.java |   1 +
+ .../oauth/utilities/CalDavOAuth2Client.java   |   7 ++
+ 4 files changed, 110 insertions(+)
+ create mode 100644 src/java-test/com/zimbra/oauth/utilities/CalDavOAuth2ClientTest.java
+
+diff --git a/ivy.xml b/ivy.xml
+index 4dc9dfa..9a929c5 100644
+--- a/ivy.xml
++++ b/ivy.xml
+@@ -11,6 +11,7 @@
+       <dependency org="commons-collections" name="commons-collections" rev="3.2.2" />
+       <dependency org="commons-io" name="commons-io" rev="1.4" />
+       <dependency org="commons-codec" name="commons-codec" rev="1.7" />
++      <dependency org="commons-logging" name="commons-logging" rev="1.1.1" />
+       <dependency org="commons-lang" name="commons-lang" rev="2.6" />
+       <dependency org="org.apache.httpcomponents" name="httpclient" rev="${httpclient.version}" />
+       <dependency org="org.apache.httpcomponents" name="httpcore" rev="${httpclient.httpcore.version}" />
+diff --git a/src/java-test/com/zimbra/oauth/utilities/CalDavOAuth2ClientTest.java b/src/java-test/com/zimbra/oauth/utilities/CalDavOAuth2ClientTest.java
+new file mode 100644
+index 0000000..9e79d26
+--- /dev/null
++++ b/src/java-test/com/zimbra/oauth/utilities/CalDavOAuth2ClientTest.java
+@@ -0,0 +1,101 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra OAuth Social Extension
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++package com.zimbra.oauth.utilities;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertTrue;
++
++import java.net.InetAddress;
++import java.net.InetSocketAddress;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import org.easymock.EasyMock;
++import org.junit.After;
++import org.junit.Before;
++import org.junit.Test;
++import org.junit.runner.RunWith;
++import org.powermock.api.easymock.PowerMock;
++import org.powermock.core.classloader.annotations.PowerMockIgnore;
++import org.powermock.core.classloader.annotations.PrepareForTest;
++import org.powermock.modules.junit4.PowerMockRunner;
++
++import com.sun.net.httpserver.HttpServer;
++import com.zimbra.common.localconfig.LC;
++import com.zimbra.cs.httpclient.HttpProxyUtil;
++
++/**
++ * The CalDAV client of the OAuth data sources checks the host of every request against the networks an external data
++ * source may reach: a loopback server is not asked, unless its network is in the whitelist of the localconfig.
++ */
++@RunWith(PowerMockRunner.class)
++@PrepareForTest({ HttpProxyUtil.class })
++@PowerMockIgnore({ "com.sun.net.httpserver.*", "javax.net.ssl.*", "javax.security.*" })
++public class CalDavOAuth2ClientTest {
++    private HttpServer server;
++    private final AtomicInteger hits = new AtomicInteger();
++    private String savedWhitelist;
++
++    @Before
++    public void setUp() throws Exception {
++        savedWhitelist = LC.zimbra_data_source_target_whitelist.value();
++        server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
++        server.createContext("/", ex -> {
++            hits.incrementAndGet();
++            ex.sendResponseHeaders(404, -1);
++            ex.close();
++        });
++        server.start();
++    }
++
++    @After
++    public void tearDown() {
++        server.stop(0);
++        LC.zimbra_data_source_target_whitelist.setDefault(savedWhitelist);
++    }
++
++    private Exception login() {
++        // the proxy settings of the client are read from the provisioning, which this test does not have
++        PowerMock.mockStatic(HttpProxyUtil.class);
++        HttpProxyUtil.configureProxy(EasyMock.<org.apache.http.impl.client.HttpClientBuilder>anyObject());
++        EasyMock.expectLastCall().anyTimes();
++        PowerMock.replay(HttpProxyUtil.class);
++        CalDavOAuth2Client client = new CalDavOAuth2Client("http://127.0.0.1:" + server.getAddress().getPort());
++        client.setAccessToken("test-access-token");
++        try {
++            client.login(null);
++            return null;
++        } catch (Exception e) {
++            return e;
++        }
++    }
++
++    @Test
++    public void testLoopbackServerIsNotAsked() {
++        Exception e = login();
++        assertEquals("the client must not connect to a loopback host", 0, hits.get());
++        // the client looks for the principal by itself and takes any failure for "none": the refusal is in the log
++        // (the warning of checkTargetHost); what the caller sees is the login failing
++        assertTrue("the login fails", e != null);
++    }
++
++    @Test
++    public void testWhitelistedServerIsAsked() {
++        LC.zimbra_data_source_target_whitelist.setDefault("127.0.0.1");
++        login();
++        assertTrue("a host in the whitelist is connected to", hits.get() > 0);
++    }
++}
+diff --git a/src/java/com/zimbra/oauth/handlers/impl/CalDavOAuth2DataImport.java b/src/java/com/zimbra/oauth/handlers/impl/CalDavOAuth2DataImport.java
+index f0aaf2f..cc7d298 100644
+--- a/src/java/com/zimbra/oauth/handlers/impl/CalDavOAuth2DataImport.java
++++ b/src/java/com/zimbra/oauth/handlers/impl/CalDavOAuth2DataImport.java
+@@ -75,6 +75,7 @@ public class CalDavOAuth2DataImport extends CalDavDataImport {
+      */
+     @Override
+     protected CalDavClient getClient() throws ServiceException, IOException, DavException, HttpException {
++        checkTarget(dataSource); // zcs-ng: the networks an external data source may reach, before any connection
+         if (mClient == null) {
+             mClient = new CalDavOAuth2Client(getTargetUrl());
+             mClient.setAppName(getAppName());
+diff --git a/src/java/com/zimbra/oauth/utilities/CalDavOAuth2Client.java b/src/java/com/zimbra/oauth/utilities/CalDavOAuth2Client.java
+index 3c81817..4b8de90 100644
+--- a/src/java/com/zimbra/oauth/utilities/CalDavOAuth2Client.java
++++ b/src/java/com/zimbra/oauth/utilities/CalDavOAuth2Client.java
+@@ -49,6 +49,13 @@ public class CalDavOAuth2Client extends CalDavClient {
+ 
+     @Override
+     protected HttpResponse executeMethod(HttpRequestBase m, Depth d, String bodyForLogging) throws IOException, HttpException {
++        // zcs-ng: this client does not go through the parent's executeMethod, so it checks the host of every request
++        // itself (the networks an external data source may reach), the ones to an address a server handed back too.
++        try {
++            com.zimbra.cs.datasource.MailItemImport.checkTargetHost(m.getURI().getHost(), "caldav-oauth");
++        } catch (com.zimbra.common.service.ServiceException e) {
++            throw new HttpException(e.getMessage());
++        }
+         final HttpClient client = mClient.build();
+         m.setHeader("User-Agent", mUserAgent);
+         String depth = "0";
+-- 
+2.43.0

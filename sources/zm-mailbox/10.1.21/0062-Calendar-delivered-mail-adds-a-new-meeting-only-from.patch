@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 10:09:07 +0100
+Subject: [PATCH] Calendar: delivered mail adds a new meeting only from its
+ organizer
+
+With automatic adding on, mail delivered without an authenticated user
+creates a calendar item only when its From is the ORGANIZER (same
+address, or same local account), as for updates. Otherwise the
+invitation stays a message, and no calendar item is created;
+the zimbra.calendar log says why.
+
+CVE-2026-93629.
+---
+ store/src/java/com/zimbra/cs/mailbox/Message.java | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/store/src/java/com/zimbra/cs/mailbox/Message.java b/store/src/java/com/zimbra/cs/mailbox/Message.java
+index 9e4ced8bef..92e2719d1c 100644
+--- a/store/src/java/com/zimbra/cs/mailbox/Message.java
++++ b/store/src/java/com/zimbra/cs/mailbox/Message.java
+@@ -1208,7 +1208,10 @@ public class Message extends MailItem {
+                             || (ICalTok.PUBLISH.equals(methodTok) && getAccount().getBooleanAttr(
+                                     Provisioning.A_zimbraPrefCalendarAllowPublishMethodInvite, false))) {
+                         if (status.autoAddNew) {
+-                            if (mMailbox.getAccount().sameAccount(cur.getOrganizerAccount())) {
++                            if (!senderMayAct) {
++                                LOG.info("Mailbox %d Msg %d Not adding a calendar item for Invite %s, " +
++                                        "the sender is not the organizer", getMailboxId(), getId(), method);
++                            } else if (mMailbox.getAccount().sameAccount(cur.getOrganizerAccount())) {
+                                 // Bug 100456 ZCO sends out invites before adding a calendar entry.  If server adds
+                                 // Calendar entry and ZCO sees that before creating its entry, ZCO gets confused.
+                                 LOG.info("Mailbox %d Msg %d Don't create ORGANIZER calendar item for Invite %s",
+-- 
+2.43.0
+

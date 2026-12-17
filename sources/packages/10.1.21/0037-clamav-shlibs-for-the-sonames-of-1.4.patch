@@ -1,0 +1,29 @@
+From c8b88382ad05209290610c5a323ad0254a088343 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] clamav: shlibs for the sonames of 1.4
+
+zimbra-clamav-lib.shlibs described libclamav, libclamunrar and libclamunrar_iface at soname 7, while
+1.4 ships them at 12, and it had no line for libfreshclam.so.3 and libclammspack.so.0. The only
+consumer, zimbra-clamav, declares zimbra-clamav-lib (=) by hand, so nothing breaks today; with the right
+shlibs, any other package that links them gets the right dependency.
+---
+ .../clamav/zimbra-clamav/debian/zimbra-clamav-lib.shlibs  | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/thirdparty/clamav/zimbra-clamav/debian/zimbra-clamav-lib.shlibs b/thirdparty/clamav/zimbra-clamav/debian/zimbra-clamav-lib.shlibs
+index 34a557f..4ac47d0 100644
+--- a/thirdparty/clamav/zimbra-clamav/debian/zimbra-clamav-lib.shlibs
++++ b/thirdparty/clamav/zimbra-clamav/debian/zimbra-clamav-lib.shlibs
+@@ -1,3 +1,5 @@
+-libclamav 7 zimbra-clamav-lib (>= VERSION-ITERATION)
+-libclamunrar_iface 7 zimbra-clamav-lib (>= VERSION-ITERATION)
+-libclamunrar 7 zimbra-clamav-lib (>= VERSION-ITERATION)
++libclamav 12 zimbra-clamav-lib (>= VERSION-ITERATION)
++libclamunrar_iface 12 zimbra-clamav-lib (>= VERSION-ITERATION)
++libclamunrar 12 zimbra-clamav-lib (>= VERSION-ITERATION)
++libfreshclam 3 zimbra-clamav-lib (>= VERSION-ITERATION)
++libclammspack 0 zimbra-clamav-lib (>= VERSION-ITERATION)
+-- 
+2.54.0 (Apple Git-157)
+

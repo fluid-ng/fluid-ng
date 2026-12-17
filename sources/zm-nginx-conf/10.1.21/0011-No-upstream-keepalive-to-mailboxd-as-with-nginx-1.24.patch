@@ -1,0 +1,137 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 10 Nov 2026 23:30:00 +0100
+Subject: [PATCH] No upstream keepalive to mailboxd, as with nginx 1.24
+
+Since nginx 1.29.7 every "upstream" block keeps idle connections to its
+servers by default (32, reused within the same proxy configuration),
+and the proxy speaks HTTP/1.1 to them without a "Connection" header.
+The twelve blocks that lead to mailboxd (zmauth, zmauth_zx,
+zmauth_admin) now say "keepalive 0;": nginx opens one connection per
+request and closes it after the response, as 1.24 did. A request whose
+route is looked up never used the cache anyway; only the requests
+routed without a lookup (before login) would have.
+
+Four of these blocks are written only when asked, and their
+"keepalive 0;" carries the same ${web.*.upstream.disable} variable as
+the rest of the block: the two EWS blocks, and the two login blocks.
+ProxyConfGen writes the login blocks once
+zimbraReverseProxyUpstreamLoginServers has a value, and "/" without a
+session cookie then goes to them.
+
+Jetty closes idle connections on its own timer: a connection kept by
+the proxy could be closed by mailboxd just as a POST is sent on it, and
+with the default proxy_next_upstream (the templates set none) nginx
+does not retry a POST once sent: the client gets a 502. Keepalive towards
+mailboxd can come later, measured, with a keepalive_timeout below that
+of Jetty.
+
+The other upstream blocks (OnlyOffice, Docs, Chat, and those of the
+zcs-ng modules) keep the nginx 1.30 default.
+---
+ conf/nginx/nginx.conf.web.template | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/conf/nginx/nginx.conf.web.template b/conf/nginx/nginx.conf.web.template
+index 2edfb21..aa68569 100644
+--- a/conf/nginx/nginx.conf.web.template
++++ b/conf/nginx/nginx.conf.web.template
+@@ -28,6 +28,7 @@ http
+     {
+         ${web.upstream.webclient.:servers}
+         zmauth;
++        keepalive 0;
+     }
+ 
+     #  Define the collection of upstream HTTP servers to which we will proxy
+@@ -37,6 +38,7 @@ http
+     {
+         ${web.upstream.:servers}
+         zmauth;
++        keepalive 0;
+     }
+ 
+     #  Define the collection of upstream HTTPS webclient servers to which we will proxy
+@@ -46,6 +48,7 @@ http
+     {
+         ${web.ssl.upstream.webclient.:servers}
+         zmauth;
++        keepalive 0;
+     }
+ 
+     #  Define the collection of upstream HTTPS servers to which we will proxy
+@@ -54,6 +57,7 @@ http
+     {
+         ${web.ssl.upstream.:servers}
+         zmauth;
++        keepalive 0;
+     }
+ 
+     #  Define the collection of upstream HTTP servers to dedicated zx port of jetty
+@@ -61,6 +65,7 @@ http
+     {
+         ${web.upstream.zx.:servers}
+         zmauth_zx;
++        keepalive 0;
+     }
+ 
+     #  Define the collection of upstream HTTPS servers to dedicated zx ssl port of jetty
+@@ -68,6 +73,7 @@ http
+     {
+         ${web.ssl.upstream.zx.:servers}
+         zmauth_zx;
++        keepalive 0;
+     }
+ 
+      #  Define the collection of upstream admin client servers to which we will
+@@ -77,6 +83,7 @@ http
+     {
+         ${web.admin.upstream.adminclient.:servers}
+         zmauth_admin;
++        keepalive 0;
+     }
+ 
+     #  Define the collection of upstream admin console servers to which we will
+@@ -86,6 +93,7 @@ http
+     {
+         ${web.admin.upstream.:servers}
+         zmauth_admin;
++        keepalive 0;
+     }
+     include                 ${core.includes}/${core.cprefix}.onlyoffice.upstream;
+     include                 ${core.includes}/${core.cprefix}.docs.upstream;
+@@ -119,6 +127,7 @@ http
+     ${web.ews.upstream.disable} {
+     ${web.ews.upstream.disable}    ${web.upstream.ewsserver.:servers}
+     ${web.ews.upstream.disable}    zmauth;
++    ${web.ews.upstream.disable}    keepalive 0;
+     ${web.ews.upstream.disable} }
+ 
+     #  Define the collection of upstream HTTPS EWS servers to which we will
+@@ -128,6 +137,7 @@ http
+     ${web.ews.upstream.disable} {
+     ${web.ews.upstream.disable}    ${web.ssl.upstream.ewsserver.:servers}
+     ${web.ews.upstream.disable}    zmauth;
++    ${web.ews.upstream.disable}    keepalive 0;
+     ${web.ews.upstream.disable} }
+ 
+     #  Define the collection of upstream HTTP Login servers to which we will
+@@ -137,6 +147,7 @@ http
+     ${web.login.upstream.disable} {
+     ${web.login.upstream.disable}    ${web.upstream.loginserver.:servers}
+     ${web.login.upstream.disable}    zmauth;
++    ${web.login.upstream.disable}    keepalive 0;
+     ${web.login.upstream.disable} }
+ 
+     #  Define the collection of upstream HTTPS Login servers to which we will
+@@ -146,6 +157,7 @@ http
+     ${web.login.upstream.disable} {
+     ${web.login.upstream.disable}    ${web.ssl.upstream.loginserver.:servers}
+     ${web.login.upstream.disable}    zmauth;
++    ${web.login.upstream.disable}    keepalive 0;
+     ${web.login.upstream.disable} }
+ 
+     # zcs-ng: the access log keeps the path of /ng and /ngadmin (the webmail
+-- 
+2.54.0 (Apple Git-157)
+

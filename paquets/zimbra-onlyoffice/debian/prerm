@@ -1,0 +1,30 @@
+#!/bin/sh
+# zcs-ng — zimbra-onlyoffice : avant suppression ou remplacement.
+# Le relais est arrêté dans tous les cas : si le paquet zcsplus remplace celui-ci (retour arrière),
+# son docservice doit pouvoir reprendre le port 7084.
+set -e
+
+case "$1" in
+  remove|deconfigure|upgrade|failed-upgrade)
+    if [ -d /run/systemd/system ]; then
+      systemctl stop fluid-ng-onlyoffice-relais.service 2>/dev/null || true
+      systemctl stop zcs-ng-onlyoffice-relais.service 2>/dev/null || true
+      case "$1:$2" in
+        upgrade:*zcsng*|upgrade:*fluidng*) ;;
+        *) systemctl disable fluid-ng-onlyoffice-relais.service >/dev/null 2>&1 || true ;;
+      esac
+    fi
+    ;;
+esac
+
+case "$1" in
+  remove|deconfigure)
+    # même précaution que dans preinst (innodb_max_dirty_pages_pct)
+    if [ -x /opt/zimbra/bin/zmonlyofficectl ] && \
+       pgrep -f '^/opt/zimbra/onlyoffice/documentserver/server/(DocService/docservice|FileConverter/converter)' >/dev/null 2>&1; then
+      su - zimbra -c "/opt/zimbra/bin/zmonlyofficectl stop" || true
+    fi
+    ;;
+esac
+
+exit 0

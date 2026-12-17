@@ -1,0 +1,29 @@
+From 36ad4a7e03fed1d318b870199c429d88374c7c0e Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 12:00:00 +0100
+Subject: [PATCH] aspell-ca: raise the iteration to 1zimbra8.8b1 (not below
+ Zimbra)
+
+---
+ thirdparty/aspell-ca/zimbra-aspell-ca/debian/changelog | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/thirdparty/aspell-ca/zimbra-aspell-ca/debian/changelog b/thirdparty/aspell-ca/zimbra-aspell-ca/debian/changelog
+index 1d64e32..fe3bdce 100644
+--- a/thirdparty/aspell-ca/zimbra-aspell-ca/debian/changelog
++++ b/thirdparty/aspell-ca/zimbra-aspell-ca/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-aspell-ca (VERSION-1zimbra8.8b1ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: iteration pinned to 1zimbra8.8b1 (not the default ITERATION, 1zimbra8.7b1) so this
++    package is not below Zimbra's zimbra-aspell-ca 2.1.5.1-1zimbra8.8b1, which Zimbra published for
++    jammy; the +zcsng suffix then keeps us just above it. The dictionary data is unchanged.
++
++ -- zcs-ng <zcs-ng@localhost>  Mon, 09 Nov 2026 12:00:00 +0100
++
+ zimbra-aspell-ca (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
+ 
+   * Initial Release.
+-- 
+2.54.0 (Apple Git-157)
+

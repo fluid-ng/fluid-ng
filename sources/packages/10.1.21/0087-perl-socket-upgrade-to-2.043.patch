@@ -1,0 +1,43 @@
+From 6ef65911bccdfd8577efcccb68a42c6cde86e120 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-socket: upgrade to 2.043
+
+Socket 2.043 (2026-08-18) is past the two advisories that CPANSA lists
+for 2.020: an upkeep upgrade. Perl itself carries Socket 2.031 in
+jammy and 2.036 in noble; our recipe stays ahead of both.
+---
+ perl-versions.def                                          | 2 +-
+ thirdparty/perl-socket/zimbra-perl-socket/debian/changelog | 6 ++++++
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index ac32d36..78b3261 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -81,7 +81,7 @@ NETADDR_IP			:= 4.078
+ PARENT				:= 0.234
+ PROC_PROCESSTABLE		:= 0.53
+ SOAP_LITE			:= 1.19
+-SOCKET				:= 2.020
++SOCKET				:= 2.043
+ SOCKET_LINUX			:= 0.01
+ STORABLE			:= 2.51
+ SWATCHDOG			:= 3.2.4
+diff --git a/thirdparty/perl-socket/zimbra-perl-socket/debian/changelog b/thirdparty/perl-socket/zimbra-perl-socket/debian/changelog
+index 38dec83..94b3845 100644
+--- a/thirdparty/perl-socket/zimbra-perl-socket/debian/changelog
++++ b/thirdparty/perl-socket/zimbra-perl-socket/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-socket (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded Socket to 2.043
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-socket (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+-- 
+2.54.0 (Apple Git-157)
+

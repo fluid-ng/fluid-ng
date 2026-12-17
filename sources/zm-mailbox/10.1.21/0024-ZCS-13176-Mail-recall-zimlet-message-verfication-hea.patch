@@ -1,0 +1,53 @@
+From f2aa7c57232be3cba33cdfb6403172d68761cfa5 Mon Sep 17 00:00:00 2001
+From: shubhamCS03 <shubham.sharma03@telusinternational.com>
+Date: Thu, 23 Mar 2023 13:03:42 +0530
+Subject: [PATCH 24/28] ZCS-13176:Mail recall zimlet message verfication header
+
+(cherry picked from commit abc287c525e832959aaf71ff72d354cdf13c67ac)
+---
+ .../src/java/com/zimbra/common/service/ServiceException.java  | 2 +-
+ soap/src/java/com/zimbra/soap/JaxbUtil.java                   | 2 ++
+ store/src/java/com/zimbra/cs/service/util/SecretKey.java      | 4 ++++
+ 3 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/common/src/java/com/zimbra/common/service/ServiceException.java b/common/src/java/com/zimbra/common/service/ServiceException.java
+index 687d9da217..f4acdef7fb 100644
+--- a/common/src/java/com/zimbra/common/service/ServiceException.java
++++ b/common/src/java/com/zimbra/common/service/ServiceException.java
+@@ -62,7 +62,7 @@ public class ServiceException extends Exception {
+     public static final String SIEVE_SCRIPT_MAX_SIZE_EXCEPTION = "service.SIEVE_SCRIPT_MAX_SIZE_EXCEPTION";
+ 
+     public static final String MAIL_RECALL_ERROR = "service.MAIL_RECALL_ERROR";
+-    
++
+     // generic "not found" error for objects other than mail items
+     public static final String NOT_FOUND = "service.NOT_FOUND";
+     public static final String INTERNAL_ERROR = "service.INTERNAL_ERROR";
+diff --git a/soap/src/java/com/zimbra/soap/JaxbUtil.java b/soap/src/java/com/zimbra/soap/JaxbUtil.java
+index 24da9d5c6a..ec500d0d8a 100644
+--- a/soap/src/java/com/zimbra/soap/JaxbUtil.java
++++ b/soap/src/java/com/zimbra/soap/JaxbUtil.java
+@@ -18,6 +18,8 @@
+ 
+ package com.zimbra.soap;
+ 
++import com.zimbra.soap.mail.message.MailRecallRequest;
++import com.zimbra.soap.mail.message.MailRecallResponse;
+ import java.io.ByteArrayInputStream;
+ import java.util.HashMap;
+ import java.util.Iterator;
+diff --git a/store/src/java/com/zimbra/cs/service/util/SecretKey.java b/store/src/java/com/zimbra/cs/service/util/SecretKey.java
+index 5b855d4e65..e5cf7d46e3 100644
+--- a/store/src/java/com/zimbra/cs/service/util/SecretKey.java
++++ b/store/src/java/com/zimbra/cs/service/util/SecretKey.java
+@@ -20,6 +20,10 @@ package com.zimbra.cs.service.util;
+ 
+ import com.zimbra.common.service.ServiceException;
+ import com.zimbra.cs.account.Provisioning;
++import java.io.IOException;
++import org.apache.commons.codec.binary.Hex;
++
++import javax.mail.MessagingException;
+ import java.math.BigInteger;
+ import java.nio.charset.StandardCharsets;
+ import java.security.MessageDigest;

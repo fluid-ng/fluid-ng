@@ -1,0 +1,35 @@
+From 33969de278a21747eaed4aa9746622ccf346dbae Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 12:00:00 +0000
+Subject: [PATCH] pkg-build: date the Debian changelog from SOURCE_DATE_EPOCH
+ (reproducibility)
+
+Mechanism A of the reproducibility work: when SOURCE_DATE_EPOCH is set (zcs-ng exports it from
+the source commit date in construire-zcs.sh), take the changelog date from it instead of the build
+clock (date -R). Two builds of the same source then produce the same changelog.Debian.gz; and since
+dpkg-buildpackage also honours SOURCE_DATE_EPOCH, the tar member mtimes are clamped to it too. TZ=UTC
+fixes the offset. The value is interpolated into a backtick, so it is trusted only when it is all
+digits (the guard zm-build 0014 uses); empty, unset or non-numeric keeps the original behaviour (date -R).
+---
+ pkg-build.pl | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/pkg-build.pl b/pkg-build.pl
+index 8f9891f..f84da41 100755
+--- a/pkg-build.pl
++++ b/pkg-build.pl
+@@ -18,7 +18,13 @@ my $GLOBAL_PATH_TO_SCRIPT_FILE;
+ my $GLOBAL_PATH_TO_SCRIPT_DIR;
+ my $GLOBAL_PATH_TO_TOP;
+ my $CWD;
+-my $PKG_CREATION_DATE = `date -R`;
++# zcs-ng (reproducibility, mechanism A): date the changelog from SOURCE_DATE_EPOCH when set, not from
++# the build clock, so two builds of the same source give the same changelog.Debian.gz (and the same
++# tar mtimes, since dpkg-buildpackage also honours SOURCE_DATE_EPOCH). TZ=UTC keeps the offset fixed.
++# The value is interpolated into a backtick, so require it to be all digits before trusting it (same
++# guard as zm-build 0014); empty, unset or non-numeric falls back to the build clock. construire-zcs.sh
++# already halts on a non-numeric SOURCE_DATE_EPOCH, so this is defence in depth, not the primary check.
++my $PKG_CREATION_DATE = ( $ENV{SOURCE_DATE_EPOCH} && $ENV{SOURCE_DATE_EPOCH} =~ /^\d+$/ ) ? `TZ=UTC date -R -d \@$ENV{SOURCE_DATE_EPOCH}` : `date -R`;
+ 
+ # zcs-ng: suffix appended to the Debian revision of every package, "+zcsng<n>". A suffix starting with
+ # "+" sorts after the same version without it, so our packages replace those of the same upstream

@@ -1,0 +1,76 @@
+From 40982342ea7c75c226daf5377471eda13582ecfd Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 11:00:00 +0100
+Subject: [PATCH 10/10] zmmyinit: the new MariaDB 11.4 initialisation
+ authenticates root by password
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Since MariaDB 10.4 the default method of mysql_install_db is "socket":
+root@localhost authenticates by unix_socket (tied to the system user that
+runs the init), and no root with a password is created. The rest of
+zmmyinit connects as root with an empty password (mysql -u root
+--password=) to load the schema (db.sql) and set the passwords; on 11.4
+those connections are refused, db.sql is not loaded and mailboxd cannot
+connect. zmmyinit therefore keeps the behaviour of before 10.4:
+mysql_install_db --auth-root-authentication-method=normal (root with a
+password, empty at first; the real password is set further on).
+
+Two more changes: the SET PASSWORD of the root@... forms takes --force,
+because mysql_install_db does not create every host form
+(localhost.localdomain) and the client stops at the first missing one;
+and zimbra's password goes to zmmypasswd on standard input
+(zmmypasswd -).
+
+The client's stderr is discarded on the SET PASSWORD block: with --force
+a missing host form is an expected error.
+
+---
+ src/libexec/zmmyinit | 17 ++++++++++++++---
+ 1 file changed, 14 insertions(+), 3 deletions(-)
+
+diff --git a/src/libexec/zmmyinit b/src/libexec/zmmyinit
+index e46ada4..3a48492 100644
+--- a/src/libexec/zmmyinit
++++ b/src/libexec/zmmyinit
+@@ -98,9 +98,15 @@ rm -f ${mysql_mycnf}
+ # Create database
+ #
+ echo '*' Creating database in ${mysql_data_directory}
++# --auth-root-authentication-method=normal: since MariaDB 10.4 the default is 'socket', which gives
++# root@localhost unix_socket auth bound to the invoking OS user and creates no password-auth root. The
++# rest of this script connects as root with an empty password (mysql -u root --password=) to load the
++# schema and set the passwords, so we keep the pre-10.4 behaviour: root authenticates by password, empty
++# at first. The real root password is set below.
+ (/opt/zimbra/common/share/mysql/scripts/mysql_install_db \
+     --basedir=/opt/zimbra/common \
+-    --defaults-file=${mysql_mycnf}) \
++    --defaults-file=${mysql_mycnf} \
++    --auth-root-authentication-method=normal) \
+     >> ${zimbra_log_directory}/zmmyinit.log 2>&1
+ 
+ #
+@@ -174,7 +180,12 @@ fi
+ #
+ zmsetvars -f
+ echo '*' Changing mysql root user password
+-cat <<EOF | /opt/zimbra/bin/mysql -u root --password=
++# --force: mysql_install_db does not create every host form of root (e.g. localhost.localdomain), and the
++# set depends on the host. Without it the client stops at the first SET PASSWORD for a missing account and
++# the rest, including the ones that do exist, never run. The password is on standard input.
++# Discard the client's stderr: with --force a missing host form is an expected error.
++#
++cat <<EOF | /opt/zimbra/bin/mysql -u root --password= --force 2>/dev/null
+     SET PASSWORD FOR 'root'@'localhost' = PASSWORD('${mysql_root_password}');
+     SET PASSWORD FOR 'root'@'`hostname`' = PASSWORD('${mysql_root_password}');
+     SET PASSWORD FOR 'root'@'127.0.0.1' = PASSWORD('${mysql_root_password}');
+@@ -183,4 +194,4 @@ cat <<EOF | /opt/zimbra/bin/mysql -u root --password=
+ EOF
+ 
+ echo '*' Changing mysql zimbra user password
+-/opt/zimbra/bin/zmmypasswd ${zimbra_mysql_password}
++printf '%s\n' "${zimbra_mysql_password}" | /opt/zimbra/bin/zmmypasswd -
+-- 
+2.54.0 (Apple Git-157)
+

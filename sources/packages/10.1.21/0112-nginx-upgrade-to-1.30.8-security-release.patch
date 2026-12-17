@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 19:20:00 +0000
+Subject: [PATCH 112/113] nginx: upgrade to 1.30.8 (security release)
+
+nginx 1.30.8 (stable branch, signed by D6786CE303D9A9022998DC6CC8464D549AF75C0A
+as 1.30.6 and 1.30.7 were) fixes CVE-2026-132779, excessive CPU usage a
+client can cause when the "ssl_early_data" directive is used, and a CPU
+hog with SSL connections to backends. NGINX_VERSION moves to 1.30.8; the
+iteration stays 1zimbra8.8b8, the version is new.
+
+The whole Zimbra series applies to 1.30.8 as it is, without fuzz nor
+offset: after the patches, 1.30.7 and 1.30.8 differ only in nginx.h,
+ngx_output_chain.c, ngx_http_write_filter_module.c and CHANGES.
+---
+ thirdparty/nginx/zimbra-nginx/debian/changelog | 9 +++++++++
+ versions.def                                   | 2 +-
+ 2 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/nginx/zimbra-nginx/debian/changelog b/thirdparty/nginx/zimbra-nginx/debian/changelog
+index 8e2f889..b0305db 100644
+--- a/thirdparty/nginx/zimbra-nginx/debian/changelog
++++ b/thirdparty/nginx/zimbra-nginx/debian/changelog
+@@ -1,3 +1,12 @@
++zimbra-nginx (VERSION-1zimbra8.8b8ZAPPEND) unstable; urgency=high
++
++  * zcs-ng: Upgraded nginx to 1.30.8 (stable branch, security release):
++    CVE-2026-132779 (ssl_early_data), and a fix for excessive CPU usage
++    with SSL connections to backends
++  * zcs-ng: The Zimbra patches apply to 1.30.8 as they are
++
++ -- zcs-ng <zcs-ng@localhost>  Thu, 03 Dec 2026 19:20:00 +0000
++
+ zimbra-nginx (VERSION-1zimbra8.8b8ZAPPEND) unstable; urgency=high
+ 
+   * zcs-ng: Upgraded nginx to 1.30.7 (stable branch, security release):
+diff --git a/versions.def b/versions.def
+index 4be1970..f110d99 100644
+--- a/versions.def
++++ b/versions.def
+@@ -122,7 +122,7 @@ MARIADB_VERSION		:= 11.4.13
+ 
+ MAVEN_VERSION		:= 3.3.9
+ 
+-NGINX_VERSION		:= 1.30.7
++NGINX_VERSION		:= 1.30.8
+ NGINX_HTTP_KEEPALIVE	:= 19755fc0e22aa7d7ac2198f78b297951d31ea1dc
+ 
+ # zcs-ng: Mozilla's root store of a released NSS (the changeset of the tag NSS_3_132_RTM), for every CA store
+-- 
+2.54.0 (Apple Git-157)
+

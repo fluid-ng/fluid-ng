@@ -1,0 +1,88 @@
+From e30ad872d8e6033028ff2791587af68ba496c848 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] php: upgrade to 8.3.36
+
+PHP serves only the spell checker (zimbra-spell, through httpd). 8.3.0
+does not build against libxml2 2.13 or later (php-src GH-14563, fixed in
+8.3.10), so it cannot follow libxml2 2.15.4. 8.3.36 (2026-10-21), the
+latest 8.3, builds against it: the 8.3 branch kept up with newer libxml2
+(8.3.10, 8.3.28, 8.3.29), it asks for libxml-2.0 >= 2.9.0, and every
+libxml2 function and constant that ext/libxml, dom, simplexml, xml,
+xmlreader and xmlwriter use is in the 2.15.4 headers; the names that are
+not are PHP's own (LIBXML_*, the expat compatibility layer, DOM property
+names). It does not use htmlElemDesc, whose HTML4 metadata 2.14 removed.
+
+It also fixes the CVEs of the 8.3 branch since 8.3.0: OSV (Bitnami)
+lists 53 against 8.3.0, 29 of them critical or high, among them
+CVE-2024-8932, CVE-2024-11236, CVE-2025-1861, CVE-2026-109618 and
+CVE-2026-109619, and none against 8.3.36.
+
+Same branch, so the configure line stands. Two of its options have done
+nothing since PHP 8 and are left as they were: --with-libxml-dir
+(libxml2 is found by pkg-config) and --enable-maintainer-zts (now
+--enable-zts; --with-apxs2 turns thread safety on by itself for a
+threaded httpd MPM). The recipe's other inputs do not change: httpd,
+aspell for pspell, sqlite3. libxml2 must be built before PHP, as
+build-order has it; no versioned build dependency is needed, the shlibs
+of zimbra-libxml2-lib makes the package depend on the libxml2 it was
+built against.
+
+The tarball now comes from www.php.net over HTTPS, not from the us2
+mirror over HTTP. It has
+a good signature by Eric Mann's signing subkey
+4B1FC0D9DF92321CED9F615DBEC555E22A143553, of the key
+AFD8691FDAEDF03BDF6E460563F15A9B715376CA that php.net lists for the PHP
+8.3 releases (gpg-keys.php, include/gpg-keys.inc of php/web-php), the
+same on keyserver.ubuntu.com.
+---
+ thirdparty/php/Makefile                    | 2 +-
+ thirdparty/php/zimbra-php/debian/changelog | 8 ++++++++
+ versions.def                               | 2 +-
+ 3 files changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/thirdparty/php/Makefile b/thirdparty/php/Makefile
+index 22ddaf1b..5513b972 100644
+--- a/thirdparty/php/Makefile
++++ b/thirdparty/php/Makefile
+@@ -6,7 +6,7 @@ pvers := $(PHP_VERSION)
+ pname := php
+ pfile := $(pname)-$(pvers).tar.bz2
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := http://us2.php.net/distributions/$(pfile)
++purl := https://www.php.net/distributions/$(pfile)
+ zname := zimbra-$(pname)
+ zspec := $(pname).spec
+ 
+diff --git a/thirdparty/php/zimbra-php/debian/changelog b/thirdparty/php/zimbra-php/debian/changelog
+index 222d4418..aeed972b 100644
+--- a/thirdparty/php/zimbra-php/debian/changelog
++++ b/thirdparty/php/zimbra-php/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-php (VERSION-1zimbra8.7b3ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded PHP to 8.3.36 (security fixes since 8.3.0, among them
++    CVE-2024-8932, CVE-2024-11236, CVE-2025-1861, CVE-2026-109618 and
++    CVE-2026-109619), which builds against libxml2 2.15
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-php (VERSION-1zimbra8.7b3ZAPPEND) unstable; urgency=medium
+ 
+   * Upgraded PHP to 8.3.0  (ZBUG-3082)
+diff --git a/versions.def b/versions.def
+index 882ef6c5..e98f3fb4 100644
+--- a/versions.def
++++ b/versions.def
+@@ -140,7 +140,7 @@ PFLOGSUMM_VERSION	:= 1.1.5
+ 
+ PREPFLOG_VERSION	:= 0.4.1
+ 
+-PHP_VERSION		:= 8.3.0
++PHP_VERSION		:= 8.3.36
+ 
+ PNG_VERSION		:= 1.6.59
+ 
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,204 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 07:08:11 +0100
+Subject: [PATCH 35/35] zmsyslogsetup: temporary copies kept by root; log host
+ values checked
+
+The temporary copies of the syslog configuration go to a directory of
+root's alone, made under /tmp and removed at exit.
+
+zimbraLogHostname is multi-valued (cardinality "multi", type astring,
+in zimbra-attrs.xml), and zmprov prints one "zimbraLogHostname: value"
+line per value. Each value must be one host name or address (letters,
+digits, ". _ : -", and brackets for IPv6); each one other than this
+host gives its forwarding lines. Any other line makes zmsyslogsetup
+say why and exit 1 before it writes anything. zmsetup.pl runs it
+through runAsRoot and, on a non-zero code, shows "Failed" and goes on:
+the install or upgrade carries on, and the syslog configuration is
+left as it is.
+
+updateSyslog quotes the values in the expression that finds its own
+mail lines. Hardening.
+---
+ src/libexec/zmsyslogsetup | 81 +++++++++++++++++++--------------------
+ 1 file changed, 40 insertions(+), 41 deletions(-)
+
+diff --git a/src/libexec/zmsyslogsetup b/src/libexec/zmsyslogsetup
+index aaf548df..53916678 100755
+--- a/src/libexec/zmsyslogsetup
++++ b/src/libexec/zmsyslogsetup
+@@ -18,9 +18,8 @@ use strict;
+ use lib '/opt/zimbra/common/lib/perl5';
+ use Zimbra::Util::Common;
+ 
+-use File::Path;
+ use File::Copy qw/ cp mv /;
+-use File::Temp qw/ tempfile /;
++use File::Temp qw/ tempfile tempdir /;
+ #use File::Touch;
+ use Socket;
+ use Sys::Hostname;
+@@ -35,13 +34,10 @@ if ( $id ne "root" ) {
+ my $platform=qx(/opt/zimbra/libexec/get_plat_tag.sh);
+ chomp($platform);
+ 
+-my $zimbra_tmp_directory=getLocalConfig("zimbra_tmp_directory");
+-
+ my ($uid,$gid) = (getpwnam('zimbra'))[2,3];
+-if ( !-d $zimbra_tmp_directory ) {
+-  File::Path::mkpath("$zimbra_tmp_directory");
+-  chown $uid, $gid, $zimbra_tmp_directory;
+-}
++
++# The temporary copies of the syslog configuration go to a directory of root's alone, removed at exit.
++my $tmpdir = tempdir("zmsyslogsetup.XXXXXXXX", DIR => "/tmp", CLEANUP => 1);
+ 
+ my $logfile = "-/var/log/zimbra.log";
+ my $statsfile = "-/var/log/zimbra-stats.log";
+@@ -53,20 +49,22 @@ if ( $platform =~ /MACOSX/ ) {
+ }
+ 
+ my $junk;
+-my $TYPE;
+-my $LOGHOST=qx(su - zimbra -c '/opt/zimbra/bin/zmprov -m -l gacf zimbraLogHostname');
+-
+-if ( $LOGHOST eq "" ) {
+-  $TYPE="local";
+-} else {
+-  ($junk,$LOGHOST) = split /: /, $LOGHOST, 2;
+-  chomp($LOGHOST);
+-  if ( lc($LOGHOST) eq lc($LOCALHOST) ) {
+-    $TYPE="local";
+-  } else {
+-    $TYPE="remote";
++my $TYPE="local";
++# zimbraLogHostname may hold several values. Each must be one host name or address (an IPv6 one may come in
++# brackets), as each goes into the syslog configuration; @LOGHOSTS are those other than this host, where the
++# logs are also sent.
++my (@LOGVALUES, @LOGHOSTS);
++foreach my $line (split /\n/, qx(su - zimbra -c '/opt/zimbra/bin/zmprov -m -l gacf zimbraLogHostname')) {
++  next if ( $line eq "" );
++  if ( $line !~ /\AzimbraLogHostname: ([A-Za-z0-9._:\[\]-]+)\z/ ) {
++    print "zimbraLogHostname must hold host names or addresses only: syslog configuration left unchanged.\n";
++    exit 1;
+   }
++  my $h = $1;
++  push @LOGVALUES, $h;
++  push @LOGHOSTS, $h if ( lc($h) ne lc($LOCALHOST) );
+ }
++$TYPE="remote" if ( @LOGHOSTS );
+ 
+ my $rsyslog=0;
+ 
+@@ -100,7 +98,7 @@ sub updateSyslogNG {
+   }
+ 
+   # create a safe temp file and make sure we have enough space to fill it
+-  my (undef, $tmpfile) = tempfile("syslog-ng.conf.XXXX", DIR=>"$zimbra_tmp_directory",  OPEN=>0);
++  my (undef, $tmpfile) = tempfile("syslog-ng.conf.XXXX", DIR=>$tmpdir,  OPEN=>0);
+   cp($syslogconf, $tmpfile);
+   if ( -s $tmpfile ) {
+     print "updateSyslogNG: Updating $syslogconf...";
+@@ -162,11 +160,11 @@ sub updateSyslogNG {
+     print TMPFH "destination zimbra_local0 { file(\"/var/log/zimbra.log\" owner(\"zimbra\")); }; # zimbra\n";
+     print TMPFH "destination zimbra_auth { file(\"/var/log/zimbra.log\" owner(\"zimbra\")); }; # zimbra\n";
+   } else {
+-    my $remoteIp=inet_ntoa(scalar(gethostbyname($LOGHOST)));
+-    print TMPFH "destination zimbra_mail { udp(\"$remoteIp\" port(514) ); file(\"/var/log/zimbra.log\" owner(\"zimbra\")); }; # zimbra\n";
+-    print TMPFH "destination zimbra_local1 { udp(\"$remoteIp\" port(514) ); file(\"/var/log/zimbra-stats.log\" owner(\"zimbra\")); }; # zimbra\n";
+-    print TMPFH "destination zimbra_local0 { udp(\"$remoteIp\" port(514) ); file(\"/var/log/zimbra.log\" owner(\"zimbra\")); }; # zimbra\n";
+-    print TMPFH "destination zimbra_auth { udp(\"$remoteIp\" port(514) ); file(\"/var/log/zimbra.log\" owner(\"zimbra\")); }; # zimbra\n";
++    my $udp = join("", map { "udp(\"".inet_ntoa(scalar(gethostbyname($_)))."\" port(514) ); " } @LOGHOSTS);
++    print TMPFH "destination zimbra_mail { ${udp}file(\"/var/log/zimbra.log\" owner(\"zimbra\")); }; # zimbra\n";
++    print TMPFH "destination zimbra_local1 { ${udp}file(\"/var/log/zimbra-stats.log\" owner(\"zimbra\")); }; # zimbra\n";
++    print TMPFH "destination zimbra_local0 { ${udp}file(\"/var/log/zimbra.log\" owner(\"zimbra\")); }; # zimbra\n";
++    print TMPFH "destination zimbra_auth { ${udp}file(\"/var/log/zimbra.log\" owner(\"zimbra\")); }; # zimbra\n";
+   }
+   print TMPFH "log { source($zsrc); filter(zimbra_mail); destination(zimbra_mail); }; # zimbra\n";
+   print TMPFH "log { source($zsrc); filter(zimbra_local0); destination(zimbra_local0); }; # zimbra\n";
+@@ -237,7 +235,7 @@ sub updateSyslog {
+   }
+ 
+   # create a safe temp file and make sure we have enough space to fill it
+-  my (undef, $tmpfile) = tempfile("syslog.conf.XXXX", DIR=>"$zimbra_tmp_directory",  OPEN=>0);
++  my (undef, $tmpfile) = tempfile("syslog.conf.XXXX", DIR=>$tmpdir,  OPEN=>0);
+   cp($syslogconf,$tmpfile);
+   if ( -s $tmpfile ) {
+     print "updateSyslog: Updating $syslogconf...";
+@@ -246,6 +244,7 @@ sub updateSyslog {
+     exit 1;
+   }
+ 
++  my $loghostre = join("|", map { quotemeta } @LOGVALUES);
+   open (TMPFH, ">$tmpfile");
+   open (SYSFH, "<$syslogconf");
+   # Remove existing entries that we may have added.
+@@ -257,7 +256,7 @@ sub updateSyslog {
+       if ( $_ =~ /^auth\.\* / ) {
+         next;
+       }
+-      if ( $_ =~ /^mail.*($LOGHOST|zimbra)/ ) {
++      if ( $_ =~ /^mail.*($loghostre|zimbra)/ ) {
+         next;
+       }
+       s/;local0.none//g;
+@@ -280,17 +279,17 @@ sub updateSyslog {
+   }
+   close(SYSFH);
+ 
+-  if ( $TYPE eq "remote" ) {
+-    print TMPFH "local0.*                @".$LOGHOST."\n";
+-    print TMPFH "local1.*                @".$LOGHOST."\n";
+-    print TMPFH "auth.*                  @".$LOGHOST."\n";
++  foreach my $h (@LOGHOSTS) {
++    print TMPFH "local0.*                @".$h."\n";
++    print TMPFH "local1.*                @".$h."\n";
++    print TMPFH "auth.*                  @".$h."\n";
+   }
+   print TMPFH "local0.*                $logfile\n";
+   print TMPFH "local1.*                $statsfile\n";
+   print TMPFH "auth.*                  $logfile\n";
+ 
+-  if ($TYPE eq "remote" ) {
+-    print TMPFH "mail.*                @".$LOGHOST."\n";
++  foreach my $h (@LOGHOSTS) {
++    print TMPFH "mail.*                @".$h."\n";
+   }
+   print TMPFH "mail.*                $logfile\n";
+   close (TMPFH);
+@@ -341,7 +340,7 @@ sub updateRsyslogd {
+   }
+ 
+   # create a safe temp file and make sure we have enough space to fill it
+-  my (undef, $tmpfile) = tempfile("syslog.conf.XXXX", DIR=>"$zimbra_tmp_directory",  OPEN=>0);
++  my (undef, $tmpfile) = tempfile("syslog.conf.XXXX", DIR=>$tmpdir,  OPEN=>0);
+   cp($conf,$tmpfile);
+   if ( -s $tmpfile ) {
+     print "updateRsyslogd: Updating $conf...";
+@@ -382,17 +381,17 @@ sub updateRsyslogd {
+   if ($platform eq "UBUNTU24_64") {
+     print ZFH "\$ActionFileDefaultTemplate RSYSLOG_TraditionalFileFormat\n";
+   }
+-  if ( $TYPE eq "remote" ) {
+-    print ZFH "local0.*                @".$LOGHOST."\n";
+-    print ZFH "local1.*                @".$LOGHOST."\n";
+-    print ZFH "auth.*                  @".$LOGHOST."\n";
++  foreach my $h (@LOGHOSTS) {
++    print ZFH "local0.*                @".$h."\n";
++    print ZFH "local1.*                @".$h."\n";
++    print ZFH "auth.*                  @".$h."\n";
+   }
+   print ZFH "local0.*                $logfile\n";
+   print ZFH "local1.*                $statsfile\n";
+   print ZFH "auth.*                  $logfile\n";
+ 
+-  if ($TYPE eq "remote" ) {
+-    print ZFH "mail.*                @".$LOGHOST."\n";
++  foreach my $h (@LOGHOSTS) {
++    print ZFH "mail.*                @".$h."\n";
+   }
+   print ZFH "mail.*                $logfile\n";
+   close(ZFH);
+-- 
+2.54.0 (Apple Git-157)
+

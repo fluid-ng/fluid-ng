@@ -1,0 +1,160 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 04:00:00 +0100
+Subject: [PATCH] Restrict the networks an external data source may connect to
+
+An external POP3/IMAP data source connects to a user-named host. Check it
+before connecting: by default a host that resolves to loopback, the wildcard,
+a link-local, a multicast or a private-range address is refused, with an
+operator whitelist and blacklist of CIDRs in localconfig
+(zimbra_data_source_target_whitelist / zimbra_data_source_target_blacklist),
+on the same scheme as the feed manager. The refusal names the host and the
+whitelist key, in the error and in the log, so an operator can allow a wanted
+internal source. Checked on create, modify and test (validateDataSource), and
+before each import connection (ConnectionManager for IMAP, Pop3Sync for POP3).
+---
+ .../com/zimbra/common/localconfig/LC.java     |  8 +++
+ .../zimbra/cs/datasource/MailItemImport.java  | 60 +++++++++++++++++++
+ .../com/zimbra/cs/datasource/Pop3Sync.java    |  1 +
+ .../cs/datasource/imap/ConnectionManager.java |  2 +
+ 4 files changed, 71 insertions(+)
+
+diff --git a/common/src/java/com/zimbra/common/localconfig/LC.java b/common/src/java/com/zimbra/common/localconfig/LC.java
+index b4e1dcc503..164a8c56da 100644
+--- a/common/src/java/com/zimbra/common/localconfig/LC.java
++++ b/common/src/java/com/zimbra/common/localconfig/LC.java
+@@ -1480,6 +1480,14 @@ public final class LC {
+     // Feed Manager comma-separated whitelist (exceptions to the blacklist). addresses can be CIDR notation, or single ip. no wild-cards
+     public static final KnownKey zimbra_feed_manager_whitelist = KnownKey.newKey("");
+ 
++    // zcs-ng: external data source target networks. Comma-separated blacklist of hosts an external
++    // POP3/IMAP data source may not connect to (CIDR or single ip, no wild-cards); defaults to the
++    // private ranges, and loopback, wildcard, link-local and multicast are refused as well.
++    public static final KnownKey zimbra_data_source_target_blacklist = KnownKey.newKey("10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fd00::/8");
++
++    // zcs-ng: comma-separated whitelist of exceptions to the data source target blacklist (CIDR or single ip).
++    public static final KnownKey zimbra_data_source_target_whitelist = KnownKey.newKey("");
++
+     // Zimbra valid class list to de-serialize
+     public static final KnownKey zimbra_deserialize_classes = KnownKey.newKey("");
+ 
+diff --git a/store/src/java/com/zimbra/cs/datasource/MailItemImport.java b/store/src/java/com/zimbra/cs/datasource/MailItemImport.java
+index 81cf388ade..b9f2fe98c4 100644
+--- a/store/src/java/com/zimbra/cs/datasource/MailItemImport.java
++++ b/store/src/java/com/zimbra/cs/datasource/MailItemImport.java
+@@ -17,13 +17,19 @@
+ package com.zimbra.cs.datasource;
+ 
+ import java.io.IOException;
++import java.net.InetAddress;
++import java.net.UnknownHostException;
+ import java.util.Collections;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.concurrent.ConcurrentHashMap;
+ import java.util.concurrent.locks.ReentrantLock;
+ 
++import com.google.common.base.Strings;
++
++import com.zimbra.common.localconfig.LC;
+ import com.zimbra.common.service.ServiceException;
++import com.zimbra.common.util.NetUtil;
+ import com.zimbra.common.util.ZimbraLog;
+ import com.zimbra.cs.account.Account;
+ import com.zimbra.cs.account.DataSource;
+@@ -75,6 +81,60 @@ public abstract class MailItemImport implements DataSource.DataImport {
+         if (ds.getUsername() == null) {
+             throw ServiceException.FAILURE(ds + ": username not set", null);
+         }
++        checkTarget(ds);
++    }
++
++    // zcs-ng: an external data source connects to a user-named host. By default it may reach only
++    // public addresses: loopback, the wildcard, link-local, multicast and the private ranges are
++    // refused, unless an operator widens the set by CIDR in localconfig (same scheme as the feed
++    // manager). Checked on create, modify and test, and before each import connection. A name may
++    // resolve differently at connection time; full isolation needs outbound network filtering.
++    public static void checkTarget(DataSource ds) throws ServiceException {
++        String host = ds.getHost();
++        if (Strings.isNullOrEmpty(host)) {
++            throw ServiceException.INVALID_REQUEST("data source host not set", null);
++        }
++        InetAddress[] addresses;
++        try {
++            addresses = InetAddress.getAllByName(host);
++        } catch (UnknownHostException e) {
++            throw ServiceException.INVALID_REQUEST("data source host '" + host + "' could not be resolved", null);
++        }
++        for (InetAddress address : addresses) {
++            if (targetBlocked(address)) {
++                ZimbraLog.datasource.warn(
++                    "data source %s refused: host %s is in a network not allowed; add it to localconfig %s to allow it",
++                    ds.getName(), host, LC.zimbra_data_source_target_whitelist.key());
++                throw ServiceException.INVALID_REQUEST("data source host '" + host
++                    + "' is not allowed; an administrator may allow its network in localconfig "
++                    + LC.zimbra_data_source_target_whitelist.key(), null);
++            }
++        }
++    }
++
++    private static boolean targetBlocked(InetAddress address) {
++        if (inRanges(address, LC.zimbra_data_source_target_whitelist.value())) {
++            return false;
++        }
++        if (address.isAnyLocalAddress() || address.isLoopbackAddress()
++                || address.isLinkLocalAddress() || address.isMulticastAddress()) {
++            return true;
++        }
++        return inRanges(address, LC.zimbra_data_source_target_blacklist.value());
++    }
++
++    private static boolean inRanges(InetAddress address, String ranges) {
++        if (Strings.isNullOrEmpty(ranges)) {
++            return false;
++        }
++        for (String range : ranges.split(",")) {
++            range = range.trim();
++            // An empty entry (a stray comma) would resolve to loopback in isAddressInRange: skip it.
++            if (!range.isEmpty() && NetUtil.isAddressInRange(address, range)) {
++                return true;
++            }
++        }
++        return false;
+     }
+ 
+     public boolean isOffline() {
+diff --git a/store/src/java/com/zimbra/cs/datasource/Pop3Sync.java b/store/src/java/com/zimbra/cs/datasource/Pop3Sync.java
+index e5fe53cef7..c59a5c1f9c 100644
+--- a/store/src/java/com/zimbra/cs/datasource/Pop3Sync.java
++++ b/store/src/java/com/zimbra/cs/datasource/Pop3Sync.java
+@@ -148,6 +148,7 @@ public class Pop3Sync extends MailItemImport {
+ 
+     private void connect() throws ServiceException {
+         if (!connection.isClosed()) return;
++        checkTarget(dataSource); // zcs-ng: before any connection, import included
+         try {
+             connection.connect();
+             try {
+diff --git a/store/src/java/com/zimbra/cs/datasource/imap/ConnectionManager.java b/store/src/java/com/zimbra/cs/datasource/imap/ConnectionManager.java
+index 038c8b3dd8..a6d1cdffb4 100644
+--- a/store/src/java/com/zimbra/cs/datasource/imap/ConnectionManager.java
++++ b/store/src/java/com/zimbra/cs/datasource/imap/ConnectionManager.java
+@@ -31,6 +31,7 @@ import com.zimbra.common.util.ZimbraLog;
+ import com.zimbra.cs.account.DataSource;
+ import com.zimbra.cs.account.Provisioning;
+ import com.zimbra.cs.datasource.DataSourceManager;
++import com.zimbra.cs.datasource.MailItemImport;
+ import com.zimbra.cs.datasource.MessageContent;
+ import com.zimbra.cs.datasource.SyncUtil;
+ import com.zimbra.cs.mailclient.CommandFailedException;
+@@ -148,6 +149,7 @@ final class ConnectionManager {
+         ImapConfig config = newImapConfig(ds);
+         ImapConnection ic = new ImapConnection(config);
+         ic.setDataHandler(new FetchDataHandler());
++        MailItemImport.checkTarget(ds); // zcs-ng: before any connection, import included
+         try {
+             ic.connect();
+             try {
+-- 
+2.54.0 (Apple Git-157)
+

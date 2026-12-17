@@ -1,0 +1,728 @@
+From 5da13fe946c04defed42e06745e6cfc9469cd796 Mon Sep 17 00:00:00 2001
+From: chitranshu198 <chitranshu198@gmail.com>
+Date: Wed, 2 Sep 2026 14:39:59 +0530
+Subject: [PATCH 28/28] ZS-166: Normalized mime content type
+
+(cherry picked from commit 38f5ce4c04ab63a4f9a99a8d7821941712b2cd31)
+---
+ .../com/zimbra/cs/html/DefangFactoryTest.java | 178 ++++++++++----
+ .../cs/mime/MimeTypeNormalizerTest.java       | 223 ++++++++++++++++++
+ .../com/zimbra/cs/mime/package-info.java      |  20 ++
+ .../com/zimbra/cs/html/DefangFactory.java     |  30 +--
+ .../java/com/zimbra/cs/html/package-info.java |  21 ++
+ .../zimbra/cs/mime/MimeTypeNormalizer.java    |  89 +++++++
+ .../java/com/zimbra/cs/mime/package-info.java |  21 ++
+ 7 files changed, 521 insertions(+), 61 deletions(-)
+ create mode 100644 store/src/java-test/com/zimbra/cs/mime/MimeTypeNormalizerTest.java
+ create mode 100644 store/src/java-test/com/zimbra/cs/mime/package-info.java
+ create mode 100644 store/src/java/com/zimbra/cs/html/package-info.java
+ create mode 100644 store/src/java/com/zimbra/cs/mime/MimeTypeNormalizer.java
+ create mode 100644 store/src/java/com/zimbra/cs/mime/package-info.java
+
+diff --git a/store/src/java-test/com/zimbra/cs/html/DefangFactoryTest.java b/store/src/java-test/com/zimbra/cs/html/DefangFactoryTest.java
+index a50ff26cb4..e8c1d547c8 100644
+--- a/store/src/java-test/com/zimbra/cs/html/DefangFactoryTest.java
++++ b/store/src/java-test/com/zimbra/cs/html/DefangFactoryTest.java
+@@ -19,7 +19,9 @@
+ package com.zimbra.cs.html;
+ 
+ import org.junit.Test;
++import static org.junit.Assert.assertEquals;
+ import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNotNull;
+ import static org.junit.Assert.assertTrue;
+ 
+ /**
+@@ -32,92 +34,174 @@ public class DefangFactoryTest {
+ 
+     @Test
+     public void testDefangXmlContentTypeMathMl() {
+-        // Test the specific content type mentioned in the requirement
+-        assertTrue("application/mathml+xml should be recognized as defang XML content type",
++        assertTrue("application/mathml+xml should be recognized as a defang XML content type",
+                 DefangFactory.isDefangXmlContentType("application/mathml+xml"));
+     }
+ 
+     @Test
+     public void testDefangXmlContentTypeRdf() {
+-        // Test the specific content type mentioned in the requirement
+-        assertTrue("application/rdf+xml should be recognized as defang XML content type",
++        assertTrue("application/rdf+xml should be recognized as a defang XML content type",
+                 DefangFactory.isDefangXmlContentType("application/rdf+xml"));
+     }
+ 
+     @Test
+     public void testAllDefaultDefangXmlContentTypes() {
+-        // Test all content types from LC.DEFANG_XML_CONTENT_TYPES default value
+         String[] defangXmlTypes = {
+-            "application/rss+xml",
+-            "application/atom+xml", 
+-            "application/svg+xml",
+-            "application/mathml+xml",
+-            "application/xhtml+xml",
+-            "application/xslt+xml",
+-            "application/xsd+xml",
+-            "application/gml+xml",
+-            "application/rdf+xml"
++                "application/rss+xml",
++                "application/atom+xml",
++                "application/svg+xml",
++                "application/mathml+xml",
++                "application/xhtml+xml",
++                "application/xslt+xml",
++                "application/xsd+xml",
++                "application/gml+xml",
++                "application/rdf+xml"
+         };
+-        
++
+         for (String contentType : defangXmlTypes) {
+-            assertTrue(contentType + " should be recognized as defang XML content type",
++            assertTrue(contentType + " should be recognized as a defang XML content type",
+                     DefangFactory.isDefangXmlContentType(contentType));
+         }
+     }
+ 
+     @Test
+     public void testNonDefangXmlContentTypes() {
+-        // Test content types that should NOT be recognized as defang XML
+         String[] nonDefangTypes = {
+-            "text/plain",
+-            "text/html",
+-            "text/xml",  // Note: text/xml is handled separately, not through defang XML types
+-            "application/pdf",
+-            "image/jpeg",
+-            "image/png",
+-            "application/octet-stream",
+-            "application/json",
+-            "application/javascript"
++                "text/plain",
++                "text/html",
++                "text/xml",  // Note: text/xml is handled separately, not through defang XML types
++                "application/pdf",
++                "image/jpeg",
++                "image/png",
++                "application/octet-stream",
++                "application/json",
++                "application/javascript"
+         };
+-        
++
+         for (String contentType : nonDefangTypes) {
+-            assertFalse(contentType + " should NOT be recognized as defang XML content type",
++            assertFalse(contentType + " should NOT be recognized as a defang XML content type",
+                     DefangFactory.isDefangXmlContentType(contentType));
+         }
+     }
+ 
+     @Test
+-    public void testCaseSensitivity() {
+-        // Test that the method is case sensitive (as it should be)
++    public void testCaseSensitivityDirectCall() {
+         assertTrue("application/mathml+xml should be recognized",
+                 DefangFactory.isDefangXmlContentType("application/mathml+xml"));
+-        
+-        // These should fail if the method is case sensitive
+-        assertFalse("APPLICATION/mathml+xml should NOT be recognized (wrong case)",
+-                DefangFactory.isDefangXmlContentType("APPLICATION/mathml+xml"));
+-        assertFalse("Application/MathMl+xml should NOT be recognized (wrong case)",
+-                DefangFactory.isDefangXmlContentType("Application/MathMl+xml"));
++
++        assertFalse("APPLICATION/MATHML+XML should NOT match when passed directly (not normalized)",
++                DefangFactory.isDefangXmlContentType("APPLICATION/MATHML+XML"));
++        assertFalse("Application/MathMl+Xml should NOT match when passed directly (not normalized)",
++                DefangFactory.isDefangXmlContentType("Application/MathMl+Xml"));
++        assertFalse("APPLICATION/rdf+xml should NOT match when passed directly (not normalized)",
++                DefangFactory.isDefangXmlContentType("APPLICATION/rdf+xml"));
+     }
+ 
+     @Test
+-    public void testNullAndEmptyStrings() {
+-        // Test edge cases
+-        assertFalse("Null content type should not be recognized",
++    public void testNullAndEmptyStringsDirectCall() {
++        assertFalse("Null should not be recognized as a defang XML content type",
+                 DefangFactory.isDefangXmlContentType(null));
+-        assertFalse("Empty content type should not be recognized",
++        assertFalse("Empty string should not be recognized as a defang XML content type",
+                 DefangFactory.isDefangXmlContentType(""));
+-        assertFalse("Whitespace content type should not be recognized",
++        assertFalse("Whitespace-only string should not be recognized as a defang XML content type",
+                 DefangFactory.isDefangXmlContentType("   "));
+     }
+ 
+     @Test
+-    public void testPartialMatches() {
+-        // Test that partial matches don't work
+-        assertFalse("Partial match should not work",
++    public void testPartialMatchesDirectCall() {
++        assertFalse("'mathml+xml' (no type prefix) should not match",
+                 DefangFactory.isDefangXmlContentType("mathml+xml"));
+-        assertFalse("Partial match should not work",
++
++        assertFalse("'application/mathml' (no +xml suffix) should not match",
+                 DefangFactory.isDefangXmlContentType("application/mathml"));
+-        assertFalse("Extra content should not match",
++
++        assertFalse("'application/mathml+xml; charset=utf-8' should not match when called directly",
+                 DefangFactory.isDefangXmlContentType("application/mathml+xml; charset=utf-8"));
++
++        assertFalse("'application/rdf+xml; charset=utf-8' should not match when called directly",
++                DefangFactory.isDefangXmlContentType("application/rdf+xml; charset=utf-8"));
++    }
++
++    @Test
++    public void testGetDefangerNeverReturnsNull() {
++        assertNotNull("getDefanger(null) must not return null",
++                DefangFactory.getDefanger(null));
++        assertNotNull("getDefanger(\"\") must not return null",
++                DefangFactory.getDefanger(""));
++        assertNotNull("getDefanger(\"text/html\") must not return null",
++                DefangFactory.getDefanger("text/html"));
++        assertNotNull("getDefanger(\"application/mathml+xml\") must not return null",
++                DefangFactory.getDefanger("application/mathml+xml"));
++    }
++
++    @Test
++    public void testGetDefangerNormalizesCase() {
++        BrowserDefang defangerLower  = DefangFactory.getDefanger("application/mathml+xml");
++        BrowserDefang defangerUpper  = DefangFactory.getDefanger("APPLICATION/MATHML+XML");
++        BrowserDefang defangerMixed  = DefangFactory.getDefanger("Application/MathMl+Xml");
++
++        assertNotNull(defangerLower);
++        assertNotNull(defangerUpper);
++        assertNotNull(defangerMixed);
++        assertEquals("Uppercase APPLICATION/MATHML+XML must resolve to the same defanger as lowercase",
++                defangerLower.getClass(), defangerUpper.getClass());
++        assertEquals("Mixed-case Application/MathMl+Xml must resolve to the same defanger as lowercase",
++                defangerLower.getClass(), defangerMixed.getClass());
++    }
++
++    @Test
++    public void testGetDefangerStripsParametersBeforeLookup() {
++        BrowserDefang defangerPlain       = DefangFactory.getDefanger("application/mathml+xml");
++        BrowserDefang defangerWithCharset = DefangFactory.getDefanger("application/mathml+xml; charset=utf-8");
++        BrowserDefang defangerRdfParam    = DefangFactory.getDefanger("application/rdf+xml; charset=utf-8");
++
++        assertNotNull(defangerWithCharset);
++        assertNotNull(defangerRdfParam);
++
++        assertEquals("'application/mathml+xml; charset=utf-8' must resolve to the same defanger as " +
++                "'application/mathml+xml'", defangerPlain.getClass(), defangerWithCharset.getClass());
++        assertEquals("'application/rdf+xml; charset=utf-8' must resolve to xhtmlDefang", defangerPlain.getClass(),
++                defangerRdfParam.getClass());
++    }
++
++    @Test
++    public void testGetDefangerBuiltInXmlTypes() {
++        BrowserDefang xhtmlDefangClass = DefangFactory.getDefanger("text/xml");
++        assertNotNull(xhtmlDefangClass);
++
++        String[] builtInXmlTypes = {
++                "text/xml",
++                "application/xhtml+xml",
++                "image/svg+xml",
++                "TEXT/XML",
++                "IMAGE/SVG+XML"
++        };
++
++        for (String ct : builtInXmlTypes) {
++            BrowserDefang d = DefangFactory.getDefanger(ct);
++            assertNotNull("getDefanger should not return null for: " + ct, d);
++            assertEquals("'" + ct + "' should resolve to the same defanger class as text/xml",
++                    xhtmlDefangClass.getClass(), d.getClass());
++        }
++    }
++
++    @Test
++    public void testGetDefangerFallsBackToNoopForUnknownTypes() {
++        BrowserDefang noopClass = DefangFactory.getDefanger(null);
++
++        String[] unknownTypes = {
++                "application/pdf",
++                "image/jpeg",
++                "image/png",
++                "application/octet-stream",
++                "application/json",
++                "text/plain"
++        };
++
++        for (String ct : unknownTypes) {
++            BrowserDefang d = DefangFactory.getDefanger(ct);
++            assertNotNull("getDefanger should not return null for: " + ct, d);
++            assertEquals("'" + ct + "' should fall back to noopDefang", noopClass.getClass(), d.getClass());
++        }
+     }
+-}
++}
+\ No newline at end of file
+diff --git a/store/src/java-test/com/zimbra/cs/mime/MimeTypeNormalizerTest.java b/store/src/java-test/com/zimbra/cs/mime/MimeTypeNormalizerTest.java
+new file mode 100644
+index 0000000000..781748987a
+--- /dev/null
++++ b/store/src/java-test/com/zimbra/cs/mime/MimeTypeNormalizerTest.java
+@@ -0,0 +1,223 @@
++package com.zimbra.cs.mime;
++
++import org.junit.Test;
++import static com.zimbra.qa.unittest.TestUtil.assertEquals;
++import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertTrue;
++
++/**
++ * unit tests for MimeTypeNormalizer.
++ *
++ * <p>Tests RFC 2045 comment handling, malformed header detection, and safe fallbacks.
++ *
++ * <p>Location: store/src/java/com/zimbra/cs/mime/MimeTypeNormalizerTest.java
++ */
++public class MimeTypeNormalizerTest {
++
++    @Test
++    public void testCommentPrefixSingleChar() {
++        // Original reported bug: (x)text/html
++        String input = "(x)text/html; charset=utf-8";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testCommentPrefixLonger() {
++        String input = "(comment)text/html; charset=utf-8";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testMultipleCommentsPrefixed() {
++        String input = "(x)(y)text/html; charset=utf-8";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testNestedComments() {
++        String input = "(nested(comment))text/html";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testSpaceOnlyComment() {
++        String input = "( )text/html; charset=utf-8";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testCommentAfterType() {
++        // comment after the main type token
++        String input = "text/html(comment); charset=utf-8";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testCommentInsideTypeToken() {
++        // comment between primary and subtype
++        String input = "text/(x)html; charset=utf-8";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertNotNull(result);
++        assertTrue(result.equals("application/octet-stream") || result.equals("text/html"));
++    }
++
++    @Test
++    public void testCommentWithTextPlain() {
++        String input = "(x)text/plain; charset=utf-8";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/plain", result);
++    }
++
++    @Test
++    public void testCommentWithXml() {
++        String input = "(x)text/xml";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/xml", result);
++    }
++
++    @Test
++    public void testCommentWithSvg() {
++        String input = "(x)image/svg+xml";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("image/svg+xml", result);
++    }
++
++    @Test
++    public void testCommentWithXhtml() {
++        String input = "(x)application/xhtml+xml";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("application/xhtml+xml", result);
++    }
++
++    @Test
++    public void testOnlyComment() {
++        // string contains only a comment, no actual type -> falls back to safe default
++        String input = "(only comment)";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testEmptyString() {
++        String input = "";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/plain", result);
++    }
++
++    @Test
++    public void testNullInput() {
++        String input = null;
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/plain", result);
++    }
++
++    @Test
++    public void testWhitespaceOnly() {
++        String input = "   ";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/plain", result);
++    }
++
++    @Test
++    public void testMissingSlash() {
++        // malformed: no slash between primary and subtype -> falls back to safe default
++        String input = "texthtml";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testValidCleanHtml() {
++        String input = "text/html; charset=utf-8";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testValidCleanPlain() {
++        String input = "text/plain";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/plain", result);
++    }
++
++    @Test
++    public void testValidWithMultipleParameters() {
++        String input = "text/html; charset=utf-8; boundary=something";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testCaseNormalization() {
++        // should be normalized to lowercase
++        String input = "TEXT/HTML";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result.toLowerCase());
++    }
++
++    @Test
++    public void testFromJiraCommentVariant1() {
++        String input = "(x)text/html; charset=utf-8";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testFromJiraCommentVariant2() {
++        // multiple comments variant
++        String input = "(x)(y)text/html; charset=utf-8";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testFromJiraCommentVariant3() {
++        // nested variant
++        String input = "(nested(comment))text/html";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testRfc2045CommentWithSpecialChars() {
++        // comments can contain special characters
++        String input = "(test!@#$%^&*)text/html";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testRfc2045BalancedParentheses() {
++        // unbalanced parentheses should be handled gracefully
++        String input = "(unbalanced)text/html";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++
++    @Test
++    public void testDeepNesting() {
++        // very deeply nested comments (should not cause stack overflow)
++        String input = "((((((((((text/html))))))))";
++        String result = MimeTypeNormalizer.normalize(input);
++        assertNotNull(result);
++    }
++
++    @Test
++    public void testLongComment() {
++        // very long comment string
++        StringBuilder sb = new StringBuilder("(");
++        for (int i = 0; i < 10000; i++) {
++            sb.append("x");
++        }
++        sb.append(")text/html");
++        String input = sb.toString();
++        String result = MimeTypeNormalizer.normalize(input);
++        assertEquals("text/html", result);
++    }
++}
+diff --git a/store/src/java-test/com/zimbra/cs/mime/package-info.java b/store/src/java-test/com/zimbra/cs/mime/package-info.java
+new file mode 100644
+index 0000000000..a0c3cc4157
+--- /dev/null
++++ b/store/src/java-test/com/zimbra/cs/mime/package-info.java
+@@ -0,0 +1,20 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Web Client
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++/**
++ * Zimbra mime package.
++ */
++package com.zimbra.cs.mime;
+diff --git a/store/src/java/com/zimbra/cs/html/DefangFactory.java b/store/src/java/com/zimbra/cs/html/DefangFactory.java
+index 6b7521ab61..b9a71aaec8 100644
+--- a/store/src/java/com/zimbra/cs/html/DefangFactory.java
++++ b/store/src/java/com/zimbra/cs/html/DefangFactory.java
+@@ -1,3 +1,4 @@
++
+ /*
+  * ***** BEGIN LICENSE BLOCK *****
+  * Zimbra Collaboration Suite Server
+@@ -14,14 +15,14 @@
+  * If not, see <https://www.gnu.org/licenses/>.
+  * ***** END LICENSE BLOCK *****
+  */
++
+ package com.zimbra.cs.html;
+ 
+ import com.google.common.base.Splitter;
+-import com.zimbra.common.localconfig.KnownKey;
+ import com.zimbra.common.localconfig.LC;
+ import com.zimbra.common.mime.MimeConstants;
+ import com.zimbra.cs.html.owasp.OwaspDefang;
+-
++import com.zimbra.cs.mime.MimeTypeNormalizer;
+ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
+@@ -69,26 +70,27 @@ public class DefangFactory {
+      * @return
+      */
+     public static BrowserDefang getDefanger(String contentType){
+-        if(contentType == null) {
++        String normalizedContentType = MimeTypeNormalizer.normalize(contentType);
++        if (null == normalizedContentType) {
+             return noopDefang;
+         }
+-        String contentTypeLowerCase = contentType.toLowerCase();
++        String contentTypeLowerCase = normalizedContentType.toLowerCase();
+         boolean isOwaspEnabled = LC.zimbra_use_owasp_html_sanitizer.booleanValue();
+-        if (contentTypeLowerCase.startsWith(MimeConstants.CT_TEXT_HTML) && isOwaspEnabled) {
++        if (contentTypeLowerCase.equals(MimeConstants.CT_TEXT_HTML) && isOwaspEnabled) {
+             return owaspDefang;
+         }
+-        if (contentTypeLowerCase.startsWith(MimeConstants.CT_TEXT_HTML) ||
+-            contentTypeLowerCase.startsWith(MimeConstants.CT_APPLICATION_ZIMBRA_DOC) ||
+-            contentTypeLowerCase.startsWith(MimeConstants.CT_APPLICATION_ZIMBRA_SLIDES) ||
+-            contentTypeLowerCase.startsWith(MimeConstants.CT_APPLICATION_ZIMBRA_SPREADSHEET)) {
++        if (contentTypeLowerCase.equals(MimeConstants.CT_TEXT_HTML) ||
++            contentTypeLowerCase.equals(MimeConstants.CT_APPLICATION_ZIMBRA_DOC) ||
++            contentTypeLowerCase.equals(MimeConstants.CT_APPLICATION_ZIMBRA_SLIDES) ||
++            contentTypeLowerCase.equals(MimeConstants.CT_APPLICATION_ZIMBRA_SPREADSHEET)) {
+             return htmlDefang;
+         }
+ 
+-        if(contentTypeLowerCase.startsWith(MimeConstants.CT_TEXT_XML) ||
+-           contentTypeLowerCase.startsWith(MimeConstants.CT_APPLICATION_XHTML) ||
+-           contentTypeLowerCase.startsWith(MimeConstants.CT_IMAGE_SVG) ||
+-           contentTypeLowerCase.startsWith(MimeConstants.CT_TEXT_XML_LEGACY) ||
+-                isDefangXmlContentType(contentType)) {
++        if(contentTypeLowerCase.equals(MimeConstants.CT_TEXT_XML) ||
++           contentTypeLowerCase.equals(MimeConstants.CT_APPLICATION_XHTML) ||
++           contentTypeLowerCase.equals(MimeConstants.CT_IMAGE_SVG) ||
++           contentTypeLowerCase.equals(MimeConstants.CT_TEXT_XML_LEGACY) ||
++                isDefangXmlContentType(normalizedContentType)) {
+             return xhtmlDefang;
+         }
+         return noopDefang;
+diff --git a/store/src/java/com/zimbra/cs/html/package-info.java b/store/src/java/com/zimbra/cs/html/package-info.java
+new file mode 100644
+index 0000000000..d12154ef70
+--- /dev/null
++++ b/store/src/java/com/zimbra/cs/html/package-info.java
+@@ -0,0 +1,21 @@
++
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Web Client
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++/**
++ * CS html package.
++ */
++package com.zimbra.cs.html;
+diff --git a/store/src/java/com/zimbra/cs/mime/MimeTypeNormalizer.java b/store/src/java/com/zimbra/cs/mime/MimeTypeNormalizer.java
+new file mode 100644
+index 0000000000..689f6b4e47
+--- /dev/null
++++ b/store/src/java/com/zimbra/cs/mime/MimeTypeNormalizer.java
+@@ -0,0 +1,89 @@
++
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Server
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++
++package com.zimbra.cs.mime;
++
++import com.zimbra.common.util.StringUtil;
++import com.zimbra.common.util.ZimbraLog;
++import javax.mail.internet.ContentType;
++import javax.mail.internet.ParseException;
++
++/**
++ * RFC 2045/822 compliant Content-Type normalization using JavaMail's ContentType parser.
++ * This approach leverages the standard javax.mail.internet.ContentType class to safely
++ * parse and normalize potentially malformed Content-Type headers, preventing XSS attacks
++ * through malformed MIME headers (e.g., "(x)text/html").
++ * Benefits:
++ * - RFC 822/2045 compliant parsing
++ * - Tested and proven in production mail systems
++ * - Resistant to sophisticated bypasses
++ * - Consistent with rest of Zimbra mail store
++ * Location: store/src/java/com/zimbra/cs/mime/MimeTypeNormalizer.java
++ */
++public class MimeTypeNormalizer {
++    
++    private static final String DEFAULT_TYPE = "text/html";
++
++    private static final String TEXT_PLAIN = "text/plain";
++    
++    /**
++     * Normalizes a Content-Type header string using RFC 2045 compliant parsing.
++     * - Strips comments and extracts the primary type/subtype
++     * - Returns safe fallback for malformed or empty headers
++     * - Rejects dangerous MIME types (e.g., application/x-msdownload)
++     * 
++     * @param rawContentType The raw Content-Type header value from MIME message
++     * @return A normalized, safe Content-Type string suitable for defanger dispatch
++     */
++    public static String normalize(String rawContentType) {
++        // handle null or empty input
++        if (StringUtil.isNullOrEmpty(rawContentType)) {
++            return TEXT_PLAIN;
++        }
++        
++        try {
++            // parse using JavaMail's standard ContentType parser
++            ContentType ct = new ContentType(rawContentType);
++            
++            String primaryType = ct.getPrimaryType();
++            String subType = ct.getSubType();
++            
++            // validate extracted components
++            if (StringUtil.isNullOrEmpty(primaryType) || StringUtil.isNullOrEmpty(subType)) {
++                ZimbraLog.store.error("ContentType parsing yielded empty primary or subtype; " +
++                        "falling back to safe default. Raw: " + rawContentType);
++                return DEFAULT_TYPE;
++            }
++            
++            // construct normalized type (lowercase for consistency)
++            String normalized = primaryType.toLowerCase() + "/" + subType.toLowerCase();
++            
++            ZimbraLog.store.debug("Normalized ContentType: " + rawContentType + " -> " + normalized);
++            return normalized;
++        } catch (ParseException e) {
++            ZimbraLog.store.debug("ContentType parsing failed (ParseException); falling back to safe default. " +
++                       "Raw: " + rawContentType + ", Error: " + e.getMessage());
++            return DEFAULT_TYPE;
++        } catch (Exception e) {
++            // catch any unexpected exceptions (e.g., NullPointerException, IndexOutOfBoundsException)
++            ZimbraLog.store.error("Unexpected error normalizing ContentType. Raw: " + rawContentType +
++                      ", Error: " + e.getClass().getSimpleName() + ": " + e.getMessage());
++            return DEFAULT_TYPE;
++        }
++    }
++}
+diff --git a/store/src/java/com/zimbra/cs/mime/package-info.java b/store/src/java/com/zimbra/cs/mime/package-info.java
+new file mode 100644
+index 0000000000..695083b906
+--- /dev/null
++++ b/store/src/java/com/zimbra/cs/mime/package-info.java
+@@ -0,0 +1,21 @@
++
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Web Client
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++/**
++ * CS mime package.
++ */
++package com.zimbra.cs.mime;

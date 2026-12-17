@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 17:00:00 +0100
+Subject: [PATCH 4/5] zmshutil: rename zmmycnf to zmmysqlcnf
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+/opt/zimbra/libexec/zmmycnf already exists: it writes my.cnf, the
+server's options. The shell function of 0002 writes a client's [client]
+section with a password. Under one name, each reads for the other, and
+in a shell that sourced zmshutil, « zmmycnf » runs the function, not the
+script. Nothing calls the wrong one today: zmmyinit calls the script by
+its full path.
+
+The four wrappers, zmmypasswd and zmantispamdbpasswd call it by its new
+name. No change in behaviour.
+---
+ src/bin/antispam-mysql      | 4 ++--
+ src/bin/antispam-mysqladmin | 2 +-
+ src/bin/mysql               | 4 ++--
+ src/bin/mysqladmin          | 2 +-
+ src/bin/zmantispamdbpasswd  | 4 ++--
+ src/bin/zmmypasswd          | 4 ++--
+ src/bin/zmshutil            | 5 +++--
+ 7 files changed, 13 insertions(+), 12 deletions(-)
+
+diff --git a/src/bin/antispam-mysql b/src/bin/antispam-mysql
+index d0787e62..aec32e1a 100755
+--- a/src/bin/antispam-mysql
++++ b/src/bin/antispam-mysql
+@@ -20,11 +20,11 @@ source `dirname $0`/zmshutil || exit 1
+ zmsetvars
+ 
+ # A caller that connects as another account (root) brings its own options file as first argument,
+-# --defaults-extra-file=<(zmmycnf "$password"): it takes the place of this one, as only one can come first.
++# --defaults-extra-file=<(zmmysqlcnf "$password"): it takes the place of this one, as only one can come first.
+ if [[ "${1:-}" == --defaults-extra-file=* ]]; then
+     cnf=$1; shift
+ else
+-    exec 3< <(zmmycnf "${antispam_mysql_password}")
++    exec 3< <(zmmysqlcnf "${antispam_mysql_password}")
+     cnf=--defaults-extra-file=/dev/fd/3
+ fi
+ 
+diff --git a/src/bin/antispam-mysqladmin b/src/bin/antispam-mysqladmin
+index 03b387dd..b130e72c 100755
+--- a/src/bin/antispam-mysqladmin
++++ b/src/bin/antispam-mysqladmin
+@@ -24,7 +24,7 @@ if [ "x127.0.0.1" != x"${antispam_mysql_host}" -a x"${zimbra_server_hostname}" !
+     exit 1
+ fi
+ 
+-exec /opt/zimbra/common/bin/mysqladmin --defaults-extra-file=<(zmmycnf "${antispam_mysql_root_password}") \
++exec /opt/zimbra/common/bin/mysqladmin --defaults-extra-file=<(zmmysqlcnf "${antispam_mysql_root_password}") \
+     --socket=${antispam_mysql_socket} \
+     --user=root "$@"
+ 
+diff --git a/src/bin/mysql b/src/bin/mysql
+index 172c3ab8..daf856af 100644
+--- a/src/bin/mysql
++++ b/src/bin/mysql
+@@ -20,10 +20,10 @@ source `dirname $0`/zmshutil || exit 1
+ zmsetvars
+ 
+ # A caller that connects as another account (root) brings its own options file as first argument,
+-# --defaults-extra-file=<(zmmycnf "$password"): it takes the place of this one, as only one can come first.
++# --defaults-extra-file=<(zmmysqlcnf "$password"): it takes the place of this one, as only one can come first.
+ if [[ "${1:-}" == --defaults-extra-file=* ]]; then
+     cnf=$1; shift
+     exec /opt/zimbra/common/bin/mysql "$cnf" -S ${mysql_socket} -u ${zimbra_mysql_user} "$@"
+ fi
+-exec /opt/zimbra/common/bin/mysql --defaults-extra-file=<(zmmycnf "${zimbra_mysql_password}") \
++exec /opt/zimbra/common/bin/mysql --defaults-extra-file=<(zmmysqlcnf "${zimbra_mysql_password}") \
+     -S ${mysql_socket} -u ${zimbra_mysql_user} "$@"
+diff --git a/src/bin/mysqladmin b/src/bin/mysqladmin
+index 8b177bf6..a46d271c 100644
+--- a/src/bin/mysqladmin
++++ b/src/bin/mysqladmin
+@@ -19,5 +19,5 @@
+ source `dirname $0`/zmshutil || exit 1
+ zmsetvars
+ 
+-exec /opt/zimbra/common/bin/mysqladmin --defaults-extra-file=<(zmmycnf "${mysql_root_password}") \
++exec /opt/zimbra/common/bin/mysqladmin --defaults-extra-file=<(zmmysqlcnf "${mysql_root_password}") \
+     -S ${mysql_socket} -u root "$@"
+diff --git a/src/bin/zmantispamdbpasswd b/src/bin/zmantispamdbpasswd
+index e6c8834b..73340965 100755
+--- a/src/bin/zmantispamdbpasswd
++++ b/src/bin/zmantispamdbpasswd
+@@ -78,10 +78,10 @@ fi
+ # For the '...' literals of the SQL below (zmsqlquote): the database must get the value localconfig gets.
+ sqlpassword=$(zmsqlquote "$newpassword")
+ 
+-# The passwords reach the client in options files read from a pipe (zmmycnf), and the SQL on its standard
++# The passwords reach the client in options files read from a pipe (zmmysqlcnf), and the SQL on its standard
+ # input: none of them goes on a command line. The wrapper takes the options file in place of its own.
+ antispam_mysql_as_root() { # antispam_mysql_as_root <root password>
+-    /opt/zimbra/bin/antispam-mysql --defaults-extra-file=<(zmmycnf "$1") -u root
++    /opt/zimbra/bin/antispam-mysql --defaults-extra-file=<(zmmysqlcnf "$1") -u root
+ }
+ 
+ #
+diff --git a/src/bin/zmmypasswd b/src/bin/zmmypasswd
+index cf31c3d2..5f0d52c4 100644
+--- a/src/bin/zmmypasswd
++++ b/src/bin/zmmypasswd
+@@ -76,10 +76,10 @@ fi
+ # For the '...' literals of the SQL below (zmsqlquote): the database must get the value localconfig gets.
+ sqlpassword=$(zmsqlquote "$newpassword")
+ 
+-# The passwords reach the client in options files read from a pipe (zmmycnf), and the SQL on its standard
++# The passwords reach the client in options files read from a pipe (zmmysqlcnf), and the SQL on its standard
+ # input: none of them goes on a command line. The wrapper takes the options file in place of its own.
+ mysql_as_root() { # mysql_as_root <root password>
+-    /opt/zimbra/bin/mysql --defaults-extra-file=<(zmmycnf "$1") -u root
++    /opt/zimbra/bin/mysql --defaults-extra-file=<(zmmysqlcnf "$1") -u root
+ }
+ 
+ #
+diff --git a/src/bin/zmshutil b/src/bin/zmshutil
+index a0ddc515..e97ddc63 100644
+--- a/src/bin/zmshutil
++++ b/src/bin/zmshutil
+@@ -48,11 +48,12 @@ zmsetvars() {
+ 
+ #
+ # The [client] section of a MariaDB options file that gives this password, quoted for the options file
+-# reader (backslash and double quote escaped). For --defaults-extra-file=<(zmmycnf "$password"), which
++# reader (backslash and double quote escaped). For --defaults-extra-file=<(zmmysqlcnf "$password"), which
+ # must come first: the client reads the password from a pipe, and it stays off every command line.
+ # A password given after it (-p, --password) still wins.
++# Not zmmycnf: /opt/zimbra/libexec/zmmycnf writes the server's my.cnf.
+ #
+-zmmycnf() {
++zmmysqlcnf() {
+     local p=${1//\\/\\\\}
+     p=${p//\"/\\\"}
+     printf '[client]\npassword="%s"\n' "$p"
+-- 
+2.54.0 (Apple Git-157)
+

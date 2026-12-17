@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 20:00:00 +0000
+Subject: [PATCH] zm-gql: the GraphQL extension leaves zimbra-store
+
+zm-gql is no longer built nor packaged: zimbra-store no longer carries
+lib/ext/zm-gql, and /service/extension/graphql goes with it.
+
+- FOSS_repo_list.pl, FOSS_staging_list.pl: zm-gql is neither cloned
+  nor built.
+- zimbra-store.sh: no zmgql.jar. The directory lib/ext/zm-gql is made
+  only by the Network build, which still puts zm-network-gql there.
+
+On an upgrade, dpkg removes the old zmgql.jar with the old zimbra-store,
+and the directory with it once nothing else is left in it.
+---
+ instructions/FOSS_repo_list.pl                |  1 -
+ instructions/FOSS_staging_list.pl             | 14 --------------
+ instructions/bundling-scripts/zimbra-store.sh |  3 +--
+ 3 files changed, 1 insertion(+), 17 deletions(-)
+
+diff --git a/instructions/FOSS_repo_list.pl b/instructions/FOSS_repo_list.pl
+index 3e742d69d..82c86b2b9 100644
+--- a/instructions/FOSS_repo_list.pl
++++ b/instructions/FOSS_repo_list.pl
+@@ -55,5 +55,4 @@
+    { name => "zm-zcs-lib",                           },
+    { name => "zm-zimlets",                           },
+    { name => "zm-oauth-social",                      },
+-   { name => "zm-gql",		                     },
+ );
+diff --git a/instructions/FOSS_staging_list.pl b/instructions/FOSS_staging_list.pl
+index 2fd7c200c..c76521da5 100644
+--- a/instructions/FOSS_staging_list.pl
++++ b/instructions/FOSS_staging_list.pl
+@@ -541,18 +541,4 @@
+          ],
+       },
+    },
+-   {
+-      "dir"         => "zm-gql",
+-      "ant_targets" => ["publish-local"],
+-      "stage_cmd"   => sub {
+-         SysExec("mkdir -p $CFG{BUILD_DIR}/zm-gql/build/dist");
+-         SysExec("cp -f -rp build/zm-gql-*.jar $CFG{BUILD_DIR}/zm-gql/build/dist");
+-      },
+-      "nexus_artifacts" => {
+-         type => 'jar',
+-         jars => [
+-            { name => "zm-gql", dest_subdir => "build", keep_versioned => 1   },
+-         ],
+-      },
+-   },
+ );
+diff --git a/instructions/bundling-scripts/zimbra-store.sh b/instructions/bundling-scripts/zimbra-store.sh
+index 37b537025..79f67a8eb 100755
+--- a/instructions/bundling-scripts/zimbra-store.sh
++++ b/instructions/bundling-scripts/zimbra-store.sh
+@@ -87,7 +87,6 @@ main()
+     mkdir -p ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zimbraadminversioncheck
+     mkdir -p ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zimbraldaputils
+     mkdir -p ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zm-oauth-social
+-    mkdir -p ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zm-gql
+     mkdir -p ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext-common
+ 
+     if [ "${buildType}" == "NETWORK" ]
+@@ -123,6 +122,7 @@ main()
+       cp -f ${repoDir}/zm-store-managers/build/zm-store-managers*.jar ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zimbrahsm/zm-store-managers.jar
+       cp -f ${repoDir}/zm-freebusy-provider-store/build/zimbra-freebusyprovider.jar ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zimbra-freebusy/zimbra-freebusyprovider.jar
+       cp -rf ${repoDir}/zm-smime-store/build/dist/*.jar ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/smime
++      mkdir -p ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zm-gql
+       cp -f ${repoDir}/zm-network-gql/build/dist/zm-network-gql*.jar ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zm-gql/zmnetworkgql.jar
+       cp -f ${repoDir}/zm-zcs-lib/build/dist/tika-app-1.24.1.jar ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/convertd/
+       cp -rf ${repoDir}/zm-doc-server-ext/build/dist/*.jar ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zm-doc-server-ext
+@@ -138,7 +138,6 @@ main()
+     cp -f ${repoDir}/zm-oauth-social/build/dist/zm-oauth-social-common.jar ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext-common/zm-oauth-social-common.jar
+     
+     cp -f ${repoDir}/zm-zcs-lib/build/dist/java-jwt-3.2.0.jar ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zm-oauth-social/
+-    cp -f ${repoDir}/zm-gql/build/dist/zm-gql*.jar ${repoDir}/zm-build/${currentPackage}/opt/zimbra/lib/ext/zm-gql/zmgql.jar
+ 
+ #-------------------- Get wars content (service.war, zimbra.war and zimbraAdmin.war) ---------------------------
+ 
+-- 
+2.54.0 (Apple Git-157)
+

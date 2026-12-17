@@ -1,0 +1,322 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 11:14:00 +0000
+Subject: [PATCH] LDAP: escape substituted login values when expanding a bind
+ DN or search filter
+
+LdapUtil.computeDn expands a bind-DN or search-filter template, replacing
+%n/%u/%d/%D with parts of the login value. It now escapes each substituted
+value for the target syntax: as an RDN value (RFC 4514) for a DN template,
+and as a search-filter assertion value (RFC 4515) for a filter template.
+Before, only %D was escaped, and as an RDN whatever the template, so a
+crafted user or domain part could add RDNs or filter clauses to the query.
+
+Callers pass the target syntax (TemplateSyntax.DN or FILTER). The literal "*"
+wildcard used to poll every external entry during auto-provision keeps a raw
+path, computeDnTrusted, as it is not user-controlled.
+
+CVE-2026-93635.
+---
+ .../account/accesscontrol/ExternalGroup.java  |  2 +-
+ .../account/grouphandler/ADGroupHandler.java  |  2 +-
+ .../zimbra/cs/account/ldap/AutoProvision.java |  8 +--
+ .../cs/account/ldap/LdapProvisioning.java     |  8 +--
+ .../src/java/com/zimbra/cs/ldap/LdapUtil.java | 68 ++++++++++++++++++-
+ .../qa/unittest/prov/ldap/TestLdapUtil.java   | 52 +++++++++++---
+ 6 files changed, 118 insertions(+), 22 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/account/accesscontrol/ExternalGroup.java b/store/src/java/com/zimbra/cs/account/accesscontrol/ExternalGroup.java
+index 22df21feb2..e5c4c9e78f 100644
+--- a/store/src/java/com/zimbra/cs/account/accesscontrol/ExternalGroup.java
++++ b/store/src/java/com/zimbra/cs/account/accesscontrol/ExternalGroup.java
+@@ -145,7 +145,7 @@ public class ExternalGroup extends NamedEntry {
+         if (searchBase == null) {
+             searchBase = LdapConstants.DN_ROOT_DSE;
+         }
+-        String searchFilter = LdapUtil.computeDn(extGroupName, filterTemplate);
++        String searchFilter = LdapUtil.computeDn(extGroupName, filterTemplate, LdapUtil.TemplateSyntax.FILTER);
+ 
+         GroupHandler groupHandler = getGroupHandler(domain);
+ 
+diff --git a/store/src/java/com/zimbra/cs/account/grouphandler/ADGroupHandler.java b/store/src/java/com/zimbra/cs/account/grouphandler/ADGroupHandler.java
+index 378bce9f84..02d050ac97 100644
+--- a/store/src/java/com/zimbra/cs/account/grouphandler/ADGroupHandler.java
++++ b/store/src/java/com/zimbra/cs/account/grouphandler/ADGroupHandler.java
+@@ -206,7 +206,7 @@ public class ADGroupHandler extends GroupHandler {
+             //       skip that. See LdapProvisioning.externalLdapAuth
+             String dnTemplate = domain.getAuthLdapBindDn();
+             if (dnTemplate != null) {
+-                extDN = LdapUtil.computeDn(acct.getName(), dnTemplate);
++                extDN = LdapUtil.computeDn(acct.getName(), dnTemplate, LdapUtil.TemplateSyntax.DN);
+             }
+         }
+         
+diff --git a/store/src/java/com/zimbra/cs/account/ldap/AutoProvision.java b/store/src/java/com/zimbra/cs/account/ldap/AutoProvision.java
+index 15df338011..c8abdeddd9 100644
+--- a/store/src/java/com/zimbra/cs/account/ldap/AutoProvision.java
++++ b/store/src/java/com/zimbra/cs/account/ldap/AutoProvision.java
+@@ -380,7 +380,7 @@ public abstract class AutoProvision {
+                 if (searchBase == null) {
+                     searchBase = LdapConstants.DN_ROOT_DSE;
+                 }
+-                String searchFilter = LdapUtil.computeDn(loginName, searchFilterTemplate);
++                String searchFilter = LdapUtil.computeDn(loginName, searchFilterTemplate, LdapUtil.TemplateSyntax.FILTER);
+                 ZimbraLog.autoprov.debug("AutoProvision: computed search filter" + searchFilter);
+                 ZSearchResultEntry entry = prov.getHelper().searchForEntry(
+                         searchBase, ZLdapFilterFactory.getInstance().fromFilterString(
+@@ -395,7 +395,7 @@ public abstract class AutoProvision {
+             String bindDNTemplate = domain.getAutoProvLdapBindDn();
+             if (bindDNTemplate != null) {
+                 // get attrs by external DN template
+-                String dn = LdapUtil.computeDn(loginName, bindDNTemplate);
++                String dn = LdapUtil.computeDn(loginName, bindDNTemplate, LdapUtil.TemplateSyntax.DN);
+                 ZimbraLog.autoprov.debug("AutoProvision: computed external DN" + dn);
+                 return new ExternalEntry(dn, prov.getHelper().getAttributes(zlc, dn, attrs));
+             }
+@@ -651,7 +651,7 @@ public abstract class AutoProvision {
+                     throw ServiceException.INVALID_REQUEST(
+                             "search filter template is not set on domain " + domain.getName(), null);
+                 }
+-                searchFilter = LdapUtil.computeDn(name, searchFilterTemplate);
++                searchFilter = LdapUtil.computeDn(name, searchFilterTemplate, LdapUtil.TemplateSyntax.FILTER);
+             } else if (filter != null) {
+                 searchFilter = filter;
+                 filterId = FilterId.AUTO_PROVISION_ADMIN_SEARCH;
+@@ -660,7 +660,7 @@ public abstract class AutoProvision {
+                     throw ServiceException.INVALID_REQUEST(
+                             "search filter template is not set on domain " + domain.getName(), null);
+                 }
+-                searchFilter = LdapUtil.computeDn("*", searchFilterTemplate);
++                searchFilter = LdapUtil.computeDnTrusted("*", searchFilterTemplate);
+                 if (createTimestampLaterThan != null) {
+                     searchFilterWithoutLastPolling = searchFilter;
+                     // searchFilter = "(&" + searchFilter + "(createTimestamp>=" + createTimestampLaterThan + "))";
+diff --git a/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java b/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java
+index a5ac8f41ef..0f9ce063ac 100644
+--- a/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java
++++ b/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java
+@@ -5739,7 +5739,7 @@ public class LdapProvisioning extends LdapProv implements CacheAwareProvisioning
+                 String searchDn = (String) attrs.get(Provisioning.A_zimbraAuthLdapSearchBindDn);
+                 String searchBase = (String) attrs.get(Provisioning.A_zimbraAuthLdapSearchBase);
+                 if (searchBase == null) searchBase = "";
+-                searchFilter = LdapUtil.computeDn(name, searchFilter);
++                searchFilter = LdapUtil.computeDn(name, searchFilter, LdapUtil.TemplateSyntax.FILTER);
+                 if (ZimbraLog.account.isDebugEnabled()) ZimbraLog.account.debug("auth with search filter of "+searchFilter);
+                 ldapAuthenticate(url, requireStartTLS, password, searchBase, searchFilter, searchDn, searchPassword);
+                 return new Provisioning.Result(Check.STATUS_OK, "", searchFilter);
+@@ -5747,7 +5747,7 @@ public class LdapProvisioning extends LdapProv implements CacheAwareProvisioning
+ 
+             String bindDn = (String) attrs.get(Provisioning.A_zimbraAuthLdapBindDn);
+             if (bindDn != null) {
+-                String dn = LdapUtil.computeDn(name, bindDn);
++                String dn = LdapUtil.computeDn(name, bindDn, LdapUtil.TemplateSyntax.DN);
+                 if (ZimbraLog.account.isDebugEnabled()) ZimbraLog.account.debug("auth with bind dn template of "+dn);
+                 ldapAuthenticate(url, requireStartTLS, dn, password);
+                 return new Provisioning.Result(Check.STATUS_OK, "", dn);
+@@ -5843,7 +5843,7 @@ public class LdapProvisioning extends LdapProv implements CacheAwareProvisioning
+                 if (searchBase == null) {
+                     searchBase = "";
+                 }
+-                searchFilter = LdapUtil.computeDn(principal, searchFilter);
++                searchFilter = LdapUtil.computeDn(principal, searchFilter, LdapUtil.TemplateSyntax.FILTER);
+                 ZimbraLog.account.debug("auth with search filter of "+searchFilter);
+                 ldapAuthenticate(url, requireStartTLS, password, searchBase, searchFilter, searchDn, searchPassword);
+                 return;
+@@ -5851,7 +5851,7 @@ public class LdapProvisioning extends LdapProv implements CacheAwareProvisioning
+ 
+             String bindDn = d.getAttr(Provisioning.A_zimbraAuthLdapBindDn);
+             if (bindDn != null) {
+-                String dn = LdapUtil.computeDn(principal, bindDn);
++                String dn = LdapUtil.computeDn(principal, bindDn, LdapUtil.TemplateSyntax.DN);
+                 ZimbraLog.account.debug("auth with bind dn template of "+dn);
+                 ldapAuthenticate(url, requireStartTLS, dn, password);
+                 return;
+diff --git a/store/src/java/com/zimbra/cs/ldap/LdapUtil.java b/store/src/java/com/zimbra/cs/ldap/LdapUtil.java
+index 3716f9f7da..c6ff4a18d6 100644
+--- a/store/src/java/com/zimbra/cs/ldap/LdapUtil.java
++++ b/store/src/java/com/zimbra/cs/ldap/LdapUtil.java
+@@ -183,7 +183,52 @@ public class LdapUtil {
+       * zimbraAuthLdapURL    ldap://server.example.zimbra.com/
+       * zimbraAuthLdapUserDn uid=%u,ou=people,%D
+       */
+-    public static String computeDn(String name, String template) {
++    /**
++     * Expand a bind-DN or search-filter template, substituting the login value for
++     * %n/%u/%d/%D. The substituted (user-controlled) values are escaped for the
++     * target syntax: as an RDN value (RFC 4514/2253) for a DN template, or as a
++     * search-filter assertion value (RFC 4515/2254) for a filter template. Without
++     * this escaping a crafted login value injects extra RDNs or filter clauses
++     * (CVE-2026-93635). A value substituted into a filter template is always escaped
++     * as a filter assertion value — including %D, the domain rendered as dc=...,dc=...,
++     * whose component values are filter-escaped — so a filter template never receives
++     * RDN (DN) escaping.
++     */
++    public static String computeDn(String name, String template, TemplateSyntax syntax) {
++       if (template == null || template.equals("")) {
++           return name;
++       }
++       if (template.equals("%n")) {
++           // "%n" alone yields the whole login: as a DN it is the complete bind DN
++           // (sent literally to the bind operation) and stays raw; as a filter it is
++           // an assertion value and must be escaped.
++           return syntax == TemplateSyntax.FILTER ? escapeForSyntax(name, syntax) : name;
++       }
++
++       int at = name.indexOf("@");
++
++       Map<String, String> vars = new HashMap<String, String>();
++       vars.put("n", escapeForSyntax(name, syntax));
++
++       if (at == -1) {
++           vars.put("u", escapeForSyntax(name, syntax));
++       } else {
++           vars.put("u", escapeForSyntax(name.substring(0, at), syntax));
++           String d = name.substring(at+1);
++           vars.put("d", escapeForSyntax(d, syntax));
++           vars.put("D", LdapUtil.domainToDN(d.split("\\."), 0, syntax));
++       }
++
++       return LdapUtil.expandStr(template, vars);
++    }
++
++    /**
++     * Raw template expansion with NO LDAP escaping of the substituted values. Only
++     * for trusted, non-user-controlled input &mdash; e.g. the literal "*" wildcard
++     * used to poll every external entry during auto-provision. For a login value or
++     * any other user-controlled input use {@link #computeDn(String, String, TemplateSyntax)}.
++     */
++    public static String computeDnTrusted(String name, String template) {
+        if (template == null || template.equals("") || template.equals("%n")) {
+            return name;
+        }
+@@ -193,7 +238,7 @@ public class LdapUtil {
+        Map<String, String> vars = new HashMap<String, String>();
+        vars.put("n", name);
+ 
+-       if (at  == -1) {
++       if (at == -1) {
+            vars.put("u", name);
+        } else {
+            vars.put("u", name.substring(0, at));
+@@ -205,6 +250,19 @@ public class LdapUtil {
+        return LdapUtil.expandStr(template, vars);
+     }
+ 
++    /** Target syntax for a value substituted into an LDAP template. */
++    public enum TemplateSyntax { DN, FILTER }
++
++    /** Escape a user-controlled value for substitution into the given syntax. */
++    private static String escapeForSyntax(String value, TemplateSyntax syntax) {
++        if (value == null) {
++            return value;
++        }
++        return syntax == TemplateSyntax.FILTER
++                ? ZLdapFilterFactory.getInstance().encodeValue(value)
++                : escapeRDNValue(value);
++    }
++
+     //
+     // Escape rdn value defined in:
+     // http://www.ietf.org/rfc/rfc2253.txt?number=2253
+@@ -220,12 +278,16 @@ public class LdapUtil {
+     }
+ 
+     public static String domainToDN(String parts[], int offset) {
++        return domainToDN(parts, offset, TemplateSyntax.DN);
++    }
++
++    public static String domainToDN(String parts[], int offset, TemplateSyntax syntax) {
+         StringBuffer sb = new StringBuffer(128);
+         for (int i=offset; i < parts.length; i++) {
+             if (i-offset > 0) {
+                 sb.append(",");
+             }
+-            sb.append(LdapConstants.ATTR_dc).append("=").append(escapeRDNValue(parts[i]));
++            sb.append(LdapConstants.ATTR_dc).append("=").append(escapeForSyntax(parts[i], syntax));
+         }
+         return sb.toString();
+     }
+diff --git a/store/src/java/com/zimbra/qa/unittest/prov/ldap/TestLdapUtil.java b/store/src/java/com/zimbra/qa/unittest/prov/ldap/TestLdapUtil.java
+index 84476c0f30..4ddcf215d9 100644
+--- a/store/src/java/com/zimbra/qa/unittest/prov/ldap/TestLdapUtil.java
++++ b/store/src/java/com/zimbra/qa/unittest/prov/ldap/TestLdapUtil.java
+@@ -27,33 +27,67 @@ public class TestLdapUtil extends LdapTest {
+     public void testAuthDN() {
+         
+         assertEquals("schemers@example.zimbra.com", 
+-                LdapUtil.computeDn("schemers@example.zimbra.com", null));
++                LdapUtil.computeDn("schemers@example.zimbra.com", null, LdapUtil.TemplateSyntax.DN));
+         
+         assertEquals("schemers@example.zimbra.com",
+-                LdapUtil.computeDn("schemers@example.zimbra.com", ""));
++                LdapUtil.computeDn("schemers@example.zimbra.com", "", LdapUtil.TemplateSyntax.DN));
+         
+         assertEquals("WTF",
+-                LdapUtil.computeDn("schemers@example.zimbra.com", "WTF"));
++                LdapUtil.computeDn("schemers@example.zimbra.com", "WTF", LdapUtil.TemplateSyntax.DN));
+         
+         assertEquals("schemers@example.zimbra.com",
+-                LdapUtil.computeDn("schemers@example.zimbra.com", "%n"));
++                LdapUtil.computeDn("schemers@example.zimbra.com", "%n", LdapUtil.TemplateSyntax.DN));
+         
+         assertEquals("schemers",
+-                LdapUtil.computeDn("schemers@example.zimbra.com", "%u"));
++                LdapUtil.computeDn("schemers@example.zimbra.com", "%u", LdapUtil.TemplateSyntax.DN));
+         
+         assertEquals("example.zimbra.com",
+-                LdapUtil.computeDn("schemers@example.zimbra.com", "%d"));
++                LdapUtil.computeDn("schemers@example.zimbra.com", "%d", LdapUtil.TemplateSyntax.DN));
+         
+         assertEquals("dc=example,dc=zimbra,dc=com",
+-                LdapUtil.computeDn("schemers@example.zimbra.com", "%D"));
++                LdapUtil.computeDn("schemers@example.zimbra.com", "%D", LdapUtil.TemplateSyntax.DN));
+         
+         assertEquals("uid=schemers,ou=people,dc=example,dc=zimbra,dc=com",
+-                LdapUtil.computeDn("schemers@example.zimbra.com", "uid=%u,ou=people,%D"));
++                LdapUtil.computeDn("schemers@example.zimbra.com", "uid=%u,ou=people,%D", LdapUtil.TemplateSyntax.DN));
+         
+         assertEquals("n(schemers@example.zimbra.com)u(schemers)d(example.zimbra.com)D(dc=example,dc=zimbra,dc=com)(%)",
+-                LdapUtil.computeDn("schemers@example.zimbra.com", "n(%n)u(%u)d(%d)D(%D)(%%)"));
++                LdapUtil.computeDn("schemers@example.zimbra.com", "n(%n)u(%u)d(%d)D(%D)(%%)", LdapUtil.TemplateSyntax.DN));
+     }
+     
++    /**
++     * CVE-2026-93635: a crafted login value must not inject LDAP metacharacters into
++     * the expanded bind-DN or search-filter. The user part is escaped for the
++     * template's syntax; only the literal template text stays active.
++     */
++    @Test
++    public void computeDnEscapesLoginValue() {
++        String evilFilter = "admin)(uid=*";
++        assertEquals("(uid=" + com.unboundid.ldap.sdk.Filter.encodeValue(evilFilter) + ")",
++                LdapUtil.computeDn(evilFilter, "(uid=%u)", LdapUtil.TemplateSyntax.FILTER));
++        // n2: "%n" alone escapes as an assertion value in FILTER (the whole login is the value),
++        // but stays raw as a DN (it is then the complete bind DN, sent literally to the bind).
++        assertEquals(com.unboundid.ldap.sdk.Filter.encodeValue(evilFilter),
++                LdapUtil.computeDn(evilFilter, "%n", LdapUtil.TemplateSyntax.FILTER));
++        assertEquals(evilFilter,
++                LdapUtil.computeDn(evilFilter, "%n", LdapUtil.TemplateSyntax.DN));
++        assertFalse("filter injection leaked",
++                LdapUtil.computeDn(evilFilter, "(uid=%u)", LdapUtil.TemplateSyntax.FILTER).contains(")(uid=*"));
++
++        String evilDn = "a,ou=admins";
++        assertEquals("uid=" + LdapUtil.escapeRDNValue(evilDn) + ",dc=x",
++                LdapUtil.computeDn(evilDn, "uid=%u,dc=x", LdapUtil.TemplateSyntax.DN));
++        assertFalse("DN injection leaked",
++                LdapUtil.computeDn(evilDn, "uid=%u,dc=x", LdapUtil.TemplateSyntax.DN).contains("uid=a,ou=admins,"));
++
++        // The domain part of the login is attacker-controlled too; %D must be escaped.
++        String evilDomain = "u@x)(cn=*";
++        assertFalse("domain filter injection leaked",
++                LdapUtil.computeDn(evilDomain, "(member=%D)", LdapUtil.TemplateSyntax.FILTER).contains(")(cn=*"));
++
++        // The literal "*" poll-all wildcard stays a wildcard (trusted, not escaped).
++        assertEquals("(uid=*)", LdapUtil.computeDnTrusted("*", "(uid=%u)"));
++    }
++
+     @Test
+     @Ignore  // only for experiment
+     public void rdnUBID() throws Exception {
+-- 
+2.43.0
+

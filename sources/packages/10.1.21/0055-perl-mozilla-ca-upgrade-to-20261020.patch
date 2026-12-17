@@ -1,0 +1,60 @@
+From dc2caaee1be6a3ab34cb66b2f6a17be04039f9f0 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 23:00:00 +0100
+Subject: [PATCH] perl-mozilla-ca: upgrade to 20261020
+
+Mozilla-CA 20261020 (2026-10-20) carries Mozilla's root store of that
+date, instead of that of 2015, and is past CVE-2026-113812 and
+CVE-2024-39689, which cover 20150826. It is the default store of
+LWP::Protocol::https when the caller gives none: the LWP of Zimbra's
+scripts. It follows Mozilla, with no root removed by hand. 20261105
+is less than eight days old. Mozilla-CA is now published by LWP.
+---
+ perl-versions.def                                           | 2 +-
+ thirdparty/perl-mozilla-ca/Makefile                         | 2 +-
+ .../perl-mozilla-ca/zimbra-perl-mozilla-ca/debian/changelog | 6 ++++++
+ 3 files changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 692051b..5a26a1d 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -65,7 +65,7 @@ MATH_BIGINT			:= 1.999708
+ MIME_LITE			:= 3.030
+ MIME_TOOLS			:= 5.522
+ MIME_TYPES			:= 2.11
+-MOZILLA_CA			:= 20150826
++MOZILLA_CA			:= 20261020
+ NET_CIDR			:= 0.18
+ NET_CIDR_LITE			:= 0.21
+ NET_DNS				:= 1.57
+diff --git a/thirdparty/perl-mozilla-ca/Makefile b/thirdparty/perl-mozilla-ca/Makefile
+index c0b1c59..712dcf0 100644
+--- a/thirdparty/perl-mozilla-ca/Makefile
++++ b/thirdparty/perl-mozilla-ca/Makefile
+@@ -8,7 +8,7 @@ pname_lc := mozilla-ca
+ 
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/A/AB/ABH/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/L/LW/LWP/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+diff --git a/thirdparty/perl-mozilla-ca/zimbra-perl-mozilla-ca/debian/changelog b/thirdparty/perl-mozilla-ca/zimbra-perl-mozilla-ca/debian/changelog
+index 0779cce..8870544 100644
+--- a/thirdparty/perl-mozilla-ca/zimbra-perl-mozilla-ca/debian/changelog
++++ b/thirdparty/perl-mozilla-ca/zimbra-perl-mozilla-ca/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-mozilla-ca (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded Mozilla-CA to 20261020, published by LWP
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 23:00:00 +0100
++
+ zimbra-perl-mozilla-ca (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Initial Release.
+-- 
+2.54.0 (Apple Git-157)
+

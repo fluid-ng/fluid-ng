@@ -1,0 +1,20 @@
+{
+    "appenders": {
+        "default": {
+            "type": "file",
+            "filename": "/opt/zimbra/log/onlyoffice.log",
+            "layout": {
+                "type": "patternWithTokens",
+                "pattern": "[%d] [%p] %c - %.10000m"
+            }
+        }
+    },
+    "categories": {
+        "default": {
+            "appenders": [
+                "default"
+            ],
+            "level": "WARN"
+        }
+    }
+}

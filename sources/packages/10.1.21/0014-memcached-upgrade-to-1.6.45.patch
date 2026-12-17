@@ -1,0 +1,56 @@
+From 7f945b3a7bb42eb8fdb3936eee585d0090ced04a Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] memcached: upgrade to 1.6.45
+
+memcached is the cache of the proxy, on port 11211. 1.6.21 (2023)
+misses CVE-2023-46852 and CVE-2023-46853 (proxy mode, fixed in 1.6.22)
+and CVE-2026-47783 and CVE-2026-47784 (fixed in 1.6.42). 1.6.45
+(2026-07-09) is the latest release published more than eight days ago.
+
+memcached is a server: no library, no dependent. It still needs
+libevent 2 (0013 brings 2.1.13); the configure line (--prefix only, no
+TLS) does not change. patches/issue222.patch, written for 1.4.7, does
+not apply to 1.6.45, but nothing applies it (neither the Makefile, nor
+debian/, nor the RPM spec): it is left as it is.
+
+memcached does not sign its releases. The tarball from memcached.org
+has the SHA-512 that Fedora's dist-git records for the same file
+(src.fedoraproject.org/rpms/memcached, "sources", Source0 taken from
+memcached.org).
+---
+ thirdparty/memcached/zimbra-memcached/debian/changelog | 7 +++++++
+ versions.def                                           | 2 +-
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/memcached/zimbra-memcached/debian/changelog b/thirdparty/memcached/zimbra-memcached/debian/changelog
+index 38724354..bfcac0ee 100644
+--- a/thirdparty/memcached/zimbra-memcached/debian/changelog
++++ b/thirdparty/memcached/zimbra-memcached/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-memcached (VERSION-1zimbra8.7b1ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgrade to memcached 1.6.45 (security fixes since 1.6.21, among
++    them CVE-2023-46852, CVE-2023-46853, CVE-2026-47783 and CVE-2026-47784)
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-memcached (VERSION-1zimbra8.7b1ZAPPEND) unstable; urgency=medium
+ 
+   * Upgrade to memcached 1.6.21
+diff --git a/versions.def b/versions.def
+index f2d371ac..0b832fcf 100644
+--- a/versions.def
++++ b/versions.def
+@@ -111,7 +111,7 @@ LIBTOOL_VERSION		:= 2.2.6b
+ LOGWATCH_AMAVIS		:= 1.51.03
+ LOGWATCH_POSTFIX	:= 1.40.03
+ 
+-MEMCACHED_VERSION	:= 1.6.21
++MEMCACHED_VERSION	:= 1.6.45
+ 
+ MARIADB_VERSION		:= 10.1.25
+ 
+-- 
+2.54.0 (Apple Git-157)
+

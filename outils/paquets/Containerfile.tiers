@@ -1,0 +1,79 @@
+# Image de construction des paquets tiers (recettes de Zimbra/packages), Ubuntu 22.04 ou 24.04.
+# Ce qu'elle contient vient d'un instantané daté d'Ubuntu (sauf ca-certificates, voir plus bas) : la même date
+# redonne la même image.
+# Construction (une fois, avec réseau) :
+#   container build --arch amd64 -f outils/paquets/Containerfile.tiers \
+#     --build-arg BASE=docker.io/library/ubuntu@sha256:0a9887931b0e38af2e3487ed39e29436b0535c4f3f52e57745baaf79d1898956 \
+#     --build-arg SUITE=jammy --build-arg INSTANTANE=20261101T000000Z -t zcsng-tiers:jammy-20261101 outils/paquets
+# Bases épinglées : jammy-20260930 sha256:0a988793…, noble-20260930.1 sha256:68ee2200… (voir outils/conteneur/).
+ARG BASE
+FROM ${BASE}
+ARG SUITE
+ARG INSTANTANE
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
+
+# Ubuntu Build-Depends, Build-Depends-Indep and Build-Depends-Arch of every recipe of build-order, plus the recipes'
+# tooling (Makefiles, stub) and python3 for outils/paquets/comparer.py. Survey: outils/paquets/releve.py (2026-11-08,
+# packages 24387621), which reads build-order as the chain does (chaine.order) and checks a built image against it.
+# A virtual name has no candidate and is skipped by the filter below: its provider must be listed too. noble has
+# libfreetype6-dev only as a name provided by libfreetype-dev (zimbra-openjdk failed on it, 2026-11-08); libz-dev
+# and libncurses5-dev are provided by zlib1g-dev and libncurses-dev, installed in both suites. libglib2.0-dev:
+# rrdtool 1.11 (packages 0049), whose librrd needs glib only, once built without its graph functions. libicu-dev:
+# postfix (packages 0104); without it, Postfix's makedefs silently builds without SMTPUTF8 (-DNO_EAI).
+ARG DEPENDANCES="ccache check debhelper dpkg-dev gzip libaio-dev libasound2-dev libbz2-dev libcups2-dev libexpat1-dev \
+ libfreetype-dev libfreetype6-dev libglib2.0-dev libicu-dev libidn11-dev libjson-c-dev libmagic-dev libncurses-dev libncurses5-dev libpcre2-dev libpcre3-dev \
+ libpopt-dev libtest-inter-perl libtest-simple-perl libx11-dev libxext-dev libxrender-dev libxt-dev libxtst-dev \
+ libxxhash-dev libz-dev libzstd-dev m4 perl pkg-config rsync sed zip"
+# What the recipes install themselves while building (pkgadd, $(PKG_EXTRACT)): the container has no network, so it
+# must already be there. Survey: releve.py, from a dry run of make on the image's platform (UBUNTU22_64, UBUNTU24_64),
+# so that per-platform variables (UBUNTU.def, $(BUILD_PLATFORM)) and lists over several lines are seen.
+# clamav (packages 0030): rustc-1.89 and cargo-1.89, the unversioned rustc and cargo being 1.75 in jammy and noble,
+# too old for its crates (rustc 1.87).
+# perl-mime-tools (packages 0032): libtest-deep-perl, for the tests of MIME-tools 5.522.
+# perl-html-parser (packages 0041): libhtml-tagset-perl, for the tests; since HTML-Parser 3.86 (packages 0051),
+# liburi-perl and libhttp-message-perl too, which two of its tests now load instead of skipping.
+# libmodule-build-perl: perl-config-inifiles, perl-encode-detect, perl-mail-spf, perl-net-dns-resolver-programmable;
+# libdevel-checklib-perl: perl-dbd-mysql; libtext-soundex-perl: perl-net-ldap; libtest-fatal-perl,
+# libtest-requires-perl, libtest-sharedfork-perl, libtry-tiny-perl: perl-zmq-libzmq3.
+# ant, ant-optional, java-common, libsctp1, libxerces2-java, libxml-commons-*, lksctp-tools, tzdata-java: those of
+# thirdparty/maven, which build-order does not list.
+# Perl upkeep of GA 106, build tools that a recipe cannot do without: libmodule-build-tiny-perl, for perl-http-daemon
+# (HTTP-Daemon 6.17 has a Build.PL only); libfile-sharedir-install-perl, for perl-xml-parser (the Makefile.PL of
+# XML-Parser 2.59 loads File::ShareDir::Install). Test-only tools stay out: the recipes leave out the tests that need them.
+ARG EN_COURS="ant ant-optional cargo-1.89 cmake gzip java-common libaio-dev libcurl4-openssl-dev \
+ libdevel-checklib-perl libfile-sharedir-install-perl libhtml-tagset-perl libhttp-message-perl liblz4-dev liblzma-dev libmd-dev \
+ libmodule-build-perl libmodule-build-tiny-perl libncurses5-dev \
+ libpopt-dev libsctp1 libsqlite3-dev libssl-dev libtest-deep-perl libtest-fatal-perl libtest-requires-perl \
+ libtest-sharedfork-perl libtext-soundex-perl libtry-tiny-perl liburi-perl libxerces2-java libxml-commons-external-java \
+ libxml-commons-resolver1.1-java libxxhash-dev libzstd-dev lksctp-tools m4 python3 rsync rustc-1.89 sed tzdata-java \
+ unzip zip"
+# Ubuntu dependencies of the zimbra-* packages themselves (Depends, Pre-Depends of Zimbra's 1010 repository, jammy and
+# noble): the chain installs zimbra-* packages it built as build dependencies of the next ones. A name without an
+# installable version in a suite is skipped (apt-cache show is not enough: noble keeps libasound2 as a name with no
+# candidate, renamed libasound2t64). resolvconf and systemd-resolved are left out: they would rewrite the container's DNS.
+ARG EXECUTION="acl adduser bzip2 coreutils file gdb libaio1 libaio1t64 libasound2 libasound2t64 libbrotli1 libbz2-1.0 \
+ libcap2-bin libcrypt1 libcurl4 libcurl4t64 libexpat1 libgmp10 libicu70 libidn12 libjson-c5 libldap-2.5-0 liblz4-1 \
+ libmagic1 libmd0 libmilter1.0.1 libncurses6 libncursesw6 libnsl2 libpcre2-8-0 libpcre3 libperl5.34 libperl5.38t64 \
+ libpopt0 libsocket6-perl libsqlite3-0 libssl3 libssl3t64 libtinfo6 libx11-6 libxext6 libxi6 libxrender1 libxtst6 \
+ libxxhash0 libzstd1 lsb-release lsof net-tools netcat-openbsd passwd pax perl procps pstack rsyslog sqlite3 sudo \
+ sysstat unzip zlib1g"
+ARG OUTILLAGE="build-essential fakeroot lsb-release wget sudo file python3"
+
+# snapshot.ubuntu.com redirige vers HTTPS, et l'image de base n'a pas de certificats racine : ca-certificates
+# vient donc du dépôt par défaut de l'image (signé par Ubuntu). C'est le seul paquet hors instantané, et il est
+# sans effet sur ce que l'image construit. Tout le reste vient de l'instantané, en HTTPS vérifié.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -f /etc/apt/sources.list.d/ubuntu.sources \
+ && printf 'deb https://snapshot.ubuntu.com/ubuntu/%s %s main universe\ndeb https://snapshot.ubuntu.com/ubuntu/%s %s-updates main universe\ndeb https://snapshot.ubuntu.com/ubuntu/%s %s-security main universe\n' \
+      "$INSTANTANE" "$SUITE" "$INSTANTANE" "$SUITE" "$INSTANTANE" "$SUITE" > /etc/apt/sources.list \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
+ && apt-get install -y --no-install-recommends $OUTILLAGE \
+ && apt-get install -y --no-install-recommends $(for p in $DEPENDANCES $EN_COURS $EXECUTION; do \
+      c=$(apt-cache policy "$p" 2>/dev/null | awk '/Candidate:/ {print $2}'); [ -n "$c" ] && [ "$c" != "(none)" ] && echo "$p"; done) \
+ && dpkg-query -W -f '${Package} ${Version}\n' > /etc/zcsng-tiers.paquets \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd -m -u 2000 -U -s /bin/bash build \
+ && echo 'build ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/build \
+ && echo "$SUITE $INSTANTANE" > /etc/zcsng-tiers.instantane
+USER build
+WORKDIR /home/build

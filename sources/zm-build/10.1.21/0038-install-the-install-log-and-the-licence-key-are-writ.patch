@@ -1,0 +1,106 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 07:07:56 +0100
+Subject: [PATCH 38/38] install: the install log and the licence key are
+ written by zimbra in its directories
+
+writeZimbraFile writes standard input to a file that ends up zimbra's,
+with a given mode. Root writes the file only when rootOnlyPath holds
+for its directory: every directory on the path, / included, is root's
+and not writable by group or others, and a link is followed only when
+it names another entry of the same directory (as /opt/zimbra/jetty
+does). Root then gives the file to zimbra by chown -h. Otherwise
+zimbra removes what is at that name and writes the file itself.
+
+install.sh writes the copy of the install log in /opt/zimbra/log and
+the licence key in /opt/zimbra/conf with writeZimbraFile. Hardening.
+---
+ rpmconf/Install/Util/utilfunc.sh | 35 ++++++++++++++++++++++++++++++++
+ rpmconf/Install/install.sh       | 11 +++-------
+ 2 files changed, 38 insertions(+), 8 deletions(-)
+
+diff --git a/rpmconf/Install/Util/utilfunc.sh b/rpmconf/Install/Util/utilfunc.sh
+index dc47376ef..ad8c3a96f 100755
+--- a/rpmconf/Install/Util/utilfunc.sh
++++ b/rpmconf/Install/Util/utilfunc.sh
+@@ -1275,6 +1275,41 @@ runAsZimbraTo() {
+   (umask 077; su - zimbra -c "$2" > "$1" 2>> $LOGFILE)
+ }
+ 
++# True when only root can change what the directory path $1 leads to: every directory on it, / included, is root's
++# and not writable by group or others. A link is followed only when it sits in such a directory and names another
++# entry of it (as /opt/zimbra/jetty does); any other link, and any "." or ".." component, make it false.
++rootOnlyPath() {
++  local d=/ rest=${1#/} c o m
++  [ "${1:0:1}" = / ] || return 1
++  while :; do
++    read -r o m <<< "$(stat -c '%u %a' -- "$d" 2> /dev/null)"
++    [ "$o" = 0 ] && ! (( 8#${m:-2} & 8#022 )) || return 1
++    while [ "${rest:0:1}" = / ]; do rest=${rest#/}; done
++    [ -n "$rest" ] || return 0
++    c=${rest%%/*}
++    if [ "$c" = "$rest" ]; then rest=; else rest=${rest#*/}; fi
++    case $c in .|..) return 1 ;; esac
++    if [ -L "${d%/}/$c" ]; then
++      c=$(readlink -- "${d%/}/$c")
++      case $c in ''|*/*|.|..) return 1 ;; esac
++      [ ! -L "${d%/}/$c" ] || return 1
++    fi
++    [ -d "${d%/}/$c" ] || return 1
++    d=${d%/}/$c
++  done
++}
++
++# Writes standard input to the file $1, with mode $2, the file ending up zimbra's. Unless its directory is root's
++# alone (rootOnlyPath), zimbra writes the file itself, in place of what was there: root does not open a path that
++# zimbra could replace.
++writeZimbraFile() {
++  if rootOnlyPath "$(dirname -- "$1")"; then
++    (umask 077; cat > "$1") && chmod "$2" "$1" && chown -h zimbra:zimbra "$1"
++  else
++    su -s /bin/sh zimbra -c 'umask 077; rm -f -- "$1" && cat > "$1" && chmod "$2" "$1"' sh "$1" "$2"
++  fi
++}
++
+ shutDownSystem() {
+   runAsZimbra "zmcontrol shutdown"
+   isInstalled "zimbra-license-daemon"
+diff --git a/rpmconf/Install/install.sh b/rpmconf/Install/install.sh
+index 3e6cca84b..590edb50b 100755
+--- a/rpmconf/Install/install.sh
++++ b/rpmconf/Install/install.sh
+@@ -181,9 +181,7 @@ if [ "x$LICENSEKEY" != "x" ] ; then
+   if [ ! -d "/opt/zimbra/conf" ]; then
+     mkdir -p /opt/zimbra/conf
+   fi
+-  echo "$LICENSEKEY" > /opt/zimbra/conf/ZCSLicensekey
+-  chown zimbra:zimbra /opt/zimbra/conf/ZCSLicensekey
+-  chmod 644 /opt/zimbra/conf/ZCSLicensekey
++  echo "$LICENSEKEY" | writeZimbraFile /opt/zimbra/conf/ZCSLicensekey 644
+ fi
+ 
+ checkSkipActivation
+@@ -310,9 +308,7 @@ if [ "x$LICENSEKEY" != "x" ] ; then
+   if [ ! -d "/opt/zimbra/conf" ]; then
+     mkdir -p /opt/zimbra/conf
+   fi
+-  echo "$LICENSEKEY" > /opt/zimbra/conf/ZCSLicensekey
+-  chown zimbra:zimbra /opt/zimbra/conf/ZCSLicensekey
+-  chmod 644 /opt/zimbra/conf/ZCSLicensekey
++  echo "$LICENSEKEY" | writeZimbraFile /opt/zimbra/conf/ZCSLicensekey 644
+ fi
+ 
+ checkSkipActivation
+@@ -334,8 +330,7 @@ if [ -e "$LOGFILE" ]; then
+ 		chown zimbra:zimbra "$LOG_DIR"
+ 	fi
+ 	echo "Copying $LOGFILE to $LOG_DIR"
+-	cp -f $LOGFILE $LOG_DIR/
+-	chown zimbra:zimbra "$LOG_DIR/$(basename "$LOGFILE")"
++	writeZimbraFile "$LOG_DIR/$(basename "$LOGFILE")" 600 < "$LOGFILE"
+ fi
+ #
+ # Installation complete, now configure
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 07:08:11 +0100
+Subject: [PATCH 34/34] zmfixperms: the -extended sweep leaves the saved
+ answers files alone
+
+The answers files zmsetup.pl saves in /opt/zimbra (config.*) are
+root's; the -extended sweep leaves them out, with their owner as it
+finds it. Hardening.
+---
+ src/libexec/zmfixperms | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/libexec/zmfixperms b/src/libexec/zmfixperms
+index 4c472ddc..cd71d41c 100755
+--- a/src/libexec/zmfixperms
++++ b/src/libexec/zmfixperms
+@@ -368,13 +368,14 @@ give_trace_logs() { env -i /usr/bin/perl -e "$give_pl" -- "${zimbra_user}" "${zi
+ 
+ # NOT /opt/zimbra/{store,backup,index}
+ # zcs-ng: what zmfixperms gives to root or to postfix below is left out of
+-# this sweep.
++# this sweep, and so are the answers files zmsetup.pl saves (config.*),
++# which stay root's.
+ if [ ${extended} = "yes" ]; then
+   sweep_tops=()
+   sweep=()
+   for i in /opt/zimbra/a* /opt/zimbra/[c-hj-ot-z]* /opt/zimbra/s[a-su-z]*; do
+     case ${i#/opt/zimbra/} in
+-      common|contrib|keyview|lib|libexec|jetty_base|jetty-*) ;;
++      common|contrib|keyview|lib|libexec|jetty_base|jetty-*|config.*) ;;
+       conf|convertd|data)
+         sweep_tops+=("${i}")
+         for j in "${i}"/* "${i}"/.[!.]*; do
+-- 
+2.54.0 (Apple Git-157)
+

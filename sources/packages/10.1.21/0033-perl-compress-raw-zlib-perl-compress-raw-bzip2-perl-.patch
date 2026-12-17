@@ -1,0 +1,181 @@
+From b37727038197e4756f88c67c4f4e7a7d0003d76f Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] perl-compress-raw-zlib, perl-compress-raw-bzip2,
+ perl-io-compress: upgrade to 2.225
+
+The three distributions are released together and IO-Compress 2.225
+requires Compress::Raw::Zlib and Compress::Raw::Bzip2 2.225: its
+control now says so (>= 2.225). Compress::Raw::Zlib 2.225 (2026-10-09)
+fixes CVE-2026-3381 and CVE-2026-4176 (its bundled zlib, 1.2.12 in
+2.103); IO-Compress fixes CVE-2025-15649, CVE-2026-48959 and
+CVE-2026-48962. amavis inflates gzip parts through Compress::Zlib and
+Archive::Zip inflates zip members through Compress::Raw::Zlib, so the
+zlib behind it is reachable from incoming mail.
+
+Compress::Raw::Zlib is now built against the system zlib, which Ubuntu
+patches, as Debian builds libcompress-raw-zlib-perl: Makefile.PL lets
+BUILD_ZLIB from the environment override config.in, and debian/rules
+exports BUILD_ZLIB = False (Build-Depends libz-dev). The copy in
+zlib-src, zlib 1.3.2 in 2.225, was only ever updated with the module.
+The zlib of the 2026-11-01 Ubuntu snapshot carries the fixes for
+CVE-2026-27171 and CVE-2026-85091 in noble, and the 1.2.11 of jammy is
+outside both ranges. The package is Architecture: all, so dh_shlibdeps
+adds nothing for Zlib.so: it now depends on zlib1g by name.
+Compress-Raw-Bzip2 keeps its bundled bzip2, the same 1.0.8 as Ubuntu's.
+
+t/cz-03zlib-v1.t of IO-Compress 2.225 handles zlib 1.2.12 and zlib-ng
+itself: the deb build no longer adds fix-zlibng-test.patch to the
+series. The RPM specs are left as they are.
+---
+ perl-versions.def                                        | 6 +++---
+ .../zimbra-perl-compress-raw-bzip2/debian/changelog      | 7 +++++++
+ .../zimbra-perl-compress-raw-zlib/debian/changelog       | 9 +++++++++
+ .../zimbra-perl-compress-raw-zlib/debian/control         | 4 ++--
+ .../zimbra-perl-compress-raw-zlib/debian/rules           | 5 +++++
+ thirdparty/perl-io-compress/Makefile                     | 1 -
+ .../zimbra-perl-io-compress/debian/changelog             | 9 +++++++++
+ .../zimbra-perl-io-compress/debian/control               | 4 ++--
+ 8 files changed, 37 insertions(+), 8 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 54243a5..c7a0e3f 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -5,8 +5,8 @@ CACHE_FASTMMAP			:= 1.43
+ CANARY_STABILITY		:= 2006
+ CARP_CLAN			:= 6.08
+ CLASS_INSPECTOR			:= 1.28
+-COMPRESS_RAW_BZIP2		:= 2.093
+-COMPRESS_RAW_ZLIB		:= 2.103
++COMPRESS_RAW_BZIP2		:= 2.225
++COMPRESS_RAW_ZLIB		:= 2.225
+ CONFIG_INIFILES			:= 2.86
+ CONVERT_ASN1			:= 0.27
+ CONVERT_BINHEX			:= 1.124
+@@ -43,7 +43,7 @@ HTTP_DATE			:= 6.02
+ HTTP_MESSAGE			:= 6.11
+ HTTP_NEGOTIATE			:= 6.01
+ INNOTOP				:= 1.9.1
+-IO_COMPRESS			:= 2.093
++IO_COMPRESS			:= 2.225
+ IO_HTML				:= 1.001
+ IO_SESSIONDATA			:= 1.03
+ IO_SOCKET_INET6			:= 2.72
+diff --git a/thirdparty/perl-compress-raw-bzip2/zimbra-perl-compress-raw-bzip2/debian/changelog b/thirdparty/perl-compress-raw-bzip2/zimbra-perl-compress-raw-bzip2/debian/changelog
+index 668b7c3..58dde0c 100644
+--- a/thirdparty/perl-compress-raw-bzip2/zimbra-perl-compress-raw-bzip2/debian/changelog
++++ b/thirdparty/perl-compress-raw-bzip2/zimbra-perl-compress-raw-bzip2/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-perl-compress-raw-bzip2 (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded Compress-Raw-Bzip2 to 2.225, with IO-Compress and
++    Compress::Raw::Zlib
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-perl-compress-raw-bzip2 (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Upgraded Compress-Raw-Bzip2 to 2.093
+diff --git a/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/changelog b/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/changelog
+index 2660120..3bace84 100644
+--- a/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/changelog
++++ b/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/changelog
+@@ -1,3 +1,12 @@
++zimbra-perl-compress-raw-zlib (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded Compress::Raw::Zlib to 2.225 (CVE-2026-3381,
++    CVE-2026-4176), built against the system zlib (BUILD_ZLIB = False).
++    Depends on zlib1g by name: the package is Architecture: all, so
++    dh_shlibdeps adds nothing for Zlib.so
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-perl-compress-raw-zlib (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Upgraded Compress::Raw::Zlib to 2.103
+diff --git a/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/control b/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/control
+index 49a33ae..54bea8f 100644
+--- a/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/control
++++ b/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/control
+@@ -2,12 +2,12 @@ Source: zimbra-perl-compress-raw-zlib
+ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-Build-Depends: debhelper (>= 9), zimbra-perl-base
++Build-Depends: debhelper (>= 9), zimbra-perl-base, libz-dev
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/Compress-Raw-Zlib
+ 
+ Package: zimbra-perl-compress-raw-zlib
+ Architecture: all
+-Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base
++Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base, zlib1g
+ Description: Compress::Raw::Zlib - Low-Level Interface to zlib compression library
+  This module provides a Perl interface to the zlib compression library.
+diff --git a/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/rules b/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/rules
+index 463b10e..32ad226 100644
+--- a/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/rules
++++ b/thirdparty/perl-compress-raw-zlib/zimbra-perl-compress-raw-zlib/debian/rules
+@@ -1,4 +1,9 @@
+ #!/usr/bin/make -f
++# zcs-ng: build against the system zlib, which Ubuntu patches (Makefile.PL lets BUILD_ZLIB from the environment
++# override config.in), as Debian builds libcompress-raw-zlib-perl. The copy in zlib-src (1.3.2 in 2.225, 1.2.12 in
++# 2.103) was only updated with the module. The Ubuntu zlib of the 2026-11-01 snapshot carries the fixes:
++# CVE-2026-27171 and CVE-2026-85091 in noble (1.3), neither of which touches the 1.2.11 of jammy.
++export BUILD_ZLIB = False
+ 
+ %:
+ 	dh $@
+diff --git a/thirdparty/perl-io-compress/Makefile b/thirdparty/perl-io-compress/Makefile
+index 99eefe3..01dee0d 100644
+--- a/thirdparty/perl-io-compress/Makefile
++++ b/thirdparty/perl-io-compress/Makefile
+@@ -54,7 +54,6 @@ build_deb:
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+ 	$(MKDIR) debian/patches && \
+ 	$(CP) $(PKG_ROOT)/patches/*.patch debian/patches/ && \
+-	echo "fix-zlibng-test.patch" >> debian/patches/series && \
+ 	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
+ 	$(PKG_BUILD)
+ 
+diff --git a/thirdparty/perl-io-compress/zimbra-perl-io-compress/debian/changelog b/thirdparty/perl-io-compress/zimbra-perl-io-compress/debian/changelog
+index e626beb..5302dec 100644
+--- a/thirdparty/perl-io-compress/zimbra-perl-io-compress/debian/changelog
++++ b/thirdparty/perl-io-compress/zimbra-perl-io-compress/debian/changelog
+@@ -1,3 +1,12 @@
++zimbra-perl-io-compress (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded IO-Compress to 2.225 (CVE-2025-15649, CVE-2026-48959,
++    CVE-2026-48962); needs Compress::Raw::Zlib and Compress-Raw-Bzip2 2.225.
++    t/cz-03zlib-v1.t carries the zlib 1.2.12 case upstream: the deb build no
++    longer applies fix-zlibng-test.patch
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-perl-io-compress (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Upgraded IO-Compress to 2.093
+diff --git a/thirdparty/perl-io-compress/zimbra-perl-io-compress/debian/control b/thirdparty/perl-io-compress/zimbra-perl-io-compress/debian/control
+index b8f0047..68cc3aa 100644
+--- a/thirdparty/perl-io-compress/zimbra-perl-io-compress/debian/control
++++ b/thirdparty/perl-io-compress/zimbra-perl-io-compress/debian/control
+@@ -2,13 +2,13 @@ Source: zimbra-perl-io-compress
+ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-perl-compress-raw-bzip2 (>= 2.093-1zimbra8.7b1ZAPPEND), zimbra-perl-compress-raw-zlib (>= 2.093-1zimbra8.7b1ZAPPEND)
++Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-perl-compress-raw-bzip2 (>= 2.225-1zimbra8.7b1ZAPPEND), zimbra-perl-compress-raw-zlib (>= 2.225-1zimbra8.7b1ZAPPEND)
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/IO-Compress
+ 
+ Package: zimbra-perl-io-compress
+ Architecture: all
+-Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base, zimbra-perl-compress-raw-bzip2 (>= 2.093-1zimbra8.7b1ZAPPEND), zimbra-perl-compress-raw-zlib (>= 2.093-1zimbra8.7b1ZAPPEND)
++Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base, zimbra-perl-compress-raw-bzip2 (>= 2.225-1zimbra8.7b1ZAPPEND), zimbra-perl-compress-raw-zlib (>= 2.225-1zimbra8.7b1ZAPPEND)
+ Description: IO-Compress
+  This distribution provides a Perl interface to allow reading and writing of
+  compressed data created with the zlib and bzip2 libraries.
+-- 
+2.54.0 (Apple Git-157)
+

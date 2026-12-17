@@ -1,0 +1,179 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 00:08:05 +0100
+Subject: [PATCH 31/31] zmfixperms, zmacl: zmacl runs as zimbra, jetty_base is
+ root's, -extended leaves root's trees out (CVE-2026-137851)
+
+zmacl changes only what zimbra owns: run by root, as zmfixperms does at
+its end, it now starts again as zimbra (runuser). A webapps that is a
+symbolic link is left alone, with a message. Run by zimbra, nothing
+changes. zmfixperms gives each entry of jetty to zimbra before it calls
+zmacl, so the owners, modes and ACLs of webapps are the same as before.
+
+zmfixperms:
+- /opt/zimbra/jetty_base is root:root 755, as installed, and is given
+  back to root at every pass. The jetty block changes what each of its
+  entries names: when one of them is a symbolic link, the block is left
+  alone, with one message;
+- the -extended sweep leaves out what zmfixperms gives to root or to
+  postfix further on: common, contrib, keyview, lib, libexec,
+  jetty_base, jetty-*, and conf/crontabs, convertd/bin, convertd/lib,
+  data/postfix;
+- jetty/common is left out of the loop that gives each entry of jetty to
+  zimbra. Its share for zimbra, what is neither a directory nor a jar of
+  common/lib, is given once its directories and jars are root's;
+- the "left alone" messages of the program go to descriptor 3, a copy of
+  the standard error of zmfixperms, so that a 2> /dev/null on one call
+  does not hide them.
+
+On an installed server, owners, modes and the ACLs of webapps are the
+same as before after zmfixperms, with or without -extended, but for
+jetty_base, given back to root:root 755 at every pass.
+---
+ src/bin/zmacl          | 12 +++++++++
+ src/libexec/zmfixperms | 60 +++++++++++++++++++++++++++++++++++++++---
+ 2 files changed, 68 insertions(+), 4 deletions(-)
+
+diff --git a/src/bin/zmacl b/src/bin/zmacl
+index 2f810c1a..8d008af6 100644
+--- a/src/bin/zmacl
++++ b/src/bin/zmacl
+@@ -16,6 +16,13 @@
+ # ***** END LICENSE BLOCK *****
+ #
+ 
++# zcs-ng: zmacl changes only what zimbra owns, so it runs as zimbra: run by
++# root, it starts again as zimbra. A webapps that is a symbolic link is left
++# alone, with a message.
++if [ "$(id -u)" = 0 ]; then
++	exec /usr/sbin/runuser -u zimbra -- /opt/zimbra/bin/zmacl "$@"
++fi
++
+ # Function to check if setfacl is installed
+ check_setfacl_installed() {
+ 	if ! which setfacl &> /dev/null; then
+@@ -74,6 +81,11 @@ disable_acls() {
+ 	fi
+ }
+ 
++if [ -L "${DIR%/}" ]; then
++	echo "zmacl: ${DIR%/} left alone: it is a symbolic link" >&2
++	exit 1
++fi
++
+ # Main script logic
+ check_setfacl_installed # Check if setfacl is installed
+ 
+diff --git a/src/libexec/zmfixperms b/src/libexec/zmfixperms
+index 84e9d98e..a8df9b4f 100755
+--- a/src/libexec/zmfixperms
++++ b/src/libexec/zmfixperms
+@@ -130,6 +130,11 @@ for my $o (split ' ', $optstr) {
+ }
+ my $status = 0;
+ 
++# "left alone" goes to descriptor 3, the standard error of zmfixperms itself.
++my $note;
++open($note, '>&=', 3) or $note = \*STDERR;
++select((select($note), $| = 1)[0]);
++
+ sub held { return '/proc/self/fd/' . fileno($_[0]) }
+ 
+ # Open $name in the directory held by $dir; a symbolic link is held itself.
+@@ -217,8 +222,11 @@ sub change {
+     my ($path) = @_;
+     my ($kind, @r) = resolve($path);
+     if ($kind eq 'alone') {
+-        print STDERR "zmfixperms: $path left alone: a link on its way is not root's\n";
+-        $status = 1 if $cmd eq 'check';
++        if ($cmd eq 'check') {
++            $status = 1;
++            return;
++        }
++        print $note "zmfixperms: $path left alone: a link on its way is not root's\n";
+         return;
+     }
+     return if $cmd eq 'check';
+@@ -292,13 +300,37 @@ fix_found() {
+ 
+ root_only_links() { fix_run check "" "" args "$1" 2> /dev/null; }
+ 
++# zcs-ng: a copy of the standard error, for the "left alone" messages of the
++# program: a 2> /dev/null on one call does not hide them.
++exec 3>&2
++
+ chown() { fix_paths chown "$@"; }
+ chgrp() { fix_paths chgrp "$@"; }
+ chmod() { fix_paths chmod "$@"; }
+ 
+ # NOT /opt/zimbra/{store,backup,index}
++# zcs-ng: what zmfixperms gives to root or to postfix below is left out of
++# this sweep.
+ if [ ${extended} = "yes" ]; then
+-  chown -R ${zimbra_user}:${zimbra_group} /opt/zimbra/a* /opt/zimbra/[c-hj-ot-z]* /opt/zimbra/s[a-su-z]* 2> /dev/null
++  sweep_tops=()
++  sweep=()
++  for i in /opt/zimbra/a* /opt/zimbra/[c-hj-ot-z]* /opt/zimbra/s[a-su-z]*; do
++    case ${i#/opt/zimbra/} in
++      common|contrib|keyview|lib|libexec|jetty_base|jetty-*) ;;
++      conf|convertd|data)
++        sweep_tops+=("${i}")
++        for j in "${i}"/* "${i}"/.[!.]*; do
++          case ${j#/opt/zimbra/} in
++            conf/crontabs|convertd/bin|convertd/lib|data/postfix) ;;
++            *) sweep+=("${j}") ;;
++          esac
++        done
++        ;;
++      *) sweep+=("${i}") ;;
++    esac
++  done
++  chown ${zimbra_user}:${zimbra_group} "${sweep_tops[@]}" 2> /dev/null
++  chown -R ${zimbra_user}:${zimbra_group} "${sweep[@]}" 2> /dev/null
+ fi
+ 
+ # Adding Checks for /opt/zimbra and /opt/zimbra/common directories
+@@ -693,7 +725,21 @@ if [ -x /opt/zimbra/common/sbin/amavisd ]; then
+ fi
+ 
+ 
+-if [ -L /opt/zimbra/jetty ]; then
++# zcs-ng: jetty_base is root's, as installed, and is given back to root at
++# every pass. The jetty block below changes what each of its entries names:
++# when one of them is a symbolic link, the block is left alone, with one
++# message.
++jetty_links=
++if [ -L /opt/zimbra/jetty ] && [ -d /opt/zimbra/jetty_base ]; then
++  chown ${root_user}:${root_group} /opt/zimbra/jetty_base
++  chmod 755 /opt/zimbra/jetty_base
++  jetty_links=$(find /opt/zimbra/jetty_base/ -mindepth 1 -maxdepth 1 -type l -printf x)
++  if [ -n "${jetty_links}" ]; then
++    echo "zmfixperms: /opt/zimbra/jetty left alone: a link sits in /opt/zimbra/jetty_base" >&3
++  fi
++fi
++
++if [ -L /opt/zimbra/jetty ] && [ -z "${jetty_links}" ]; then
+   printMsg "Fixing ownership and permissions on /opt/zimbra/jetty"
+ 
+   if [ ! -d "/opt/zimbra/data/tmp/libreoffice" ]; then
+@@ -745,7 +791,10 @@ if [ -L /opt/zimbra/jetty ]; then
+   chown ${zimbra_user}:${zimbra_group} /opt/zimbra/zimlets-deployed
+   chmod 755 /opt/zimbra/zimlets-deployed
+ 
++  # zcs-ng: common is root's; its share for zimbra is given below, once its
++  # directories and jars are root's.
+   for i in /opt/zimbra/jetty/*; do
++    [ "${i}" = /opt/zimbra/jetty/common ] && continue
+     chown -R ${zimbra_user}:${zimbra_group} ${i}
+   done
+ 
+@@ -771,6 +820,9 @@ if [ -L /opt/zimbra/jetty ]; then
+   if [ -d /opt/zimbra/jetty/common ]; then
+     find /opt/zimbra/jetty/common -type d -print0 | fix_found chown ${root_user}:${root_group}
+     find /opt/zimbra/jetty/common -type d -print0 | fix_found chmod 755
++    find /opt/zimbra/jetty/common ! -type d \
++      ! \( -path '/opt/zimbra/jetty/common/lib/*' -type f -name '*.jar' \) -print0 \
++      | fix_found chown ${zimbra_user}:${zimbra_group}
+   fi  
+ 
+   if [ ! -d /opt/zimbra/data/mailboxd ]; then

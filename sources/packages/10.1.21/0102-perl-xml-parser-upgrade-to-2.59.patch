@@ -1,0 +1,120 @@
+From 2ca892d845a87165c5fdc285d4c7a01b68d4f8aa Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-xml-parser: upgrade to 2.59
+
+Upgrade. XML-Parser 2.59 (2026-05-20) is past the advisories that
+CPANSA lists for 2.44 (our version), corrected in 2.48, and the last
+release; under the same terms as Perl.
+
+Recipe changes:
+- zimbra-perl-file-sharedir (previous patch) in pkgadd, Build-Depends,
+  Depends and the spec, with zimbra-perl-class-inspector in pkgadd:
+  since 2.48, XML::Parser::Expat finds its encoding maps with
+  File::ShareDir (dist_dir), a run-time prerequisite.
+- libfile-sharedir-install-perl (>= 0.06) in Build-Depends and the
+  spec's BuildRequires: the Makefile.PL loads File::ShareDir::Install
+  to install those maps (install_share dist => 'share'). The chain
+  image carries it, from the pinned Ubuntu snapshot.
+- zimbra-perl-libwww stays: XML::Parser still loads LWPExternEnt.pl,
+  its default handler of external entities, when neither NoLWP nor
+  ExternEnt is given.
+
+Its tests run at build time, all of them: they load Test::More and
+modules from Perl itself only.
+
+What changes for the callers, from 2.44: the encoding maps move to the
+dist share directory (XML/Parser/Encodings in @INC is still searched
+after it), and the handler of external entities goes through the URI
+and libwww-perl of this series.
+Zimbra's Perl SOAP client builds its parser without NoLWP, on replies
+from its own server; the upgrade changes neither the existence nor the
+reach of that handler.
+---
+ perl-versions.def                                           | 2 +-
+ thirdparty/perl-xml-parser/Makefile                         | 2 +-
+ .../perl-xml-parser/zimbra-perl-xml-parser/debian/changelog | 6 ++++++
+ .../perl-xml-parser/zimbra-perl-xml-parser/debian/control   | 5 +++--
+ .../zimbra-perl-xml-parser/rpm/SPECS/xml-parser.spec        | 5 +++--
+ 5 files changed, 14 insertions(+), 6 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 632490b..2f31c7b 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -98,7 +98,7 @@ UNIX_SYSLOG			:= 1.1
+ URI				:= 5.40
+ WWW_ROBOTRULES			:= 6.02
+ XML_NAMESPACESUPPORT		:= 1.11
+-XML_PARSER			:= 2.44
++XML_PARSER			:= 2.59
+ XML_PARSER_LITE			:= 0.721
+ XML_SAX				:= 0.99
+ XML_SAX_BASE			:= 1.08
+diff --git a/thirdparty/perl-xml-parser/Makefile b/thirdparty/perl-xml-parser/Makefile
+index 9306840..8430317 100644
+--- a/thirdparty/perl-xml-parser/Makefile
++++ b/thirdparty/perl-xml-parser/Makefile
+@@ -25,7 +25,7 @@ setup:
+ 	$(generic-setup)
+ 
+ pkgadd:
+-	$(PKG_EXTRACT) zimbra-perl-base zimbra-perl-libwww
++	$(PKG_EXTRACT) zimbra-perl-base zimbra-perl-class-inspector zimbra-perl-file-sharedir zimbra-perl-libwww
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+diff --git a/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/debian/changelog b/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/debian/changelog
+index 22c8085..96d6718 100644
+--- a/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/debian/changelog
++++ b/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-MODNORMNAME (VERSION-1zimbra8.7b5ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded XML-Parser to 2.59
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-MODNORMNAME (VERSION-1zimbra8.7b5ZAPPEND) unstable; urgency=low
+ 
+   * Updated dependency zimbra-perl-libwww
+diff --git a/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/debian/control b/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/debian/control
+index 49ef494..cf25fcb 100644
+--- a/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/debian/control
++++ b/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/debian/control
+@@ -2,13 +2,14 @@ Source: zimbra-perl-MODNORMNAME
+ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-Build-Depends: debhelper (>= 9), zimbra-perl-base, libexpat1-dev, zimbra-perl-libwww (>= 6.13-1zimbra8.7b4ZAPPEND)
++Build-Depends: debhelper (>= 9), libfile-sharedir-install-perl (>= 0.06), zimbra-perl-base, libexpat1-dev,
++ zimbra-perl-file-sharedir, zimbra-perl-libwww (>= 6.13-1zimbra8.7b4ZAPPEND)
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/MODNAME
+ 
+ Package: zimbra-perl-MODNORMNAME
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base, libexpat1,
+- zimbra-perl-libwww (>= 6.13-1zimbra8.7b4ZAPPEND)
++ zimbra-perl-file-sharedir, zimbra-perl-libwww (>= 6.13-1zimbra8.7b4ZAPPEND)
+ Description: XML::Parser - A perl module for parsing XML documents
+  This is a Perl extension interface to James Clark's XML parser, expat
+diff --git a/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/rpm/SPECS/xml-parser.spec b/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/rpm/SPECS/xml-parser.spec
+index 5312b39..8344767 100644
+--- a/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/rpm/SPECS/xml-parser.spec
++++ b/thirdparty/perl-xml-parser/zimbra-perl-xml-parser/rpm/SPECS/xml-parser.spec
+@@ -6,8 +6,9 @@ License:            GPL+ or Artistic
+ Source:             %{name}-%{version}.tar.gz
+ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+-BuildRequires:      zimbra-perl-base, expat-devel, zimbra-perl-libwww >= 6.13-1zimbra8.7b5ZAPPEND
+-Requires:           zimbra-perl-base, expat, zimbra-perl-libwww >= 6.13-1zimbra8.7b5ZAPPEND
++BuildRequires:      perl-File-ShareDir-Install >= 0.06
++BuildRequires:      zimbra-perl-base, expat-devel, zimbra-perl-file-sharedir, zimbra-perl-libwww >= 6.13-1zimbra8.7b5ZAPPEND
++Requires:           zimbra-perl-base, expat, zimbra-perl-file-sharedir, zimbra-perl-libwww >= 6.13-1zimbra8.7b5ZAPPEND
+ AutoReqProv:        no
+ URL:                https://metacpan.org/release/MODNAME
+ 
+-- 
+2.54.0 (Apple Git-157)
+

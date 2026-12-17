@@ -1,0 +1,47 @@
+From 948883071ff6700a145cbcdca844401bf5ae7eca Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 10 Nov 2026 23:00:00 +0100
+Subject: [PATCH] proxy-components: require zimbra-nginx 1.30.6
+
+The proxy configuration of zcs-ng now turns HTTP/2 on with the "http2"
+directive, which nginx 1.24 does not know: zmproxyctl would fail its
+configuration test on a server that kept zimbra-nginx 1.24.0.
+zimbra-proxy-components now requires zimbra-nginx
+(>= 1.30.6-1zimbra8.8b8ZAPPEND). Its release moves to 1zimbra8.8b2: the
+same version with other Depends would never replace the one installed.
+---
+ .../zimbra-proxy-components/debian/changelog               | 7 +++++++
+ .../zimbra-proxy-components/debian/control                 | 2 +-
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/zimbra/proxy-components/zimbra-proxy-components/debian/changelog b/zimbra/proxy-components/zimbra-proxy-components/debian/changelog
+index 7cdcc5b..9632390 100644
+--- a/zimbra/proxy-components/zimbra-proxy-components/debian/changelog
++++ b/zimbra/proxy-components/zimbra-proxy-components/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-proxy-components (1.0.16-1zimbra8.8b2ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: zimbra-nginx is required at 1.30.6, the release the proxy
++    configuration of zcs-ng is written for ("http2 on")
++
++ -- zcs-ng <zcs-ng@localhost>  Tue, 10 Nov 2026 23:00:00 +0100
++
+ zimbra-proxy-components (1.0.16-1zimbra8.8b1ZAPPEND) unstable; urgency=low
+ 
+   * Fix ZBUG-3416
+diff --git a/zimbra/proxy-components/zimbra-proxy-components/debian/control b/zimbra/proxy-components/zimbra-proxy-components/debian/control
+index 4a8cac6..66f25f8 100644
+--- a/zimbra/proxy-components/zimbra-proxy-components/debian/control
++++ b/zimbra/proxy-components/zimbra-proxy-components/debian/control
+@@ -8,7 +8,7 @@ Standards-Version: 3.9.5
+ Package: zimbra-proxy-components
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends},
+- zimbra-proxy-base, zimbra-nginx (>= 1.24.0-1zimbra8.8b8ZAPPEND)
++ zimbra-proxy-base, zimbra-nginx (>= 1.30.6-1zimbra8.8b8ZAPPEND)
+ Description: Zimbra components for proxy package
+  Zimbra proxy components pulls in all the packages used by
+  zimbra-proxy
+-- 
+2.54.0 (Apple Git-157)
+

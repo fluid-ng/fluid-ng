@@ -1,0 +1,70 @@
+From ea132f21ac078d23925622ffcd8796aa5f461754 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] php: find our libxml2 through PKG_CONFIG_PATH
+
+PHP 8.3.36 fails to configure in jammy and noble:
+
+  checking for libxml-2.0 >= 2.9.0... no
+  configure: error: Package requirements (libxml-2.0 >= 2.9.0) were not met
+
+Since PHP 8, configure finds libxml2 with pkg-config only, and ignores
+--with-libxml-dir. zimbra-libxml2-dev installs libxml-2.0.pc in
+/opt/zimbra/common/lib/pkgconfig, which pkg-config does not search.
+Export PKG_CONFIG_PATH=OZCL/pkgconfig, as the zeromq, memcached and
+rrdtool recipes do, and drop --with-libxml-dir, which configure only
+reports as unrecognized.
+
+With this configure line, two lookups go through pkg-config:
+libxml-2.0 (ext/libxml, used by dom, simplexml, xml, xmlreader and
+xmlwriter) and sqlite3 (sqlite3 and pdo_sqlite). openssl, curl and zlib
+are not enabled. libxml-2.0 now comes from zimbra-libxml2 instead of
+failing. sqlite3 still comes from the system, since no Zimbra package
+installs sqlite3.pc. Our libxml-2.0.pc requires nothing: libxml2 2.15 is
+built without zlib and ICU.
+
+Only debian/rules changes; the RPM spec is left as is, like the rest of
+the series.
+---
+ thirdparty/php/zimbra-php/debian/changelog | 2 ++
+ thirdparty/php/zimbra-php/debian/rules     | 4 +++-
+ 2 files changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/php/zimbra-php/debian/changelog b/thirdparty/php/zimbra-php/debian/changelog
+index aeed972b..487c6d9a 100644
+--- a/thirdparty/php/zimbra-php/debian/changelog
++++ b/thirdparty/php/zimbra-php/debian/changelog
+@@ -3,6 +3,8 @@ zimbra-php (VERSION-1zimbra8.7b3ZAPPEND) unstable; urgency=medium
+   * zcs-ng: Upgraded PHP to 8.3.36 (security fixes since 8.3.0, among them
+     CVE-2024-8932, CVE-2024-11236, CVE-2025-1861, CVE-2026-109618 and
+     CVE-2026-109619), which builds against libxml2 2.15
++  * zcs-ng: Find our libxml2 through PKG_CONFIG_PATH; PHP 8 ignores
++    --with-libxml-dir, and configure failed without libxml-2.0.pc
+ 
+  -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
+ 
+diff --git a/thirdparty/php/zimbra-php/debian/rules b/thirdparty/php/zimbra-php/debian/rules
+index 2ec0ee34..155bf1fe 100755
+--- a/thirdparty/php/zimbra-php/debian/rules
++++ b/thirdparty/php/zimbra-php/debian/rules
+@@ -3,6 +3,9 @@ export DEB_BUILD_OPTIONS=nocheck
+ 
+ # Ensure rpath is set correctly
+ export DEB_LDFLAGS_MAINT_APPEND=-Wl,-rpath,OZCL
++# zcs-ng: since PHP 8, configure finds libxml2 with pkg-config only (--with-libxml-dir is gone).
++# Look in our pkgconfig directory first; what is not there (sqlite3) still comes from the system.
++export PKG_CONFIG_PATH=OZCL/pkgconfig
+ 
+ %:
+ 	dh $@ --without autoreconf
+@@ -12,7 +15,6 @@ override_dh_auto_configure:
+ 	--with-apxs2=OZCB/apxs \
+ 	--with-config-file-path=/opt/zimbra/conf \
+ 	--with-pspell=OZC \
+-	--with-libxml-dir=OZC \
+ 	--enable-maintainer-zts
+ 	sed -i.bak -e 's|SYSCONFDIR=\x27\x24\x28INSTALL_ROOT\x29OZC/conf\x27|SYSCONFDIR=\x27OZC/conf\x27|g' Makefile
+ 
+-- 
+2.54.0 (Apple Git-157)
+

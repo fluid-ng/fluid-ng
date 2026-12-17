@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 11:00:00 +0100
+Subject: [PATCH 12/12] spell: zimbra-core without zmspellctl and zmapachectl,
+ zmsetup forgets zimbra-apache
+
+zm-core-utils 0007 removes zmspellctl and zmapachectl: zimbra-core no
+longer copies them. zimbra-apache left the archive with 0010, and install.sh
+purges it: zmsetup no longer lists it among its packages, nor skips it in
+three places.
+---
+ instructions/bundling-scripts/zimbra-core.sh | 2 --
+ rpmconf/Install/zmsetup.pl                   | 4 ----
+ 2 files changed, 6 deletions(-)
+
+diff --git a/instructions/bundling-scripts/zimbra-core.sh b/instructions/bundling-scripts/zimbra-core.sh
+index 3d4905790..560d1662c 100755
+--- a/instructions/bundling-scripts/zimbra-core.sh
++++ b/instructions/bundling-scripts/zimbra-core.sh
+@@ -232,7 +232,6 @@ main()
+    Copy ${repoDir}/zm-core-utils/src/bin/zmantispamctl                                              ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmantispamctl
+    Copy ${repoDir}/zm-core-utils/src/bin/zmantispamdbpasswd                                         ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmantispamdbpasswd
+    Copy ${repoDir}/zm-core-utils/src/bin/zmantivirusctl                                             ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmantivirusctl
+-   Copy ${repoDir}/zm-core-utils/src/bin/zmapachectl                                                ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmapachectl
+    Copy ${repoDir}/zm-core-utils/src/bin/zmarchivectl                                               ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmarchivectl
+    Copy ${repoDir}/zm-core-utils/src/bin/zmauditswatchctl                                           ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmauditswatchctl
+    Copy ${repoDir}/zm-core-utils/src/bin/zmblobchk                                                  ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmblobchk
+@@ -285,7 +284,6 @@ main()
+    Copy ${repoDir}/zm-core-utils/src/bin/zmshutil                                                   ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmshutil
+    Copy ${repoDir}/zm-core-utils/src/bin/zmskindeploy                                               ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmskindeploy
+    Copy ${repoDir}/zm-core-utils/src/bin/zmsoap                                                     ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmsoap
+-   Copy ${repoDir}/zm-core-utils/src/bin/zmspellctl                                                 ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmspellctl
+    Copy ${repoDir}/zm-core-utils/src/bin/zmsshkeygen                                                ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmsshkeygen
+    Copy ${repoDir}/zm-core-utils/src/bin/zmstat-chart                                               ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmstat-chart
+    Copy ${repoDir}/zm-core-utils/src/bin/zmstat-chart-config                                        ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/zmstat-chart-config
+diff --git a/rpmconf/Install/zmsetup.pl b/rpmconf/Install/zmsetup.pl
+index 90244d62a..6421b2d56 100755
+--- a/rpmconf/Install/zmsetup.pl
++++ b/rpmconf/Install/zmsetup.pl
+@@ -86,7 +86,6 @@ my @packageList = (
+   "zimbra-dnscache",
+   "zimbra-snmp",
+   "zimbra-store",
+-  "zimbra-apache",
+   "zimbra-spell",
+   "zimbra-convertd",
+   "zimbra-memcached",
+@@ -4700,7 +4699,6 @@ sub createMainMenu {
+   $i++;
+   foreach my $package (@packageList) {
+     if ($package eq "zimbra-core") {next;}
+-    if ($package eq "zimbra-apache") {next;}
+     if ($package eq "zimbra-archiving") {next;}
+     if ($package eq "zimbra-memcached") {next;}
+     if (defined($installedPackages{$package})) {
+@@ -7215,7 +7213,6 @@ sub configSetEnabledServices {
+       }
+       next;
+     }
+-    if ($p eq "zimbra-apache") {next;}
+     if ($p eq "zimbra-archiving") {next;}
+     $p =~ s/zimbra-//;
+     if ($p eq "store") {$p = "mailbox";}
+@@ -7234,7 +7231,6 @@ sub configSetEnabledServices {
+       push(@enabledServiceList, ('zimbraServiceEnabled', 'stats'));
+       next;
+     }
+-    if ($p eq "zimbra-apache") {next;}
+     if ($p eq "zimbra-archiving") {next;}
+     if ($enabledPackages{$p} eq "Enabled") {
+       $p =~ s/zimbra-//;
+-- 
+2.54.0 (Apple Git-157)
+

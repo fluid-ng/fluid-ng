@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 5 Dec 2026 10:46:53 +0000
+Subject: [PATCH] Datasource: refuse control characters in the SMTP test
+ address
+
+The email address of a data source was written to the SMTP connection as it
+is, then the command line was ended, so an address carrying CR or LF ended its
+command early. The data source test now refuses an address with a control
+character, and SmtpConnection refuses any control character in a command
+argument, which also covers the recipient commands.
+
+CVE-2026-115785.
+---
+ .../cs/datasource/DataSourceManager.java       | 18 ++++++++++++++++++
+ .../cs/mailclient/smtp/SmtpConnection.java     | 10 ++++++++++
+ 2 files changed, 28 insertions(+)
+
+diff --git a/store/src/java/com/zimbra/cs/datasource/DataSourceManager.java b/store/src/java/com/zimbra/cs/datasource/DataSourceManager.java
+index 8b70b8a4d2..200a86cd4f 100644
+--- a/store/src/java/com/zimbra/cs/datasource/DataSourceManager.java
++++ b/store/src/java/com/zimbra/cs/datasource/DataSourceManager.java
+@@ -273,6 +273,7 @@ public class DataSourceManager {
+                 Session session = JMSession.getSession(ds);
+                 Transport smtp = session.getTransport();
+                 String emailAddress = ds.getEmailAddress();
++                checkNoControlChars(emailAddress);
+                 if (smtp instanceof SmtpTransport) {
+                     test((SmtpTransport) smtp, emailAddress);
+                 } else {
+@@ -289,6 +290,23 @@ public class DataSourceManager {
+         }
+     }
+ 
++    /**
++     * The address of a data source is written to the SMTP connection as it is.
++     * Refuse any control character (CR and LF included): an address must not be
++     * able to end the command it belongs to.
++     */
++    static void checkNoControlChars(String address) throws ServiceException {
++        if (address == null) {
++            return;
++        }
++        for (int i = 0; i < address.length(); i++) {
++            char c = address.charAt(i);
++            if (c < 0x20 || c == 0x7f) {
++                throw ServiceException.INVALID_REQUEST("Invalid data source email address", null);
++            }
++        }
++    }
++
+     private static void test(SMTPTransport smtp, String mailfrom) throws MessagingException {
+         smtp.connect();
+         smtp.issueCommand("MAIL FROM:<" + mailfrom + ">", 250);
+diff --git a/store/src/java/com/zimbra/cs/mailclient/smtp/SmtpConnection.java b/store/src/java/com/zimbra/cs/mailclient/smtp/SmtpConnection.java
+index 1599574ac1..5092065abd 100644
+--- a/store/src/java/com/zimbra/cs/mailclient/smtp/SmtpConnection.java
++++ b/store/src/java/com/zimbra/cs/mailclient/smtp/SmtpConnection.java
+@@ -613,6 +613,16 @@ public final class SmtpConnection extends MailConnection {
+      * @throws CommandFailedException if the server did not respond
+      */
+     private Reply sendCommand(byte[] command, String args) throws IOException {
++        // The argument is written as it is, then the line is ended: a CR, an LF or any
++        // other control character in it would end the command early.
++        if (args != null) {
++            for (int i = 0; i < args.length(); i++) {
++                char c = args.charAt(i);
++                if (c < 0x20 || c == 0x7f) {
++                    throw new IOException("Control character in SMTP command argument");
++                }
++            }
++        }
+         mailOut.write(command);
+         if (!Strings.isNullOrEmpty(args)) {
+             mailOut.write(' ');
+-- 
+2.43.0
+

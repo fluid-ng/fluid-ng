@@ -1,0 +1,322 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 00:00:00 +0000
+Subject: [PATCH] OAuth: bind the callback to the session that started the
+ authorization
+
+The state param carried only the relay, the datasource type and an optional
+JWT, so nothing tied the callback of authenticate to the session that called
+authorize: a callback with someone else's code and state completed the flow
+for whoever loaded it.
+
+authorize now draws a nonce for the account of the session and the client
+(OAuth2StateNonces, 32 random bytes, base64url) and adds it to the state, as
+its fourth and last field. authenticate consumes it and goes on only if it
+was drawn for the account of its own session and the same client, less than
+ten minutes ago; otherwise it redirects with access_denied. A nonce is good
+once. The nonces are kept in memory, at most eight pending per account.
+
+The four-argument buildStateString is kept for other subclasses, without a
+nonce: their callbacks are refused.
+
+The key of the nonce in the params is a constant of OAuth2StateNonces, not of
+OAuth2HttpConstants: that enum is also packed in zm-oauth-social-common.jar,
+which the class loader of the extension asks first. The change stays in the
+classes of the extension's own jar.
+---
+ .../handlers/impl/NextcloudOAuth2Handler.java |   5 +-
+ .../oauth/handlers/impl/OAuth2Handler.java    |  39 +++++-
+ .../handlers/impl/TwitterOAuth2Handler.java   |   5 +-
+ .../utilities/OAuth2ResourceUtilities.java    |  11 ++
+ .../oauth/utilities/OAuth2StateNonces.java    | 126 ++++++++++++++++++
+ 5 files changed, 183 insertions(+), 3 deletions(-)
+ create mode 100644 src/java/com/zimbra/oauth/utilities/OAuth2StateNonces.java
+
+diff --git a/src/java/com/zimbra/oauth/handlers/impl/NextcloudOAuth2Handler.java b/src/java/com/zimbra/oauth/handlers/impl/NextcloudOAuth2Handler.java
+index 98d251c..d3c2049 100644
+--- a/src/java/com/zimbra/oauth/handlers/impl/NextcloudOAuth2Handler.java
++++ b/src/java/com/zimbra/oauth/handlers/impl/NextcloudOAuth2Handler.java
+@@ -41,6 +41,7 @@ import com.zimbra.oauth.models.OAuthInfo;
+ import com.zimbra.oauth.utilities.Configuration;
+ import com.zimbra.oauth.utilities.OAuth2ConfigConstants;
+ import com.zimbra.oauth.utilities.OAuth2HttpConstants;
++import com.zimbra.oauth.utilities.OAuth2StateNonces;
+ import com.zimbra.oauth.utilities.OAuth2Utilities;
+ 
+ /**
+@@ -306,7 +307,9 @@ public class NextcloudOAuth2Handler extends OAuth2Handler implements IOAuth2Hand
+         final String type = StringUtils.defaultString(params.get(typeKey), "");
+         final String jwt = StringUtils
+                 .defaultString(params.get(OAuth2HttpConstants.JWT_PARAM_KEY.getValue()), "");
+-        final String relayValue = buildStateString("&", relay, type, jwt);
++        final String nonce = StringUtils
++                .defaultString(params.get(OAuth2StateNonces.STATE_PARAM_KEY), "");
++        final String relayValue = buildStateString("&", relay, type, jwt, nonce);
+         return buildAuthorizeUri(this.getNextcloudURL(account) + authorizeUriTemplate, account,
+             type) + relayValue;
+     }
+diff --git a/src/java/com/zimbra/oauth/handlers/impl/OAuth2Handler.java b/src/java/com/zimbra/oauth/handlers/impl/OAuth2Handler.java
+index bbb7c4f..20fb08c 100644
+--- a/src/java/com/zimbra/oauth/handlers/impl/OAuth2Handler.java
++++ b/src/java/com/zimbra/oauth/handlers/impl/OAuth2Handler.java
+@@ -66,6 +66,7 @@ import com.zimbra.oauth.utilities.OAuth2ErrorConstants;
+ import com.zimbra.oauth.utilities.OAuth2HttpConstants;
+ import com.zimbra.oauth.utilities.OAuth2JsonUtilities;
+ import com.zimbra.oauth.utilities.OAuth2ProxyUtilities;
++import com.zimbra.oauth.utilities.OAuth2StateNonces;
+ import com.zimbra.oauth.utilities.OAuth2Utilities;
+ 
+ /**
+@@ -301,7 +302,9 @@ public abstract class OAuth2Handler {
+         final String type = StringUtils.defaultString(params.get(typeKey), "");
+         final String jwt = StringUtils
+             .defaultString(params.get(OAuth2HttpConstants.JWT_PARAM_KEY.getValue()), "");
+-        final String relayValue = buildStateString("&", relay, type, jwt);
++        final String nonce = StringUtils
++            .defaultString(params.get(OAuth2StateNonces.STATE_PARAM_KEY), "");
++        final String relayValue = buildStateString("&", relay, type, jwt, nonce);
+ 
+         return buildAuthorizeUri(authorizeUriTemplate, account, type) + relayValue;
+     }
+@@ -755,6 +758,24 @@ public abstract class OAuth2Handler {
+      */
+     protected String buildStateString(String prefix, String relay, String type, String jwt)
+         throws ServiceException {
++        // without a nonce, authenticate refuses the callback
++        return buildStateString(prefix, relay, type, jwt, "");
++    }
++
++    /**
++     * Builds a state string with given input, and the nonce that binds the
++     * callback to the session (see OAuth2StateNonces).
++     *
++     * @param prefix Query key prefix (&, ?)
++     * @param relay The redirect
++     * @param type The datasource type (contact, caldav)
++     * @param jwt A jwt
++     * @param nonce The nonce drawn at authorize
++     * @return The state string
++     * @throws ServiceException If any input is invalid (required and missing, invalid redirect, etc)
++     */
++    protected String buildStateString(String prefix, String relay, String type, String jwt,
++        String nonce) throws ServiceException {
+         // TODO: make a utility class that handles ordering, naming,
+         // optional, required, etc for parsing back and forth between
+         // authorize keys and authenticate state data
+@@ -800,6 +821,17 @@ public abstract class OAuth2Handler {
+                 throw ServiceException.INVALID_REQUEST("Unable to encode jwt parameter.", e);
+             }
+         }
++
++        // nonce is fourth and last, after the jwt slot even when it is empty
++        if (!nonce.isEmpty()) {
++            try {
++                relayValue += URLEncoder.encode(
++                    (jwt.isEmpty() ? RELAY_DELIMETER : "") + RELAY_DELIMETER + nonce,
++                    OAuth2Constants.ENCODING.getValue());
++            } catch (final UnsupportedEncodingException e) {
++                throw ServiceException.INVALID_REQUEST("Unable to encode nonce parameter.", e);
++            }
++        }
+         return relayValue;
+     }
+ 
+@@ -833,6 +865,11 @@ public abstract class OAuth2Handler {
+             if (origVal.length > 2 && !StringUtils.isEmpty(origVal[2])) {
+                 params.put(OAuth2HttpConstants.JWT_PARAM_KEY.getValue(), origVal[2]);
+             }
++            // store the nonce: the last field, when there are four or more
++            if (origVal.length > 3 && !StringUtils.isEmpty(origVal[origVal.length - 1])) {
++                params.put(OAuth2StateNonces.STATE_PARAM_KEY,
++                    origVal[origVal.length - 1]);
++            }
+         }
+     }
+ 
+diff --git a/src/java/com/zimbra/oauth/handlers/impl/TwitterOAuth2Handler.java b/src/java/com/zimbra/oauth/handlers/impl/TwitterOAuth2Handler.java
+index 53dc999..9ba34f2 100644
+--- a/src/java/com/zimbra/oauth/handlers/impl/TwitterOAuth2Handler.java
++++ b/src/java/com/zimbra/oauth/handlers/impl/TwitterOAuth2Handler.java
+@@ -56,6 +56,7 @@ import com.zimbra.oauth.utilities.Configuration;
+ import com.zimbra.oauth.utilities.OAuth2Constants;
+ import com.zimbra.oauth.utilities.OAuth2ErrorConstants;
+ import com.zimbra.oauth.utilities.OAuth2HttpConstants;
++import com.zimbra.oauth.utilities.OAuth2StateNonces;
+ import com.zimbra.oauth.utilities.OAuth2Utilities;
+ import com.zimbra.soap.admin.type.DataSourceType;
+ 
+@@ -282,7 +283,9 @@ public class TwitterOAuth2Handler extends OAuth2Handler implements IOAuth2Handle
+         final String type = StringUtils.defaultString(params.get(typeKey), "");
+         final String jwt = StringUtils
+             .defaultString(params.get(OAuth2HttpConstants.JWT_PARAM_KEY.getValue()), "");
+-        final String stateValue = buildStateString("?", relay, type, jwt);
++        final String nonce = StringUtils
++            .defaultString(params.get(OAuth2StateNonces.STATE_PARAM_KEY), "");
++        final String stateValue = buildStateString("?", relay, type, jwt, nonce);
+ 
+         final String authorizeTokensRaw = authorizeRequest(account, stateValue);
+ 
+diff --git a/src/java/com/zimbra/oauth/utilities/OAuth2ResourceUtilities.java b/src/java/com/zimbra/oauth/utilities/OAuth2ResourceUtilities.java
+index fe811c9..3ffb116 100644
+--- a/src/java/com/zimbra/oauth/utilities/OAuth2ResourceUtilities.java
++++ b/src/java/com/zimbra/oauth/utilities/OAuth2ResourceUtilities.java
+@@ -96,6 +96,9 @@ public class OAuth2ResourceUtilities {
+                 paramsForAuthorize.put(OAuth2HttpConstants.JWT_PARAM_KEY.getValue(),
+                     authToken.getEncoded());
+             }
++            // bind the callback to this session: authenticate requires this nonce
++            paramsForAuthorize.put(OAuth2StateNonces.STATE_PARAM_KEY,
++                OAuth2StateNonces.issue(account.getId(), client));
+             return oauth2Handler.authorize(paramsForAuthorize, account);
+         } catch (final ServiceException e) {
+             final String code = e.getCode();
+@@ -171,6 +174,14 @@ public class OAuth2ResourceUtilities {
+         // get account to auth the user
+         final Account account = getAccount(authToken);
+ 
++        // the callback must come from the session that started the authorization
++        final boolean bound = OAuth2StateNonces.consume(
++            params.get(OAuth2StateNonces.STATE_PARAM_KEY), account.getId(), client);
++        if (!bound && responseParams.isEmpty()) {
++            mapError(responseParams, OAuth2ErrorConstants.ERROR_ACCESS_DENIED.getValue(),
++                "The authorization was not started by this session.");
++        }
++
+         if (responseParams.isEmpty()) {
+             try {
+                 // no errors and authToken exists
+diff --git a/src/java/com/zimbra/oauth/utilities/OAuth2StateNonces.java b/src/java/com/zimbra/oauth/utilities/OAuth2StateNonces.java
+new file mode 100644
+index 0000000..6eb5647
+--- /dev/null
++++ b/src/java/com/zimbra/oauth/utilities/OAuth2StateNonces.java
+@@ -0,0 +1,126 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra OAuth Social Extension
++ * Copyright (C) 2026 Eyona
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++package com.zimbra.oauth.utilities;
++
++import java.security.SecureRandom;
++import java.util.Base64;
++import java.util.Comparator;
++import java.util.Map;
++import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.TimeUnit;
++import java.util.function.LongSupplier;
++
++import org.apache.commons.lang.StringUtils;
++
++/**
++ * Binds the callback of an authorization to the session that started it.<br>
++ * authorize draws a nonce for the account of the session and the client, and the
++ * nonce travels in the state param. authenticate consumes it, and accepts the
++ * callback only if the nonce was drawn for the account of its own session, for the
++ * same client, less than {@link #LIFETIME_MILLIS} ago. A nonce is good once.<br>
++ * The nonces are kept in memory: a restart of mailboxd drops the pending ones, and
++ * the user starts the authorization again.
++ */
++public final class OAuth2StateNonces {
++
++    /**
++     * The key of the nonce in the params of authorize and authenticate.<br>
++     * It is here, not in {@link OAuth2HttpConstants}: that enum is also in
++     * zm-oauth-social-common.jar, under lib/ext-common, which the class loader of
++     * this extension asks first. A constant added there would not be seen here.
++     */
++    public static final String STATE_PARAM_KEY = "state_nonce";
++
++    /**
++     * How long a nonce stays usable.
++     */
++    static final long LIFETIME_MILLIS = TimeUnit.MINUTES.toMillis(10);
++
++    /**
++     * Pending nonces kept per account; drawing one more drops the oldest.
++     */
++    static final int MAX_PER_ACCOUNT = 8;
++
++    private static final SecureRandom RANDOM = new SecureRandom();
++
++    private static final Map<String, Pending> PENDING = new ConcurrentHashMap<String, Pending>();
++
++    /**
++     * Clock in milliseconds, replaceable by tests.
++     */
++    static LongSupplier clock = System::currentTimeMillis;
++
++    private OAuth2StateNonces() {
++    }
++
++    private static final class Pending {
++        private final String accountId;
++        private final String client;
++        private final long issuedAt;
++
++        private Pending(String accountId, String client, long issuedAt) {
++            this.accountId = accountId;
++            this.client = client;
++            this.issuedAt = issuedAt;
++        }
++    }
++
++    /**
++     * Draws a nonce for an authorization started by the given account.
++     *
++     * @param accountId The id of the account of the session
++     * @param client The oauth client the authorization is for
++     * @return The nonce, 43 characters of base64url
++     */
++    public static synchronized String issue(String accountId, String client) {
++        final long now = clock.getAsLong();
++        PENDING.values().removeIf(p -> now - p.issuedAt >= LIFETIME_MILLIS);
++        while (PENDING.values().stream().filter(p -> p.accountId.equals(accountId))
++            .count() >= MAX_PER_ACCOUNT) {
++            PENDING.entrySet().stream()
++                .filter(e -> e.getValue().accountId.equals(accountId))
++                .min(Comparator.comparingLong(e -> e.getValue().issuedAt))
++                .ifPresent(e -> PENDING.remove(e.getKey()));
++        }
++        final byte[] bytes = new byte[32];
++        RANDOM.nextBytes(bytes);
++        final String nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
++        PENDING.put(nonce, new Pending(accountId, client, now));
++        return nonce;
++    }
++
++    /**
++     * Consumes a nonce. It is removed whatever the outcome.
++     *
++     * @param nonce The nonce found in the state param, may be null
++     * @param accountId The id of the account of the session of the callback
++     * @param client The oauth client of the callback
++     * @return True if the nonce was drawn for this account and client, and has not expired
++     */
++    public static boolean consume(String nonce, String accountId, String client) {
++        if (StringUtils.isEmpty(nonce)) {
++            return false;
++        }
++        final Pending pending = PENDING.remove(nonce);
++        if (pending == null) {
++            return false;
++        }
++        return clock.getAsLong() - pending.issuedAt < LIFETIME_MILLIS
++            && pending.accountId.equals(accountId)
++            && pending.client.equals(client);
++    }
++}
+-- 
+2.54.0 (Apple Git-157)
+

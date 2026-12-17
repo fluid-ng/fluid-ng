@@ -1,0 +1,19 @@
+name: Idea
+description: A feature or a change you would like to see.
+title: "[idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: The problem you are trying to solve, before the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: Optional. How you would like it to work.
+    validations:
+      required: false

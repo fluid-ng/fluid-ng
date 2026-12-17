@@ -1,0 +1,73 @@
+From 12f0adadfe34a816cbe14d6fe8b5a80b0a970cbd Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 16 Nov 2026 16:00:00 +0100
+Subject: [PATCH] postfix: build with ICU, so that SMTPUTF8 can be enabled
+
+Postfix's makedefs looks for ICU through pkg-config (icu-uc icu-i18n),
+pkgconf or icu-config. When none answers, it adds -DNO_EAI and
+-DDEF_SMTPUTF8_ENABLE="no" to CCARGS without a word, and the build goes
+on: our 3.10.14 was built so, in jammy and in noble, since the chain's
+image has the ICU runtime but not libicu-dev. Zimbra's 3.6.14 is built
+with ICU in jammy (it depends on libicu70) and without it in noble.
+
+libicu-dev joins the Build-Depends (and libicu-devel the spec's
+BuildRequires), so that the chain's survey asks for it, and the package
+is built with EAI in both suites. Its shlibs then depend on libicu70
+(jammy) or libicu74 (noble).
+
+Nothing changes in the configuration: Zimbra's main.cf
+(postfix-main-cf-zimbra.patch) still sets smtputf8_enable = no. What
+comes back is the possibility of enabling it.
+
+The content changes at the same upstream version: the iteration goes
+from 8.7b9 to 8.7b10.
+---
+ thirdparty/postfix/zimbra-postfix/debian/changelog       | 8 ++++++++
+ thirdparty/postfix/zimbra-postfix/debian/control         | 2 +-
+ thirdparty/postfix/zimbra-postfix/rpm/SPECS/postfix.spec | 1 +
+ 3 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/postfix/zimbra-postfix/debian/changelog b/thirdparty/postfix/zimbra-postfix/debian/changelog
+index d7a2281..218387f 100644
+--- a/thirdparty/postfix/zimbra-postfix/debian/changelog
++++ b/thirdparty/postfix/zimbra-postfix/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-postfix (VERSION-1zimbra8.7b10ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Built with ICU (libicu-dev): without it, Postfix's makedefs
++    silently adds -DNO_EAI, and SMTPUTF8 cannot be enabled at all.
++    smtputf8_enable stays no in Zimbra's main.cf, as before.
++
++ -- zcs-ng <zcs-ng@localhost>  Mon, 16 Nov 2026 16:00:00 +0100
++
+ zimbra-postfix (VERSION-1zimbra8.7b9ZAPPEND) unstable; urgency=medium
+ 
+   * zcs-ng: Rebuilt against OpenLDAP 2.6.16: dict_ldap now links
+diff --git a/thirdparty/postfix/zimbra-postfix/debian/control b/thirdparty/postfix/zimbra-postfix/debian/control
+index 6f16160..0169029 100644
+--- a/thirdparty/postfix/zimbra-postfix/debian/control
++++ b/thirdparty/postfix/zimbra-postfix/debian/control
+@@ -1,7 +1,7 @@
+ Source: zimbra-postfix
+ Build-Depends: debhelper (>= 9), m4, dpkg-dev (>= 1.15.7),
+  zimbra-openldap-dev (>= 2.6.16-1zimbra10.0b2ZAPPEND), zimbra-cyrus-sasl-dev (>= 2.1.28-1zimbra8.7b4ZAPPEND), zimbra-openssl-dev (>= 3.5.1-1zimbra8.8b1ZAPPEND),
+- zimbra-mariadb-dev, zimbra-lmdb-dev (>= 2.6.16-1zimbra10.0b2ZAPPEND), libpcre3-dev
++ zimbra-mariadb-dev, zimbra-lmdb-dev (>= 2.6.16-1zimbra10.0b2ZAPPEND), libpcre3-dev, libicu-dev
+ Section: utils
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+diff --git a/thirdparty/postfix/zimbra-postfix/rpm/SPECS/postfix.spec b/thirdparty/postfix/zimbra-postfix/rpm/SPECS/postfix.spec
+index 2d04313..f1fc739 100644
+--- a/thirdparty/postfix/zimbra-postfix/rpm/SPECS/postfix.spec
++++ b/thirdparty/postfix/zimbra-postfix/rpm/SPECS/postfix.spec
+@@ -10,6 +10,7 @@ BuildRequires:      zimbra-openssl-devel >= 3.5.1-1zimbra8.8b1ZAPPEND
+ BuildRequires:      zimbra-mariadb-devel
+ BuildRequires:      zimbra-lmdb-devel >= 2.5.17-1zimbra10.0b2ZAPPEND
+ BuildRequires:      pcre-devel
++BuildRequires:      libicu-devel
+ Requires:           pcre, libicu
+ Requires:           zimbra-openldap-libs >= 2.5.17-1zimbra10.0b2ZAPPEND, zimbra-mta-base
+ Requires:           zimbra-cyrus-sasl >= 2.1.28-1zimbra8.7b4ZAPPEND, zimbra-mariadb
+-- 
+2.54.0 (Apple Git-157)
+

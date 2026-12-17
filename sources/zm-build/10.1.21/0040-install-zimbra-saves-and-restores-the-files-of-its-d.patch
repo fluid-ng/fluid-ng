@@ -1,0 +1,291 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 07:08:06 +0100
+Subject: [PATCH 40/40] install: zimbra saves and restores the files of its
+ directories
+
+saveExistingConfig, restoreExistingConfig and restoreCerts copy files
+out of and into directories that zimbra owns (conf, conf/ca,
+jetty/etc). Root makes a copy only when rootOnlyPath holds for the
+directory; otherwise zimbra makes it:
+- restoreCerts and restoreExistingConfig: zimbra writes each restored
+  file, with the mode of the saved one, and makes conf/ca;
+- saveExistingConfig: zimbra reads the files that are saved, mode
+  included;
+- the keystore is given to zimbra by chown -h, and zimbra sets its
+  mode.
+
+zmsetup.pl copies its log into /opt/zimbra/log by the same rule.
+zimbra-proxy.post gives the nginx logs to zimbra by chown -h, and
+zimbra sets their mode; a log that is a link is left as it is.
+
+Limits: chown -h in a directory zimbra owns relies on
+fs.protected_hardlinks=1, the default. A file of root's that zimbra
+cannot read, in a directory zimbra owns, is not saved, and the
+installer says so. setLicenseFile in zmsetup.pl has no caller and is
+unchanged. Hardening.
+---
+ rpmconf/Install/Util/utilfunc.sh       | 122 +++++++++++++++----------
+ rpmconf/Install/zmsetup.pl             |  23 ++++-
+ rpmconf/Spec/Scripts/zimbra-proxy.post |  17 ++--
+ 3 files changed, 101 insertions(+), 61 deletions(-)
+
+diff --git a/rpmconf/Install/Util/utilfunc.sh b/rpmconf/Install/Util/utilfunc.sh
+index fc36428c2..3c5adb7e7 100755
+--- a/rpmconf/Install/Util/utilfunc.sh
++++ b/rpmconf/Install/Util/utilfunc.sh
+@@ -1341,6 +1341,52 @@ writeZimbraFile() {
+   fi
+ }
+ 
++# Copies the file $1, which is root's, to $2 for zimbra, with the same mode (see writeZimbraFile).
++copyZimbraFile() {
++  local m
++  m=$(stat -c %a -- "$1") && writeZimbraFile "$2" "$m" < "$1"
++}
++
++# Copies the file $1 into $SAVEDIR, as cp -f does. Unless its directory is root's alone, zimbra reads it, mode
++# included: a link put there shows nothing that zimbra could not read itself.
++saveZimbraFile() {
++  local t m
++  t=$SAVEDIR/$(basename -- "$1")
++  rm -f -- "$t"
++  if rootOnlyPath "$(dirname -- "$1")"; then
++    cp -f -- "$1" "$t"
++  elif ! { m=$(su -s /bin/sh zimbra -c 'stat -L -c %a -- "$1"' sh "$1") &&
++           (umask 077; su -s /bin/sh zimbra -c 'cat -- "$1"' sh "$1" > "$t") && chmod "$m" "$t"; }; then
++    rm -f -- "$t"
++    echo "Unable to save $1"
++  fi
++}
++
++# Gives the file $1 to zimbra with mode $2. chown changes a link itself, never its target, and only in a directory
++# that only root can move; unless the directory is root's alone, zimbra makes the mode change itself, and in one that
++# is, a link is left with its target's mode.
++giveZimbraFile() {
++  local d
++  d=$(dirname -- "$1")
++  if rootOnlyPath "$d"; then
++    chown -h zimbra:zimbra "$1" && { [ -L "$1" ] || chmod "$2" "$1"; }
++    return
++  fi
++  if rootOnlyPath "$(dirname -- "$d")" && [ ! -L "$d" ]; then
++    chown -h zimbra:zimbra "$1" || return
++  fi
++  su -s /bin/sh zimbra -c 'chmod "$2" "$1"' sh "$1" "$2"
++}
++
++# Makes the directory $1 as mkdir -p does; unless the directory above it is root's alone, zimbra makes it.
++mkdirZimbra() {
++  if rootOnlyPath "$(dirname -- "$1")"; then
++    mkdir -p -- "$1"
++  else
++    su -s /bin/sh zimbra -c 'mkdir -p -- "$1"' sh "$1"
++  fi
++}
++
+ shutDownSystem() {
+   runAsZimbra "zmcontrol shutdown"
+   isInstalled "zimbra-license-daemon"
+@@ -1585,7 +1631,7 @@ restoreExistingConfig() {
+   fi
+   if [ -f $RF ]; then
+     echo -n "Restoring existing configuration file from $RF..."
+-    cp -f $RF /opt/zimbra/conf/localconfig.xml
++    copyZimbraFile "$RF" /opt/zimbra/conf/localconfig.xml
+     echo "done"
+   fi
+ }
+@@ -1601,46 +1647,26 @@ restoreZimlets() {
+ 
+ restoreCerts() {
+   if [ -f "$SAVEDIR/keystore" -a -d "/opt/zimbra/jetty/etc" ]; then
+-    cp $SAVEDIR/keystore /opt/zimbra/jetty/etc/keystore
+-    chown zimbra:zimbra /opt/zimbra/jetty/etc/keystore
+-    chmod u+w /opt/zimbra/jetty/etc/keystore
++    copyZimbraFile "$SAVEDIR/keystore" /opt/zimbra/jetty/etc/keystore
++    giveZimbraFile /opt/zimbra/jetty/etc/keystore u+w
+   elif [ -f "$SAVEDIR/keystore" -a -d "/opt/zimbra/conf" ]; then
+-    cp $SAVEDIR/keystore /opt/zimbra/conf/keystore
+-    chown zimbra:zimbra /opt/zimbra/conf/keystore
+-    chmod u+w /opt/zimbra/conf/keystore
+-  fi
+-  if [ -f "$SAVEDIR/smtpd.key" ]; then
+-    cp $SAVEDIR/smtpd.key /opt/zimbra/conf/smtpd.key
+-    chown zimbra:zimbra /opt/zimbra/conf/smtpd.key
+-  fi
+-  if [ -f "$SAVEDIR/smtpd.crt" ]; then
+-    cp $SAVEDIR/smtpd.crt /opt/zimbra/conf/smtpd.crt
+-    chown zimbra:zimbra /opt/zimbra/conf/smtpd.crt
+-  fi
+-  if [ -f "$SAVEDIR/slapd.crt" ]; then
+-    cp $SAVEDIR/slapd.crt /opt/zimbra/conf/slapd.crt
+-    chown zimbra:zimbra /opt/zimbra/conf/slapd.crt
+-  fi
+-  if [ -f "$SAVEDIR/nginx.key" ]; then
+-    cp $SAVEDIR/nginx.key /opt/zimbra/conf/nginx.key
+-    chown zimbra:zimbra /opt/zimbra/conf/nginx.key
+-  fi
+-  if [ -f "$SAVEDIR/nginx.crt" ]; then
+-    cp $SAVEDIR/nginx.crt /opt/zimbra/conf/nginx.crt
+-    chown zimbra:zimbra /opt/zimbra/conf/nginx.crt
+-  fi
+-  mkdir -p /opt/zimbra/conf/ca
+-  if [ -f "$SAVEDIR/ca.key" ]; then
+-    cp $SAVEDIR/ca.key /opt/zimbra/conf/ca/ca.key
+-    chown zimbra:zimbra /opt/zimbra/conf/ca/ca.key
+-  fi
+-  if [ -f "$SAVEDIR/ca.pem" ]; then
+-    cp $SAVEDIR/ca.pem /opt/zimbra/conf/ca/ca.pem
+-    chown zimbra:zimbra /opt/zimbra/conf/ca/ca.pem
++    copyZimbraFile "$SAVEDIR/keystore" /opt/zimbra/conf/keystore
++    giveZimbraFile /opt/zimbra/conf/keystore u+w
+   fi
++  local f
++  for f in smtpd.key smtpd.crt slapd.crt nginx.key nginx.crt; do
++    if [ -f "$SAVEDIR/$f" ]; then
++      copyZimbraFile "$SAVEDIR/$f" "/opt/zimbra/conf/$f"
++    fi
++  done
++  mkdirZimbra /opt/zimbra/conf/ca
++  for f in ca.key ca.pem; do
++    if [ -f "$SAVEDIR/$f" ]; then
++      copyZimbraFile "$SAVEDIR/$f" "/opt/zimbra/conf/ca/$f"
++    fi
++  done
+   if [ -f "/opt/zimbra/jetty/etc/keystore" ]; then
+-    chown zimbra:zimbra /opt/zimbra/jetty/etc/keystore
+-    chmod u+w /opt/zimbra/jetty/etc/keystore
++    giveZimbraFile /opt/zimbra/jetty/etc/keystore u+w
+   fi
+ }
+ 
+@@ -1677,7 +1703,7 @@ saveExistingConfig() {
+     runAsZimbraTo "$SAVEDIR/config.save" "zmlocalconfig -s"
+   fi
+   if [ -f "/opt/zimbra/conf/localconfig.xml" ]; then
+-    cp -f /opt/zimbra/conf/localconfig.xml $SAVEDIR/localconfig.xml
++    saveZimbraFile /opt/zimbra/conf/localconfig.xml
+   fi
+   if [ -f "/opt/zimbra/common/lib/jvm/java/lib/security/cacerts" ]; then
+     cp -f /opt/zimbra/common/lib/jvm/java/lib/security/cacerts $SAVEDIR
+@@ -1685,31 +1711,31 @@ saveExistingConfig() {
+     cp -f /opt/zimbra/java/lib/security/cacerts $SAVEDIR
+   fi
+   if [ -f "/opt/zimbra/jetty/etc/keystore" ]; then
+-    cp -f /opt/zimbra/jetty/etc/keystore $SAVEDIR
++    saveZimbraFile /opt/zimbra/jetty/etc/keystore
+   fi
+   if [ -f "/opt/zimbra/conf/smtpd.key" ]; then
+-    cp -f /opt/zimbra/conf/smtpd.key $SAVEDIR
++    saveZimbraFile /opt/zimbra/conf/smtpd.key
+   fi
+   if [ -f "/opt/zimbra/conf/smtpd.crt" ]; then
+-    cp -f /opt/zimbra/conf/smtpd.crt $SAVEDIR
++    saveZimbraFile /opt/zimbra/conf/smtpd.crt
+   fi
+   if [ -f "/opt/zimbra/conf/slapd.key" ]; then
+-    cp -f /opt/zimbra/conf/slapd.key $SAVEDIR
++    saveZimbraFile /opt/zimbra/conf/slapd.key
+   fi
+   if [ -f "/opt/zimbra/conf/slapd.crt" ]; then
+-    cp -f /opt/zimbra/conf/slapd.crt $SAVEDIR
++    saveZimbraFile /opt/zimbra/conf/slapd.crt
+   fi
+   if [ -f "/opt/zimbra/conf/nginx.key" ]; then
+-    cp -f /opt/zimbra/conf/nginx.key $SAVEDIR
++    saveZimbraFile /opt/zimbra/conf/nginx.key
+   fi
+   if [ -f "/opt/zimbra/conf/nginx.crt" ]; then
+-    cp -f /opt/zimbra/conf/nginx.crt $SAVEDIR
++    saveZimbraFile /opt/zimbra/conf/nginx.crt
+   fi
+   if [ -f "/opt/zimbra/conf/ca/ca.key" ]; then
+-    cp -f /opt/zimbra/conf/ca/ca.key $SAVEDIR
++    saveZimbraFile /opt/zimbra/conf/ca/ca.key
+   fi
+   if [ -f "/opt/zimbra/conf/ca/ca.pem" ]; then
+-    cp -f /opt/zimbra/conf/ca/ca.pem $SAVEDIR
++    saveZimbraFile /opt/zimbra/conf/ca/ca.pem
+   fi
+   # the trees are copied afresh: nothing is written through what an older copy left
+   if [ -d "/opt/zimbra/mailboxd/webapps/service/zimlet" ]; then
+diff --git a/rpmconf/Install/zmsetup.pl b/rpmconf/Install/zmsetup.pl
+index 4d74dec32..8af78f099 100755
+--- a/rpmconf/Install/zmsetup.pl
++++ b/rpmconf/Install/zmsetup.pl
+@@ -309,8 +309,7 @@ close LOGFILE;
+ chmod 0600, $logfile;
+ if (-d "/opt/zimbra/log") {
+   main::progress("Moving $logfile to /opt/zimbra/log\n");
+-  system("cp -f $logfile /opt/zimbra/log/");
+-  system("chown zimbra:zimbra /opt/zimbra/log/$logFileName");
++  copyLogForZimbra();
+ }
+ 
+ ################################################################
+@@ -496,6 +495,23 @@ sub getAvailableComponents {
+   close(ZM) or return undef;
+ }
+ 
++# Copies the log into /opt/zimbra/log for zimbra. Unless that directory and every one above it are root's alone
++# (and none is a link), zimbra writes the copy itself: root does not open a path that zimbra could replace.
++sub copyLogForZimbra {
++  my $dst = "/opt/zimbra/log/$logFileName";
++  my $rootOnly = 1;
++  foreach my $d ("/", "/opt", "/opt/zimbra", "/opt/zimbra/log") {
++    my @st = lstat($d);
++    $rootOnly = 0 if (!@st || -l _ || !-d _ || $st[4] != 0 || ($st[2] & 022));
++  }
++  if ($rootOnly) {
++    system("cp -f $logfile /opt/zimbra/log/");
++    system("chown zimbra:zimbra $dst");
++  } else {
++    system("su -s /bin/sh zimbra -c 'umask 077; cat > \"\$1\"' sh $dst < $logfile");
++  }
++}
++
+ sub getDateStamp() {
+   my ($sec,$min,$hour,$mday,$mon,$year) = localtime(time());
+   $year = 1900+$year;
+@@ -7576,8 +7592,7 @@ sub applyConfig {
+   chmod 0600, $logfile;
+   if (-d "/opt/zimbra/log") {
+     main::progress("Moving $logfile to /opt/zimbra/log\n");
+-    system("cp -f $logfile /opt/zimbra/log/");
+-    system("chown zimbra:zimbra /opt/zimbra/log/$logFileName");
++    copyLogForZimbra();
+   } else {
+     progress ( "Operations logged to $logfile\n" );
+   }
+diff --git a/rpmconf/Spec/Scripts/zimbra-proxy.post b/rpmconf/Spec/Scripts/zimbra-proxy.post
+index e5596eee7..cea7dfb82 100644
+--- a/rpmconf/Spec/Scripts/zimbra-proxy.post
++++ b/rpmconf/Spec/Scripts/zimbra-proxy.post
+@@ -18,15 +18,14 @@
+ 
+ chown -R zimbra:zimbra /opt/zimbra/conf/nginx
+ 
+-if [ -f /opt/zimbra/log/nginx.log ]; then
+-    chown zimbra:zimbra /opt/zimbra/log/nginx.log
+-    chmod 644 /opt/zimbra/log/nginx.log
+-fi
+-
+-if [ -f /opt/zimbra/log/nginx.access.log ]; then
+-    chown zimbra:zimbra /opt/zimbra/log/nginx.access.log
+-    chmod 644 /opt/zimbra/log/nginx.access.log
+-fi
++# The logs are in a directory zimbra owns, which only root can move: chown changes a link itself, never its
++# target, and zimbra makes the mode change itself.
++for f in /opt/zimbra/log/nginx.log /opt/zimbra/log/nginx.access.log; do
++    if [ -f "$f" ] && [ ! -L "$f" ]; then
++        chown -h zimbra:zimbra "$f"
++        su -s /bin/sh zimbra -c 'chmod 644 "$1"' sh "$f"
++    fi
++done
+ 
+ if [ -x /opt/zimbra/common/sbin/nginx ]; then
+     chown root:zimbra /opt/zimbra/common/sbin/nginx
+-- 
+2.54.0 (Apple Git-157)
+

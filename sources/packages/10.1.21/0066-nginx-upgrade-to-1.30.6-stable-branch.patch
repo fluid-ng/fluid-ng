@@ -1,0 +1,2047 @@
+From 1c30c85751b59476a883552857d0fc417b58ecbb Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 10 Nov 2026 23:00:00 +0100
+Subject: [PATCH] nginx: upgrade to 1.30.6 (stable branch)
+
+1.24.0 left the supported branches in 2024; 1.30.6 (2026-10-02, signed
+by Sergey Kandaurov, D6786CE303D9A9022998DC6CC8464D549AF75C0A) is the
+current stable release and the first 1.30 one without CVE-2026-93479.
+
+The Zimbra patches are rebased onto 1.30.6 by a three-way merge of each
+of them (1.24.0 -> 1.24.0 + patch, onto 1.30.6). Sixteen apply as they
+are; six are regenerated:
+- auto/options, src/event: offsets only;
+- src/http: the "version=" server parameter of zmauth now follows the
+  1.30 drain/route/resolve/service ones, NGX_HTTP_UPSTREAM_VERSION moves
+  to 0x0080 (0x0040 is now NGX_HTTP_UPSTREAM_MODIFY), and the
+  ZBUG-5593 header count limit (CVE-2026-49975) is dropped: 1.29.8 added
+  the same "max_headers" directive, default 1000, for HTTP/1, HTTP/2 and
+  HTTP/3;
+- src/mail handler: AUTH PLAIN and LOGIN decode into locals, as 1.30
+  does, then keep the Zimbra length bounds, the "*" abort and the
+  delegated user;
+- src/mail parse: the IMAP literal states follow the 1.30 fix (a literal
+  is followed by a space, CRLF or LF only);
+- src/mail proxy: the Zimbra loop over untagged lines after LOGIN and
+  AUTHENTICATE stays as it is; the 1.30 untagged CAPABILITY handling it
+  covers is not added twice.
+
+Dropped, as 1.30.6 has them: the backports of CVE-2023-44487 (1.25.3),
+CVE-2025-23419 (1.27.4, then the ClientHello callback of 1.29.2),
+CVE-2026-1642 (1.29.5) and CVE-2026-97629 (1.30.6), the event pipe fix
+(1.30.6), and the README patch (1.30 ships README.md).
+
+New patch: since 1.29.7 the "keepalive" directive is on by default in
+every "upstream" block, so the keepalive balancer wraps zmauth even when
+the configuration does not ask for it. zmauth starts its route lookup
+from the peer init and returns NGX_AGAIN; the wrapper turned that into
+NGX_ERROR, a 500. NGX_AGAIN now passes through and the request goes on
+without the keepalive cache, as with 1.24.
+
+Build-Depends: libpcre2-dev in place of libpcre3-dev; nginx prefers
+PCRE2, and our 1.24 build already linked libpcre2-8.so.0.
+---
+ thirdparty/nginx/patches/nginx_README.patch   |  14 --
+ .../nginx/patches/nginx_auto_options.patch    |  18 +-
+ .../nginx/patches/nginx_cve_2023_44487.patch  |  64 -----
+ .../nginx/patches/nginx_cve_2025_23419.patch  |  56 -----
+ .../nginx/patches/nginx_cve_2026_1642.patch   |  70 ------
+ .../nginx/patches/nginx_cve_2026_97629.patch  |  23 --
+ .../nginx/patches/nginx_event_pipe_busy.patch |  36 ---
+ .../nginx/patches/nginx_src_event.patch       |  22 +-
+ thirdparty/nginx/patches/nginx_src_http.patch | 220 ++++++------------
+ .../nginx_src_mail_ngx_mail_handler.patch     |  78 +++----
+ .../nginx_src_mail_ngx_mail_parse.patch       | 108 +++++----
+ ...nginx_src_mail_ngx_mail_proxy_module.patch | 126 +++++-----
+ .../nginx_upstream_keepalive_async_init.patch |  47 ++++
+ .../nginx/zimbra-nginx/debian/changelog       |  11 +
+ thirdparty/nginx/zimbra-nginx/debian/control  |   2 +-
+ .../nginx/zimbra-nginx/debian/patches/series  |   7 +-
+ versions.def                                  |   2 +-
+ 17 files changed, 319 insertions(+), 585 deletions(-)
+ delete mode 100644 thirdparty/nginx/patches/nginx_README.patch
+ delete mode 100644 thirdparty/nginx/patches/nginx_cve_2023_44487.patch
+ delete mode 100644 thirdparty/nginx/patches/nginx_cve_2025_23419.patch
+ delete mode 100644 thirdparty/nginx/patches/nginx_cve_2026_1642.patch
+ delete mode 100644 thirdparty/nginx/patches/nginx_cve_2026_97629.patch
+ delete mode 100644 thirdparty/nginx/patches/nginx_event_pipe_busy.patch
+ create mode 100644 thirdparty/nginx/patches/nginx_upstream_keepalive_async_init.patch
+
+diff --git a/thirdparty/nginx/patches/nginx_README.patch b/thirdparty/nginx/patches/nginx_README.patch
+deleted file mode 100644
+index 7d43168..0000000
+--- a/thirdparty/nginx/patches/nginx_README.patch
++++ /dev/null
+@@ -1,14 +0,0 @@
+---- nginx/README.md	1970-01-01 05:30:00.000000000 +0530
+-+++ nginx/README.md	2023-09-14 18:47:11.380437400 +0530
+-@@ -0,0 +1,11 @@
+-+# nginx
+-+
+-+This is the official repository for building out the third party dependency nginx for Zimbra Collaboration Suite 8.7 and later.
+-+
+-+Issues should be reported via [Zimbra Forum](https://forums.zimbra.org/)
+-+
+-+## Development branch
+-+zimbra/develop
+-+
+-+## Release tags
+-+zimbra-release-1.24.0
+diff --git a/thirdparty/nginx/patches/nginx_auto_options.patch b/thirdparty/nginx/patches/nginx_auto_options.patch
+index e6da589..f927047 100644
+--- a/thirdparty/nginx/patches/nginx_auto_options.patch
++++ b/thirdparty/nginx/patches/nginx_auto_options.patch
+@@ -1,7 +1,9 @@
+---- nginx/auto/options	2023-08-18 17:02:49.224080200 +0530
+-+++ nginx/auto/options	2023-09-14 18:47:11.483533400 +0530
+-@@ -151,6 +151,12 @@
+- USE_OPENSSL=NO
++diff --git a/auto/options b/auto/options
++index 271153a..ab79126 100644
++--- a/auto/options
+++++ b/auto/options
++@@ -157,6 +157,12 @@ USE_OPENSSL=NO
++ USE_OPENSSL_QUIC=NO
+  OPENSSL=NONE
+  
+ +# Zimbra customizations start here: Implement SASL Authentication (Jira Tickets: )
+@@ -13,7 +15,7 @@
+  USE_ZLIB=NO
+  ZLIB=NONE
+  ZLIB_OPT=
+-@@ -292,6 +298,9 @@
++@@ -304,6 +310,9 @@ $0: warning: the \"--with-ipv6\" option is deprecated"
+          --with-http_stub_status_module)  HTTP_STUB_STATUS=YES       ;;
+  
+          --with-mail)                     MAIL=YES                   ;;
+@@ -23,7 +25,7 @@
+          --with-mail=dynamic)             MAIL=DYNAMIC               ;;
+          --with-mail_ssl_module)          MAIL_SSL=YES               ;;
+          # STUB
+-@@ -363,6 +372,11 @@
++@@ -376,6 +385,11 @@ use the \"--with-mail_ssl_module\" option instead"
+          --with-openssl=*)                OPENSSL="$value"           ;;
+          --with-openssl-opt=*)            OPENSSL_OPT="$value"       ;;
+  
+@@ -35,7 +37,7 @@
+          --with-md5=*)
+              NGX_POST_CONF_MSG="$NGX_POST_CONF_MSG
+  $0: warning: the \"--with-md5\" option is deprecated"
+-@@ -524,6 +538,9 @@
++@@ -541,6 +555,9 @@ cat << END
+    --without-http-cache               disable HTTP cache
+  
+    --with-mail                        enable POP3/IMAP4/SMTP proxy module
+@@ -45,7 +47,7 @@
+    --with-mail=dynamic                enable dynamic POP3/IMAP4/SMTP proxy module
+    --with-mail_ssl_module             enable ngx_mail_ssl_module
+    --without-mail_pop3_module         disable ngx_mail_pop3_module
+-@@ -577,6 +594,10 @@
++@@ -595,6 +612,10 @@ cat << END
+    --with-pcre-jit                    build PCRE with JIT compilation support
+    --without-pcre2                    do not use PCRE2 library
+  
+diff --git a/thirdparty/nginx/patches/nginx_cve_2023_44487.patch b/thirdparty/nginx/patches/nginx_cve_2023_44487.patch
+deleted file mode 100644
+index b3a8f6d..0000000
+--- a/thirdparty/nginx/patches/nginx_cve_2023_44487.patch
++++ /dev/null
+@@ -1,64 +0,0 @@
+-Description: HTTP/2: per-iteration stream handling limit (CVE-2023-44487)
+- Limits new streams to 2 * http2_max_concurrent_streams per event loop
+- iteration, and refused streams to the larger of http2_max_concurrent_streams
+- and 100, against the HTTP/2 "rapid reset" flood. The proxy listens with
+- HTTP/2 on 443. Only the context of ngx_http_v2.h differs from upstream: 1.24
+- still has the server push fields.
+-Origin: backport, https://github.com/nginx/nginx/commit/6ceef192e7af1c507826ac38a2d43f08bf265fb9
+-Bug: https://nginx.org/en/security_advisories.html
+-Forwarded: not-needed
+-Last-Update: 2026-11-08
+----
+-diff --git a/src/http/v2/ngx_http_v2.c b/src/http/v2/ngx_http_v2.c
+-index a87c3b6..05500a4 100644
+---- a/src/http/v2/ngx_http_v2.c
+-+++ b/src/http/v2/ngx_http_v2.c
+-@@ -361,6 +361,7 @@ ngx_http_v2_read_handler(ngx_event_t *rev)
+-     ngx_log_debug0(NGX_LOG_DEBUG_HTTP, c->log, 0, "http2 read handler");
+- 
+-     h2c->blocked = 1;
+-+    h2c->new_streams = 0;
+- 
+-     if (c->close) {
+-         c->close = 0;
+-@@ -1321,6 +1322,14 @@ ngx_http_v2_state_headers(ngx_http_v2_connection_t *h2c, u_char *pos,
+-         goto rst_stream;
+-     }
+- 
+-+    if (h2c->new_streams++ >= 2 * h2scf->concurrent_streams) {
+-+        ngx_log_error(NGX_LOG_INFO, h2c->connection->log, 0,
+-+                      "client sent too many streams at once");
+-+
+-+        status = NGX_HTTP_V2_REFUSED_STREAM;
+-+        goto rst_stream;
+-+    }
+-+
+-     if (!h2c->settings_ack
+-         && !(h2c->state.flags & NGX_HTTP_V2_END_STREAM_FLAG)
+-         && h2scf->preread_size < NGX_HTTP_V2_DEFAULT_WINDOW)
+-@@ -1386,6 +1395,12 @@ ngx_http_v2_state_headers(ngx_http_v2_connection_t *h2c, u_char *pos,
+- 
+- rst_stream:
+- 
+-+    if (h2c->refused_streams++ > ngx_max(h2scf->concurrent_streams, 100)) {
+-+        ngx_log_error(NGX_LOG_INFO, h2c->connection->log, 0,
+-+                      "client sent too many refused streams");
+-+        return ngx_http_v2_connection_error(h2c, NGX_HTTP_V2_NO_ERROR);
+-+    }
+-+
+-     if (ngx_http_v2_send_rst_stream(h2c, h2c->state.sid, status) != NGX_OK) {
+-         return ngx_http_v2_connection_error(h2c, NGX_HTTP_V2_INTERNAL_ERROR);
+-     }
+-diff --git a/src/http/v2/ngx_http_v2.h b/src/http/v2/ngx_http_v2.h
+-index 4e25293..b9daf92 100644
+---- a/src/http/v2/ngx_http_v2.h
+-+++ b/src/http/v2/ngx_http_v2.h
+-@@ -124,6 +124,8 @@ struct ngx_http_v2_connection_s {
+-     ngx_uint_t                       processing;
+-     ngx_uint_t                       frames;
+-     ngx_uint_t                       idle;
+-+    ngx_uint_t                       new_streams;
+-+    ngx_uint_t                       refused_streams;
+-     ngx_uint_t                       priority_limit;
+- 
+-     ngx_uint_t                       pushing;
+diff --git a/thirdparty/nginx/patches/nginx_cve_2025_23419.patch b/thirdparty/nginx/patches/nginx_cve_2025_23419.patch
+deleted file mode 100644
+index 3ea862b..0000000
+--- a/thirdparty/nginx/patches/nginx_cve_2025_23419.patch
++++ /dev/null
+@@ -1,56 +0,0 @@
+-Description: SNI: restrict TLSv1.3 cross-SNI session resumption (CVE-2025-23419)
+- Rejects a TLSv1.3 handshake resumed with another server name when the
+- selected server verifies client certificates, so that a session established
+- with a certificate for one virtual server cannot be resumed on another. It
+- matters when zimbraReverseProxyClientCertMode is not "off". The stream part
+- of the upstream commit is left out: the stream module is not built.
+-Origin: backport, https://github.com/nginx/nginx/commit/13935cf9fdc3c8d8278c70716417d3b71c36140e
+-Bug: https://nginx.org/en/security_advisories.html
+-Forwarded: not-needed
+-Last-Update: 2026-11-08
+----
+-diff --git a/src/http/ngx_http_request.c b/src/http/ngx_http_request.c
+-index 720f93e..426df63 100644
+---- a/src/http/ngx_http_request.c
+-+++ b/src/http/ngx_http_request.c
+-@@ -907,6 +907,31 @@ ngx_http_ssl_servername(ngx_ssl_conn_t *ssl_conn, int *ad, void *arg)
+-         goto done;
+-     }
+- 
+-+    sscf = ngx_http_get_module_srv_conf(cscf->ctx, ngx_http_ssl_module);
+-+
+-+#if (defined TLS1_3_VERSION                                                   \
+-+     && !defined LIBRESSL_VERSION_NUMBER && !defined OPENSSL_IS_BORINGSSL)
+-+
+-+    /*
+-+     * SSL_SESSION_get0_hostname() is only available in OpenSSL 1.1.1+,
+-+     * but servername being negotiated in every TLSv1.3 handshake
+-+     * is only returned in OpenSSL 1.1.1+ as well
+-+     */
+-+
+-+    if (sscf->verify) {
+-+        const char  *hostname;
+-+
+-+        hostname = SSL_SESSION_get0_hostname(SSL_get0_session(ssl_conn));
+-+
+-+        if (hostname != NULL && ngx_strcmp(hostname, servername) != 0) {
+-+            c->ssl->handshake_rejected = 1;
+-+            *ad = SSL_AD_ACCESS_DENIED;
+-+            return SSL_TLSEXT_ERR_ALERT_FATAL;
+-+        }
+-+    }
+-+
+-+#endif
+-+
+-     hc->ssl_servername = ngx_palloc(c->pool, sizeof(ngx_str_t));
+-     if (hc->ssl_servername == NULL) {
+-         goto error;
+-@@ -920,8 +945,6 @@ ngx_http_ssl_servername(ngx_ssl_conn_t *ssl_conn, int *ad, void *arg)
+- 
+-     ngx_set_connection_log(c, clcf->error_log);
+- 
+--    sscf = ngx_http_get_module_srv_conf(hc->conf_ctx, ngx_http_ssl_module);
+--
+-     c->ssl->buffer_size = sscf->buffer_size;
+- 
+-     if (sscf->ssl.ctx) {
+diff --git a/thirdparty/nginx/patches/nginx_cve_2026_1642.patch b/thirdparty/nginx/patches/nginx_cve_2026_1642.patch
+deleted file mode 100644
+index e2e116f..0000000
+--- a/thirdparty/nginx/patches/nginx_cve_2026_1642.patch
++++ /dev/null
+@@ -1,70 +0,0 @@
+-Description: Upstream: reject plain text sent by a TLS backend before the handshake (CVE-2026-1642)
+- A response arriving before the TLS handshake with the backend was parsed as
+- if it came over TLS, so a man in the middle between the proxy and mailboxd
+- could inject a response. Also reinitialize the upstream after such a
+- response before trying the next server. Two upstream commits, 784fa05025
+- and 6df8054cb2, released together in 1.28.2.
+-Origin: upstream, https://github.com/nginx/nginx/commit/784fa05025cb8cd0c770f99bc79d2794b9f85b6e
+-Origin: upstream, https://github.com/nginx/nginx/commit/6df8054cb21b4e5e857b4489e623a79575c2ab8e
+-Bug: https://nginx.org/en/security_advisories.html
+-Forwarded: not-needed
+-Last-Update: 2026-11-08
+----
+-diff --git a/src/http/ngx_http_upstream.c b/src/http/ngx_http_upstream.c
+-index 6254d63..f129f63 100644
+---- a/src/http/ngx_http_upstream.c
+-+++ b/src/http/ngx_http_upstream.c
+-@@ -1613,7 +1613,7 @@ ngx_http_upstream_connect(ngx_http_request_t *r, ngx_http_upstream_t *u)
+-     u->writer.connection = c;
+-     u->writer.limit = clcf->sendfile_max_chunk;
+- 
+--    if (u->request_sent) {
+-+    if (u->request_sent || u->response_received) {
+-         if (ngx_http_upstream_reinit(r, u) != NGX_OK) {
+-             ngx_http_upstream_finalize_request(r, u,
+-                                                NGX_HTTP_INTERNAL_SERVER_ERROR);
+-@@ -1650,6 +1650,7 @@ ngx_http_upstream_connect(ngx_http_request_t *r, ngx_http_upstream_t *u)
+-     u->request_sent = 0;
+-     u->request_body_sent = 0;
+-     u->request_body_blocked = 0;
+-+    u->response_received = 0;
+- 
+-     if (rc == NGX_AGAIN) {
+-         ngx_add_timer(c->write, u->conf->connect_timeout);
+-@@ -2455,6 +2456,15 @@ ngx_http_upstream_process_header(ngx_http_request_t *r, ngx_http_upstream_t *u)
+-             return;
+-         }
+- 
+-+#if (NGX_HTTP_SSL)
+-+        if (u->ssl && c->ssl == NULL) {
+-+            ngx_log_error(NGX_LOG_ERR, c->log, 0,
+-+                          "upstream prematurely sent response");
+-+            ngx_http_upstream_next(r, u, NGX_HTTP_UPSTREAM_FT_ERROR);
+-+            return;
+-+        }
+-+#endif
+-+
+-         u->state->bytes_received += n;
+- 
+-         u->buffer.last += n;
+-@@ -2465,6 +2475,8 @@ ngx_http_upstream_process_header(ngx_http_request_t *r, ngx_http_upstream_t *u)
+-         u->peer.cached = 0;
+- #endif
+- 
+-+        u->response_received = 1;
+-+
+-         rc = u->process_header(r);
+- 
+-         if (rc == NGX_AGAIN) {
+-diff --git a/src/http/ngx_http_upstream.h b/src/http/ngx_http_upstream.h
+-index fbeb031..d8400b8 100644
+---- a/src/http/ngx_http_upstream.h
+-+++ b/src/http/ngx_http_upstream.h
+-@@ -408,6 +408,7 @@ struct ngx_http_upstream_s {
+-     unsigned                         request_body_sent:1;
+-     unsigned                         request_body_blocked:1;
+-     unsigned                         header_sent:1;
+-+    unsigned                         response_received:1;
+- };
+- 
+- 
+diff --git a/thirdparty/nginx/patches/nginx_cve_2026_97629.patch b/thirdparty/nginx/patches/nginx_cve_2026_97629.patch
+deleted file mode 100644
+index 1907aa0..0000000
+--- a/thirdparty/nginx/patches/nginx_cve_2026_97629.patch
++++ /dev/null
+@@ -1,23 +0,0 @@
+-Description: SSL: sync all session ticket keys to the worker process (CVE-2026-97629)
+- With a shared ssl_session_cache and no ssl_session_ticket_key, which is the
+- proxy's configuration, key rotation copied two of the three ticket keys from
+- shared memory and left the third with uninitialized key material: a ticket
+- naming that key could be forged.
+-Origin: upstream, https://github.com/nginx/nginx/commit/fdedba031bf1ad6a80c61b1aec1418d1a87ae296
+-Bug: https://nginx.org/en/security_advisories.html
+-Forwarded: not-needed
+-Last-Update: 2026-11-08
+----
+-diff --git a/src/event/ngx_event_openssl.c b/src/event/ngx_event_openssl.c
+-index 5c471c0..dfed8b6 100644
+---- a/src/event/ngx_event_openssl.c
+-+++ b/src/event/ngx_event_openssl.c
+-@@ -4771,7 +4771,7 @@ ngx_ssl_rotate_ticket_keys(SSL_CTX *ssl_ctx, ngx_log_t *log)
+-     /* sync keys to the worker process memory */
+- 
+-     ngx_memcpy(keys->elts, cache->ticket_keys,
+--               2 * sizeof(ngx_ssl_ticket_key_t));
+-+               keys->nelts * sizeof(ngx_ssl_ticket_key_t));
+- 
+-     ngx_shmtx_unlock(&shpool->mutex);
+- 
+diff --git a/thirdparty/nginx/patches/nginx_event_pipe_busy.patch b/thirdparty/nginx/patches/nginx_event_pipe_busy.patch
+deleted file mode 100644
+index 724206a..0000000
+--- a/thirdparty/nginx/patches/nginx_event_pipe_busy.patch
++++ /dev/null
+@@ -1,36 +0,0 @@
+-Description: Event pipe: do not free buffers still used by the downstream
+- When a body filter returned an error, ngx_event_pipe_drain_chains() put back
+- on the free list the buffers of p->busy, still owned by the downstream; if the
+- upstream ended in the same pass, they were freed while HTTP/2 kept sending
+- DATA frames from them: a use-after-free. This is the proxy's path: HTTP/2 on
+- 443 and a buffered proxy_pass to mailboxd. Fixed in nginx 1.30.6 without an
+- advisory.
+-Origin: upstream, https://github.com/nginx/nginx/commit/9cd03532705dc0a9a7ab64b124295a22c1a4756b
+-Forwarded: not-needed
+-Last-Update: 2026-11-08
+----
+-diff --git a/src/event/ngx_event_pipe.c b/src/event/ngx_event_pipe.c
+-index 54412e1..498c527 100644
+---- a/src/event/ngx_event_pipe.c
+-+++ b/src/event/ngx_event_pipe.c
+-@@ -249,6 +249,7 @@ ngx_event_pipe_read_upstream(ngx_event_pipe_t *p)
+-                 chain->next = NULL;
+- 
+-             } else if (!p->cacheable
+-+                       && !p->downstream_error
+-                        && p->downstream->data == p->output_ctx
+-                        && p->downstream->write->ready
+-                        && !p->downstream->write->delayed)
+-@@ -1107,11 +1108,7 @@ ngx_event_pipe_drain_chains(ngx_event_pipe_t *p)
+-     ngx_chain_t  *cl, *tl;
+- 
+-     for ( ;; ) {
+--        if (p->busy) {
+--            cl = p->busy;
+--            p->busy = NULL;
+--
+--        } else if (p->out) {
+-+        if (p->out) {
+-             cl = p->out;
+-             p->out = NULL;
+- 
+diff --git a/thirdparty/nginx/patches/nginx_src_event.patch b/thirdparty/nginx/patches/nginx_src_event.patch
+index 5ec0931..8273716 100644
+--- a/thirdparty/nginx/patches/nginx_src_event.patch
++++ b/thirdparty/nginx/patches/nginx_src_event.patch
+@@ -1,8 +1,9 @@
+-diff -urN nginx/src/event/ngx_event_openssl.c nginx/src/event/ngx_event_openssl.c
+---- nginx/src/event/ngx_event_openssl.c	2023-10-03 16:49:31.242377500 +0530
+-+++ nginx/src/event/ngx_event_openssl.c	2023-10-12 01:03:16.055868100 +0530
+-@@ -3203,9 +3203,6 @@
+-     ngx_uint_t  tries;
++diff --git a/src/event/ngx_event_openssl.c b/src/event/ngx_event_openssl.c
++index bb6e043..6b64b65 100644
++--- a/src/event/ngx_event_openssl.c
+++++ b/src/event/ngx_event_openssl.c
++@@ -3648,9 +3648,6 @@ ngx_ssl_shutdown(ngx_connection_t *c)
++ #endif
+  
+      rc = NGX_OK;
+ -
+@@ -11,7 +12,7 @@ diff -urN nginx/src/event/ngx_event_openssl.c nginx/src/event/ngx_event_openssl.
+      if (SSL_in_init(c->ssl->connection)) {
+          /*
+           * OpenSSL 1.0.2f complains if SSL_shutdown() is called during
+-@@ -3216,6 +3213,9 @@
++@@ -3661,6 +3658,9 @@ ngx_ssl_shutdown(ngx_connection_t *c)
+          goto done;
+      }
+  
+@@ -21,10 +22,11 @@ diff -urN nginx/src/event/ngx_event_openssl.c nginx/src/event/ngx_event_openssl.
+      if (c->timedout || c->error || c->buffered) {
+          mode = SSL_RECEIVED_SHUTDOWN|SSL_SENT_SHUTDOWN;
+          SSL_set_quiet_shutdown(c->ssl->connection, 1);
+-diff -urN nginx/src/event/ngx_event_udp.h nginx/src/event/ngx_event_udp.h
+---- nginx/src/event/ngx_event_udp.h	2023-10-03 16:49:31.264377900 +0530
+-+++ nginx/src/event/ngx_event_udp.h	2023-09-19 12:57:46.301787700 +0530
+-@@ -33,10 +33,11 @@
++diff --git a/src/event/ngx_event_udp.h b/src/event/ngx_event_udp.h
++index e5ddf1b..7a1b5f4 100644
++--- a/src/event/ngx_event_udp.h
+++++ b/src/event/ngx_event_udp.h
++@@ -41,10 +41,11 @@ typedef union {
+  #if (NGX_HAVE_IP_PKTINFO)
+      struct in_pktinfo     pkt;
+  #endif
+diff --git a/thirdparty/nginx/patches/nginx_src_http.patch b/thirdparty/nginx/patches/nginx_src_http.patch
+index 7e7cf37..ef790b1 100644
+--- a/thirdparty/nginx/patches/nginx_src_http.patch
++++ b/thirdparty/nginx/patches/nginx_src_http.patch
+@@ -1,59 +1,8 @@
+-diff -ruN source/src/http/v2/ngx_http_v2.c modified/src/http/v2/ngx_http_v2.c
+---- source/src/http/v2/ngx_http_v2.c	2026-06-10 04:40:34.872555055 +0000
+-+++ modified/src/http/v2/ngx_http_v2.c	2026-06-10 04:41:58.626505739 +0000
+-@@ -1841,6 +1841,15 @@
+-         }
+- 
+-     } else {
+-+        cscf = ngx_http_get_module_srv_conf(r, ngx_http_core_module);
+-+
+-+        if (r->headers_in.count++ >= cscf->max_headers) {
+-+            ngx_log_error(NGX_LOG_INFO, r->connection->log, 0,
+-+                          "client sent too many header lines");
+-+            ngx_http_finalize_request(r, NGX_HTTP_REQUEST_HEADER_TOO_LARGE);
+-+            goto error;
+-+        }
+-+
+-         h = ngx_list_push(&r->headers_in.headers);
+-         if (h == NULL) {
+-             return ngx_http_v2_connection_error(h2c,
+-
+-diff -ruN source/src/http/ngx_http_request.c modified/src/http/ngx_http_request.c
+---- source/src/http/ngx_http_request.c	2026-06-10 06:24:33.667871626 +0000
+-+++ modified/src/http/ngx_http_request.c	2026-06-10 06:25:35.133314791 +0000
+-@@ -1433,6 +1433,15 @@
+- 
+-             /* a header line has been parsed successfully */
+- 
+-+            if (r->headers_in.count++ >= cscf->max_headers) {
+-+                r->lingering_close = 1;
+-+                ngx_log_error(NGX_LOG_INFO, c->log, 0,
+-+                              "client sent too many header lines");
+-+                ngx_http_finalize_request(r,
+-+                                          NGX_HTTP_REQUEST_HEADER_TOO_LARGE);
+-+                break;
+-+            }
+-+
+-             h = ngx_list_push(&r->headers_in.headers);
+-             if (h == NULL) {
+-                 ngx_http_close_request(r, NGX_HTTP_INTERNAL_SERVER_ERROR);
+-
+-diff -ruN source/src/http/ngx_http_request.h modified/src/http/ngx_http_request.h
+---- source/src/http/ngx_http_request.h	2026-06-10 06:28:44.749685335 +0000
+-+++ modified/src/http/ngx_http_request.h	2026-06-10 06:29:24.350602400 +0000
+-@@ -181,6 +181,7 @@
+- 
+- typedef struct {
+-     ngx_list_t                        headers;
+-+    ngx_uint_t                        count;
+- 
+-     ngx_table_elt_t                  *host;
+-     ngx_table_elt_t                  *connection;
+-
+-diff -urN nginx/src/http/ngx_http.h nginx/src/http/ngx_http.h
+---- nginx/src/http/ngx_http.h	2023-08-18 17:02:49.306835700 +0530
+-+++ nginx/src/http/ngx_http.h	2023-09-14 18:47:12.444732400 +0530
+-@@ -32,6 +32,9 @@
++diff --git a/src/http/ngx_http.h b/src/http/ngx_http.h
++index 4e4511c..3de3778 100644
++--- a/src/http/ngx_http.h
+++++ b/src/http/ngx_http.h
++@@ -34,6 +34,9 @@ typedef u_char *(*ngx_http_log_handler_pt)(ngx_http_request_t *r,
+  #include <ngx_http_request.h>
+  #include <ngx_http_script.h>
+  #include <ngx_http_upstream.h>
+@@ -63,24 +12,11 @@ diff -urN nginx/src/http/ngx_http.h nginx/src/http/ngx_http.h
+  #include <ngx_http_upstream_round_robin.h>
+  #include <ngx_http_core_module.h>
+  
+-diff -ruN source/src/http/ngx_http_core_module.c modified/src/http/ngx_http_core_module.c
+---- source/src/http/ngx_http_core_module.c	2026-06-10 04:56:53.071339929 +0000
+-+++ modified/src/http/ngx_http_core_module.c	2026-06-10 04:58:16.441281940 +0000
+-@@ -252,6 +252,13 @@
+-       offsetof(ngx_http_core_srv_conf_t, large_client_header_buffers),
+-       NULL },
+- 
+-+    { ngx_string("max_headers"),
+-+      NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_CONF_TAKE1,
+-+      ngx_conf_set_num_slot,
+-+      NGX_HTTP_SRV_CONF_OFFSET,
+-+      offsetof(ngx_http_core_srv_conf_t, max_headers),
+-+      NULL },
+-+
+-     { ngx_string("ignore_invalid_headers"),
+-       NGX_HTTP_MAIN_CONF|NGX_HTTP_SRV_CONF|NGX_CONF_FLAG,
+-       ngx_conf_set_flag_slot,
+-@@ -777,7 +784,14 @@
++diff --git a/src/http/ngx_http_core_module.c b/src/http/ngx_http_core_module.c
++index 385b84e..2dd18b1 100644
++--- a/src/http/ngx_http_core_module.c
+++++ b/src/http/ngx_http_core_module.c
++@@ -798,7 +798,14 @@ static ngx_command_t  ngx_http_core_commands[] = {
+        NULL },
+  
+  #endif
+@@ -96,24 +32,7 @@ diff -ruN source/src/http/ngx_http_core_module.c modified/src/http/ngx_http_core
+        ngx_null_command
+  };
+  
+-@@ -3459,6 +3473,7 @@
+-     cscf->request_pool_size = NGX_CONF_UNSET_SIZE;
+-     cscf->client_header_timeout = NGX_CONF_UNSET_MSEC;
+-     cscf->client_header_buffer_size = NGX_CONF_UNSET_SIZE;
+-+    cscf->max_headers = NGX_CONF_UNSET_UINT;
+-     cscf->ignore_invalid_headers = NGX_CONF_UNSET;
+-     cscf->merge_slashes = NGX_CONF_UNSET;
+-     cscf->underscores_in_headers = NGX_CONF_UNSET;
+-@@ -3500,6 +3515,8 @@
+-         return NGX_CONF_ERROR;
+-     }
+- 
+-+    ngx_conf_merge_uint_value(conf->max_headers, prev->max_headers, 1000);
+-+
+-     ngx_conf_merge_value(conf->ignore_invalid_headers,
+-                               prev->ignore_invalid_headers, 1);
+- 
+-@@ -3630,7 +3647,9 @@
++@@ -3702,7 +3709,9 @@ ngx_http_core_create_loc_conf(ngx_conf_t *cf)
+      clcf->open_file_cache_min_uses = NGX_CONF_UNSET_UINT;
+      clcf->open_file_cache_errors = NGX_CONF_UNSET;
+      clcf->open_file_cache_events = NGX_CONF_UNSET;
+@@ -124,20 +43,11 @@ diff -ruN source/src/http/ngx_http_core_module.c modified/src/http/ngx_http_core
+  #if (NGX_HTTP_GZIP)
+      clcf->gzip_vary = NGX_CONF_UNSET;
+      clcf->gzip_http_version = NGX_CONF_UNSET_UINT;
+-
+-diff -ruN source/src/http/ngx_http_core_module.h modified/src/http/ngx_http_core_module.h
+---- source/src/http/ngx_http_core_module.h	2026-06-10 06:20:55.854704731 +0000
+-+++ modified/src/http/ngx_http_core_module.h	2026-06-10 06:22:33.097012205 +0000
+-@@ -196,6 +196,8 @@
+- 
+-     ngx_msec_t                  client_header_timeout;
+- 
+-+    ngx_uint_t                  max_headers;
+-+
+-     ngx_flag_t                  ignore_invalid_headers;
+-     ngx_flag_t                  merge_slashes;
+-     ngx_flag_t                  underscores_in_headers;
+-@@ -404,6 +406,9 @@
++diff --git a/src/http/ngx_http_core_module.h b/src/http/ngx_http_core_module.h
++index a13d7ad..4500836 100644
++--- a/src/http/ngx_http_core_module.h
+++++ b/src/http/ngx_http_core_module.h
++@@ -413,6 +413,9 @@ struct ngx_http_core_loc_conf_s {
+      ngx_flag_t    chunked_transfer_encoding; /* chunked_transfer_encoding */
+      ngx_flag_t    etag;                    /* etag */
+  
+@@ -146,10 +56,11 @@ diff -ruN source/src/http/ngx_http_core_module.h modified/src/http/ngx_http_core
+ +// Zimbra customizations end here
+  #if (NGX_HTTP_GZIP)
+      ngx_flag_t    gzip_vary;               /* gzip_vary */
+-
+-diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+---- nginx/src/http/ngx_http_upstream.c	2023-08-18 17:02:49.329775600 +0530
+-+++ nginx/src/http/ngx_http_upstream.c	2023-10-02 01:18:32.519472600 +0530
++ 
++diff --git a/src/http/ngx_http_upstream.c b/src/http/ngx_http_upstream.c
++index 449508a..07c52fe 100644
++--- a/src/http/ngx_http_upstream.c
+++++ b/src/http/ngx_http_upstream.c
+ @@ -8,7 +8,9 @@
+  #include <ngx_config.h>
+  #include <ngx_core.h>
+@@ -161,7 +72,7 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+  
+  #if (NGX_HTTP_CACHE)
+  static ngx_int_t ngx_http_upstream_cache(ngx_http_request_t *r,
+-@@ -546,6 +548,9 @@
++@@ -582,6 +584,9 @@ ngx_http_upstream_init_request(ngx_http_request_t *r)
+  {
+      ngx_str_t                      *host;
+      ngx_uint_t                      i;
+@@ -171,7 +82,7 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+      ngx_resolver_ctx_t             *ctx, temp;
+      ngx_http_cleanup_t             *cln;
+      ngx_http_upstream_t            *u;
+-@@ -794,8 +799,11 @@
++@@ -830,8 +835,11 @@ found:
+  #if (NGX_HTTP_SSL)
+      u->ssl_name = uscf->host;
+  #endif
+@@ -185,7 +96,7 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+          ngx_http_upstream_finalize_request(r, u,
+                                             NGX_HTTP_INTERNAL_SERVER_ERROR);
+          return;
+-@@ -1552,7 +1560,9 @@
++@@ -1623,7 +1631,9 @@ ngx_http_upstream_connect(ngx_http_request_t *r, ngx_http_upstream_t *u)
+      }
+  
+      if (rc == NGX_DECLINED) {
+@@ -196,7 +107,7 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+          return;
+      }
+  
+-@@ -1682,6 +1692,9 @@
++@@ -1754,6 +1764,9 @@ ngx_http_upstream_ssl_init_connection(ngx_http_request_t *r,
+          return;
+      }
+  
+@@ -206,11 +117,10 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+      if (u->conf->ssl_server_name || u->conf->ssl_verify) {
+          if (ngx_http_upstream_ssl_name(r, u, c) != NGX_OK) {
+              ngx_http_upstream_finalize_request(r, u,
+-@@ -1701,8 +1714,9 @@
+-             return;
+-         }
+-     }
+--
++@@ -1791,7 +1804,9 @@ ngx_http_upstream_ssl_init_connection(ngx_http_request_t *r,
++ 
++ #endif
++ 
+ -    if (u->conf->ssl_session_reuse) {
+ +// Zimbra customizations start here (Jira Tickets: )
+ +    if (u->conf->ssl_session_reuse && rrp->current != NGX_INVALID_ARRAY_INDEX) {
+@@ -218,7 +128,7 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+          c->ssl->save_session = ngx_http_upstream_ssl_save_session;
+  
+          if (u->peer.set_session(&u->peer, u->peer.data) != NGX_OK) {
+-@@ -4302,7 +4316,9 @@
++@@ -4588,7 +4603,9 @@ ngx_http_upstream_next(ngx_http_request_t *r, ngx_http_upstream_t *u,
+  {
+      ngx_msec_t  timeout;
+      ngx_uint_t  status, state;
+@@ -229,7 +139,7 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+      ngx_log_debug1(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+                     "http next upstream, %xi", ft_type);
+  
+-@@ -4386,11 +4402,19 @@
++@@ -4676,11 +4693,19 @@ ngx_http_upstream_next(ngx_http_request_t *r, ngx_http_upstream_t *u,
+      {
+          ft_type |= NGX_HTTP_UPSTREAM_FT_NON_IDEMPOTENT;
+      }
+@@ -251,7 +161,7 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+      {
+  #if (NGX_HTTP_CACHE)
+  
+-@@ -6034,7 +6058,10 @@
++@@ -6342,7 +6367,10 @@ ngx_http_upstream(ngx_conf_t *cf, ngx_command_t *cmd, void *dummy)
+                                           |NGX_HTTP_UPSTREAM_MAX_FAILS
+                                           |NGX_HTTP_UPSTREAM_FAIL_TIMEOUT
+                                           |NGX_HTTP_UPSTREAM_DOWN
+@@ -263,7 +173,7 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+      if (uscf == NULL) {
+          return NGX_CONF_ERROR;
+      }
+-@@ -6120,6 +6147,9 @@
++@@ -6428,6 +6456,9 @@ ngx_http_upstream(ngx_conf_t *cf, ngx_command_t *cmd, void *dummy)
+          return NGX_CONF_ERROR;
+      }
+  
+@@ -273,7 +183,7 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+      return rv;
+  }
+  
+-@@ -6130,7 +6160,9 @@
++@@ -6438,7 +6469,9 @@ ngx_http_upstream_server(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
+      ngx_http_upstream_srv_conf_t  *uscf = conf;
+  
+      time_t                       fail_timeout;
+@@ -284,25 +194,32 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+      ngx_url_t                    u;
+      ngx_int_t                    weight, max_conns, max_fails;
+      ngx_uint_t                   i;
+-@@ -6149,7 +6181,10 @@
+-     max_conns = 0;
+-     max_fails = 1;
+-     fail_timeout = 10;
+--
+-+// Zimbra customizations start here (Jira Tickets: )	
++@@ -6463,6 +6496,10 @@ ngx_http_upstream_server(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
++ #if (NGX_HTTP_UPSTREAM_ZONE)
++     resolve = 0;
++ #endif
+++// Zimbra customizations start here (Jira Tickets: )
+ +    version.len = 0;
+ +    version.data = NULL;
+ +// Zimbra customizations end here
++ 
+      for (i = 2; i < cf->args->nelts; i++) {
+  
+-         if (ngx_strncmp(value[i].data, "weight=", 7) == 0) {
+-@@ -6236,7 +6271,21 @@
++@@ -6550,7 +6587,6 @@ ngx_http_upstream_server(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
+  
+              continue;
+          }
++-
++ #if (NGX_HTTP_UPSTREAM_STICKY)
++         if (ngx_strcmp(value[i].data, "drain") == 0) {
++ 
++@@ -6606,6 +6642,21 @@ ngx_http_upstream_server(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
++         }
++ #endif
++ 
+ +// Zimbra customizations start here (Jira Tickets: )
+ +        if (ngx_strncmp(value[i].data, "version=", 8) == 0) {
+- 
+++
+ +            if (!(uscf->flags & NGX_HTTP_UPSTREAM_VERSION)) {
+ +                goto invalid;
+ +            }
+@@ -318,7 +235,7 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+          goto invalid;
+      }
+  
+-@@ -6261,7 +6310,9 @@
++@@ -6699,7 +6750,9 @@ ngx_http_upstream_server(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
+      us->max_conns = max_conns;
+      us->max_fails = max_fails;
+      us->fail_timeout = fail_timeout;
+@@ -329,10 +246,11 @@ diff -urN nginx/src/http/ngx_http_upstream.c nginx/src/http/ngx_http_upstream.c
+      return NGX_CONF_OK;
+  
+  invalid:
+-diff -urN nginx/src/http/ngx_http_upstream.h nginx/src/http/ngx_http_upstream.h
+---- nginx/src/http/ngx_http_upstream.h	2023-07-23 13:21:27.083727300 +0530
+-+++ nginx/src/http/ngx_http_upstream.h	2023-09-14 18:47:12.557564900 +0530
+-@@ -99,6 +99,9 @@
++diff --git a/src/http/ngx_http_upstream.h b/src/http/ngx_http_upstream.h
++index 0d48db7..bf477fd 100644
++--- a/src/http/ngx_http_upstream.h
+++++ b/src/http/ngx_http_upstream.h
++@@ -103,6 +103,9 @@ typedef struct {
+      ngx_uint_t                       max_conns;
+      ngx_uint_t                       max_fails;
+      time_t                           fail_timeout;
+@@ -342,17 +260,17 @@ diff -urN nginx/src/http/ngx_http_upstream.h nginx/src/http/ngx_http_upstream.h
+      ngx_msec_t                       slow_start;
+      ngx_uint_t                       down;
+  
+-@@ -115,6 +118,9 @@
+- #define NGX_HTTP_UPSTREAM_FAIL_TIMEOUT  0x0008
++@@ -126,6 +129,9 @@ typedef struct {
+  #define NGX_HTTP_UPSTREAM_DOWN          0x0010
+  #define NGX_HTTP_UPSTREAM_BACKUP        0x0020
++ #define NGX_HTTP_UPSTREAM_MODIFY        0x0040
+ +// Zimbra customizations start here (Jira Tickets: )
+-+#define NGX_HTTP_UPSTREAM_VERSION       0x0040
+++#define NGX_HTTP_UPSTREAM_VERSION       0x0080
+ +// Zimbra customizations end here
+  #define NGX_HTTP_UPSTREAM_MAX_CONNS     0x0100
+  
+  
+-@@ -131,6 +137,9 @@
++@@ -142,6 +148,9 @@ struct ngx_http_upstream_srv_conf_s {
+      in_port_t                        port;
+      ngx_uint_t                       no_port;  /* unsigned no_port:1 */
+  
+@@ -361,10 +279,12 @@ diff -urN nginx/src/http/ngx_http_upstream.h nginx/src/http/ngx_http_upstream.h
+ +// Zimbra customizations end here
+  #if (NGX_HTTP_UPSTREAM_ZONE)
+      ngx_shm_zone_t                  *shm_zone;
+- #endif
+-diff -urN nginx/src/http/ngx_http_upstream_fair.c nginx/src/http/ngx_http_upstream_fair.c
+---- nginx/src/http/ngx_http_upstream_fair.c	1970-01-01 05:30:00.000000000 +0530
+-+++ nginx/src/http/ngx_http_upstream_fair.c	2023-03-04 13:25:59.915137900 +0530
++     ngx_resolver_t                  *resolver;
++diff --git a/src/http/ngx_http_upstream_fair.c b/src/http/ngx_http_upstream_fair.c
++new file mode 100644
++index 0000000..06358f6
++--- /dev/null
+++++ b/src/http/ngx_http_upstream_fair.c
+ @@ -0,0 +1,1295 @@
+ +/*
+ + * ***** BEGIN LICENSE BLOCK *****
+@@ -1661,9 +1581,11 @@ diff -urN nginx/src/http/ngx_http_upstream_fair.c nginx/src/http/ngx_http_upstre
+ +#endif
+ +
+ +/* vim: set et ts=4 sw=4: */
+-diff -urN nginx/src/http/ngx_http_upstream_fair.h nginx/src/http/ngx_http_upstream_fair.h
+---- nginx/src/http/ngx_http_upstream_fair.h	1970-01-01 05:30:00.000000000 +0530
+-+++ nginx/src/http/ngx_http_upstream_fair.h	2023-03-04 13:25:59.919145900 +0530
++diff --git a/src/http/ngx_http_upstream_fair.h b/src/http/ngx_http_upstream_fair.h
++new file mode 100644
++index 0000000..d45fe9b
++--- /dev/null
+++++ b/src/http/ngx_http_upstream_fair.h
+ @@ -0,0 +1,113 @@
+ +/*
+ + * ***** BEGIN LICENSE BLOCK *****
+diff --git a/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_handler.patch b/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_handler.patch
+index 205b01a..de6d262 100644
+--- a/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_handler.patch
++++ b/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_handler.patch
+@@ -1,5 +1,7 @@
+---- nginx/src/mail/ngx_mail_handler.c	2023-08-18 17:02:49.358696000 +0530
+-+++ nginx/src/mail/ngx_mail_handler.c	2023-10-02 15:28:39.963273000 +0530
++diff --git a/src/mail/ngx_mail_handler.c b/src/mail/ngx_mail_handler.c
++index a88e6c2..bef7ee6 100644
++--- a/src/mail/ngx_mail_handler.c
+++++ b/src/mail/ngx_mail_handler.c
+ @@ -10,10 +10,20 @@
+  #include <ngx_event.h>
+  #include <ngx_mail.h>
+@@ -21,7 +23,7 @@
+  
+  #if (NGX_MAIL_SSL)
+  static void ngx_mail_ssl_init_connection(ngx_ssl_t *ssl, ngx_connection_t *c);
+-@@ -22,12 +32,25 @@
++@@ -22,12 +32,25 @@ static ngx_int_t ngx_mail_verify_cert(ngx_mail_session_t *s,
+      ngx_connection_t *c);
+  #endif
+  
+@@ -48,7 +50,7 @@
+      ngx_event_t               *rev;
+      ngx_mail_port_t           *port;
+      struct sockaddr           *sa;
+-@@ -37,7 +60,7 @@
++@@ -37,7 +60,7 @@ ngx_mail_init_connection(ngx_connection_t *c)
+      ngx_mail_session_t        *s;
+      ngx_mail_addr_conf_t      *addr_conf;
+      ngx_mail_core_srv_conf_t  *cscf;
+@@ -57,15 +59,13 @@
+  #if (NGX_HAVE_INET6)
+      struct sockaddr_in6       *sin6;
+      ngx_mail_in6_addr_t       *addr6;
+-@@ -145,10 +168,28 @@
++@@ -145,10 +168,28 @@ ngx_mail_init_connection(ngx_connection_t *c)
+  
+      ngx_set_connection_log(c, cscf->error_log);
+  
+ -    len = ngx_sock_ntop(c->sockaddr, c->socklen, text, NGX_SOCKADDR_STRLEN, 1);
+ +    //len = ngx_sock_ntop(c->sockaddr, c->socklen, text, NGX_SOCKADDR_STRLEN, 1);
+- 
+--    ngx_log_error(NGX_LOG_INFO, c->log, 0, "*%uA client %*s connected to %V",
+--                  c->number, len, text, s->addr_text);
+++
+ +    switch (c->sockaddr->sa_family) {
+ +#if (NGX_HAVE_INET6)
+ +        case AF_INET6:
+@@ -78,7 +78,9 @@
+ +            remote_port = ntohs(sin->sin_port);
+ +            break;
+ +    }
+-+
++ 
++-    ngx_log_error(NGX_LOG_INFO, c->log, 0, "*%uA client %*s connected to %V",
++-                  c->number, len, text, s->addr_text);
+ +    if (remote_port && remote_port < 65536) {
+ +        ngx_log_error(NGX_LOG_INFO, c->log, 0, "*%ui client %V:%ui connected to %V",
+ +                c->number, &c->addr_text, remote_port, s->addr_text);
+@@ -89,7 +91,7 @@
+  
+      ctx = ngx_palloc(c->pool, sizeof(ngx_mail_log_ctx_t));
+      if (ctx == NULL) {
+-@@ -157,6 +198,7 @@
++@@ -157,6 +198,7 @@ ngx_mail_init_connection(ngx_connection_t *c)
+      }
+  
+      ctx->client = &c->addr_text;
+@@ -97,7 +99,7 @@
+      ctx->session = s;
+  
+      c->log->connection = c->number;
+-@@ -379,7 +421,7 @@
++@@ -379,7 +421,7 @@ ngx_mail_ssl_handshake_handler(ngx_connection_t *c)
+          ngx_mail_init_session(c);
+          return;
+      }
+@@ -106,7 +108,7 @@
+      ngx_mail_close_connection(c);
+  }
+  
+-@@ -456,26 +498,260 @@
++@@ -456,26 +498,260 @@ ngx_mail_init_session(ngx_connection_t *c)
+  {
+      ngx_mail_session_t        *s;
+      ngx_mail_core_srv_conf_t  *cscf;
+@@ -367,7 +369,7 @@
+  
+  ngx_int_t
+  ngx_mail_salt(ngx_mail_session_t *s, ngx_connection_t *c,
+-@@ -520,14 +796,42 @@
++@@ -520,14 +796,42 @@ ngx_mail_starttls_only(ngx_mail_session_t *s, ngx_connection_t *c)
+  #endif
+  
+  
+@@ -383,7 +385,7 @@
+  ngx_int_t
+  ngx_mail_auth_plain(ngx_mail_session_t *s, ngx_connection_t *c, ngx_uint_t n)
+  {
+-     u_char     *p, *last;
++     u_char     *p, *pos, *last;
+ -    ngx_str_t  *arg, plain;
+ +    ngx_str_t  *arg, plain, temp;
+  
+@@ -411,7 +413,7 @@
+  #if (NGX_DEBUG_MAIL_PASSWD)
+      ngx_log_debug1(NGX_LOG_DEBUG_MAIL, c->log, 0,
+                     "mail auth plain: \"%V\"", &arg[n]);
+-@@ -544,6 +848,8 @@
++@@ -544,6 +848,8 @@ ngx_mail_auth_plain(ngx_mail_session_t *s, ngx_connection_t *c, ngx_uint_t n)
+          return NGX_MAIL_PARSE_INVALID_COMMAND;
+      }
+  
+@@ -420,17 +422,16 @@
+      p = plain.data;
+      last = p + plain.len;
+  
+-@@ -555,6 +861,9 @@
++@@ -565,17 +871,38 @@ ngx_mail_auth_plain(ngx_mail_session_t *s, ngx_connection_t *c, ngx_uint_t n)
+          return NGX_MAIL_PARSE_INVALID_COMMAND;
+      }
+  
+ +    s->dusr.data = plain.data;
+-+    s->dusr.len = p - plain.data - 1;
+++    s->dusr.len = pos - plain.data - 1;
+ +
+-     s->login.data = p;
++     s->login.len = p++ - pos;
++     s->login.data = pos;
+  
+-     while (p < last && *p) { p++; }
+-@@ -570,11 +879,29 @@
+      s->passwd.len = last - p;
+      s->passwd.data = p;
+  
+@@ -460,7 +461,7 @@
+      return NGX_DONE;
+  }
+  
+-@@ -590,6 +917,22 @@
++@@ -591,6 +918,22 @@ ngx_mail_auth_login_username(ngx_mail_session_t *s, ngx_connection_t *c,
+      ngx_log_debug1(NGX_LOG_DEBUG_MAIL, c->log, 0,
+                     "mail auth login username: \"%V\"", &arg[n]);
+  
+@@ -480,10 +481,10 @@
+ +    if (ngx_base64_decoded_length(arg->len) > NGX_MAIL_MAX_LOGIN_LEN) {
+ +        return NGX_MAIL_AUTH_FAILED;
+ +    }
+-     s->login.data = ngx_pnalloc(c->pool, ngx_base64_decoded_length(arg[n].len));
+-     if (s->login.data == NULL) {
++     login.data = ngx_pnalloc(c->pool, ngx_base64_decoded_length(arg[n].len));
++     if (login.data == NULL) {
+          return NGX_ERROR;
+-@@ -604,7 +947,7 @@
++@@ -607,7 +950,7 @@ ngx_mail_auth_login_username(ngx_mail_session_t *s, ngx_connection_t *c,
+      ngx_log_debug1(NGX_LOG_DEBUG_MAIL, c->log, 0,
+                     "mail auth login username: \"%V\"", &s->login);
+  
+@@ -492,7 +493,7 @@
+  }
+  
+  
+-@@ -619,7 +962,21 @@
++@@ -622,7 +965,21 @@ ngx_mail_auth_login_password(ngx_mail_session_t *s, ngx_connection_t *c)
+      ngx_log_debug1(NGX_LOG_DEBUG_MAIL, c->log, 0,
+                     "mail auth login password: \"%V\"", &arg[0]);
+  #endif
+@@ -511,10 +512,10 @@
+ +    if(ngx_base64_decoded_length(arg[0].len) > NGX_MAIL_MAX_PASSWORD_LEN) {
+ +        return NGX_MAIL_AUTH_FAILED;
+ +    }
+-     s->passwd.data = ngx_pnalloc(c->pool,
+-                                  ngx_base64_decoded_length(arg[0].len));
+-     if (s->passwd.data == NULL) {
+-@@ -637,6 +994,9 @@
++     passwd.data = ngx_pnalloc(c->pool, ngx_base64_decoded_length(arg[0].len));
++     if (passwd.data == NULL) {
++         return NGX_ERROR;
++@@ -641,6 +998,9 @@ ngx_mail_auth_login_password(ngx_mail_session_t *s, ngx_connection_t *c)
+                     "mail auth login password: \"%V\"", &s->passwd);
+  #endif
+  
+@@ -524,7 +525,7 @@
+      return NGX_DONE;
+  }
+  
+-@@ -714,12 +1074,640 @@
++@@ -720,11 +1080,639 @@ ngx_mail_auth_cram_md5(ngx_mail_session_t *s, ngx_connection_t *c)
+                     "mail auth cram-md5: \"%V\" \"%V\"", &s->login, &s->passwd);
+  
+      s->auth_method = NGX_MAIL_AUTH_CRAM_MD5;
+@@ -534,7 +535,7 @@
+  }
+  
+  
+- ngx_int_t
+++ngx_int_t
+ +ngx_mail_auth_gssapi(ngx_mail_session_t *s, ngx_connection_t *c, ngx_str_t * output)
+ +{
+ +    ngx_str_t  *args, *arg;
+@@ -1161,11 +1162,10 @@
+ +}
+ +
+ +
+-+ngx_int_t
++ ngx_int_t
+  ngx_mail_auth_external(ngx_mail_session_t *s, ngx_connection_t *c,
+      ngx_uint_t n)
+- {
+-@@ -794,7 +1782,7 @@
++@@ -800,7 +1788,7 @@ ngx_mail_send(ngx_event_t *wev)
+          }
+  
+          if (s->quit) {
+@@ -1174,7 +1174,7 @@
+              return;
+          }
+  
+-@@ -825,6 +1813,84 @@
++@@ -831,6 +1819,84 @@ again:
+  }
+  
+  
+@@ -1259,7 +1259,7 @@
+  ngx_int_t
+  ngx_mail_read_command(ngx_mail_session_t *s, ngx_connection_t *c)
+  {
+-@@ -922,17 +1988,72 @@
++@@ -928,17 +1994,72 @@ ngx_mail_auth(ngx_mail_session_t *s, ngx_connection_t *c)
+  }
+  
+  
+@@ -1333,7 +1333,7 @@
+  }
+  
+  
+-@@ -969,6 +2090,13 @@
++@@ -975,6 +2096,13 @@ ngx_mail_close_connection(ngx_connection_t *c)
+  }
+  
+  
+@@ -1347,7 +1347,7 @@
+  u_char *
+  ngx_mail_log_error(ngx_log_t *log, u_char *buf, size_t len)
+  {
+-@@ -984,7 +2112,11 @@
++@@ -990,7 +2118,11 @@ ngx_mail_log_error(ngx_log_t *log, u_char *buf, size_t len)
+  
+      ctx = log->data;
+  
+@@ -1360,7 +1360,7 @@
+      len -= p - buf;
+      buf = p;
+  
+-@@ -1012,7 +2144,127 @@
++@@ -1016,7 +2148,127 @@ ngx_mail_log_error(ngx_log_t *log, u_char *buf, size_t len)
+          return p;
+      }
+  
+diff --git a/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_parse.patch b/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_parse.patch
+index b006cd7..bff112b 100644
+--- a/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_parse.patch
++++ b/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_parse.patch
+@@ -1,5 +1,7 @@
+---- nginx/src/mail/ngx_mail_parse.c	2023-10-03 16:49:31.548168900 +0530
+-+++ nginx/src/mail/ngx_mail_parse.c	2023-10-09 19:09:23.434448700 +0530
++diff --git a/src/mail/ngx_mail_parse.c b/src/mail/ngx_mail_parse.c
++index 227b63a..c35df37 100644
++--- a/src/mail/ngx_mail_parse.c
+++++ b/src/mail/ngx_mail_parse.c
+ @@ -14,21 +14,104 @@
+  #include <ngx_mail_smtp_module.h>
+  
+@@ -114,7 +116,7 @@
+  
+      for (p = s->buffer->pos; p < s->buffer->last; p++) {
+          ch = *p;
+-@@ -36,13 +119,13 @@
++@@ -36,13 +119,13 @@ ngx_mail_pop3_parse_command(ngx_mail_session_t *s)
+          switch (state) {
+  
+          /* POP3 command */
+@@ -131,7 +133,7 @@
+              if (ch == ' ' || ch == CR || ch == LF) {
+                  c = s->cmd_start;
+  
+-@@ -98,10 +181,10 @@
++@@ -98,10 +181,10 @@ ngx_mail_pop3_parse_command(ngx_mail_session_t *s)
+  
+                  switch (ch) {
+                  case ' ':
+@@ -144,7 +146,7 @@
+                      break;
+                  case LF:
+                      goto done;
+-@@ -115,21 +198,21 @@
++@@ -115,21 +198,21 @@ ngx_mail_pop3_parse_command(ngx_mail_session_t *s)
+  
+              break;
+  
+@@ -170,7 +172,7 @@
+                      s->arg_start = p;
+                      break;
+                  }
+-@@ -137,7 +220,7 @@
++@@ -137,7 +220,7 @@ ngx_mail_pop3_parse_command(ngx_mail_session_t *s)
+              }
+              break;
+  
+@@ -179,7 +181,7 @@
+              switch (ch) {
+  
+              case ' ':
+-@@ -167,10 +250,10 @@
++@@ -167,10 +250,10 @@ ngx_mail_pop3_parse_command(ngx_mail_session_t *s)
+  
+                  switch (ch) {
+                  case ' ':
+@@ -192,7 +194,7 @@
+                      break;
+                  case LF:
+                      goto done;
+-@@ -182,7 +265,7 @@
++@@ -182,7 +265,7 @@ ngx_mail_pop3_parse_command(ngx_mail_session_t *s)
+              }
+              break;
+  
+@@ -201,7 +203,7 @@
+              switch (ch) {
+              case LF:
+                  goto done;
+-@@ -200,22 +283,20 @@
++@@ -200,22 +283,20 @@ ngx_mail_pop3_parse_command(ngx_mail_session_t *s)
+  done:
+  
+      s->buffer->pos = p + 1;
+@@ -228,7 +230,7 @@
+      }
+  
+      s->buffer->pos = p;
+-@@ -228,25 +309,22 @@
++@@ -228,25 +309,22 @@ ngx_int_t
+  ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+  {
+      u_char      ch, *p, *c, *dst, *src, *end;
+@@ -250,10 +252,11 @@
+ -        sw_end_literal_argument,
+ -        sw_almost_done
+ -    } state;
++-
++-    state = s->state;
+ +    p = NULL; /* for avoid warning */
+ +    ngx_imap_parse_state_e state = s->state;
+- 
+--    state = s->state;
+++
+ +    if(state >= swi_begin_idparams) { /* beyond the states handled in ID parse function */
+ +        rc = ngx_mail_imap_parse_id_params(s, s->buffer->pos);
+ +        switch (rc) {
+@@ -268,7 +271,7 @@
+  
+      for (p = s->buffer->pos; p < s->buffer->last; p++) {
+          ch = *p;
+-@@ -254,21 +332,22 @@
++@@ -254,21 +332,22 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+          switch (state) {
+  
+          /* IMAP tag */
+@@ -296,7 +299,7 @@
+                  goto invalid;
+              default:
+                  if ((ch < 'A' || ch > 'Z') && (ch < 'a' || ch > 'z')
+-@@ -279,35 +358,59 @@
++@@ -279,35 +358,59 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+                  }
+                  if (p - s->tag_start > 31) {
+                      goto invalid;
+@@ -362,7 +365,7 @@
+                  case 4:
+                      if ((c[0] == 'N' || c[0] == 'n')
+                          && (c[1] == 'O'|| c[1] == 'o')
+-@@ -315,7 +418,7 @@
++@@ -315,7 +418,7 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+                          && (c[3] == 'P'|| c[3] == 'p'))
+                      {
+                          s->command = NGX_IMAP_NOOP;
+@@ -371,7 +374,7 @@
+                      } else {
+                          goto invalid;
+                      }
+-@@ -329,7 +432,7 @@
++@@ -329,7 +432,7 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+                          && (c[4] == 'N'|| c[4] == 'n'))
+                      {
+                          s->command = NGX_IMAP_LOGIN;
+@@ -380,7 +383,7 @@
+                      } else {
+                          goto invalid;
+                      }
+-@@ -344,7 +447,7 @@
++@@ -344,7 +447,7 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+                          && (c[5] == 'T'|| c[5] == 't'))
+                      {
+                          s->command = NGX_IMAP_LOGOUT;
+@@ -389,7 +392,7 @@
+                      } else {
+                          goto invalid;
+                      }
+-@@ -362,7 +465,7 @@
++@@ -362,7 +465,7 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+                          && (c[7] == 'S'|| c[7] == 's'))
+                      {
+                          s->command = NGX_IMAP_STARTTLS;
+@@ -398,7 +401,7 @@
+                      } else {
+                          goto invalid;
+                      }
+-@@ -382,7 +485,7 @@
++@@ -382,7 +485,7 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+                          && (c[9] == 'Y'|| c[9] == 'y'))
+                      {
+                          s->command = NGX_IMAP_CAPABILITY;
+@@ -407,7 +410,7 @@
+                      } else {
+                          goto invalid;
+                      }
+-@@ -402,7 +505,12 @@
++@@ -402,7 +505,12 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+                          && (c[10] == 'T'|| c[10] == 't')
+                          && (c[11] == 'E'|| c[11] == 'e'))
+                      {
+@@ -421,7 +424,7 @@
+  
+                      } else {
+                          goto invalid;
+-@@ -418,10 +526,13 @@
++@@ -418,10 +526,13 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+  
+                  switch (ch) {
+                  case ' ':
+@@ -437,7 +440,7 @@
+                      break;
+                  case LF:
+                      goto done;
+-@@ -435,40 +546,46 @@
++@@ -435,40 +546,46 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+  
+              break;
+  
+@@ -493,7 +496,7 @@
+              if (ch == ' ' && s->quoted) {
+                  break;
+              }
+-@@ -510,10 +627,10 @@
++@@ -510,10 +627,10 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+                  switch (ch) {
+                  case '"':
+                  case ' ':
+@@ -506,7 +509,7 @@
+                      break;
+                  case LF:
+                      goto done;
+-@@ -522,46 +639,52 @@
++@@ -522,23 +639,29 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+              case '\\':
+                  if (s->quoted) {
+                      s->backslash = 1;
+@@ -537,8 +540,10 @@
+  
+ -        case sw_literal:
+ +        case swi_literal:
+-             if (ch >= '0' && ch <= '9') {
+-                 s->literal_len = s->literal_len * 10 + (ch - '0');
++             if (s->literal_len > NGX_MAX_SIZE_T_VALUE / 10) {
++                 goto invalid;
++             }
++@@ -547,24 +670,24 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+                  break;
+              }
+              if (ch == '}') {
+@@ -568,7 +573,7 @@
+              switch (ch) {
+              case CR:
+                  break;
+-@@ -569,10 +692,10 @@
++@@ -572,10 +695,10 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+                  s->buffer->pos = p + 1;
+                  s->arg_start = p + 1;
+                  if (s->no_sync_literal == 0) {
+@@ -581,7 +586,7 @@
+                  s->no_sync_literal = 0;
+                  break;
+              default:
+-@@ -580,7 +703,7 @@
++@@ -583,7 +706,7 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+              }
+              break;
+  
+@@ -590,7 +595,7 @@
+              if (s->literal_len && --s->literal_len) {
+                  break;
+              }
+-@@ -592,36 +715,38 @@
++@@ -595,17 +718,17 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+              arg->len = p + 1 - s->arg_start;
+              arg->data = s->arg_start;
+              s->arg_start = NULL;
+@@ -602,24 +607,17 @@
+ -        case sw_end_literal_argument:
+ +        case swi_end_literal_argument:
+              switch (ch) {
+-             case '{':
+--                if (s->args.nelts <= 2) {
+--                    state = sw_literal;
+-+                if (s->args.nelts <= s->eargs) {
+-+                    state = swi_literal;
+-                     break;
+-                 }
+-                 goto invalid;
++             case ' ':
++-                state = sw_spaces_before_argument;
+++                state = swi_spaces_before_argument;
++                 break;
+              case CR:
+ -                state = sw_almost_done;
+ +                state = swi_almost_done;
+                  break;
+              case LF:
+                  goto done;
+-             default:
+--                state = sw_spaces_before_argument;
+-+                state = swi_spaces_before_argument;
+-                 break;
++@@ -614,13 +737,15 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+              }
+              break;
+  
+@@ -636,7 +634,7 @@
+          }
+      }
+  
+-@@ -633,13 +758,11 @@
++@@ -632,13 +757,11 @@ ngx_mail_imap_parse_command(ngx_mail_session_t *s)
+  done:
+  
+      s->buffer->pos = p + 1;
+@@ -651,7 +649,7 @@
+      s->quoted = 0;
+      s->backslash = 0;
+      s->no_sync_literal = 0;
+-@@ -649,7 +772,7 @@
++@@ -648,7 +771,7 @@ invalid:
+  
+      for ( /* void */ ; p < s->buffer->last; p++) {
+          if (*p == LF) {
+@@ -660,7 +658,7 @@
+              s->buffer->pos = p + 1;
+  
+              /* detect non-synchronizing literals */
+-@@ -676,21 +799,500 @@
++@@ -675,21 +798,500 @@ invalid:
+  }
+  
+  
+@@ -1170,7 +1168,7 @@
+  
+      for (p = s->buffer->pos; p < s->buffer->last; p++) {
+          ch = *p;
+-@@ -698,13 +1300,13 @@
++@@ -697,13 +1299,13 @@ ngx_mail_smtp_parse_command(ngx_mail_session_t *s)
+          switch (state) {
+  
+          /* SMTP command */
+@@ -1187,7 +1185,7 @@
+              if (ch == ' ' || ch == CR || ch == LF) {
+                  c = s->cmd_start;
+  
+-@@ -789,10 +1391,10 @@
++@@ -788,10 +1390,10 @@ ngx_mail_smtp_parse_command(ngx_mail_session_t *s)
+  
+                  switch (ch) {
+                  case ' ':
+@@ -1200,7 +1198,7 @@
+                      break;
+                  case LF:
+                      goto done;
+-@@ -806,21 +1408,21 @@
++@@ -805,21 +1407,21 @@ ngx_mail_smtp_parse_command(ngx_mail_session_t *s)
+  
+              break;
+  
+@@ -1226,7 +1224,7 @@
+                      s->arg_start = p;
+                      break;
+                  }
+-@@ -828,7 +1430,7 @@
++@@ -827,7 +1429,7 @@ ngx_mail_smtp_parse_command(ngx_mail_session_t *s)
+              }
+              break;
+  
+@@ -1235,7 +1233,7 @@
+              switch (ch) {
+              case ' ':
+              case CR:
+-@@ -843,10 +1445,10 @@
++@@ -842,10 +1444,10 @@ ngx_mail_smtp_parse_command(ngx_mail_session_t *s)
+  
+                  switch (ch) {
+                  case ' ':
+@@ -1248,7 +1246,7 @@
+                      break;
+                  case LF:
+                      goto done;
+-@@ -858,7 +1460,7 @@
++@@ -857,7 +1459,7 @@ ngx_mail_smtp_parse_command(ngx_mail_session_t *s)
+              }
+              break;
+  
+@@ -1257,7 +1255,7 @@
+              switch (ch) {
+              case LF:
+                  goto done;
+-@@ -876,19 +1478,19 @@
++@@ -875,19 +1477,19 @@ ngx_mail_smtp_parse_command(ngx_mail_session_t *s)
+  done:
+  
+      s->buffer->pos = p + 1;
+@@ -1280,7 +1278,7 @@
+              s->buffer->pos = p + 1;
+              return NGX_MAIL_PARSE_INVALID_COMMAND;
+          }
+-@@ -905,12 +1507,6 @@
++@@ -904,12 +1506,6 @@ ngx_mail_auth_parse(ngx_mail_session_t *s, ngx_connection_t *c)
+  {
+      ngx_str_t                 *arg;
+  
+@@ -1293,7 +1291,7 @@
+      if (s->args.nelts == 0) {
+          return NGX_MAIL_PARSE_INVALID_COMMAND;
+      }
+-@@ -925,7 +1521,7 @@
++@@ -924,7 +1520,7 @@ ngx_mail_auth_parse(ngx_mail_session_t *s, ngx_connection_t *c)
+                  return NGX_MAIL_AUTH_LOGIN;
+              }
+  
+@@ -1302,7 +1300,7 @@
+                  return NGX_MAIL_AUTH_LOGIN_USERNAME;
+              }
+  
+-@@ -938,14 +1534,28 @@
++@@ -937,14 +1533,28 @@ ngx_mail_auth_parse(ngx_mail_session_t *s, ngx_connection_t *c)
+                  return NGX_MAIL_AUTH_PLAIN;
+              }
+  
+@@ -1333,7 +1331,7 @@
+      if (arg[0].len == 8) {
+  
+          if (ngx_strncasecmp(arg[0].data, (u_char *) "CRAM-MD5", 8) == 0) {
+-@@ -971,5 +1581,5 @@
++@@ -970,5 +1580,5 @@ ngx_mail_auth_parse(ngx_mail_session_t *s, ngx_connection_t *c)
+          return NGX_MAIL_PARSE_INVALID_COMMAND;
+      }
+  
+diff --git a/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_proxy_module.patch b/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_proxy_module.patch
+index ac99d98..3d8497a 100644
+--- a/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_proxy_module.patch
++++ b/thirdparty/nginx/patches/nginx_src_mail_ngx_mail_proxy_module.patch
+@@ -1,5 +1,7 @@
+---- nginx/src/mail/ngx_mail_proxy_module.c	2023-07-23 13:21:27.110618600 +0530
+-+++ nginx/src/mail/ngx_mail_proxy_module.c	2023-09-14 18:47:12.661845700 +0530
++diff --git a/src/mail/ngx_mail_proxy_module.c b/src/mail/ngx_mail_proxy_module.c
++index aa3baeb..24070e6 100644
++--- a/src/mail/ngx_mail_proxy_module.c
+++++ b/src/mail/ngx_mail_proxy_module.c
+ @@ -5,20 +5,32 @@
+   */
+  
+@@ -33,7 +35,7 @@
+      ngx_msec_t  timeout;
+  } ngx_mail_proxy_conf_t;
+  
+-@@ -39,6 +51,31 @@
++@@ -39,6 +51,31 @@ static void *ngx_mail_proxy_create_conf(ngx_conf_t *cf);
+  static char *ngx_mail_proxy_merge_conf(ngx_conf_t *cf, void *parent,
+      void *child);
+  
+@@ -65,7 +67,7 @@
+  
+  static ngx_command_t  ngx_mail_proxy_commands[] = {
+  
+-@@ -56,6 +93,13 @@
++@@ -56,6 +93,13 @@ static ngx_command_t  ngx_mail_proxy_commands[] = {
+        offsetof(ngx_mail_proxy_conf_t, buffer_size),
+        NULL },
+  
+@@ -79,7 +81,7 @@
+      { ngx_string("proxy_timeout"),
+        NGX_MAIL_MAIN_CONF|NGX_MAIL_SRV_CONF|NGX_CONF_TAKE1,
+        ngx_conf_set_msec_slot,
+-@@ -70,6 +114,20 @@
++@@ -70,6 +114,20 @@ static ngx_command_t  ngx_mail_proxy_commands[] = {
+        offsetof(ngx_mail_proxy_conf_t, pass_error_message),
+        NULL },
+  
+@@ -100,7 +102,7 @@
+      { ngx_string("xclient"),
+        NGX_MAIL_MAIN_CONF|NGX_MAIL_SRV_CONF|NGX_CONF_FLAG,
+        ngx_conf_set_flag_slot,
+-@@ -77,6 +135,17 @@
++@@ -77,6 +135,17 @@ static ngx_command_t  ngx_mail_proxy_commands[] = {
+        offsetof(ngx_mail_proxy_conf_t, xclient),
+        NULL },
+  
+@@ -118,7 +120,7 @@
+      { ngx_string("proxy_smtp_auth"),
+        NGX_MAIL_MAIN_CONF|NGX_MAIL_SRV_CONF|NGX_CONF_FLAG,
+        ngx_conf_set_flag_slot,
+-@@ -121,8 +190,12 @@
++@@ -121,8 +190,12 @@ ngx_module_t  ngx_mail_proxy_module = {
+      NGX_MODULE_V1_PADDING
+  };
+  
+@@ -132,7 +134,7 @@
+  
+  
+  void
+-@@ -159,7 +232,9 @@
++@@ -159,7 +232,9 @@ ngx_mail_proxy_init(ngx_mail_session_t *s, ngx_addr_t *peer)
+          return;
+      }
+  
+@@ -143,7 +145,7 @@
+  
+      p->upstream.connection->data = s;
+      p->upstream.connection->pool = s->connection->pool;
+-@@ -167,8 +242,6 @@
++@@ -167,8 +242,6 @@ ngx_mail_proxy_init(ngx_mail_session_t *s, ngx_addr_t *peer)
+      s->connection->read->handler = ngx_mail_proxy_block_read;
+      p->upstream.connection->write->handler = ngx_mail_proxy_write_handler;
+  
+@@ -152,7 +154,7 @@
+      s->proxy->buffer = ngx_create_temp_buf(s->connection->pool,
+                                             pcf->buffer_size);
+      if (s->proxy->buffer == NULL) {
+-@@ -180,6 +253,16 @@
++@@ -180,6 +253,16 @@ ngx_mail_proxy_init(ngx_mail_session_t *s, ngx_addr_t *peer)
+  
+      s->out.len = 0;
+  
+@@ -169,7 +171,7 @@
+      switch (s->protocol) {
+  
+      case NGX_MAIL_POP3_PROTOCOL:
+-@@ -228,10 +311,20 @@
++@@ -228,10 +311,20 @@ ngx_mail_proxy_pop3_handler(ngx_event_t *rev)
+  {
+      u_char                 *p;
+      ngx_int_t               rc;
+@@ -190,7 +192,7 @@
+  
+      ngx_log_debug0(NGX_LOG_DEBUG_MAIL, rev->log, 0,
+                     "mail proxy pop3 auth handler");
+-@@ -239,6 +332,9 @@
++@@ -239,6 +332,9 @@ ngx_mail_proxy_pop3_handler(ngx_event_t *rev)
+      c = rev->data;
+      s = c->data;
+  
+@@ -200,7 +202,7 @@
+      if (rev->timedout) {
+          ngx_log_error(NGX_LOG_INFO, c->log, NGX_ETIMEDOUT,
+                        "upstream timed out");
+-@@ -258,7 +354,7 @@
++@@ -258,7 +354,7 @@ ngx_mail_proxy_pop3_handler(ngx_event_t *rev)
+          return;
+      }
+  
+@@ -209,7 +211,7 @@
+  
+      if (rc == NGX_AGAIN) {
+          if (ngx_handle_read_event(c->read, 0) != NGX_OK) {
+-@@ -270,29 +366,158 @@
++@@ -270,29 +366,158 @@ ngx_mail_proxy_pop3_handler(ngx_event_t *rev)
+      }
+  
+      if (rc == NGX_ERROR) {
+@@ -248,8 +250,7 @@
+ -        ngx_log_debug0(NGX_LOG_DEBUG_MAIL, rev->log, 0, "mail proxy send user");
+ +        s->connection->log->action = 
+ +            "sending POP3 XOIP command to upstream";
+- 
+--        s->connection->log->action = "sending user name to upstream";
+++
+ +        /* Bug 13325 - The upstream server needs to record the IP address of
+ +           the downstream client that connected. For this, the Zimbra server
+ +           has been modified to support the XOIP command that will allow 
+@@ -260,7 +261,8 @@
+ +        if (family == AF_INET) {
+ +            len = NGX_INET_ADDRSTRLEN;
+ +            sin = (struct sockaddr_in *) s->connection->sockaddr;
+-+
++ 
++-        s->connection->log->action = "sending user name to upstream";
+ +#if (NGX_HAVE_INET6)
+ +        } else { /* AF_INET6 */
+ +            len = NGX_INET6_ADDRSTRLEN;
+@@ -378,7 +380,7 @@
+          break;
+  
+      case ngx_pop3_user:
+-@@ -315,27 +540,67 @@
++@@ -315,27 +540,67 @@ ngx_mail_proxy_pop3_handler(ngx_event_t *rev)
+          break;
+  
+      case ngx_pop3_passwd:
+@@ -433,8 +435,7 @@
+ +        ngx_memcpy (ap.data + s->qlogin.len+1 + s->dusr.len + 1,
+ +                    s->dpasswd.data,
+ +                    s->dpasswd.len);
+- 
+--        return;
+++
+ +        ap64.len = ngx_base64_encoded_length(ap.len);
+ +        ap64.data = ngx_palloc(c->pool, ap64.len);
+ +
+@@ -442,7 +443,8 @@
+ +            ngx_mail_proxy_internal_server_error(s);
+ +            return;
+ +        }
+-+
++ 
++-        return;
+ +        ngx_encode_base64 (&ap64, &ap);
+ +
+ +        line.len = ap64.len + sizeof(CRLF) -1;
+@@ -461,7 +463,7 @@
+  
+      default:
+  #if (NGX_SUPPRESS_WARN)
+-@@ -368,16 +633,33 @@
++@@ -368,16 +633,33 @@ ngx_mail_proxy_imap_handler(ngx_event_t *rev)
+  {
+      u_char                 *p;
+      ngx_int_t               rc;
+@@ -496,7 +498,7 @@
+  
+      if (rev->timedout) {
+          ngx_log_error(NGX_LOG_INFO, c->log, NGX_ETIMEDOUT,
+-@@ -409,32 +691,268 @@
++@@ -409,32 +691,268 @@ ngx_mail_proxy_imap_handler(ngx_event_t *rev)
+          return;
+      }
+  
+@@ -554,13 +556,13 @@
+ +                       
+ +        s->connection->log->action = 
+ +            "sending IMAP ID extension command to upstream";
+-+
++ 
++-        s->connection->log->action = "sending LOGIN command to upstream";
+ +        /* Bug 13325 - The upstream server needs to record the IP of the
+ +           original downstream client that connected, not just the proxy's IP
+ +           To pass on the information about the downstream client, we use the
+ +           IMAP ID extension command (rfc 2971)
+- 
+--        s->connection->log->action = "sending LOGIN command to upstream";
+++
+ +           Currently both ipv4 and ipv6 (bug 56383) are supported
+ +         */
+ +        family = s->connection->sockaddr->sa_family;
+@@ -776,7 +778,7 @@
+          break;
+  
+      case ngx_imap_login:
+-@@ -442,15 +960,15 @@
++@@ -442,15 +960,15 @@ ngx_mail_proxy_imap_handler(ngx_event_t *rev)
+  
+          s->connection->log->action = "sending user name to upstream";
+  
+@@ -795,7 +797,7 @@
+                     - line.data;
+  
+          s->mail_state = ngx_imap_user;
+-@@ -476,31 +994,67 @@
++@@ -476,31 +994,67 @@ ngx_mail_proxy_imap_handler(ngx_event_t *rev)
+          break;
+  
+      case ngx_imap_passwd:
+@@ -879,7 +881,7 @@
+  #endif
+          break;
+      }
+-@@ -958,6 +1512,33 @@
++@@ -971,6 +1525,33 @@ ngx_mail_proxy_read_response(ngx_mail_session_t *s, ngx_uint_t state)
+      ssize_t                 n;
+      ngx_buf_t              *b;
+      ngx_mail_proxy_conf_t  *pcf;
+@@ -913,7 +915,7 @@
+  
+      s->connection->log->action = "reading response from upstream";
+  
+-@@ -976,7 +1557,12 @@
++@@ -989,7 +1570,12 @@ ngx_mail_proxy_read_response(ngx_mail_session_t *s, ngx_uint_t state)
+  
+      b->last += n;
+  
+@@ -927,7 +929,7 @@
+          return NGX_AGAIN;
+      }
+  
+-@@ -992,13 +1578,20 @@
++@@ -1005,13 +1591,20 @@ ngx_mail_proxy_read_response(ngx_mail_session_t *s, ngx_uint_t state)
+          return NGX_AGAIN;
+      }
+  
+@@ -950,7 +952,7 @@
+          }
+          break;
+  
+-@@ -1006,23 +1599,86 @@
++@@ -1019,46 +1612,86 @@ ngx_mail_proxy_read_response(ngx_mail_session_t *s, ngx_uint_t state)
+          switch (state) {
+  
+          case ngx_imap_start:
+@@ -979,18 +981,18 @@
+              }
+              break;
+  
++-        case ngx_imap_passwd:
+ +        case ngx_imap_id:
+ +            /* bug 68678 ignore the untagged error for the ID command */
+ +            if (ngx_strncmp(p, "* BAD", sizeof("* BAD") - 1) == 0) {
+ +                return NGX_OK;
+ +            }
+-+
++ 
++-            /*
++-             * untagged CAPABILITY response (draft-crispin-imapv-16),
++-             * known to be sent by SmarterMail and Gmail
+ +            /* fall through */
+-         case ngx_imap_passwd:
+--            if (ngx_strncmp(p, s->tag.data, s->tag.len) == 0) {
+--                p += s->tag.len;
+--                if (p[0] == 'O' && p[1] == 'K') {
+--                    return NGX_OK;
+++        case ngx_imap_passwd:
+ +        case ngx_imap_auth_plain_ir:
+ +            /* Consume (optional, untagged response, plus) tagged response to 
+ +               IMAP command previously issued
+@@ -1002,8 +1004,14 @@
+ +               In the latter case, the IMAP server MAY include a CAPABILITY
+ +               response code in the tagged OK response to a successful LOGIN
+ +               command (RFC 3501, section 6.2.3)
+-+             */
+-+
++              */
++ 
++-            if (p[0] == '*' && p[1] == ' ') {
++-                p += 2;
++-
++-                while (p < b->last - 1) {
++-                    if (p[0] == CR && p[1] == LF) {
++-                        p += 2;
+ +            while ((p != NULL) && (p < b->last))
+ +            {
+ +                if (ngx_strncmp(p, s->tag.data, s->tag.len) == 0)
+@@ -1018,9 +1026,21 @@
+ +                    }
+ +                    else
+ +                    {
+-+                        break;
+-+                    }
+-+                }
++                         break;
++                     }
++-
++-                    p++;
++                 }
++-
++-                if (b->last - p < 4) {
++-                    return NGX_AGAIN;
++-                }
++-            }
++-
++-            if (ngx_strncmp(p, s->tag.data, s->tag.len) == 0) {
++-                p += s->tag.len;
++-                if (p[0] == 'O' && p[1] == 'K') {
++-                    return NGX_OK;
+ +                else
+ +                {
+ +                    /* this line is any optional untagged response 
+@@ -1041,8 +1061,8 @@
+ +                    }
+                  }
+              }
+-             break;
+-@@ -1090,6 +1746,11 @@
++ 
++@@ -1127,6 +1760,11 @@ ngx_mail_proxy_read_response(ngx_mail_session_t *s, ngx_uint_t state)
+          break;
+      }
+  
+@@ -1054,7 +1074,7 @@
+      pcf = ngx_mail_get_module_srv_conf(s, ngx_mail_proxy_module);
+  
+      if (pcf->pass_error_message == 0) {
+-@@ -1143,6 +1804,7 @@
++@@ -1180,6 +1818,7 @@ ngx_mail_proxy_handler(ngx_event_t *ev)
+                            "upstream timed out");
+          }
+  
+@@ -1062,7 +1082,7 @@
+          ngx_mail_proxy_close_session(s);
+          return;
+      }
+-@@ -1220,7 +1882,14 @@
++@@ -1257,7 +1896,14 @@ ngx_mail_proxy_handler(ngx_event_t *ev)
+  
+              n = src->recv(src, b->last, size);
+  
+@@ -1078,7 +1098,7 @@
+                  break;
+              }
+  
+-@@ -1283,6 +1952,10 @@
++@@ -1320,6 +1966,10 @@ ngx_mail_proxy_handler(ngx_event_t *ev)
+  }
+  
+  
+@@ -1089,7 +1109,7 @@
+  static void
+  ngx_mail_proxy_upstream_error(ngx_mail_session_t *s)
+  {
+-@@ -1291,6 +1964,14 @@
++@@ -1328,6 +1978,14 @@ ngx_mail_proxy_upstream_error(ngx_mail_session_t *s)
+                         "close mail proxy connection: %d",
+                         s->proxy->upstream.connection->fd);
+  
+@@ -1104,7 +1124,7 @@
+          ngx_close_connection(s->proxy->upstream.connection);
+      }
+  
+-@@ -1312,6 +1993,14 @@
++@@ -1349,6 +2007,14 @@ ngx_mail_proxy_internal_server_error(ngx_mail_session_t *s)
+                         "close mail proxy connection: %d",
+                         s->proxy->upstream.connection->fd);
+  
+@@ -1119,7 +1139,7 @@
+          ngx_close_connection(s->proxy->upstream.connection);
+      }
+  
+-@@ -1327,10 +2016,22 @@
++@@ -1364,10 +2030,22 @@ ngx_mail_proxy_close_session(ngx_mail_session_t *s)
+                         "close mail proxy connection: %d",
+                         s->proxy->upstream.connection->fd);
+  
+@@ -1143,7 +1163,7 @@
+  }
+  
+  
+-@@ -1346,11 +2047,16 @@
++@@ -1383,11 +2061,16 @@ ngx_mail_proxy_create_conf(ngx_conf_t *cf)
+  
+      pcf->enable = NGX_CONF_UNSET;
+      pcf->pass_error_message = NGX_CONF_UNSET;
+@@ -1160,7 +1180,7 @@
+  
+      return pcf;
+  }
+-@@ -1364,12 +2070,500 @@
++@@ -1401,12 +2084,500 @@ ngx_mail_proxy_merge_conf(ngx_conf_t *cf, void *parent, void *child)
+  
+      ngx_conf_merge_value(conf->enable, prev->enable, 0);
+      ngx_conf_merge_value(conf->pass_error_message, prev->pass_error_message, 0);
+diff --git a/thirdparty/nginx/patches/nginx_upstream_keepalive_async_init.patch b/thirdparty/nginx/patches/nginx_upstream_keepalive_async_init.patch
+new file mode 100644
+index 0000000..901c2b2
+--- /dev/null
++++ b/thirdparty/nginx/patches/nginx_upstream_keepalive_async_init.patch
+@@ -0,0 +1,47 @@
++Description: keep asynchronous peer init working under the keepalive balancer
++ Since nginx 1.29.7 the "keepalive" directive is enabled by default in every
++ "upstream" block, so the keepalive balancer now wraps the zmauth balancer
++ even when the configuration does not ask for it.  zmauth starts a route
++ lookup from its peer init and returns NGX_AGAIN; the upstream module then
++ waits for the lookup to connect.  The keepalive wrapper turned that
++ NGX_AGAIN into NGX_ERROR, which ended the request with a 500 while the
++ lookup was still running.  Pass NGX_AGAIN through and leave the request
++ without the keepalive cache, as nginx 1.24 did.
++Author: zcs-ng <zcs-ng@localhost>
++Forwarded: not-needed
++Last-Update: 2026-11-10
++---
++diff --git a/src/http/modules/ngx_http_upstream_keepalive_module.c b/src/http/modules/ngx_http_upstream_keepalive_module.c
++index c605e98..29a6df3 100644
++--- a/src/http/modules/ngx_http_upstream_keepalive_module.c
+++++ b/src/http/modules/ngx_http_upstream_keepalive_module.c
++@@ -157,6 +157,7 @@ static ngx_int_t
++ ngx_http_upstream_init_keepalive_peer(ngx_http_request_t *r,
++     ngx_http_upstream_srv_conf_t *us)
++ {
+++    ngx_int_t                                 rc;
++     ngx_http_upstream_keepalive_peer_data_t  *kp;
++     ngx_http_upstream_keepalive_srv_conf_t   *kcf;
++ 
++@@ -171,7 +172,20 @@ ngx_http_upstream_init_keepalive_peer(ngx_http_request_t *r,
++         return NGX_ERROR;
++     }
++ 
++-    if (kcf->original_init_peer(r, us) != NGX_OK) {
+++    rc = kcf->original_init_peer(r, us);
+++
+++    if (rc == NGX_AGAIN) {
+++        /*
+++         * The balancer resolves the peer asynchronously (zmauth route
+++         * lookup) and connects by itself once the lookup completes:
+++         * this request goes on without the keepalive cache.
+++         */
+++        ngx_log_debug0(NGX_LOG_DEBUG_HTTP, r->connection->log, 0,
+++                       "keepalive skipped: asynchronous peer init");
+++        return NGX_AGAIN;
+++    }
+++
+++    if (rc != NGX_OK) {
++         return NGX_ERROR;
++     }
++ 
+diff --git a/thirdparty/nginx/zimbra-nginx/debian/changelog b/thirdparty/nginx/zimbra-nginx/debian/changelog
+index 4fd63cd..257bfb2 100644
+--- a/thirdparty/nginx/zimbra-nginx/debian/changelog
++++ b/thirdparty/nginx/zimbra-nginx/debian/changelog
+@@ -1,3 +1,14 @@
++zimbra-nginx (VERSION-1zimbra8.8b8ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded nginx to 1.30.6 (stable branch). The four CVE
++    backports and the event pipe fix are part of it and are dropped, as is
++    the README patch; ZBUG-5593 is covered by the upstream max_headers
++  * zcs-ng: Build against PCRE2 (libpcre2-dev)
++  * zcs-ng: Keep the zmauth route lookup working under the upstream
++    keepalive that nginx now enables by default
++
++ -- zcs-ng <zcs-ng@localhost>  Tue, 10 Nov 2026 23:00:00 +0100
++
+ zimbra-nginx (VERSION-1zimbra8.8b8ZAPPEND) unstable; urgency=medium
+ 
+   * zcs-ng: Backported from nginx the fixes for CVE-2023-44487 (HTTP/2
+diff --git a/thirdparty/nginx/zimbra-nginx/debian/control b/thirdparty/nginx/zimbra-nginx/debian/control
+index 905cde3..3504f29 100644
+--- a/thirdparty/nginx/zimbra-nginx/debian/control
++++ b/thirdparty/nginx/zimbra-nginx/debian/control
+@@ -1,5 +1,5 @@
+ Source: zimbra-nginx
+-Build-Depends: debhelper (>= 9), m4, dpkg-dev (>= 1.15.7), libpcre3-dev, libz-dev,
++Build-Depends: debhelper (>= 9), m4, dpkg-dev (>= 1.15.7), libpcre2-dev, libz-dev,
+  zimbra-openssl-dev (>= 3.0.9-1zimbra8.8b1ZAPPEND), zimbra-cyrus-sasl-dev (>= 2.1.28-1zimbra8.7b4ZAPPEND)
+ Section: utils
+ Priority: optional
+diff --git a/thirdparty/nginx/zimbra-nginx/debian/patches/series b/thirdparty/nginx/zimbra-nginx/debian/patches/series
+index 7cf7da3..aafeb0d 100644
+--- a/thirdparty/nginx/zimbra-nginx/debian/patches/series
++++ b/thirdparty/nginx/zimbra-nginx/debian/patches/series
+@@ -3,7 +3,6 @@ nginx_auto_lib.patch
+ nginx_auto_modules.patch
+ nginx_auto_options.patch
+ nginx_auto_sources.patch
+-nginx_README.patch
+ nginx_src_core.patch
+ nginx_src_event.patch
+ nginx_src_http.patch
+@@ -21,8 +20,4 @@ nginx_src_mail_ngx_mail_pop3_module_h.patch
+ nginx_src_mail_ngx_mail_proxy_module.patch
+ nginx_src_mail_ngx_mail_smtp_module.patch
+ nginx_docs.patch
+-nginx_cve_2023_44487.patch
+-nginx_cve_2026_97629.patch
+-nginx_cve_2025_23419.patch
+-nginx_cve_2026_1642.patch
+-nginx_event_pipe_busy.patch
++nginx_upstream_keepalive_async_init.patch
+diff --git a/versions.def b/versions.def
+index a4792a9..6ad2618 100644
+--- a/versions.def
++++ b/versions.def
+@@ -122,7 +122,7 @@ MARIADB_VERSION		:= 10.1.25
+ 
+ MAVEN_VERSION		:= 3.3.9
+ 
+-NGINX_VERSION		:= 1.24.0
++NGINX_VERSION		:= 1.30.6
+ NGINX_HTTP_KEEPALIVE	:= 19755fc0e22aa7d7ac2198f78b297951d31ea1dc
+ 
+ # zcs-ng: Mozilla's root store of a released NSS (the changeset of the tag NSS_3_132_RTM), for every CA store
+-- 
+2.54.0 (Apple Git-157)
+

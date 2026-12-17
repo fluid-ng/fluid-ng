@@ -1,0 +1,4 @@
+/construction/
+*.deb
+__pycache__/
+/rapports/

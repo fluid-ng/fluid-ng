@@ -1,0 +1,129 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <dev@fluid-ng.com>
+Date: Sun, 6 Dec 2026 12:00:00 +0100
+Subject: [PATCH] Include module routes from /etc/fluid-ng/nginx.d too, and
+ define fluidng_client_addr
+
+The renaming (#286): the modules of the new names put their routes in
+/etc/fluid-ng/nginx.d and read the client address as $fluidng_client_addr.
+Every include of /etc/zcs-ng/nginx.d is followed by the same include of
+/etc/fluid-ng/nginx.d, so both directories are read during the transition
+(a route of the old modules, not moved yet, keeps working), and the map
+that gives $zcsng_client_addr gives $fluidng_client_addr the same way.
+An empty or absent directory changes nothing. Nothing is renamed in the
+patches already published.
+---
+ conf/nginx/nginx.conf.web.admin.default.template | 1 +
+ conf/nginx/nginx.conf.web.admin.template         | 1 +
+ conf/nginx/nginx.conf.web.http.default.template  | 1 +
+ conf/nginx/nginx.conf.web.http.template          | 1 +
+ conf/nginx/nginx.conf.web.https.default.template | 1 +
+ conf/nginx/nginx.conf.web.https.template         | 1 +
+ conf/nginx/nginx.conf.web.template               | 8 ++++++++
+ 7 files changed, 14 insertions(+)
+
+diff --git a/conf/nginx/nginx.conf.web.admin.default.template b/conf/nginx/nginx.conf.web.admin.default.template
+index 1c2c3a8..56c2b82 100644
+--- a/conf/nginx/nginx.conf.web.admin.default.template
++++ b/conf/nginx/nginx.conf.web.admin.default.template
+@@ -24,6 +24,7 @@ server
+     # Kept apart from *.https.conf: a route meant for administrators never
+     # reaches port 443, and a webmail route never reaches this port.
+     include                 /etc/zcs-ng/nginx.d/*.admin.conf;
++    include                 /etc/fluid-ng/nginx.d/*.admin.conf;
+ 
+     location /
+     {
+diff --git a/conf/nginx/nginx.conf.web.admin.template b/conf/nginx/nginx.conf.web.admin.template
+index 75d0485..2f0c968 100644
+--- a/conf/nginx/nginx.conf.web.admin.template
++++ b/conf/nginx/nginx.conf.web.admin.template
+@@ -27,6 +27,7 @@ server
+     # Kept apart from *.https.conf: a route meant for administrators never
+     # reaches port 443, and a webmail route never reaches this port.
+     include                 /etc/zcs-ng/nginx.d/*.admin.conf;
++    include                 /etc/fluid-ng/nginx.d/*.admin.conf;
+ 
+     location /
+     {
+diff --git a/conf/nginx/nginx.conf.web.http.default.template b/conf/nginx/nginx.conf.web.http.default.template
+index 5c93413..add0d6c 100644
+--- a/conf/nginx/nginx.conf.web.http.default.template
++++ b/conf/nginx/nginx.conf.web.http.default.template
+@@ -19,6 +19,7 @@ server
+     # locations here are tried before the Zimbra ones. A prefix location
+     # identical to a Zimbra one is a duplicate: nginx -t fails.
+     include                 /etc/zcs-ng/nginx.d/*.http.conf;
++    include                 /etc/fluid-ng/nginx.d/*.http.conf;
+ 
+     # zcs-ng: the zcs-ng administration console lives on the administration
+     # port only (*.admin.conf). Here its path stops at the proxy, so that a
+diff --git a/conf/nginx/nginx.conf.web.http.template b/conf/nginx/nginx.conf.web.http.template
+index af58c93..2091021 100644
+--- a/conf/nginx/nginx.conf.web.http.template
++++ b/conf/nginx/nginx.conf.web.http.template
+@@ -20,6 +20,7 @@ server
+     # locations here are tried before the Zimbra ones. A prefix location
+     # identical to a Zimbra one is a duplicate: nginx -t fails.
+     include                 /etc/zcs-ng/nginx.d/*.http.conf;
++    include                 /etc/fluid-ng/nginx.d/*.http.conf;
+ 
+     # zcs-ng: the zcs-ng administration console lives on the administration
+     # port only (*.admin.conf). Here its path stops at the proxy, so that a
+diff --git a/conf/nginx/nginx.conf.web.https.default.template b/conf/nginx/nginx.conf.web.https.default.template
+index 63351a8..7372cff 100644
+--- a/conf/nginx/nginx.conf.web.https.default.template
++++ b/conf/nginx/nginx.conf.web.https.default.template
+@@ -78,6 +78,7 @@ server
+     # locations here are tried before the Zimbra ones. A prefix location
+     # identical to a Zimbra one is a duplicate: nginx -t fails.
+     include                 /etc/zcs-ng/nginx.d/*.https.conf;
++    include                 /etc/fluid-ng/nginx.d/*.https.conf;
+ 
+     # zcs-ng: the zcs-ng administration console lives on the administration
+     # port only (*.admin.conf). Here its path stops at the proxy, so that a
+diff --git a/conf/nginx/nginx.conf.web.https.template b/conf/nginx/nginx.conf.web.https.template
+index c6282f2..cf845a4 100644
+--- a/conf/nginx/nginx.conf.web.https.template
++++ b/conf/nginx/nginx.conf.web.https.template
+@@ -34,6 +34,7 @@ server
+     # locations here are tried before the Zimbra ones. A prefix location
+     # identical to a Zimbra one is a duplicate: nginx -t fails.
+     include                 /etc/zcs-ng/nginx.d/*.https.conf;
++    include                 /etc/fluid-ng/nginx.d/*.https.conf;
+ 
+     # zcs-ng: the zcs-ng administration console lives on the administration
+     # port only (*.admin.conf). Here its path stops at the proxy, so that a
+diff --git a/conf/nginx/nginx.conf.web.template b/conf/nginx/nginx.conf.web.template
+index aa68569..d2d3c09 100644
+--- a/conf/nginx/nginx.conf.web.template
++++ b/conf/nginx/nginx.conf.web.template
+@@ -101,6 +101,7 @@ http
+ 
+     # zcs-ng: http-level settings of modules, such as their upstreams and maps.
+     include                 /etc/zcs-ng/nginx.d/*.global.conf;
++    include                 /etc/fluid-ng/nginx.d/*.global.conf;
+ 
+     # zcs-ng: client address sent to the upstreams in X-Forwarded-For. A peer
+     # listed in /etc/zcs-ng/nginx.d/*.trusted-proxies (one "<address> 1;" per
+@@ -110,6 +111,7 @@ http
+     map $remote_addr $zcsng_trusted_peer {
+         default 0;
+         include /etc/zcs-ng/nginx.d/*.trusted-proxies;
++        include /etc/fluid-ng/nginx.d/*.trusted-proxies;
+     }
+     map $http_x_forwarded_for $zcsng_xff_last {
+         default "";
+@@ -119,6 +121,12 @@ http
+         default $remote_addr;
+         "~^1:(?<zcsng_peer_xff>.+)$" $zcsng_peer_xff;
+     }
++    # The renaming: the modules of the new names read the address under their own name; the old name is kept for
++    # the routes of the modules not moved yet (/etc/zcs-ng/nginx.d).
++    map "$zcsng_trusted_peer:$zcsng_xff_last" $fluidng_client_addr {
++        default $remote_addr;
++        "~^1:(?<fluidng_peer_xff>.+)$" $fluidng_peer_xff;
++    }
+ 
+     #  Define the collection of upstream HTTP EWS servers to which we will
+     #  proxy EWS request. Define each server:port against a server directive

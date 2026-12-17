@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 21:44:20 +0100
+Subject: [PATCH 35/35] zimbra-core: the logrotate rule comes from a root-owned
+ path (CVE-2026-137854)
+
+zimbra-core ships zmlogrotate under /opt/zimbra/libexec/installer/util,
+which belongs to root, instead of /opt/zimbra/conf, which belongs to
+zimbra. The postinst installs it from there as root:root 0644.
+
+It stays a plain file rather than a conffile: zmsyslogsetup edits it
+in place, and dpkg would ask about it at every upgrade.
+---
+ instructions/bundling-scripts/zimbra-core.sh | 2 +-
+ rpmconf/Spec/Scripts/zimbra-core.post        | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/instructions/bundling-scripts/zimbra-core.sh b/instructions/bundling-scripts/zimbra-core.sh
+index 273354f64..e976b66f3 100755
+--- a/instructions/bundling-scripts/zimbra-core.sh
++++ b/instructions/bundling-scripts/zimbra-core.sh
+@@ -237,7 +237,7 @@ main()
+    Copy ${repoDir}/zm-build/rpmconf/Upgrade/zmupgrade.pm                                            ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/zmupgrade.pm
+ 
+    Copy ${repoDir}/zm-core-utils/conf/dhparam.pem.zcs                                               ${repoDir}/zm-build/${currentPackage}/opt/zimbra/conf/dhparam.pem.zcs
+-   Copy ${repoDir}/zm-core-utils/conf/zmlogrotate                                                   ${repoDir}/zm-build/${currentPackage}/opt/zimbra/conf/zmlogrotate
++   Copy ${repoDir}/zm-core-utils/conf/zmlogrotate                                                   ${repoDir}/zm-build/${currentPackage}/opt/zimbra/libexec/installer/util/zmlogrotate
+    Copy ${repoDir}/zm-core-utils/src/bin/antispam-mysql                                             ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/antispam-mysql
+    Copy ${repoDir}/zm-core-utils/src/bin/antispam-mysql.server                                      ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/antispam-mysql.server
+    Copy ${repoDir}/zm-core-utils/src/bin/antispam-mysqladmin                                        ${repoDir}/zm-build/${currentPackage}/opt/zimbra/bin/antispam-mysqladmin
+diff --git a/rpmconf/Spec/Scripts/zimbra-core.post b/rpmconf/Spec/Scripts/zimbra-core.post
+index 8aacfecd8..712e53825 100644
+--- a/rpmconf/Spec/Scripts/zimbra-core.post
++++ b/rpmconf/Spec/Scripts/zimbra-core.post
+@@ -51,7 +51,7 @@ if [[ $PLAT == "DEBIAN"* || $PLAT == "UBUNTU"* ]]; then
+ fi
+ 
+ if [ -d /etc/logrotate.d ]; then
+-	cp -f /opt/zimbra/conf/zmlogrotate /etc/logrotate.d/zimbra
++	install -o root -g root -m 644 /opt/zimbra/libexec/installer/util/zmlogrotate /etc/logrotate.d/zimbra
+ fi
+ 
+ cp -f /opt/zimbra/libexec/zimbra /etc/init.d/zimbra

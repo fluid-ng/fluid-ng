@@ -1,0 +1,192 @@
+From e67c2cc21b7f4a452c178477142043340bc31ff6 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] postfix: build 3.10 with the recipe's options, MariaDB 10.1,
+ and no bundled client library
+
+The 3.10.14 recipe of 0023 stopped in three places that 3.6 never
+reached.
+
+makedefs of 3.10 probes C23 bool with "eval ${CC} ${CCARGS}". The
+recipe gave CCARGS in single quotes with backslash-newline
+continuations, which make hands to the shell as they are: eval turned
+every continued option into an argument starting with a space, gcc took
+each for a missing file (" -DUSE_SASL_AUTH: linker input file not
+found"), the probe failed with and without -std=gnu17, and makedefs
+stopped ("Please specify CC=... or CCARGS=... option to disable C23
+bool"). CCARGS and AUXLIBS now live in make variables, whose
+continuation lines make joins with single spaces, and reach make
+makefiles on one line with the same content. makedefs adds -std=gnu17
+itself when the compiler defaults to C23; GCC 11 and 13 default to
+gnu17.
+
+dict_mysql calls mysql_real_escape_string_quote() when MYSQL_VERSION_ID
+>= 50706 and MARIADB_VERSION_ID is not defined. The headers of MariaDB
+10.1 define MYSQL_VERSION_ID 100125 and MARIADB_BASE_VERSION, but not
+MARIADB_VERSION_ID, and the library has no such function: every program
+with dict_mysql failed to link. mariadb-10.1-escape-string.patch also
+tests MARIADB_BASE_VERSION and keeps mysql_real_escape_string(), as 3.6
+did.
+
+The recipe copied the MySQL client library into the package (the
+Makefile turns the copy of libmariadb.so.3 into libmysqlclient.so*),
+and dpkg refused to install it next to zimbra-mariadb-lib, which ships
+the same files. The Debian build no longer copies it nor installs
+opt/zimbra/common/lib, and dh_shlibdeps makes zimbra-postfix depend on
+zimbra-mariadb-lib through its shlibs. The RPM side is left as it is.
+---
+ thirdparty/postfix/Makefile                   |  1 -
+ .../patches/mariadb-10.1-escape-string.patch  | 25 +++++++++++++++
+ .../postfix/zimbra-postfix/debian/changelog   |  6 ++++
+ .../zimbra-postfix/debian/patches/series      |  1 +
+ .../postfix/zimbra-postfix/debian/rules       | 32 +++++++++++++------
+ .../debian/zimbra-postfix.install             |  1 -
+ 6 files changed, 54 insertions(+), 12 deletions(-)
+ create mode 100644 thirdparty/postfix/patches/mariadb-10.1-escape-string.patch
+
+diff --git a/thirdparty/postfix/Makefile b/thirdparty/postfix/Makefile
+index 751bd94..b6974bf 100644
+--- a/thirdparty/postfix/Makefile
++++ b/thirdparty/postfix/Makefile
+@@ -64,7 +64,6 @@ build_deb:
+ 	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
+ 	$(replace-pathinfo) debian/rules && \
+ 	$(call postfix_disable_nis,debian/rules) && \
+-	$(call postfix_mysqlclient_lib,debian/rules) && \
+ 	$(call postfix_resolv_lib,debian/rules) && \
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+ 	$(CP) $(PKG_ROOT)/patches/*.patch debian/patches/ && \
+diff --git a/thirdparty/postfix/patches/mariadb-10.1-escape-string.patch b/thirdparty/postfix/patches/mariadb-10.1-escape-string.patch
+new file mode 100644
+index 0000000..d701c1a
+--- /dev/null
++++ b/thirdparty/postfix/patches/mariadb-10.1-escape-string.patch
+@@ -0,0 +1,25 @@
++Description: dict_mysql: no mysql_real_escape_string_quote() with MariaDB 10.1
++ MariaDB emulates MySQL >= 5.7.6 but does not implement
++ mysql_real_escape_string_quote(), which Postfix already accounts for with
++ !defined(MARIADB_VERSION_ID). The client headers of MariaDB 10.1 do not
++ define MARIADB_VERSION_ID (later versions do), only MARIADB_BASE_VERSION,
++ and MYSQL_VERSION_ID is 100125: Postfix 3.10 called the MySQL function and
++ the link of every program with dict_mysql failed with "undefined reference
++ to `mysql_real_escape_string_quote'". Also test MARIADB_BASE_VERSION, and use
++ mysql_real_escape_string() as Postfix 3.6 did.
++Author: zcs-ng <zcs-ng@localhost>
++Forwarded: no
++Last-Update: 2026-11-08
++---
++--- a/src/global/dict_mysql.c
+++++ b/src/global/dict_mysql.c
++@@ -222,7 +222,8 @@
++ 
++     if (dict_mysql->active_host == 0)
++ 	msg_panic("dict_mysql_quote: no active host");
++-#if MYSQL_VERSION_ID >= 50706 && !defined(MARIADB_VERSION_ID)
+++#if MYSQL_VERSION_ID >= 50706 && !defined(MARIADB_VERSION_ID) \
+++    && !defined(MARIADB_BASE_VERSION)
++     mysql_real_escape_string_quote(dict_mysql->active_host->db,
++ 				   vstring_end(result), name, len, '\'');
++ #else
+diff --git a/thirdparty/postfix/zimbra-postfix/debian/changelog b/thirdparty/postfix/zimbra-postfix/debian/changelog
+index 9cb0f3c..60b11d6 100644
+--- a/thirdparty/postfix/zimbra-postfix/debian/changelog
++++ b/thirdparty/postfix/zimbra-postfix/debian/changelog
+@@ -3,6 +3,12 @@ zimbra-postfix (VERSION-1zimbra8.7b7ZAPPEND) unstable; urgency=medium
+   * zcs-ng: Upgraded Postfix to 3.10.14, a supported branch (fixes of 2026
+     for remote denial of service, memory corruption, policy bypass and SMTP
+     smuggling that the out-of-support 3.6 releases do not fully carry)
++  * zcs-ng: Pass CCARGS and AUXLIBS to make makefiles on one line: the C23
++    probe of makedefs evaluates CCARGS and stopped on the continuation
++    lines. dict_mysql escapes with mysql_real_escape_string() under
++    MariaDB 10.1, whose headers lack MARIADB_VERSION_ID. No copy of
++    libmysqlclient in the package: it is zimbra-mariadb-lib's, and dpkg
++    refused the overlap
+ 
+  -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
+ 
+diff --git a/thirdparty/postfix/zimbra-postfix/debian/patches/series b/thirdparty/postfix/zimbra-postfix/debian/patches/series
+index 4ea4e02..3961e1b 100644
+--- a/thirdparty/postfix/zimbra-postfix/debian/patches/series
++++ b/thirdparty/postfix/zimbra-postfix/debian/patches/series
+@@ -3,3 +3,4 @@ stop-warning.patch
+ postfix-ldap.patch
+ lmdb-default.patch
+ glibc-2.34.patch
++mariadb-10.1-escape-string.patch
+diff --git a/thirdparty/postfix/zimbra-postfix/debian/rules b/thirdparty/postfix/zimbra-postfix/debian/rules
+index 5749ce3..5369362 100755
+--- a/thirdparty/postfix/zimbra-postfix/debian/rules
++++ b/thirdparty/postfix/zimbra-postfix/debian/rules
+@@ -9,11 +9,14 @@ export DEB_LDFLAGS_MAINT_APPEND=-Wl,-rpath,OZCL
+ 
+ override_dh_auto_clean:
+ 
+-override_dh_auto_configure:
+-	make makefiles \
+-	OPT="-O2" \
+-	DEBUG="-g" \
+-	CCARGS='-DDEF_COMMAND_DIR=\"OZC/sbin\" \
++# zcs-ng: Postfix 3.10's makedefs probes C23 bool with eval ${CC} ${CCARGS}. With the options continued by
++# backslash-newline inside the single-quoted CCARGS of the recipe, eval turned every continued option into an
++# argument starting with a space, which gcc took for a missing file (" -DUSE_SASL_AUTH: linker input file not
++# found"): the probe failed with and without -std=gnu17, and makedefs stopped ("Please specify CC=... or
++# CCARGS=... option to disable C23 bool"). Postfix 3.6 did not evaluate CCARGS. The options live in make
++# variables, whose continuation lines make joins with single spaces, and reach make makefiles on one line.
++# makedefs adds -std=gnu17 itself when the compiler defaults to C23 (GCC 15); GCC 11 and 13 default to gnu17.
++POSTFIX_CCARGS = -DDEF_COMMAND_DIR=\"OZC/sbin\" \
+ 	-DDEF_DAEMON_DIR=\"OZCLE\" \
+ 	-DDEF_CONFIG_DIR=\"OZC/conf\" \
+ 	-DDEF_QUEUE_DIR=\"/opt/zimbra/data/postfix/spool\" \
+@@ -32,10 +35,17 @@ override_dh_auto_configure:
+ 	-IOZCI \
+ 	-IOZCI/mysql \
+ 	-IOZCI/sasl \
+-	-I/usr/include' \
+-	AUXLIBS='-LOZCL \
++	-I/usr/include
++POSTFIX_AUXLIBS = -LOZCL \
+ 	-lpcre -lldap -llber -llmdb -lmysqlclient -lsasl2 -lssl -lcrypto \
+-	-L/usr/lib -lz -lm -lpthread'
++	-L/usr/lib -lz -lm -lpthread
++
++override_dh_auto_configure:
++	make makefiles \
++	OPT="-O2" \
++	DEBUG="-g" \
++	CCARGS='$(POSTFIX_CCARGS)' \
++	AUXLIBS='$(POSTFIX_AUXLIBS)'
+ 
+ override_dh_auto_build:
+ 	dh_auto_build -- LD_RUN_PATH=OZCL
+@@ -44,6 +54,10 @@ override_dh_strip:
+ 	dh_strip -pzimbra-postfix --dbg-package=zimbra-postfix-dbg
+ 	dh_strip -Nzimbra-postfix
+ 
++# zcs-ng: the MySQL client library is no longer copied into the package. Postfix links the libmysqlclient.so.18 of
++# zimbra-mariadb-lib, which ships it, and dpkg refused a zimbra-postfix that carried the same files ("trying to
++# overwrite '/opt/zimbra/common/lib/libmysqlclient.so.18.0.0', which is also in package zimbra-mariadb-lib");
++# dh_shlibdeps now makes it depend on zimbra-mariadb-lib through its shlibs.
+ override_dh_auto_install:
+ 	make non-interactive-package install_root=$$(pwd)/debian/tmp
+ 	sed  -e 's|postconf|OZC/sbin/postconf|' auxiliary/qshape/qshape.pl > $$(pwd)/debian/tmpOZC/sbin/qshape.pl
+@@ -53,8 +67,6 @@ override_dh_auto_install:
+ 	rm -f mailq
+ 	ln -s sendmail mailq
+ 	ln -s sendmail newaliases
+-	mkdir -p $$(pwd)/debian/tmpOZC/lib
+-	cp -r /opt/zimbra/common/lib/libmariadb.so.3 $$(pwd)/debian/tmpOZC/lib/
+ 
+ override_dh_shlibdeps:
+ 	dh_shlibdeps --dpkg-shlibdeps-params=--ignore-missing-info
+diff --git a/thirdparty/postfix/zimbra-postfix/debian/zimbra-postfix.install b/thirdparty/postfix/zimbra-postfix/debian/zimbra-postfix.install
+index ed6ba02..e8db6ff 100644
+--- a/thirdparty/postfix/zimbra-postfix/debian/zimbra-postfix.install
++++ b/thirdparty/postfix/zimbra-postfix/debian/zimbra-postfix.install
+@@ -2,4 +2,3 @@ opt/zimbra/common/conf
+ opt/zimbra/common/libexec
+ opt/zimbra/common/sbin
+ opt/zimbra/common/share
+-opt/zimbra/common/lib
+-- 
+2.54.0 (Apple Git-157)
+

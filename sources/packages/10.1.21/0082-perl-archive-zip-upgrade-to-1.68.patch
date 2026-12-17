@@ -1,0 +1,40 @@
+From 70bc06d6402b6f4ea8cd6a016cdb577700531ded Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-archive-zip: upgrade to 1.68
+
+Archive-Zip 1.68 (2020-03-12) is past the advisory that CPANSA lists
+for 1.53: an upkeep upgrade. Its runtime prerequisites are already
+there: Compress::Raw::Zlib from our recipe, the others in Perl itself.
+---
+ perl-versions.def                                           | 2 +-
+ .../zimbra-perl-archive-zip/debian/changelog                | 6 ++++++
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 5a26a1d..e274545 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -1,4 +1,4 @@
+-ARCHIVE_ZIP			:= 1.53
++ARCHIVE_ZIP			:= 1.68
+ BERKELEYDB			:= 0.55
+ BIT_VECTOR			:= 7.4
+ CACHE_FASTMMAP			:= 1.43
+diff --git a/thirdparty/perl-archive-zip/zimbra-perl-archive-zip/debian/changelog b/thirdparty/perl-archive-zip/zimbra-perl-archive-zip/debian/changelog
+index e344f11..41112c0 100644
+--- a/thirdparty/perl-archive-zip/zimbra-perl-archive-zip/debian/changelog
++++ b/thirdparty/perl-archive-zip/zimbra-perl-archive-zip/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-MODNORMNAME (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded Archive-Zip to 1.68
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-MODNORMNAME (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
+ 
+   * Updated dependency zimbra-perl-compress-raw-zlib
+-- 
+2.54.0 (Apple Git-157)
+

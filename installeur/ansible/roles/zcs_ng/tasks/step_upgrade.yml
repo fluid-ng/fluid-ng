@@ -1,0 +1,50 @@
+---
+# upgrade runs install.sh of the new archive: only after prepare-upgrade, and once the operator says the snapshot is
+# taken. Done ("done"), it changes nothing. Any other state is the installer's to refuse, with its own words.
+- name: Server
+  ansible.builtin.include_tasks: facts.yml
+
+- name: Upgrade already done
+  ansible.builtin.debug:
+    msg:
+      - "Done on {{ zcs_ng__upgrade | regex_findall('(?m)^DONE_AT=(.*)$') | last | default('?') }}: nothing runs again."
+      - "Access: {{ zcs_ng__upgrade | regex_findall('(?m)^ACCESS=(.*)$') | last | default(\"closed until reopen; status says who gets in\") }}."
+      - "After the tests: -e zcs_ng_step=reopen"
+  when: zcs_ng__state == 'done'
+
+- name: Upgrade
+  when: zcs_ng__state != 'done'
+  block:
+    - name: Snapshot taken
+      ansible.builtin.assert:
+        that:
+          - zcs_ng_snapshot_taken | bool
+        fail_msg: >-
+          upgrade runs install.sh: take the machine's snapshot first, Zimbra stopped, then play again with
+          -e zcs_ng_snapshot_taken=true
+        quiet: true
+      when: zcs_ng__state in zcs_ng__upgrade_runnable
+
+    - name: Installer
+      ansible.builtin.include_tasks: installer.yml
+
+    - name: Archive
+      ansible.builtin.include_tasks: archive.yml
+      when: zcs_ng__state in ['prepared', 'failed-removal']
+
+    - name: Answers file
+      ansible.builtin.include_tasks: answers.yml
+      when: zcs_ng__state in zcs_ng__upgrade_runnable
+
+    - name: install.sh of the new archive, checks
+      ansible.builtin.include_tasks: run.yml
+      vars:
+        zcs_ng__command: upgrade
+        zcs_ng__changes: always
+
+    - name: Next
+      ansible.builtin.debug:
+        msg:
+          - "Upgrade done. Access: {{ zcs_ng__run.stdout | default('') | regex_findall('(?m)^(?:  - )?(?:accès :|access:) (.*)$') | last | default(\"closed until reopen; status says who gets in\") }}."
+          - "Tests (docs/installeur.md, \"Modules\"), then: -e zcs_ng_step=reopen"
+      when: not ansible_check_mode

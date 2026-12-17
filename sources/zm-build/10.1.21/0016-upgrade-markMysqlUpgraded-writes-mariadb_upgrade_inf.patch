@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 14:00:00 +0100
+Subject: [PATCH] upgrade: markMysqlUpgraded writes mariadb_upgrade_info on
+ MariaDB 11
+
+markMysqlUpgraded wrote mysql_upgrade_info (the name mysql_upgrade used). MariaDB 11.4's
+mariadb-upgrade reads only mariadb_upgrade_info and removes the old name, so a server set up
+fresh on 11.4 kept a mysql_upgrade_info that the next GA's mariadb-upgrade ignored, and it ran
+in full for nothing. Write the name of the installed major (mariadb_upgrade_info on 11+,
+mysql_upgrade_info on 10.x), and treat the data directory as already marked when EITHER name is
+present, the way the installer reads them.
+---
+ rpmconf/Install/zmsetup.pl | 22 +++++++++++++---------
+ 1 file changed, 13 insertions(+), 9 deletions(-)
+
+diff --git a/rpmconf/Install/zmsetup.pl b/rpmconf/Install/zmsetup.pl
+index 6421b2d..a1e9e66 100755
+--- a/rpmconf/Install/zmsetup.pl
++++ b/rpmconf/Install/zmsetup.pl
+@@ -7023,20 +7023,24 @@ sub configInitSql {
+   configLog("configInitSql");
+ }
+ 
+-# zmmyinit creates the system tables of the MariaDB in place, but not mysql_upgrade_info, which tells
+-# mysql_upgrade the version they are at. Without it, the first upgrade runs mysql_upgrade in full even with the
+-# same MariaDB. Write what
+-# mysql_upgrade itself writes after a run, the version it was built with.
++# zmmyinit creates the system tables of the MariaDB in place, but not the upgrade-info file, which tells
++# mariadb-upgrade the version they are at. Without it, the first upgrade runs in full even with the same
++# MariaDB. We write what the
++# tool writes after a run, the version it was built with. MariaDB 11 reads and writes mariadb_upgrade_info and
++# drops the old mysql_upgrade_info; 10.x uses mysql_upgrade_info. So we write the name of the installed major,
++# and take the data directory for already marked when EITHER name is there (the installer reads both the same).
+ sub markMysqlUpgraded {
+-  my $info = (getLocalConfig("mysql_data_directory") || "/opt/zimbra/db/data")."/mysql_upgrade_info";
+-  return if (-e $info);
++  my $datadir = getLocalConfig("mysql_data_directory") || "/opt/zimbra/db/data";
++  return if (-e "$datadir/mariadb_upgrade_info" || -e "$datadir/mysql_upgrade_info");
+   my ($version) = qx(/opt/zimbra/common/bin/mysql_upgrade --version 2> /dev/null) =~ /\bDistrib ([0-9][0-9A-Za-z.+~-]*),/;
+   if (!$version) {
+-    detail("mysql_upgrade_info not written: no version from mysql_upgrade --version");
++    detail("upgrade-info not written: no version from mysql_upgrade --version");
+     return;
+   }
+-  runAsZimbra("printf %s '$version' > $info");
+-  detail("mysql_upgrade_info: $version");
++  my ($major) = $version =~ /^(\d+)\./;
++  my $name = ($major && $major >= 11) ? "mariadb_upgrade_info" : "mysql_upgrade_info";
++  runAsZimbra("printf %s '$version' > $datadir/$name");
++  detail("$name: $version");
+ }
+ 
+ sub configInitLogger {
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,59 @@
+From 8c8320cd213bd61683ad49b9a91f54728a0c8600 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] libpng: upgrade to 1.6.59
+
+libpng draws the images of rrdtool's graphs. 1.6.23 (2016) misses ten
+years of the 1.6 branch: seven high or critical CVEs in OSV, among them
+CVE-2017-12652 (9.8, chunk length not checked), CVE-2026-25646 (8.1,
+heap overflow in png_set_quantize), CVE-2026-33416 (use after free in
+png_set_tRNS), CVE-2025-64720 and CVE-2025-65018 (7.1). 1.6.59
+(2026-09-28) is the latest release published more than eight days ago.
+
+Same ABI: libpng16.so.16. rrdtool, the only recipe that links it, does
+not need a rebuild for it. The configure line (--prefix only) does not
+change.
+
+libpng no longer publishes a detached signature with its tarballs. The
+tarball from SourceForge has the SHA-1 SourceForge lists for it, and
+its files are the files of the tag v1.6.59 of github.com/pnggroup/libpng
+(diff -r of the two trees: no difference). That tag has a good signature
+by Cosmin Truta's key 1FED507E3236B4A6E53E922BB292C64843FF5BCF, the key
+of his GitHub account (github.com/ctruta.gpg).
+---
+ thirdparty/libpng/zimbra-libpng/debian/changelog | 8 ++++++++
+ versions.def                                     | 2 +-
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/libpng/zimbra-libpng/debian/changelog b/thirdparty/libpng/zimbra-libpng/debian/changelog
+index 51c2e79a..72b49e31 100644
+--- a/thirdparty/libpng/zimbra-libpng/debian/changelog
++++ b/thirdparty/libpng/zimbra-libpng/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-libpng (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded libpng to 1.6.59 (security fixes since 1.6.23, among them
++    CVE-2017-12652, CVE-2025-64720, CVE-2025-65018, CVE-2026-25646 and
++    CVE-2026-33416)
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-libpng (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
+ 
+   * Initial Release.
+diff --git a/versions.def b/versions.def
+index 0b832fcf..5c2b4eb2 100644
+--- a/versions.def
++++ b/versions.def
+@@ -137,7 +137,7 @@ PREPFLOG_VERSION	:= 0.4.1
+ 
+ PHP_VERSION		:= 8.3.0
+ 
+-PNG_VERSION		:= 1.6.23
++PNG_VERSION		:= 1.6.59
+ 
+ POSTFIX_VERSION		:= 3.6.14
+ 
+-- 
+2.54.0 (Apple Git-157)
+

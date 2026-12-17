@@ -1,0 +1,643 @@
+From 8c4b0f79bcd5a06d526175829ea80792327621c2 Mon Sep 17 00:00:00 2001
+From: Omkar Oak <omkar.oak@synacor.com>
+Date: Wed, 16 Sep 2026 00:17:09 +0530
+Subject: [PATCH 27/28] ZCS-20859 : permission denied error while creating
+ domain using zimbraFeatureMailRecallEnabled flag (#1897)
+
+(cherry picked from commit f9529dfaf6265fd79a406db587c4da3145f71411)
+---
+ .../account/callback/CallbackContextTest.java | 260 ++++++++++++++++++
+ .../GenerateSecretKeyCallbackTest.java        |  58 ++++
+ ...ProvisioningCreateDomainExceptionTest.java |  86 ++++++
+ .../zimbra/cs/account/ldap/package-info.java  |  19 ++
+ .../cs/account/callback/CallbackContext.java  |  14 +-
+ .../callback/GenerateSecretKeyCallback.java   |  30 +-
+ .../cs/account/ldap/LdapProvisioning.java     |  12 +-
+ .../zimbra/cs/account/ldap/package-info.java  |  19 ++
+ 8 files changed, 485 insertions(+), 13 deletions(-)
+ create mode 100644 store/src/java-test/com/zimbra/cs/account/callback/CallbackContextTest.java
+ create mode 100644 store/src/java-test/com/zimbra/cs/account/callback/GenerateSecretKeyCallbackTest.java
+ create mode 100644 store/src/java-test/com/zimbra/cs/account/ldap/LdapProvisioningCreateDomainExceptionTest.java
+ create mode 100644 store/src/java-test/com/zimbra/cs/account/ldap/package-info.java
+ create mode 100644 store/src/java/com/zimbra/cs/account/ldap/package-info.java
+
+diff --git a/store/src/java-test/com/zimbra/cs/account/callback/CallbackContextTest.java b/store/src/java-test/com/zimbra/cs/account/callback/CallbackContextTest.java
+new file mode 100644
+index 0000000000..54d6b554a4
+--- /dev/null
++++ b/store/src/java-test/com/zimbra/cs/account/callback/CallbackContextTest.java
+@@ -0,0 +1,260 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Server
++ * Copyright (C) 2016 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++
++package com.zimbra.cs.account.callback;
++
++import com.zimbra.cs.account.Account;
++import com.zimbra.cs.account.AttributeCallback;
++import com.zimbra.cs.account.Cos;
++import com.zimbra.cs.account.Domain;
++import com.zimbra.cs.account.Entry;
++import com.zimbra.cs.account.callback.CallbackContext.DataKey;
++import com.zimbra.cs.account.callback.CallbackContext.Op;
++import org.junit.Test;
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertTrue;
++
++/**
++ * Functional tests for {@link CallbackContext}. This is a pure in-memory state holder shared
++ * between pre/post attribute-callback invocations; the tests drive every public method and both
++ * enum values through realistic create/modify workflows and assert the resulting state.
++ */
++public class CallbackContextTest {
++
++    private Class<? extends Entry> asEntryType(Class<?> entryType) {
++        return entryType.asSubclass(Entry.class);
++    }
++
++    @Test
++    public void isCreateCreateOpReturnsTrue() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.CREATE);
++
++        // Act
++        boolean create = ctx.isCreate();
++
++        // Assert
++        assertTrue("CREATE op must report isCreate()==true", create);
++    }
++
++    @Test
++    public void isCreateModifyOpReturnsFalse() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.MODIFY);
++
++        // Act
++        boolean create = ctx.isCreate();
++
++        // Assert
++        assertFalse("MODIFY op must report isCreate()==false", create);
++    }
++
++    @Test
++    public void getCreatingEntryNameNotSetReturnsNull() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.CREATE);
++
++        // Act + Assert -- unset name defaults to null
++        assertNull("creating entry name defaults to null", ctx.getCreatingEntryName());
++    }
++
++    @Test
++    public void setCreatingEntryNameThenGetReturnsStoredName() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.CREATE);
++
++        // Act
++        ctx.setCreatingEntryName("user@example.com");
++
++        // Assert
++        assertEquals("user@example.com", ctx.getCreatingEntryName());
++    }
++
++    @Test
++    public void setCreatingEntryNameCalledTwiceLastValueWins() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.MODIFY);
++
++        // Act -- simulate two phases of a modify pipeline overwriting the name
++        ctx.setCreatingEntryName("first@example.com");
++        ctx.setCreatingEntryName("second@example.com");
++
++        // Assert
++        assertEquals("second@example.com", ctx.getCreatingEntryName());
++    }
++
++    @Test
++    public void getCreatingEntryTypeNotSetReturnsNull() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.CREATE);
++
++        // Act + Assert -- unset type defaults to null
++        assertNull("creating entry type defaults to null", ctx.getCreatingEntryType());
++    }
++
++    @Test
++    public void setCreatingEntryTypeForAccountCreationThenGetReturnsAccountClass() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.CREATE);
++        Class<? extends Entry> accountType = asEntryType(Account.class);
++
++        // Act
++        ctx.setCreatingEntryType(accountType);
++
++        // Assert
++        assertEquals(accountType, ctx.getCreatingEntryType());
++    }
++
++    @Test
++    public void setCreatingEntryTypeForCosCreationThenGetReturnsCosClass() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.CREATE);
++        Class<? extends Entry> cosType = asEntryType(Cos.class);
++
++        // Act
++        ctx.setCreatingEntryType(cosType);
++
++        // Assert
++        assertEquals(cosType, ctx.getCreatingEntryType());
++    }
++
++    @Test
++    public void setCreatingEntryTypeForDomainCreationThenGetReturnsDomainClass() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.CREATE);
++        Class<? extends Entry> domainType = asEntryType(Domain.class);
++
++        // Act
++        ctx.setCreatingEntryType(domainType);
++
++        // Assert
++        assertEquals(domainType, ctx.getCreatingEntryType());
++    }
++
++    @Test
++    public void getDataNotSetReturnsNull() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.MODIFY);
++
++        // Act + Assert
++        assertNull("unset data key returns null", ctx.getData(DataKey.MAX_SIGNATURE_LEN));
++    }
++
++    @Test
++    public void setDataThenGetReturnsStoredValue() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.MODIFY);
++
++        // Act
++        ctx.setData(DataKey.MAX_SIGNATURE_LEN, "1024");
++
++        // Assert
++        assertEquals("1024", ctx.getData(DataKey.MAX_SIGNATURE_LEN));
++    }
++
++    @Test
++    public void setDataMultipleKeysStoredIndependently() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.MODIFY);
++
++        // Act -- distinct keys must not collide
++        ctx.setData(DataKey.MAIL_FORWARDING_ADDRESS_MAX_LEN, "256");
++        ctx.setData(DataKey.MAIL_FORWARDING_ADDRESS_MAX_NUM_ADDRS, "10");
++
++        // Assert
++        assertEquals("256", ctx.getData(DataKey.MAIL_FORWARDING_ADDRESS_MAX_LEN));
++        assertEquals("10", ctx.getData(DataKey.MAIL_FORWARDING_ADDRESS_MAX_NUM_ADDRS));
++    }
++
++    @Test
++    public void setDataSameKeyTwiceOverwrites() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.MODIFY);
++        ctx.setData(DataKey.PREV_EPHEMERAL_BACKEND_URL, "ldap://old");
++
++        // Act
++        ctx.setData(DataKey.PREV_EPHEMERAL_BACKEND_URL, "ldap://new");
++
++        // Assert
++        assertEquals("ldap://new", ctx.getData(DataKey.PREV_EPHEMERAL_BACKEND_URL));
++    }
++
++    @Test
++    public void isDoneAndSetIfNotFirstCallReturnsFalseAndMarksDone() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.MODIFY);
++        Class<? extends AttributeCallback> cb = MailHost.class;
++
++        // Act -- first invocation reports not-yet-done but records it
++        boolean firstSeen = ctx.isDoneAndSetIfNot(cb);
++
++        // Assert
++        assertFalse("first invocation must report not-done", firstSeen);
++        assertTrue("after first call the callback must be marked done", ctx.isDoneAndSetIfNot(cb));
++    }
++
++    @Test
++    public void isDoneAndSetIfNotSecondCallSameCallbackReturnsTrue() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.MODIFY);
++        Class<? extends AttributeCallback> cb = DataSourceQuota.class;
++        ctx.isDoneAndSetIfNot(cb);
++
++        // Act
++        boolean secondSeen = ctx.isDoneAndSetIfNot(cb);
++
++        // Assert
++        assertTrue("repeat invocation of the same callback reports done", secondSeen);
++    }
++
++    @Test
++    public void isDoneAndSetIfNotDifferentCallbacksTrackedIndependently() {
++        // Arrange
++        CallbackContext ctx = new CallbackContext(Op.MODIFY);
++
++        // Act -- mark one callback done; a different one must still be not-done
++        ctx.isDoneAndSetIfNot(MailHost.class);
++        boolean otherSeen = ctx.isDoneAndSetIfNot(BackupCSDDedupe.class);
++
++        // Assert
++        assertFalse("distinct callbacks are tracked separately", otherSeen);
++        assertTrue("the originally-marked callback is still done", ctx.isDoneAndSetIfNot(MailHost.class));
++    }
++
++    @Test
++    public void opEnumValuesContainsCreateAndModify() {
++        // Act
++        Op[] ops = Op.values();
++
++        // Assert
++        assertEquals("Op has exactly two values", 2, ops.length);
++        assertEquals(Op.CREATE, Op.valueOf("CREATE"));
++        assertEquals(Op.MODIFY, Op.valueOf("MODIFY"));
++    }
++
++    @Test
++    public void dataKeyEnumValuesContainAllExpectedKeys() {
++        // Act
++        DataKey[] keys = DataKey.values();
++
++        // Assert -- the six documented data keys
++        assertEquals("DataKey has six values", 6, keys.length);
++        assertEquals(DataKey.PREV_EPHEMERAL_BACKEND_URL, DataKey.valueOf("PREV_EPHEMERAL_BACKEND_URL"));
++    }
++}
+diff --git a/store/src/java-test/com/zimbra/cs/account/callback/GenerateSecretKeyCallbackTest.java b/store/src/java-test/com/zimbra/cs/account/callback/GenerateSecretKeyCallbackTest.java
+new file mode 100644
+index 0000000000..594c2c4c81
+--- /dev/null
++++ b/store/src/java-test/com/zimbra/cs/account/callback/GenerateSecretKeyCallbackTest.java
+@@ -0,0 +1,58 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Server
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++
++package com.zimbra.cs.account.callback;
++
++import com.zimbra.common.account.ProvisioningConstants;
++import com.zimbra.common.service.ServiceException;
++import com.zimbra.cs.account.Domain;
++import com.zimbra.cs.account.Provisioning;
++import java.util.HashMap;
++import org.junit.Test;
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertTrue;
++import static org.junit.Assert.fail;
++
++public class GenerateSecretKeyCallbackTest {
++
++    @Test
++    public void preModifyDomainCreateWithFalseIsNotDenied() throws Exception {
++        GenerateSecretKeyCallback callback = new GenerateSecretKeyCallback();
++        CallbackContext context = new CallbackContext(CallbackContext.Op.CREATE);
++        context.setCreatingEntryType(Domain.class);
++
++        callback.preModify(context, Provisioning.A_zimbraFeatureMailRecallEnabled,
++                ProvisioningConstants.FALSE, new HashMap<String, Object>(), null);
++    }
++
++    @Test
++    public void preModifyDomainCreateWithTrueIsDenied() {
++        GenerateSecretKeyCallback callback = new GenerateSecretKeyCallback();
++        CallbackContext context = new CallbackContext(CallbackContext.Op.CREATE);
++        context.setCreatingEntryType(Domain.class);
++
++        try {
++            callback.preModify(context, Provisioning.A_zimbraFeatureMailRecallEnabled,
++                    ProvisioningConstants.TRUE, new HashMap<String, Object>(), null);
++            fail("expected create-time domain enablement to be rejected");
++        } catch (ServiceException e) {
++            assertEquals(ServiceException.PERM_DENIED, e.getCode());
++            assertTrue(e.getMessage().contains("cannot be configured at the domain or global config level"));
++        }
++    }
++}
++
+diff --git a/store/src/java-test/com/zimbra/cs/account/ldap/LdapProvisioningCreateDomainExceptionTest.java b/store/src/java-test/com/zimbra/cs/account/ldap/LdapProvisioningCreateDomainExceptionTest.java
+new file mode 100644
+index 0000000000..809be6c943
+--- /dev/null
++++ b/store/src/java-test/com/zimbra/cs/account/ldap/LdapProvisioningCreateDomainExceptionTest.java
+@@ -0,0 +1,86 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Server
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++
++package com.zimbra.cs.account.ldap;
++
++import com.zimbra.common.account.Key.DomainBy;
++import com.zimbra.common.account.ProvisioningConstants;
++import com.zimbra.cs.account.Domain;
++import com.zimbra.cs.account.Provisioning;
++import com.zimbra.cs.mailbox.MailboxTestUtil;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import org.junit.After;
++import org.junit.BeforeClass;
++import org.junit.Test;
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertNotNull;
++
++public class LdapProvisioningCreateDomainExceptionTest {
++
++    private static Provisioning provisioning;
++
++    private final List<String> createdDomainIds = new ArrayList<>();
++
++    @BeforeClass
++    public static void setUpClass() throws Exception {
++        MailboxTestUtil.initProvisioning();
++        provisioning = Provisioning.getInstance();
++    }
++
++    @After
++    public void tearDown() throws Exception {
++        for (String id : createdDomainIds) {
++            Domain domain = provisioning.get(DomainBy.id, id);
++            if (domain != null) {
++                provisioning.deleteDomain(id);
++            }
++        }
++        createdDomainIds.clear();
++    }
++
++    private String domainName(String label) {
++        return label + "-" + System.currentTimeMillis() + "-" + System.nanoTime() + ".example.com";
++    }
++
++    @Test
++    public void createDomainWithoutRestrictedMailRecallAttributeCreatesDomain() throws Exception {
++        String name = domainName("create");
++
++        Domain created = provisioning.createDomain(name, new HashMap<>());
++        createdDomainIds.add(created.getId());
++
++        assertNotNull(created);
++        assertEquals(name, created.getName());
++    }
++
++    @Test
++    public void createDomainWithMailRecallEnabledFalseDoesNotThrowPermDenied() throws Exception {
++        String name = domainName("false");
++        Map<String, Object> attrs = new HashMap<>();
++        attrs.put(Provisioning.A_zimbraFeatureMailRecallEnabled, ProvisioningConstants.FALSE);
++
++        Domain created = provisioning.createDomain(name, attrs);
++        createdDomainIds.add(created.getId());
++
++        assertNotNull(created);
++        assertEquals(name, created.getName());
++    }
++}
++
+diff --git a/store/src/java-test/com/zimbra/cs/account/ldap/package-info.java b/store/src/java-test/com/zimbra/cs/account/ldap/package-info.java
+new file mode 100644
+index 0000000000..e5b0ef97d4
+--- /dev/null
++++ b/store/src/java-test/com/zimbra/cs/account/ldap/package-info.java
+@@ -0,0 +1,19 @@
++
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Web Client
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++/** LDAP provisioning tests. */
++package com.zimbra.cs.account.ldap;
+diff --git a/store/src/java/com/zimbra/cs/account/callback/CallbackContext.java b/store/src/java/com/zimbra/cs/account/callback/CallbackContext.java
+index 564372b913..240332d896 100644
+--- a/store/src/java/com/zimbra/cs/account/callback/CallbackContext.java
++++ b/store/src/java/com/zimbra/cs/account/callback/CallbackContext.java
+@@ -22,7 +22,7 @@ import java.util.Set;
+ import com.google.common.collect.Maps;
+ import com.google.common.collect.Sets;
+ import com.zimbra.cs.account.AttributeCallback;
+-
++import com.zimbra.cs.account.Entry;
+ 
+ public class CallbackContext {
+ 
+@@ -46,6 +46,9 @@ public class CallbackContext {
+     // named of the entry being created
+     private String creatingEntryName;
+ 
++    // type of entry being created; set in limited scopes (account, cos, domain)
++    private Class<? extends Entry> creatingEntryType;
++
+     // set of AttributeCallback marked themselves done
+     private Set<Class<? extends AttributeCallback>> done = Sets.newHashSet();
+ 
+@@ -69,6 +72,15 @@ public class CallbackContext {
+         return creatingEntryName;
+     }
+ 
++    public void setCreatingEntryType(Class<? extends Entry> creatingEntryType) {
++        this.creatingEntryType = creatingEntryType;
++    }
++
++    // type of entry being created; limited scopes (account, cos, domain)
++    public Class<? extends Entry> getCreatingEntryType() {
++        return creatingEntryType;
++    }
++
+     private void setDone(Class<? extends AttributeCallback> callback) {
+         done.add(callback);
+     }
+diff --git a/store/src/java/com/zimbra/cs/account/callback/GenerateSecretKeyCallback.java b/store/src/java/com/zimbra/cs/account/callback/GenerateSecretKeyCallback.java
+index f576a5a714..e442752a67 100644
+--- a/store/src/java/com/zimbra/cs/account/callback/GenerateSecretKeyCallback.java
++++ b/store/src/java/com/zimbra/cs/account/callback/GenerateSecretKeyCallback.java
+@@ -21,11 +21,7 @@ import com.google.common.base.Strings;
+ import com.zimbra.common.account.ProvisioningConstants;
+ import com.zimbra.common.service.ServiceException;
+ import com.zimbra.common.util.ZimbraLog;
+-import com.zimbra.cs.account.AttributeCallback;
+-import com.zimbra.cs.account.Config;
+-import com.zimbra.cs.account.Domain;
+-import com.zimbra.cs.account.Entry;
+-import com.zimbra.cs.account.Provisioning;
++import com.zimbra.cs.account.*;
+ import com.zimbra.cs.account.soap.SoapProvisioning;
+ import com.zimbra.soap.admin.message.GenerateSecretKeyRequest;
+ import java.util.Map;
+@@ -37,12 +33,10 @@ public class GenerateSecretKeyCallback extends AttributeCallback {
+     public void preModify(CallbackContext context, String attrName, Object value,
+             Map attrsToModify, Entry entry) throws ServiceException {
+         // block domain-level and global config level enablement
+-        if (ProvisioningConstants.TRUE.equals(String.valueOf(value))
+-                && (entry instanceof Domain || entry instanceof Config)) {
+-            String level = entry instanceof Domain ? "domain" : "global config";
++        if (isMailRecallEnablementBlocked(context, value, entry)) {
+             throw ServiceException.PERM_DENIED(
+-                    String.format("zimbraFeatureMailRecallEnabled cannot be configured at the %s level. "
+-                            + "Please use account or COS instead.", level));
++                    "zimbraFeatureMailRecallEnabled cannot be configured at the domain or global config level. "
++                            + "Please use account or COS instead.");
+         }
+ 
+         try {
+@@ -56,6 +50,22 @@ public class GenerateSecretKeyCallback extends AttributeCallback {
+         }
+     }
+ 
++    private boolean isMailRecallEnablementBlocked(CallbackContext context, Object value, Entry entry) {
++        return isTrueValue(value) && (isDomainOrConfigEntry(entry) || isDomainCreateContext(context));
++    }
++
++    private boolean isTrueValue(Object value) {
++        return ProvisioningConstants.TRUE.equals(String.valueOf(value));
++    }
++
++    private boolean isDomainOrConfigEntry(Entry entry) {
++        return entry instanceof Domain || entry instanceof Config;
++    }
++
++    private boolean isDomainCreateContext(CallbackContext context) {
++        return context != null && context.isCreate() && Domain.class.equals(context.getCreatingEntryType());
++    }
++
+     private void generateMailRecallSecretKey(String value) {
+         try {
+             String secretKey = Provisioning.getInstance()
+diff --git a/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java b/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java
+index bccabe7dee..a5ac8f41ef 100644
+--- a/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java
++++ b/store/src/java/com/zimbra/cs/account/ldap/LdapProvisioning.java
+@@ -1311,6 +1311,7 @@ public class LdapProvisioning extends LdapProv implements CacheAwareProvisioning
+                 mDIT.handleSpecialAttrs(attrs), null, true, origAttrs);
+     }
+ 
++    @SuppressWarnings("checkstyle:methodname")
+     private Account createAccount(String emailAddress, String password,
+             Map<String, Object> acctAttrs, SpecialAttrs specialAttrs,
+             String[] additionalObjectClasses,
+@@ -1349,6 +1350,7 @@ public class LdapProvisioning extends LdapProv implements CacheAwareProvisioning
+         }
+         CallbackContext callbackContext = new CallbackContext(CallbackContext.Op.CREATE);
+         callbackContext.setCreatingEntryName(emailAddress);
++        callbackContext.setCreatingEntryType(Account.class);
+         AttributeManager.getInstance().preModify(acctAttrs, null, callbackContext, true);
+         Account acct = null;
+         String dn = null;
+@@ -2782,6 +2784,8 @@ public class LdapProvisioning extends LdapProv implements CacheAwareProvisioning
+             }
+ 
+             CallbackContext callbackContext = new CallbackContext(CallbackContext.Op.CREATE);
++            callbackContext.setCreatingEntryType(Domain.class);
++
+             AttributeManager.getInstance().preModify(domainAttrs, null, callbackContext, true);
+ 
+             // Add back attrs we circumvented from attribute checking
+@@ -2862,9 +2866,13 @@ public class LdapProvisioning extends LdapProv implements CacheAwareProvisioning
+         } catch (AccountServiceException e) {
+             throw e;
+         } catch (ServiceException e) {
+-            throw ServiceException.FAILURE("unable to create domain: "+name, e);
++            if (ServiceException.PERM_DENIED.equals(e.getCode())) {
++                throw e;
++            }
++            throw  ServiceException.FAILURE("unable to create domain: " + name, e);
+         } finally {
+             LdapClient.closeContext(zlc);
++
+         }
+     }
+ 
+@@ -3217,7 +3225,7 @@ public class LdapProvisioning extends LdapProv implements CacheAwareProvisioning
+         }
+ 
+         CallbackContext callbackContext = new CallbackContext(CallbackContext.Op.CREATE);
+-
++        callbackContext.setCreatingEntryType(Cos.class);
+         //get rid of deprecated attrs
+         Map<String, Object> allNewAttrs = new HashMap<String, Object>(allAttrs);
+         for (String attr : allAttrs.keySet()) {
+diff --git a/store/src/java/com/zimbra/cs/account/ldap/package-info.java b/store/src/java/com/zimbra/cs/account/ldap/package-info.java
+new file mode 100644
+index 0000000000..53561d6105
+--- /dev/null
++++ b/store/src/java/com/zimbra/cs/account/ldap/package-info.java
+@@ -0,0 +1,19 @@
++
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Web Client
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++/** LDAP provisioning classes. */
++package com.zimbra.cs.account.ldap;

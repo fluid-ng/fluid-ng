@@ -1,0 +1,11 @@
+{
+  "paquet": "zcs-ng-archive-keyring",
+  "version": "2026.11.08",
+  "revision": "zcsng1",
+  "date": "2026-11-08",
+  "cle": "outils/depot/zcs-ng-apt.asc",
+  "sha256_cle": "108654ac75dd26d8f09d1fa40c6a4741ba99d898e0a253f744d4511da4ed2f7f",
+  "empreinte": "32FDEA8E693E0A523394D8607E786603F8B66473",
+  "sous_cle": "DB994BDDFB9B10D7E85E5864124735B446ABC52D",
+  "mainteneur": "Eyona zcs-ng <zcs-ng@eyona.com>"
+}

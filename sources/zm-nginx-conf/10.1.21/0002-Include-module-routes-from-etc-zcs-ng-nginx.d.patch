@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <dev@fluid-ng.com>
+Date: Sat, 7 Nov 2026 11:02:35 +0100
+Subject: [PATCH 2/5] Include module routes from /etc/zcs-ng/nginx.d
+
+zcs-ng modules (ActiveSync, the new web front...) add their own
+locations without editing the Zimbra templates, which ProxyConfGen
+rewrites:
+
+  server blocks, port 80:   /etc/zcs-ng/nginx.d/*.http.conf
+  server blocks, port 443:  /etc/zcs-ng/nginx.d/*.https.conf
+  http context:             /etc/zcs-ng/nginx.d/*.global.conf
+
+The server includes sit before the first location of the default and
+per-domain (vhn) blocks, so a module route applies to every virtual
+host. An empty directory leaves the configuration unchanged, and
+zmproxyctl reload is enough after adding or removing a file.
+
+The directory is outside /opt/zimbra and belongs to root: the modules'
+configuration tools run as root and write there, and zmfixperms gives
+/opt/zimbra/conf to zimbra.
+---
+ conf/nginx/nginx.conf.web.http.default.template  | 6 ++++++
+ conf/nginx/nginx.conf.web.http.template          | 6 ++++++
+ conf/nginx/nginx.conf.web.https.default.template | 6 ++++++
+ conf/nginx/nginx.conf.web.https.template         | 6 ++++++
+ conf/nginx/nginx.conf.web.template               | 3 +++
+ 5 files changed, 27 insertions(+)
+
+diff --git a/conf/nginx/nginx.conf.web.http.default.template b/conf/nginx/nginx.conf.web.http.default.template
+index 3812b71..e6cbed1 100644
+--- a/conf/nginx/nginx.conf.web.http.default.template
++++ b/conf/nginx/nginx.conf.web.http.default.template
+@@ -14,6 +14,12 @@ server
+         set $login_upstream    ${web.upstream.webclient.target};
+     }
+ 
++    # zcs-ng: routes added by modules; an empty directory changes nothing.
++    # An exact (=) location here wins over a Zimbra prefix one, and regex
++    # locations here are tried before the Zimbra ones. A prefix location
++    # identical to a Zimbra one is a duplicate: nginx -t fails.
++    include                 /etc/zcs-ng/nginx.d/*.http.conf;
++
+     ${web.login.upstream.disable} location = ${web.login.upstream.url}/
+     ${web.login.upstream.disable} {   
+     ${web.login.upstream.disable}     set $mailhostport ${web.http.uport};   # replace this with *the* mailhost port
+diff --git a/conf/nginx/nginx.conf.web.http.template b/conf/nginx/nginx.conf.web.http.template
+index d02a10d..5963a24 100644
+--- a/conf/nginx/nginx.conf.web.http.template
++++ b/conf/nginx/nginx.conf.web.http.template
+@@ -15,6 +15,12 @@ server
+         set $login_upstream    ${web.upstream.webclient.target};
+     }
+ 
++    # zcs-ng: routes added by modules; an empty directory changes nothing.
++    # An exact (=) location here wins over a Zimbra prefix one, and regex
++    # locations here are tried before the Zimbra ones. A prefix location
++    # identical to a Zimbra one is a duplicate: nginx -t fails.
++    include                 /etc/zcs-ng/nginx.d/*.http.conf;
++
+     ${web.login.upstream.disable} location = ${web.login.upstream.url}/
+     ${web.login.upstream.disable} {
+     ${web.login.upstream.disable}     set $mailhostport ${web.http.uport};   # replace this with *the* mailhost port
+diff --git a/conf/nginx/nginx.conf.web.https.default.template b/conf/nginx/nginx.conf.web.https.default.template
+index 609a38b..796e486 100644
+--- a/conf/nginx/nginx.conf.web.https.default.template
++++ b/conf/nginx/nginx.conf.web.https.default.template
+@@ -72,6 +72,12 @@ server
+         set $login_upstream    https://zimbra_ssl_webclient;
+     }
+ 
++    # zcs-ng: routes added by modules; an empty directory changes nothing.
++    # An exact (=) location here wins over a Zimbra prefix one, and regex
++    # locations here are tried before the Zimbra ones. A prefix location
++    # identical to a Zimbra one is a duplicate: nginx -t fails.
++    include                 /etc/zcs-ng/nginx.d/*.https.conf;
++
+     ${web.login.upstream.disable} location = ${web.login.upstream.url}/
+     ${web.login.upstream.disable} {
+     ${web.login.upstream.disable}     set $mailhostport ${web.http.uport};   # replace this with *the* mailhost port
+diff --git a/conf/nginx/nginx.conf.web.https.template b/conf/nginx/nginx.conf.web.https.template
+index 860a7ce..53e5480 100644
+--- a/conf/nginx/nginx.conf.web.https.template
++++ b/conf/nginx/nginx.conf.web.https.template
+@@ -28,6 +28,12 @@ server
+         set $login_upstream    ${web.upstream.webclient.target};
+     }
+ 
++    # zcs-ng: routes added by modules; an empty directory changes nothing.
++    # An exact (=) location here wins over a Zimbra prefix one, and regex
++    # locations here are tried before the Zimbra ones. A prefix location
++    # identical to a Zimbra one is a duplicate: nginx -t fails.
++    include                 /etc/zcs-ng/nginx.d/*.https.conf;
++
+     ${web.login.upstream.disable} location = ${web.login.upstream.url}/
+     ${web.login.upstream.disable} {
+     ${web.login.upstream.disable}     set $mailhostport ${web.http.uport};   # replace this with *the* mailhost port
+diff --git a/conf/nginx/nginx.conf.web.template b/conf/nginx/nginx.conf.web.template
+index c0fcc5e..712f3e7 100644
+--- a/conf/nginx/nginx.conf.web.template
++++ b/conf/nginx/nginx.conf.web.template
+@@ -91,6 +91,9 @@ http
+     include                 ${core.includes}/${core.cprefix}.docs.upstream;
+     include                 ${core.includes}/${core.cprefix}.chat.upstream;
+ 
++    # zcs-ng: http-level settings of modules, such as their upstreams and maps.
++    include                 /etc/zcs-ng/nginx.d/*.global.conf;
++
+     #  Define the collection of upstream HTTP EWS servers to which we will
+     #  proxy EWS request. Define each server:port against a server directive
+     #
+-- 
+2.54.0 (Apple Git-157)
+

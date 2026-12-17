@@ -1,0 +1,149 @@
+From 98956a1745a4dbf6628944200d5c87c04af454fa Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-http-message: upgrade to 7.04
+
+Upgrade, required by libwww-perl 6.83 (later in this series): it lists
+HTTP::Message, HTTP::Request and HTTP::Response 7.01 at least among its
+run-time prerequisites, and our 6.11 would not do. CPANSA lists no
+advisory for HTTP-Message itself. HTTP-Message 7.04 (2026-07-24) is the
+last release past the 8 days: 7.02 to 7.04 handle the HTTP method "0",
+fix max_body_size for brotli, and add the QUERY method. HTTP-Message is
+now published by OALDERS.
+
+Recipe changes:
+- zimbra-perl-clone in pkgadd, Build-Depends, Depends and the spec:
+  HTTP::Headers loads Clone 0.46 at least, a hard requirement since
+  6.44.
+- zimbra-perl-try-tiny in pkgadd, Build-Depends and the spec's
+  BuildRequires: t/request.t loads it. LWP needs it at run time, not
+  HTTP-Message.
+- t/message-brotli.t, t/message-decode-brotlibomb.t and
+  t/message-decode-zipbomb.t are left out of dh_auto_test, by a list
+  named in debian/rules: they load Test::Needs, a test tool that the
+  chain image does not have. The other 20 test files run.
+
+What changes for the callers, from 6.11: HTTP::Request::Common no longer
+turns LF into CRLF in urlencoded forms (7.00), Content-Location no
+longer sets the base of a response (6.42), status_message() gives the
+RFC 9110 wording (413 "Content Too Large", 414 "URI Too Long"), and
+decoded_content() takes a max_body_size, unlimited by default.
+---
+ perl-versions.def                                           | 2 +-
+ thirdparty/perl-http-message/Makefile                       | 5 +++--
+ .../zimbra-perl-http-message/debian/changelog               | 6 ++++++
+ .../zimbra-perl-http-message/debian/control                 | 6 ++++--
+ .../perl-http-message/zimbra-perl-http-message/debian/rules | 6 +++++-
+ .../zimbra-perl-http-message/rpm/SPECS/http-message.spec    | 2 ++
+ 6 files changed, 21 insertions(+), 6 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 3436285..48ce716 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -43,7 +43,7 @@ HTML_PARSER			:= 3.86
+ HTTP_COOKIES			:= 6.01
+ HTTP_DAEMON			:= 6.01
+ HTTP_DATE			:= 6.08
+-HTTP_MESSAGE			:= 6.11
++HTTP_MESSAGE			:= 7.04
+ HTTP_NEGOTIATE			:= 6.01
+ INNOTOP				:= 1.9.1
+ IO_COMPRESS			:= 2.225
+diff --git a/thirdparty/perl-http-message/Makefile b/thirdparty/perl-http-message/Makefile
+index 101e58e..b18b088 100644
+--- a/thirdparty/perl-http-message/Makefile
++++ b/thirdparty/perl-http-message/Makefile
+@@ -7,7 +7,7 @@ pname := HTTP-Message
+ pname_lc := http-message
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/E/ET/ETHER/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/O/OA/OALDERS/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+@@ -24,7 +24,8 @@ $(psrc_file):
+ 
+ pkgadd:
+ 	$(PKG_EXTRACT) zimbra-perl-base zimbra-perl-io-compress zimbra-perl-uri \
+-	zimbra-perl-http-date zimbra-perl-io-html  zimbra-perl-encode-locale zimbra-perl-lwp-mediatypes
++	zimbra-perl-http-date zimbra-perl-io-html  zimbra-perl-encode-locale zimbra-perl-lwp-mediatypes \
++	zimbra-perl-clone zimbra-perl-try-tiny
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+diff --git a/thirdparty/perl-http-message/zimbra-perl-http-message/debian/changelog b/thirdparty/perl-http-message/zimbra-perl-http-message/debian/changelog
+index 9d6ef2d..fd3990e 100644
+--- a/thirdparty/perl-http-message/zimbra-perl-http-message/debian/changelog
++++ b/thirdparty/perl-http-message/zimbra-perl-http-message/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-http-message (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded HTTP-Message to 7.04
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-http-message (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
+ 
+   * Updated dependency zimbra-perl-io-compress
+diff --git a/thirdparty/perl-http-message/zimbra-perl-http-message/debian/control b/thirdparty/perl-http-message/zimbra-perl-http-message/debian/control
+index 13c8599..00c9920 100644
+--- a/thirdparty/perl-http-message/zimbra-perl-http-message/debian/control
++++ b/thirdparty/perl-http-message/zimbra-perl-http-message/debian/control
+@@ -3,14 +3,16 @@ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-perl-io-compress (>= 2.093-1zimbra8.7b1ZAPPEND), zimbra-perl-uri,
+- zimbra-perl-http-date, zimbra-perl-io-html, zimbra-perl-encode-locale, zimbra-perl-lwp-mediatypes
++ zimbra-perl-http-date, zimbra-perl-io-html, zimbra-perl-encode-locale, zimbra-perl-lwp-mediatypes,
++ zimbra-perl-clone, zimbra-perl-try-tiny
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/HTTP-Message
+ 
+ Package: zimbra-perl-http-message
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base, zimbra-perl-io-compress (>= 2.093-1zimbra8.7b1ZAPPEND), zimbra-perl-uri,
+- zimbra-perl-http-date, zimbra-perl-io-html, zimbra-perl-encode-locale, zimbra-perl-lwp-mediatypes
++ zimbra-perl-http-date, zimbra-perl-io-html, zimbra-perl-encode-locale, zimbra-perl-lwp-mediatypes,
++ zimbra-perl-clone
+ Description: HTTP-Message
+  The HTTP-Message distribution contains classes useful for representing the
+  messages passed in HTTP style communication.  These are classes representing
+diff --git a/thirdparty/perl-http-message/zimbra-perl-http-message/debian/rules b/thirdparty/perl-http-message/zimbra-perl-http-message/debian/rules
+index 70e9b1e..d8061c3 100644
+--- a/thirdparty/perl-http-message/zimbra-perl-http-message/debian/rules
++++ b/thirdparty/perl-http-message/zimbra-perl-http-message/debian/rules
+@@ -12,8 +12,12 @@ override_dh_auto_configure:
+ override_dh_perl:
+ 	dh_perl OZCL/perl5
+ 
++# Left out of the tests: they load Test::Needs, a test tool that the chain image does not have. Then
++# t/message-decode-zipbomb.t would run; t/message-brotli.t and t/message-decode-brotlibomb.t would skip
++# (IO::Compress::Brotli, which no recipe provides).
++TESTS_SKIPPED := t/message-brotli.t t/message-decode-brotlibomb.t t/message-decode-zipbomb.t
+ override_dh_auto_test:
+-	PERL5LIB=OZCL/perl5 dh_auto_test
++	PERL5LIB=OZCL/perl5 dh_auto_test -- TEST_FILES="$(filter-out $(TESTS_SKIPPED),$(sort $(wildcard t/*.t)))"
+ 
+ # remove .packlist and perllocal.pod
+ #  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
+diff --git a/thirdparty/perl-http-message/zimbra-perl-http-message/rpm/SPECS/http-message.spec b/thirdparty/perl-http-message/zimbra-perl-http-message/rpm/SPECS/http-message.spec
+index 5e5e4b3..4251065 100644
+--- a/thirdparty/perl-http-message/zimbra-perl-http-message/rpm/SPECS/http-message.spec
++++ b/thirdparty/perl-http-message/zimbra-perl-http-message/rpm/SPECS/http-message.spec
+@@ -9,9 +9,11 @@ Group:              Development/Languages
+ BuildRequires:      zimbra-perl-base, zimbra-perl-io-compress >= 2.093-1zimbra8.7b1ZAPPEND, zimbra-perl-uri
+ BuildRequires:      zimbra-perl-http-date, zimbra-perl-io-html
+ BuildRequires:      zimbra-perl-encode-locale, zimbra-perl-lwp-mediatypes
++BuildRequires:      zimbra-perl-clone, zimbra-perl-try-tiny
+ Requires:           zimbra-perl-base, zimbra-perl-io-compress >= 2.093-1zimbra8.7b1ZAPPEND, zimbra-perl-uri
+ Requires:           zimbra-perl-http-date, zimbra-perl-io-html
+ Requires:           zimbra-perl-encode-locale, zimbra-perl-lwp-mediatypes
++Requires:           zimbra-perl-clone
+ AutoReqProv:        no
+ URL:                https://metacpan.org/release/HTTP-Message
+ 
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <dev@fluid-ng.com>
+Date: Sat, 7 Nov 2026 13:40:43 +0100
+Subject: [PATCH 4/5] OnlyOffice and Chat: X-Forwarded-Proto and -Host from
+ trusted peers only
+
+The $the_scheme and $the_host maps honour X-Forwarded-Proto and
+X-Forwarded-Host only from $zcsng_trusted_peer (this host, declared load
+balancers), and use what the proxy sees otherwise.
+
+The Chat upstream template defines the same maps again and, being
+included after the OnlyOffice one, wins: both are changed.
+
+The named captures of our maps are prefixed with zcsng_: a named
+capture sets a variable for the whole request.
+
+---
+ conf/nginx/nginx.conf.chat.upstream.template       | 14 ++++++++------
+ conf/nginx/nginx.conf.onlyoffice.upstream.template | 14 ++++++++------
+ conf/nginx/nginx.conf.web.template                 |  4 ++--
+ 3 files changed, 18 insertions(+), 14 deletions(-)
+
+diff --git a/conf/nginx/nginx.conf.chat.upstream.template b/conf/nginx/nginx.conf.chat.upstream.template
+index ef09396..f2b7089 100644
+--- a/conf/nginx/nginx.conf.chat.upstream.template
++++ b/conf/nginx/nginx.conf.chat.upstream.template
+@@ -7,14 +7,16 @@ map $http_host $this_host {
+     default $http_host;
+ }
+ 
+-map $http_x_forwarded_proto $the_scheme {
+-     default $http_x_forwarded_proto;
+-     "" $scheme;
++# zcs-ng: same maps as in the OnlyOffice upstream template, which this one overrides.
++# X-Forwarded-Proto and -Host only from a trusted peer ($zcsng_trusted_peer).
++map "$zcsng_trusted_peer:$http_x_forwarded_proto" $the_scheme {
++    default $scheme;
++    "~^1:(?<zcsng_xproto>https?)$" $zcsng_xproto;
+ }
+ 
+-map $http_x_forwarded_host $the_host {
+-    default $http_x_forwarded_host;
+-    "" $this_host;
++map "$zcsng_trusted_peer:$http_x_forwarded_host" $the_host {
++    default $this_host;
++    "~^1:(?<zcsng_xhost>[A-Za-z0-9.:-]+)$" $zcsng_xhost;
+ }
+ 
+ map $http_upgrade $proxy_connection {
+diff --git a/conf/nginx/nginx.conf.onlyoffice.upstream.template b/conf/nginx/nginx.conf.onlyoffice.upstream.template
+index 3e1cee8..865a173 100644
+--- a/conf/nginx/nginx.conf.onlyoffice.upstream.template
++++ b/conf/nginx/nginx.conf.onlyoffice.upstream.template
+@@ -8,14 +8,16 @@ map $http_host $this_host {
+     default $http_host;
+ }
+ 
+-map $http_x_forwarded_proto $the_scheme {
+-     default $http_x_forwarded_proto;
+-     "" $scheme;
++# zcs-ng: X-Forwarded-Proto and -Host only from a trusted peer (this host, a declared load
++# balancer: see $zcsng_trusted_peer); from anyone else, what the proxy itself sees.
++map "$zcsng_trusted_peer:$http_x_forwarded_proto" $the_scheme {
++    default $scheme;
++    "~^1:(?<zcsng_xproto>https?)$" $zcsng_xproto;
+ }
+ 
+-map $http_x_forwarded_host $the_host {
+-    default $http_x_forwarded_host;
+-    "" $this_host;
++map "$zcsng_trusted_peer:$http_x_forwarded_host" $the_host {
++    default $this_host;
++    "~^1:(?<zcsng_xhost>[A-Za-z0-9.:-]+)$" $zcsng_xhost;
+ }
+ 
+ map $http_upgrade $proxy_connection {
+diff --git a/conf/nginx/nginx.conf.web.template b/conf/nginx/nginx.conf.web.template
+index 02b60f6..89b4a01 100644
+--- a/conf/nginx/nginx.conf.web.template
++++ b/conf/nginx/nginx.conf.web.template
+@@ -105,11 +105,11 @@ http
+     }
+     map $http_x_forwarded_for $zcsng_xff_last {
+         default "";
+-        "~(?:^|,)\s*(?<addr>[0-9A-Fa-f.:]+)\s*$" $addr;
++        "~(?:^|,)\s*(?<zcsng_xff>[0-9A-Fa-f.:]+)\s*$" $zcsng_xff;
+     }
+     map "$zcsng_trusted_peer:$zcsng_xff_last" $zcsng_client_addr {
+         default $remote_addr;
+-        "~^1:(?<addr>.+)$" $addr;
++        "~^1:(?<zcsng_peer_xff>.+)$" $zcsng_peer_xff;
+     }
+ 
+     #  Define the collection of upstream HTTP EWS servers to which we will
+-- 
+2.54.0 (Apple Git-157)
+

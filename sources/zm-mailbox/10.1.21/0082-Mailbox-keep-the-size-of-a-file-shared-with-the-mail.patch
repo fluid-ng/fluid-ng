@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sat, 5 Dec 2026 12:11:57 +0000
+Subject: [PATCH] Mailbox: keep the size of a file shared with the mailbox
+ right
+
+Creating a "shared with me" entry counted its size against the mailbox size.
+Removing it only gave the size back to the folder, so the mailbox kept the
+size for good, and a revision changed the size of the row without changing
+the mailbox or folder totals. Removal now gives the size back to the mailbox
+too, and a revision moves the mailbox and folder totals by the difference
+(without a quota check, so that the owner's edit does not fail on the
+grantee's quota; the mailbox may thus stay over its quota until the entry
+is removed). The size comes from the request: a negative size is refused at
+creation, a missing or negative size keeps the entry's size at a revision,
+and removal never gives back less than zero.
+
+CVE-2026-115786.
+---
+ .../java/com/zimbra/cs/mailbox/Mailbox.java   | 21 ++++++++++++++++---
+ 1 file changed, 18 insertions(+), 3 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/mailbox/Mailbox.java b/store/src/java/com/zimbra/cs/mailbox/Mailbox.java
+index a2bdc864ca..fda1e0f6d3 100644
+--- a/store/src/java/com/zimbra/cs/mailbox/Mailbox.java
++++ b/store/src/java/com/zimbra/cs/mailbox/Mailbox.java
+@@ -9187,6 +9187,9 @@ public class Mailbox implements MailboxStore {
+             String ownerAccountId, int ownerFileId, String remoteUuid, String fileOwnerName,
+             String contentType, long fileSize, String rights) throws ServiceException {
+ 
++        if (fileSize < 0) {
++            throw ServiceException.INVALID_REQUEST("Invalid file size", null);
++        }
+         CreateFileSharedWithMe redoRecorder = new CreateFileSharedWithMe(mId, folderId, fileName, ownerAccountId,
+                 ownerFileId, remoteUuid, fileOwnerName, contentType, rights);
+ 
+@@ -9227,8 +9230,12 @@ public class Mailbox implements MailboxStore {
+             Document item = (Document) mbox.getItemByUuid(remoteUuid + ":" + ownerFileId, Type.DOCUMENT);
+             if (item.getOwnerAccountId().equals(ownerAccountId) && item.getAccountId().equals(granteeAccountID)) {
+                 DbMailItem.delete(mbox, Collections.singletonList(item.getId()), false);
+-                // update the folder item count and size accordingly
+-                mbox.getFolderById(ID_FOLDER_FILE_SHARED_WITH_ME).updateSize(-1, -1, -item.getSize());
++                // update the folder item count and size accordingly; the entry counted for its size (never below 0)
++                long counted = Math.max(0, item.getSize());
++                mbox.getFolderById(ID_FOLDER_FILE_SHARED_WITH_ME).updateSize(-1, -1, -counted);
++                // the entry counted against the mailbox size when it was created: give that size back
++                mbox.updateSize(-counted, false);
++                ZimbraLog.mailbox.debug("File shared with me removed, size given back to the mailbox: %d", counted);
+                 success = true;
+             } else {
+                 throw ServiceException.PERM_DENIED("Revoke operation failed, Invalid request source");
+@@ -9256,7 +9263,15 @@ public class Mailbox implements MailboxStore {
+                 mbox.getItemCache().remove(item.getId());
+                 // rename operation, document revision
+                 if (!StringUtil.isNullOrEmpty(fileName) && date != -1) {
+-                    new DbMailItem(mbox).updateSharedFile(item, meta, fileName, date, size);
++                    long oldSize = Math.max(0, item.getSize());
++                    long newSize = (size == null || size < 0) ? oldSize : size;
++                    new DbMailItem(mbox).updateSharedFile(item, meta, fileName, date, newSize);
++                    if (newSize != oldSize) {
++                        // the revision changes the size the entry counts for: move the mailbox and folder totals by the same
++                        // difference, with no quota check (the owner's edit must not fail on the grantee's quota)
++                        mbox.updateSize(newSize - oldSize, false);
++                        mbox.getFolderById(item.getFolderId()).updateSize(0, 0, newSize - oldSize);
++                    }
+                 } else {
+                     // when change in file rights
+                     new DbMailItem(mbox).update(item, meta);
+-- 
+2.43.0
+

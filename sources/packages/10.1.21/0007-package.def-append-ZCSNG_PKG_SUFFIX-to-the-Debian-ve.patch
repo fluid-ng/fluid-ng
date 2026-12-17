@@ -1,0 +1,48 @@
+From da91a2747fd29935ef606b9420e7ce55fb53be81 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] package.def: append ZCSNG_PKG_SUFFIX to the Debian version of
+ every package
+
+zcs-ng rebuilds the third-party packages at the same versions as Zimbra:
+apt never replaces an installed package by another of the same version,
+pin or no pin, so ours would not be installed over Zimbra's.
+
+ZCSNG_PKG_SUFFIX, "+zcsng<n>", is appended to PKG_APPEND and PKG_OS_TAG.
+The changelogs of 194 recipes end their version with ZAPPEND, that of
+jetty-distribution with PKG_OS_TAG; replace-pkginfo of the stub is the
+only user of both, so the versioned dependencies written with them carry
+the suffix too. A suffix starting with "+" sorts after the same version
+without it. Unset, nothing changes; any other value stops make. The shell
+reads the value from the environment: none of it is pasted into a command.
+---
+ package.def | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/package.def b/package.def
+index 5c1235a84..01549395d 100644
+--- a/package.def
++++ b/package.def
+@@ -7,6 +7,19 @@ THIRDPARTY_ROOT := $(shell cd ../..; pwd)
+ 
+ include $(SRC_ROOT)/zimbra-package-stub/def/package.def
+ 
++# zcs-ng: suffix of the Debian version of every package, "+zcsng<n>" (ZCSNG_PKG_SUFFIX, from the
++# environment; empty outside a zcs-ng build). A suffix starting with "+" sorts after the same version
++# without it, so our packages replace upstream's of the same version. The changelogs end their version
++# with ZAPPEND (PKG_APPEND), jetty-distribution with PKG_OS_TAG: replace-pkginfo of the stub uses these two
++# variables and nothing else does, so the dependencies written with them carry the suffix as well.
++# The shell reads the value from the environment itself: nothing of it is pasted into the command.
++export ZCSNG_PKG_SUFFIX ?=
++ifneq ($(shell [[ "$$ZCSNG_PKG_SUFFIX" =~ ^(\+zcsng[0-9]+)?$$ ]] && echo ok),ok)
++$(error ZCSNG_PKG_SUFFIX '$(ZCSNG_PKG_SUFFIX)': expected +zcsng<n> or nothing)
++endif
++PKG_APPEND := $(PKG_APPEND)$(ZCSNG_PKG_SUFFIX)
++PKG_OS_TAG := $(PKG_OS_TAG)$(ZCSNG_PKG_SUFFIX)
++
+ include $(THIRDPARTY_ROOT)/versions.def
+ include $(THIRDPARTY_ROOT)/perl-versions.def
+ 
+-- 
+2.54.0 (Apple Git-157)
+

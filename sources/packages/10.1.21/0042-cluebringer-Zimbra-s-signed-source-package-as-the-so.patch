@@ -1,0 +1,123 @@
+From 928748176c646e5121fce08e03a9723db858a44d Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH 42/45] cluebringer: Zimbra's signed source package as the
+ source
+
+getsrc cloned policyd and its awitpt submodule at every build, then
+assembled cluebringer-$(pvers).tgz: an offline build could not work, and
+nothing could be pinned. The upstream is archived, and that address no
+longer serves the project.
+
+The source is now Zimbra's own source package of this version, from its
+signed 1010 repository: the native
+zimbra-cluebringer_$(pvers)-1zimbra8.7b2.22.04.tar.xz. Its tree is the
+one getsrc assembled: the 163 files of policyd at CLUEBRINGER_GIT and
+the five awitpt files of the tip of its v0.0.x branch, byte for byte and
+mode for mode, compared with the git trees of both; only .gitmodules is
+missing, which dpkg-source leaves out. Its debian and rpm directories
+are this recipe's after substitution: they are dropped, and the build
+lays the recipe's over the tree, as before. The 24.04 file differs only
+in debian/changelog, so the 22.04 one serves every platform.
+
+getsrc takes the file from our mirror of the pinned files, never from
+the old address; the chain puts it in src, checked against its pin.
+---
+ thirdparty/cluebringer/Makefile | 57 ++++++++++++++++++---------------
+ 1 file changed, 32 insertions(+), 25 deletions(-)
+
+diff --git a/thirdparty/cluebringer/Makefile b/thirdparty/cluebringer/Makefile
+index 09b9385..060cfd0 100644
+--- a/thirdparty/cluebringer/Makefile
++++ b/thirdparty/cluebringer/Makefile
+@@ -5,55 +5,62 @@ include $(PKG_ROOT)/../../package.def
+ pvers := $(CLUEBRINGER_VERSION).$(CLUEBRINGER_GIT)
+ pname := cluebringer
+ pfile := $(pname)-$(pvers).tgz
+-psrc_file := $(SRC_DIR)/$(pfile)
++psrctmp := $(PLATFORM_DIR)/srctmp
+ zname := zimbra-$(pname)
+ zspec := $(pname).spec
+ 
++# The source is Zimbra's own source package of this version, from its signed 1010 repository: the upstream is
++# archived, and the address the recipe cloned policyd and awitpt from no longer serves the project. Its tree is the
++# one getsrc assembled from those clones (policyd at CLUEBRINGER_GIT, awitpt at the tip of its v0.0.x branch, the
++# awitpt modules one level up), less .gitmodules, which dpkg-source leaves out, plus the debian and rpm directories
++# of this recipe, which the build lays over it again. The 22.04 file serves every platform: the 24.04 one differs
++# only in debian/changelog.
++# It is pinned in outils/miroir/fichiers.json of zcs-ng, and the chain puts it in src; getsrc takes it from our
++# mirror of the pinned files, never from the old address.
++zsrc := $(zname)_$(pvers)-1zimbra8.7b2.22.04.tar.xz
++purl := https://miroir.eyona.com/fichiers/repo.zimbra.com/apt/1010/pool/zimbra/z/$(zname)/$(zsrc)
++psrc_file := $(SRC_DIR)/$(zsrc)
++psrc_final_file := $(SRC_DIR)/$(pfile)
++
+ .PHONY: all getsrc setup build clean
+ 
+ all: clean getsrc build
+ 
+-getsrc:
+-	mkdir -p $(SRC_DIR)
+-	(cd $(SRC_DIR) && \
+-	git clone https://gitlab.devlabs.linuxassist.net/policyd/policyd.git $(pname) >/dev/null 2>&1 && \
+-	cd $(pname) && \
+-	git reset --hard $(CLUEBRINGER_GIT) >/dev/null 2>&1 && \
+-	./update-git-modules >/dev/null 2>&1 && \
+-	rm -rf .git awitpt/.git && \
+-	rm -rf awitpt/CPAN* awitpt/doxygen awitpt/SOAP && \
+-	mv -f awitpt/awitpt/db awitpt/ && \
+-	mv -f awitpt/awitpt/cache.pm awitpt/ && \
+-	mv -f awitpt/awitpt/netip.pm awitpt/ && \
+-	rmdir awitpt/awitpt && \
+-	rm -rf debian && \
+-	rm -f $(pname).spec && \
+-	cd .. && \
+-	mv $(pname) $(pname)-$(pvers) && \
+-	tar cfz $(pfile) $(pname)-$(pvers) && \
+-	rm -rf $(pname)-$(pvers) \
+-	)
++# $(@D) == directory part of the target
++getsrc: $(psrc_file)
++$(psrc_file):
++	$(MKDIR) $(@D) && $(WGET) -O $@.part $(purl) && $(MV) $@.part $@
++
++# The tree the package builds from, as getsrc made it, without Zimbra's packaging. Assembled from the pinned
++# source, without network.
++$(psrc_final_file): $(psrc_file)
++	$(RM) -rf $(psrctmp) && $(MKDIR) $(psrctmp) && \
++	$(TAR) -xJf $(psrc_file) -C $(psrctmp) && \
++	$(CD) $(psrctmp) && $(MV) $(zname) $(pname)-$(pvers) && \
++	$(RM) -rf $(pname)-$(pvers)/debian $(pname)-$(pvers)/rpm && \
++	$(TAR) czf $@.part $(pname)-$(pvers) && $(MV) $@.part $@
++	$(RM) -rf $(psrctmp)
+ 
+ setup:
+ 	$(generic-setup)
+ 
+ build: setup build_$(PKG_EXT)
+ build_rpm: specfile = SPECS/$(zspec)
+-build_rpm:
++build_rpm: $(psrc_final_file)
+ 	$(CD) $(PLATFORM_DIR)/$(zname)/rpm && \
+ 	$(replace-pkginfo) $(specfile) && \
+ 	$(replace-pathinfo) $(specfile) && \
+ 	$(MKDIR) BUILD BUILDROOT RPMS SOURCES SRPMS && \
+-	$(CP) $(psrc_file) SOURCES/$(zname)-$(pvers).tgz && \
++	$(CP) $(psrc_final_file) SOURCES/$(zname)-$(pvers).tgz && \
+ 	$(PKG_BUILD) $(specfile)
+ 
+ build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
+ build_deb: z_shlibs = $(subst $(zname)/,,$(wildcard $(zname)/debian/z*.shlibs))
+-build_deb:
++build_deb: $(psrc_final_file)
+ 	$(CD) $(PLATFORM_DIR)/$(zname) && \
+ 	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
+ 	$(replace-pathinfo) debian/rules && \
+-	$(CP) $(psrc_file) ../$(z_tgz) && \
++	$(CP) $(psrc_final_file) ../$(z_tgz) && \
+ 	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
+ 	$(PKG_BUILD)
+ 
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 15:00:00 +0100
+Subject: [PATCH] mariadb: preinst refuses a 10.x -> 11.x jump without the
+ runbook mark
+
+The 10.1 -> 11.4 table format change must go through the migration runbook (slow stop, cold copy,
+mariadb-upgrade), which writes /opt/zimbra/db/mariadb-11.marque last. zimbra-mariadb's preinst, on
+an upgrade from a 10.x, refuses unless that mark is present and valid: a root-owned regular file
+(not a symlink) whose first line is MDB_FORMAT=1, no mysqld/mariadbd running, MDB_TABLES equal to
+the datadir's mariadb_upgrade_info (or mysql_upgrade_info), MDB_COPIE a directory, and nothing
+under the datadir newer than the mark. A refusal leaves apt repairable. Second lock after the
+installer's check; it catches a hand-run apt-get upgrade. Fresh installs and 11.x -> 11.x do nothing.
+---
+ .../debian/zimbra-mariadb.preinst             | 61 +++++++++++++++++++
+ 1 file changed, 61 insertions(+)
+ create mode 100644 thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb.preinst
+
+diff --git a/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb.preinst b/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb.preinst
+new file mode 100644
+index 0000000..8184286
+--- /dev/null
++++ b/thirdparty/mariadb/zimbra-mariadb/debian/zimbra-mariadb.preinst
+@@ -0,0 +1,61 @@
++#!/bin/sh
++# zimbra-mariadb preinst: refuse a MariaDB 10.x -> 11.x upgrade until the migration runbook's mark is present
++# and valid. The on-disk table format changes between 10.1 and 11.4. An in-place 11.4 start on a 10.1 datadir
++# does work once the datadir was stopped slowly (the direct-migration essai shows this), but WITHOUT the
++# runbook's slow shutdown and cold copy a failed in-place upgrade has no safe way back. The mark
++# /opt/zimbra/db/mariadb-11.marque is written LAST by the runbook's "before" step. This is a SECOND lock, after
++# the installer's own check, and mainly catches a hand-run "apt-get upgrade" run outside the installer.
++# Without a valid mark: exit non-zero and leave apt repairable ("apt-get -f install" / "dpkg --configure -a").
++# Check order, as agreed: a (mark) -> c (no server) -> b (datadir state) -> f (cold copy) -> d (datadir frozen).
++set -e
++MARK=/opt/zimbra/db/mariadb-11.marque
++DATADIR_DEFAULT=/opt/zimbra/db/data
++
++refuse() {
++  cat >&2 <<FIN
++zimbra-mariadb: REFUS de la montee MariaDB 10.x -> 11.x.
++  Raison : $1
++  Cette montee change le format des tables. Sans l'arret lent et la copie froide du runbook, un echec de la
++  montee en place n'a pas de retour sur. Passez par le runbook (arret lent, copie froide, mariadb-upgrade),
++  qui pose la marque $MARK en dernier. Voir docs/migration-mariadb-11.4.md.
++  Rien n'a ete remplace ; « apt-get -f install » (ou « dpkg --configure -a ») repare l'etat.
++FIN
++  exit 1
++}
++
++case "$1" in
++  install|upgrade)
++    # Guard only a 10.x -> 11.x move: an upgrade from an installed 10.x, or an install over a 10.x that was
++    # removed but not purged (dpkg passes its version in $2). A fresh install ($2 empty) or a 11.x source: nothing.
++    case "$2" in
++      10.*) ;;
++      *) exit 0 ;;
++    esac
++    # (a) mark present, a regular file owned by root (not a symlink), first line EXACTLY MDB_FORMAT=1
++    [ -e "$MARK" ] || refuse "marque absente ($MARK) : le runbook « avant » ne l'a pas ecrite."
++    [ ! -L "$MARK" ] || refuse "marque $MARK est un lien symbolique."
++    [ -f "$MARK" ] || refuse "marque $MARK n'est pas un fichier ordinaire."
++    [ "$(stat -c %U "$MARK")" = root ] || refuse "marque $MARK n'appartient pas a root."
++    first_line=$(head -n 1 "$MARK")
++    [ "$first_line" = "MDB_FORMAT=1" ] || refuse "marque $MARK : 1re ligne « $first_line », attendu « MDB_FORMAT=1 »."
++    # Values (no secret); read controlled key=value, we never source the mark.
++    val() { sed -n "s/^$1=//p" "$MARK" | head -n 1; }
++    MDB_TABLES=$(val MDB_TABLES); MDB_DATADIR=$(val MDB_DATADIR); MDB_COPIE=$(val MDB_COPIE)
++    [ -n "$MDB_DATADIR" ] || MDB_DATADIR=$DATADIR_DEFAULT
++    # (c) neither mysqld nor mariadbd running (any account)
++    ! pgrep -x 'mysqld|mariadbd' >/dev/null 2>&1 || refuse "un serveur (mysqld/mariadbd) tourne : la base n'est pas arretee."
++    # (b) MDB_TABLES = the datadir's state: mariadb_upgrade_info if present, else mysql_upgrade_info
++    if [ -e "$MDB_DATADIR/mariadb_upgrade_info" ]; then state=$(cat "$MDB_DATADIR/mariadb_upgrade_info")
++    elif [ -e "$MDB_DATADIR/mysql_upgrade_info" ]; then state=$(cat "$MDB_DATADIR/mysql_upgrade_info")
++    else state=; fi
++    [ -n "$state" ] || refuse "aucun fichier d'etat (mariadb_upgrade_info/mysql_upgrade_info) sous $MDB_DATADIR."
++    [ "$MDB_TABLES" = "$state" ] || refuse "MDB_TABLES de la marque (« $MDB_TABLES ») != etat du datadir (« $state »)."
++    # (f) MDB_COPIE is a directory (the cold copy)
++    { [ -n "$MDB_COPIE" ] && [ -d "$MDB_COPIE" ]; } || refuse "MDB_COPIE (« $MDB_COPIE ») n'est pas un repertoire : pas de copie froide."
++    # (d) nothing under the datadir newer than the mark (the directory itself included)
++    [ -z "$(find "$MDB_DATADIR" -newer "$MARK" -print -quit 2>/dev/null)" ] \
++      || refuse "le datadir $MDB_DATADIR a change depuis la marque (un fichier plus recent) : la base n'est pas gelee depuis le runbook."
++    echo "zimbra-mariadb: marque de migration valide, montee 10.x -> 11.x autorisee." >&2
++    ;;
++esac
++exit 0
+-- 
+2.54.0 (Apple Git-157)
+

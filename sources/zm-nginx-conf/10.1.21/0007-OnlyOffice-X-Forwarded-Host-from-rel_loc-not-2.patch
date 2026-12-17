@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <dev@fluid-ng.com>
+Date: Sun, 8 Nov 2026 07:51:29 +0100
+Subject: [PATCH] OnlyOffice: X-Forwarded-Host from $rel_loc, not $2
+
+The four OnlyOffice routes send
+
+  proxy_set_header X-Forwarded-Host $the_host/zdocument/$rel_loc;
+
+$rel_loc holds the id since the rewrite phase, before the maps with
+regular expressions ($the_host, $the_scheme, $zcsng_client_addr) are
+evaluated: a regular expression that matches replaces the captures of
+the request (ngx_http_regex_exec). In the last route, where the rewrite
+to $3 replaces the captures, the header reads "<host>/zdocument/<id>",
+like the three other routes.
+
+---
+ conf/nginx/nginx.conf.onlyoffice.common.template | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/conf/nginx/nginx.conf.onlyoffice.common.template b/conf/nginx/nginx.conf.onlyoffice.common.template
+index 320edab..9e78a7e 100644
+--- a/conf/nginx/nginx.conf.onlyoffice.common.template
++++ b/conf/nginx/nginx.conf.onlyoffice.common.template
+@@ -8,7 +8,7 @@ location ~* ^(/zdocument)\/([^\/]+)?\/(info|internal)(\/.*)$ {
+   proxy_set_header Host $http_host;
+   proxy_set_header Upgrade $http_upgrade;
+   proxy_set_header Connection $proxy_connection;
+-  proxy_set_header X-Forwarded-Host $the_host/zdocument/$2;
++  proxy_set_header X-Forwarded-Host $the_host/zdocument/$rel_loc;
+   proxy_set_header X-Forwarded-Proto $the_scheme;
+   proxy_set_header X-Forwarded-For $zcsng_client_addr;
+ }
+@@ -22,7 +22,7 @@ location ~ ^(/zdocument)\/([^\/]+)?(\/doc\/.*) {
+   proxy_set_header Host $http_host;
+   proxy_set_header Upgrade $http_upgrade;
+   proxy_set_header Connection $proxy_connection;
+-  proxy_set_header X-Forwarded-Host $the_host/zdocument/$2;
++  proxy_set_header X-Forwarded-Host $the_host/zdocument/$rel_loc;
+   proxy_set_header X-Forwarded-Proto $the_scheme;
+   proxy_set_header X-Forwarded-For $zcsng_client_addr;
+ }
+@@ -35,7 +35,7 @@ location ~ ^(/zdocument)\/([^\/]+)?(\/spellchecker)(\/.*)$ {
+   proxy_set_header Host $http_host;
+   proxy_set_header Upgrade $http_upgrade;
+   proxy_set_header Connection $proxy_connection;
+-  proxy_set_header X-Forwarded-Host $the_host/zdocument/$2;
++  proxy_set_header X-Forwarded-Host $the_host/zdocument/$rel_loc;
+   proxy_set_header X-Forwarded-Proto $the_scheme;
+   proxy_set_header X-Forwarded-For $zcsng_client_addr;
+ }
+@@ -56,7 +56,7 @@ location ~ ^(\/zdocument)\/([^\/]+)(\/.*)
+   proxy_set_header Host $http_host;
+   proxy_set_header Upgrade $http_upgrade;
+   proxy_set_header Connection $proxy_connection;
+-  proxy_set_header X-Forwarded-Host $the_host/zdocument/$2;
++  proxy_set_header X-Forwarded-Host $the_host/zdocument/$rel_loc;
+   proxy_set_header X-Forwarded-Proto $the_scheme;
+   proxy_set_header X-Forwarded-For $zcsng_client_addr;
+ 
+-- 
+2.54.0 (Apple Git-157)
+

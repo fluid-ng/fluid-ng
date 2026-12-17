@@ -1,0 +1,170 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <dev@fluid-ng.com>
+Date: Sat, 7 Nov 2026 10:33:27 +0100
+Subject: [PATCH 02/10] Build Debian packages with root as file owner
+
+dpkg -b records the build user as the owner of every file. Built by an
+unprivileged user, the packages unpack files such as
+/etc/sudoers.d/02_zimbra-core with that user's uid until postinst fixes
+them, and sudo warns during installation. dpkg-deb --root-owner-group
+records root:root, as a build run by root would.
+---
+ instructions/bundling-scripts/zimbra-apache.sh   | 2 +-
+ instructions/bundling-scripts/zimbra-core.sh     | 2 +-
+ instructions/bundling-scripts/zimbra-dnscache.sh | 2 +-
+ instructions/bundling-scripts/zimbra-imapd.sh    | 2 +-
+ instructions/bundling-scripts/zimbra-ldap.sh     | 2 +-
+ instructions/bundling-scripts/zimbra-logger.sh   | 2 +-
+ instructions/bundling-scripts/zimbra-mta.sh      | 2 +-
+ instructions/bundling-scripts/zimbra-proxy.sh    | 2 +-
+ instructions/bundling-scripts/zimbra-snmp.sh     | 2 +-
+ instructions/bundling-scripts/zimbra-spell.sh    | 2 +-
+ instructions/bundling-scripts/zimbra-store.sh    | 2 +-
+ 11 files changed, 11 insertions(+), 11 deletions(-)
+
+diff --git a/instructions/bundling-scripts/zimbra-apache.sh b/instructions/bundling-scripts/zimbra-apache.sh
+index 3c7f91556..2f69c505c 100755
+--- a/instructions/bundling-scripts/zimbra-apache.sh
++++ b/instructions/bundling-scripts/zimbra-apache.sh
+@@ -52,7 +52,7 @@ CreateDebianPackage()
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/md5sums)
+     cat ${repoDir}/zm-build/rpmconf/Spec/${currentScript}.deb | sed -e "s/@@VERSION@@/${releaseNo}.${releaseCandidate}.${buildNo}.${os/_/.}/" -e "s/@@branch@@/${buildTimeStamp}/" -e "s/@@ARCH@@/${arch}/" \
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/control
+-    (cd ${repoDir}/zm-build/${currentPackage}; dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
++    (cd ${repoDir}/zm-build/${currentPackage}; dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
+ 
+ }
+ 
+diff --git a/instructions/bundling-scripts/zimbra-core.sh b/instructions/bundling-scripts/zimbra-core.sh
+index 62d9cfecf..964f7b5ed 100755
+--- a/instructions/bundling-scripts/zimbra-core.sh
++++ b/instructions/bundling-scripts/zimbra-core.sh
+@@ -70,7 +70,7 @@ CreateDebianPackage()
+    (
+       set -e;
+       cd ${repoDir}/zm-build/${currentPackage}
+-      dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch}
++      dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch}
+    )
+ }
+ 
+diff --git a/instructions/bundling-scripts/zimbra-dnscache.sh b/instructions/bundling-scripts/zimbra-dnscache.sh
+index 8086d6f92..2c16c7e98 100755
+--- a/instructions/bundling-scripts/zimbra-dnscache.sh
++++ b/instructions/bundling-scripts/zimbra-dnscache.sh
+@@ -57,7 +57,7 @@ CreateDebianPackage()
+     cat ${repoDir}/zm-build/rpmconf/Spec/${currentScript}.deb | sed -e "s/@@VERSION@@/${releaseNo}.${releaseCandidate}.${buildNo}.${os/_/.}/" \
+         -e "s/@@branch@@/${buildTimeStamp}/" -e "s/@@ARCH@@/${arch}/" -e "s/^Copyright:/Copyright:/" -e "/^%post$/ r ${currentPackage}.post" \
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/control
+-    (cd ${repoDir}/zm-build/${currentPackage}; dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
++    (cd ${repoDir}/zm-build/${currentPackage}; dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
+ 
+ }
+ 
+diff --git a/instructions/bundling-scripts/zimbra-imapd.sh b/instructions/bundling-scripts/zimbra-imapd.sh
+index 97493ca9d..2d03475d9 100755
+--- a/instructions/bundling-scripts/zimbra-imapd.sh
++++ b/instructions/bundling-scripts/zimbra-imapd.sh
+@@ -56,7 +56,7 @@ CreateDebianPackage()
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/md5sums)
+     cat ${repoDir}/zm-build/rpmconf/Spec/${currentScript}.deb | sed -e "s/@@VERSION@@/${releaseNo}.${releaseCandidate}.${buildNo}.${os/_/.}/" -e "s/@@branch@@/${buildTimeStamp}/" -e "s/@@ARCH@@/${arch}/" \
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/control
+-    (cd ${repoDir}/zm-build/${currentPackage}; dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
++    (cd ${repoDir}/zm-build/${currentPackage}; dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
+ 
+ }
+ 
+diff --git a/instructions/bundling-scripts/zimbra-ldap.sh b/instructions/bundling-scripts/zimbra-ldap.sh
+index b57be410d..ee6108e2c 100755
+--- a/instructions/bundling-scripts/zimbra-ldap.sh
++++ b/instructions/bundling-scripts/zimbra-ldap.sh
+@@ -59,7 +59,7 @@ CreateDebianPackage()
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/md5sums)
+     cat ${repoDir}/zm-build/rpmconf/Spec/${currentScript}.deb | sed -e "s/@@VERSION@@/${releaseNo}.${releaseCandidate}.${buildNo}.${os/_/.}/" -e "s/@@branch@@/${buildTimeStamp}/" -e "s/@@ARCH@@/${arch}/" \
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/control
+-    (cd ${repoDir}/zm-build/${currentPackage}; dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
++    (cd ${repoDir}/zm-build/${currentPackage}; dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
+ 
+ }
+ 
+diff --git a/instructions/bundling-scripts/zimbra-logger.sh b/instructions/bundling-scripts/zimbra-logger.sh
+index 53a682ff8..f28c64d4c 100755
+--- a/instructions/bundling-scripts/zimbra-logger.sh
++++ b/instructions/bundling-scripts/zimbra-logger.sh
+@@ -49,7 +49,7 @@ CreateDebianPackage()
+     echo -e "\tCreate debian package..." >> ${buildLogFile}
+     cat ${repoDir}/zm-build/rpmconf/Spec/${currentScript}.deb | sed -e "s/@@VERSION@@/${releaseNo}.${releaseCandidate}.${buildNo}.${os/_/.}/" -e "s/@@branch@@/${buildTimeStamp}/" -e "s/@@ARCH@@/${arch}/" \
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/control
+-    (cd ${repoDir}/zm-build/${currentPackage}; dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
++    (cd ${repoDir}/zm-build/${currentPackage}; dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
+ 
+ }
+ 
+diff --git a/instructions/bundling-scripts/zimbra-mta.sh b/instructions/bundling-scripts/zimbra-mta.sh
+index da7f32d98..37b308002 100755
+--- a/instructions/bundling-scripts/zimbra-mta.sh
++++ b/instructions/bundling-scripts/zimbra-mta.sh
+@@ -65,7 +65,7 @@ CreateDebianPackage()
+         xargs -0 md5sum | sed -e 's| \./| |' > ${repoDir}/zm-build/${currentPackage}/DEBIAN/md5sums)
+     cat ${repoDir}/zm-build/rpmconf/Spec/${currentScript}.deb | sed -e "s/@@VERSION@@/${releaseNo}.${releaseCandidate}.${buildNo}.${os/_/.}/" -e "s/@@branch@@/${buildTimeStamp}/" \
+         -e "s/@@ARCH@@/${arch}/" -e "s/@@ARCH@@/amd64/" -e "s/^Copyright:/Copyright:/" -e "/^%post$/ r ${currentScript}.post" > ${repoDir}/zm-build/${currentPackage}/DEBIAN/control
+-    (cd ${repoDir}/zm-build/${currentPackage}; dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
++    (cd ${repoDir}/zm-build/${currentPackage}; dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
+ 
+ }
+ 
+diff --git a/instructions/bundling-scripts/zimbra-proxy.sh b/instructions/bundling-scripts/zimbra-proxy.sh
+index 042fda618..8b03fdb87 100755
+--- a/instructions/bundling-scripts/zimbra-proxy.sh
++++ b/instructions/bundling-scripts/zimbra-proxy.sh
+@@ -55,7 +55,7 @@ CreateDebianPackage()
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/md5sums)
+     cat ${repoDir}/zm-build/rpmconf/Spec/${currentScript}.deb | sed -e "s/@@VERSION@@/${releaseNo}.${releaseCandidate}.${buildNo}.${os/_/.}/" -e "s/@@branch@@/${buildTimeStamp}/" -e "s/@@ARCH@@/${arch}/" \
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/control
+-    (cd ${repoDir}/zm-build/${currentPackage}; dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch} )
++    (cd ${repoDir}/zm-build/${currentPackage}; dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch} )
+ 
+ }
+ 
+diff --git a/instructions/bundling-scripts/zimbra-snmp.sh b/instructions/bundling-scripts/zimbra-snmp.sh
+index ea1b1ae62..e66bc896f 100755
+--- a/instructions/bundling-scripts/zimbra-snmp.sh
++++ b/instructions/bundling-scripts/zimbra-snmp.sh
+@@ -61,7 +61,7 @@ CreateDebianPackage()
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/md5sums)
+     cat ${repoDir}/zm-build/rpmconf/Spec/${currentScript}.deb | sed -e "s/@@VERSION@@/${releaseNo}.${releaseCandidate}.${buildNo}.${os/_/.}/" -e "s/@@branch@@/${buildTimeStamp}/" -e "s/@@ARCH@@/${arch}/" \
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/control
+-    (cd ${repoDir}/zm-build/${currentPackage}; dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
++    (cd ${repoDir}/zm-build/${currentPackage}; dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
+ 
+ }
+ 
+diff --git a/instructions/bundling-scripts/zimbra-spell.sh b/instructions/bundling-scripts/zimbra-spell.sh
+index c58c69113..35d71c75e 100755
+--- a/instructions/bundling-scripts/zimbra-spell.sh
++++ b/instructions/bundling-scripts/zimbra-spell.sh
+@@ -54,7 +54,7 @@ CreateDebianPackage()
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/md5sums)
+     cat ${repoDir}/zm-build/rpmconf/Spec/${currentScript}.deb | sed -e "s/@@VERSION@@/${releaseNo}.${releaseCandidate}.${buildNo}.${os/_/.}/" -e "s/@@branch@@/${buildTimeStamp}/" -e "s/@@ARCH@@/${arch}/" \
+         > ${repoDir}/zm-build/${currentPackage}/DEBIAN/control
+-    (cd ${repoDir}/zm-build/${currentPackage}; dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
++    (cd ${repoDir}/zm-build/${currentPackage}; dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
+ 
+ }
+ 
+diff --git a/instructions/bundling-scripts/zimbra-store.sh b/instructions/bundling-scripts/zimbra-store.sh
+index 2cb2c5e9e..c4d5fdec0 100755
+--- a/instructions/bundling-scripts/zimbra-store.sh
++++ b/instructions/bundling-scripts/zimbra-store.sh
+@@ -317,7 +317,7 @@ CreateDebianPackage()
+                -e "/^%post$/ r ${currentScript}.post"
+     ) > ${repoDir}/zm-build/${currentPackage}/DEBIAN/control
+ 
+-    (cd ${repoDir}/zm-build/${currentPackage}; dpkg -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
++    (cd ${repoDir}/zm-build/${currentPackage}; dpkg-deb --root-owner-group -b ${repoDir}/zm-build/${currentPackage} ${repoDir}/zm-build/${arch})
+ 
+ }
+ 
+-- 
+2.54.0 (Apple Git-157)
+

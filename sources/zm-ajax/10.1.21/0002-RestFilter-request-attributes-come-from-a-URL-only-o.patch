@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 10:38:00 +0100
+Subject: [PATCH] RestFilter: request attributes come from a URL only on a
+ split web client
+
+The trusted attributes of the REST HTML views (the auth token, the
+internal dispatch mark, the target account and item) are copied from
+the URL only on the web client side of a split install, where
+HtmlFormatter on the mailbox server sends them that way. Elsewhere it
+forwards the request with the attributes already set, and nothing is
+copied.
+
+CVE-2026-50053.
+---
+ .../zimbra/webClient/filters/RestFilter.java    | 17 ++++++++++++-----
+ 1 file changed, 12 insertions(+), 5 deletions(-)
+
+diff --git a/src/com/zimbra/webClient/filters/RestFilter.java b/src/com/zimbra/webClient/filters/RestFilter.java
+index 508e5c14..f193ee62 100644
+--- a/src/com/zimbra/webClient/filters/RestFilter.java
++++ b/src/com/zimbra/webClient/filters/RestFilter.java
+@@ -29,6 +29,8 @@ import javax.servlet.ServletResponse;
+ import javax.servlet.http.HttpServletRequest;
+ import javax.servlet.http.HttpServletResponse;
+ 
++import com.zimbra.common.util.WebSplitUtil;
++
+ public class RestFilter implements Filter {
+ 
+     @Override
+@@ -38,11 +40,16 @@ public class RestFilter implements Filter {
+             return;
+         }
+ 
+-        Map<String,String[]> attrMap= request.getParameterMap();
+-        for(Map.Entry<String, String[]> entry: attrMap.entrySet()) {
+-            if (allowlist.contains(entry.getKey())) {
+-                for(String value : entry.getValue()) {
+-                    request.setAttribute(entry.getKey(), value);
++        // These attributes come by URL only on the web client side of a split install, from HtmlFormatter on the
++        // mailbox server. Anywhere else HtmlFormatter forwards the request with the attributes already set, and a
++        // request must never set them itself (CVE-2026-50053).
++        if (WebSplitUtil.isZimbraWebClientSplitEnabled()) {
++            Map<String,String[]> attrMap= request.getParameterMap();
++            for(Map.Entry<String, String[]> entry: attrMap.entrySet()) {
++                if (allowlist.contains(entry.getKey())) {
++                    for(String value : entry.getValue()) {
++                        request.setAttribute(entry.getKey(), value);
++                    }
+                 }
+             }
+         }
+-- 
+2.43.0
+

@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Tue, 10 Nov 2026 23:31:00 +0100
+Subject: [PATCH] postfix: rebuild against OpenLDAP 2.6 (libldap.so.2)
+
+OpenLDAP 2.6 renames the libraries that dict_ldap links: libldap.so.2
+and liblber.so.2 replace libldap-2.5.so.0 and liblber-2.5.so.0, which
+zimbra-openldap-lib no longer ships. AUXLIBS still says -lldap -llber,
+so only a rebuild is needed; dh_shlibdeps then makes zimbra-postfix
+depend on the new zimbra-openldap-lib. The Build-Depends on
+zimbra-openldap-dev and zimbra-lmdb-dev rise to 2.6.16 so that the build
+cannot pick the 2.5 headers and libraries. A new 8.7b9 changelog entry,
+above the 8.7b8 of the MariaDB 11.4 rebuild: zimbra-openldap-lib breaks
+zimbra-postfix << 3.10.14-1zimbra8.7b9~.
+---
+ thirdparty/postfix/zimbra-postfix/debian/changelog | 7 +++++++
+ thirdparty/postfix/zimbra-postfix/debian/control   | 4 ++--
+ 2 files changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/thirdparty/postfix/zimbra-postfix/debian/changelog b/thirdparty/postfix/zimbra-postfix/debian/changelog
+index 6e1162b..d7a2281 100644
+--- a/thirdparty/postfix/zimbra-postfix/debian/changelog
++++ b/thirdparty/postfix/zimbra-postfix/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-postfix (VERSION-1zimbra8.7b9ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Rebuilt against OpenLDAP 2.6.16: dict_ldap now links
++    libldap.so.2 and liblber.so.2 instead of the 2.5 libraries
++
++ -- zcs-ng <zcs-ng@localhost>  Tue, 10 Nov 2026 12:00:00 +0100
++
+ zimbra-postfix (VERSION-1zimbra8.7b8ZAPPEND) unstable; urgency=medium
+ 
+   * zcs-ng: Link the MariaDB 11.4 client library. The recipe now builds
+diff --git a/thirdparty/postfix/zimbra-postfix/debian/control b/thirdparty/postfix/zimbra-postfix/debian/control
+index 962efa0..6f16160 100644
+--- a/thirdparty/postfix/zimbra-postfix/debian/control
++++ b/thirdparty/postfix/zimbra-postfix/debian/control
+@@ -1,7 +1,7 @@
+ Source: zimbra-postfix
+ Build-Depends: debhelper (>= 9), m4, dpkg-dev (>= 1.15.7),
+- zimbra-openldap-dev (>= 2.5.17-1zimbra10.0b2ZAPPEND), zimbra-cyrus-sasl-dev (>= 2.1.28-1zimbra8.7b4ZAPPEND), zimbra-openssl-dev (>= 3.5.1-1zimbra8.8b1ZAPPEND),
+- zimbra-mariadb-dev, zimbra-lmdb-dev (>= 2.5.17-1zimbra10.0b2ZAPPEND), libpcre3-dev
++ zimbra-openldap-dev (>= 2.6.16-1zimbra10.0b2ZAPPEND), zimbra-cyrus-sasl-dev (>= 2.1.28-1zimbra8.7b4ZAPPEND), zimbra-openssl-dev (>= 3.5.1-1zimbra8.8b1ZAPPEND),
++ zimbra-mariadb-dev, zimbra-lmdb-dev (>= 2.6.16-1zimbra10.0b2ZAPPEND), libpcre3-dev
+ Section: utils
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-- 
+2.54.0 (Apple Git-157)
+

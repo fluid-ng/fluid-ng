@@ -1,0 +1,94 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 09:03:34 +0100
+Subject: [PATCH 124/124] zimbra-postfix: the configuration directory stays
+ root's
+
+At install and upgrade, /opt/zimbra/common/conf, main.cf and master.cf
+stay root's (deb postinst; rpm %files and %post). After an upgrade,
+zimbra makes /opt/zimbra/conf/mta and the rewrite runs as zimbra.
+Changelog: 8.7b11. Hardening.
+---
+ .../postfix/zimbra-postfix/debian/changelog       |  8 ++++++++
+ .../zimbra-postfix/debian/zimbra-postfix.postinst | 12 +++++++-----
+ .../postfix/zimbra-postfix/rpm/SPECS/postfix.spec | 15 +++++++--------
+ 3 files changed, 22 insertions(+), 13 deletions(-)
+
+diff --git a/thirdparty/postfix/zimbra-postfix/debian/changelog b/thirdparty/postfix/zimbra-postfix/debian/changelog
+index 218387f..e636fe2 100644
+--- a/thirdparty/postfix/zimbra-postfix/debian/changelog
++++ b/thirdparty/postfix/zimbra-postfix/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-postfix (VERSION-1zimbra8.7b11ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: The configuration directory stays root's at install and
++    upgrade, main.cf and master.cf included. After an upgrade, zimbra
++    makes /opt/zimbra/conf/mta and the rewrite runs as zimbra. Hardening.
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 04 Dec 2026 08:03:12 +0000
++
+ zimbra-postfix (VERSION-1zimbra8.7b10ZAPPEND) unstable; urgency=medium
+ 
+   * zcs-ng: Built with ICU (libicu-dev): without it, Postfix's makedefs
+diff --git a/thirdparty/postfix/zimbra-postfix/debian/zimbra-postfix.postinst b/thirdparty/postfix/zimbra-postfix/debian/zimbra-postfix.postinst
+index 01c3503..ae45e6e 100644
+--- a/thirdparty/postfix/zimbra-postfix/debian/zimbra-postfix.postinst
++++ b/thirdparty/postfix/zimbra-postfix/debian/zimbra-postfix.postinst
+@@ -2,14 +2,16 @@
+ if [ "$1" = configure ]; then
+   /bin/chgrp postdrop /opt/zimbra/common/sbin/postdrop
+   /bin/chgrp postdrop /opt/zimbra/common/sbin/postqueue
+-  /bin/chgrp zimbra /opt/zimbra/common/conf
+   /bin/chmod 2755 /opt/zimbra/common/sbin/postdrop
+   /bin/chmod 2755 /opt/zimbra/common/sbin/postqueue
+-  /bin/chmod 775 /opt/zimbra/common/conf
+-  /bin/chown -f zimbra:zimbra /opt/zimbra/common/conf/master.cf
+-  /bin/chown -f zimbra:zimbra /opt/zimbra/common/conf/main.cf
++  # zcs-ng: Postfix's configuration is root's. zimbra changes main.cf through zmpostconf, and zmpostfix puts in
++  # place the master.cf that zmconfigd drafts in /opt/zimbra/conf/mta; zimbra makes that directory, and the
++  # rewrite runs as zimbra.
++  /bin/chown root:root /opt/zimbra/common/conf
++  /bin/chmod 755 /opt/zimbra/common/conf
+   if [ "$2" != "" ]; then
+-    /opt/zimbra/libexec/configrewrite mta
++    su -s /bin/sh zimbra -c 'mkdir -p /opt/zimbra/conf/mta && chmod 750 /opt/zimbra/conf/mta'
++    su - zimbra -c "/opt/zimbra/libexec/configrewrite mta"
+   fi
+ fi
+ exit 0
+diff --git a/thirdparty/postfix/zimbra-postfix/rpm/SPECS/postfix.spec b/thirdparty/postfix/zimbra-postfix/rpm/SPECS/postfix.spec
+index f1fc739..5816e3a 100644
+--- a/thirdparty/postfix/zimbra-postfix/rpm/SPECS/postfix.spec
++++ b/thirdparty/postfix/zimbra-postfix/rpm/SPECS/postfix.spec
+@@ -99,7 +99,7 @@ cp -r /opt/zimbra/common/lib/libmariadb.so.3 ${RPM_BUILD_ROOT}OZC/lib/
+ 
+ %files
+ %defattr(-,root,root)
+-%attr(775, root, zimbra) OZC/conf
++%attr(755, root, root) OZC/conf
+ OZCLE
+ OZC/sbin
+ OZCS
+@@ -110,13 +110,12 @@ OZC/lib
+ /bin/chgrp postdrop /opt/zimbra/common/sbin/postqueue
+ /bin/chmod 2755 /opt/zimbra/common/sbin/postqueue
+ /bin/chmod 2755 /opt/zimbra/common/sbin/postdrop
+-/bin/chown -f zimbra:zimbra /opt/zimbra/common/conf/master.cf
+-/bin/chown -f zimbra:zimbra /opt/zimbra/common/conf/main.cf
++# zcs-ng: Postfix's configuration is root's. zimbra changes main.cf through zmpostconf, and zmpostfix puts in
++# place the master.cf that zmconfigd drafts in /opt/zimbra/conf/mta; zimbra makes that directory, and the
++# rewrite runs as zimbra.
++/bin/chown root:root /opt/zimbra/common/conf
++/bin/chmod 755 /opt/zimbra/common/conf
+ if [ "$1" -ge "2" ]; then
+- USER=$(whoami)
+- if [ "$USER" = "zimbra" ]; then
+-    /opt/zimbra/libexec/configrewrite mta
+- else
++   su -s /bin/sh zimbra -c 'mkdir -p /opt/zimbra/conf/mta && chmod 750 /opt/zimbra/conf/mta'
+    su - zimbra -c "/opt/zimbra/libexec/configrewrite mta"
+- fi
+ fi
+-- 
+2.54.0 (Apple Git-157)
+

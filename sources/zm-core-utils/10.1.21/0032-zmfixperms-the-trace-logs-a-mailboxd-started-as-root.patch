@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 4 Dec 2026 03:10:02 +0100
+Subject: [PATCH 32/32] zmfixperms: the trace logs a mailboxd started as root
+ created are given to zimbra (CVE-2026-50056)
+
+mailboxd now runs as zimbra from its start (zm-launcher 0001). Before,
+it started as root, and jetty opened its trace log,
+log/trace_log.yyyy_mm_dd, while it read its configuration, before it
+left root: the file of each day mailboxd started on was created as
+root. After an upgrade on such a day, mailboxd running as zimbra cannot
+write the file of the day ("Cannot write log file"), and stops.
+
+zmfixperms gives these files to zimbra. It runs at each install and
+upgrade, between the stop of Zimbra and its start: install.sh stops
+Zimbra (removeExistingInstall, shutDownSystem) before installPackages,
+and the postinst of zimbra-core, the package that brings the new
+launcher, runs zmfixperms; zmsetup starts Zimbra after. Nothing creates
+these files as root afterwards. The launcher gives its own files (pid
+files, zmmailboxd.out, gc.log) at each start.
+
+Only the names of the form trace_log.yyyy_mm_dd, directly in
+/opt/zimbra/log, opened without following a symbolic link (the
+directory too); a file is changed through its descriptor only when it
+is a regular file, with one link, owned by root. Anything else is left
+alone, with a message on descriptor 3.
+---
+ src/libexec/zmfixperms | 60 ++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 60 insertions(+)
+
+diff --git a/src/libexec/zmfixperms b/src/libexec/zmfixperms
+index a8df9b4f..6023f777 100755
+--- a/src/libexec/zmfixperms
++++ b/src/libexec/zmfixperms
+@@ -308,6 +308,64 @@ chown() { fix_paths chown "$@"; }
+ chgrp() { fix_paths chgrp "$@"; }
+ chmod() { fix_paths chmod "$@"; }
+ 
++# zcs-ng: mailboxd runs as zimbra from its start (zm-launcher 0001). Before,
++# it started as root, and jetty opened its trace log, log/trace_log.yyyy_mm_dd,
++# while it read its configuration, before it left root: the file of each day
++# mailboxd started on was created as root. mailboxd running as zimbra cannot
++# write the file of the day, and stops. zmfixperms gives these files to zimbra:
++# install.sh stops Zimbra (shutDownSystem) before it installs the packages, and
++# the postinst of zimbra-core, which brings the new launcher, runs zmfixperms;
++# zmsetup starts Zimbra after. Nothing creates them as root afterwards. The
++# launcher gives its own files (pid files, zmmailboxd.out, gc.log) at each start.
++# A file is opened in the directory held, without following a symbolic link,
++# and changed through its descriptor only when it is a regular file, with one
++# link, owned by root.
++IFS= read -r -d '' give_pl <<'PERL' || true
++use strict;
++use warnings;
++use Fcntl qw(O_RDONLY O_NOFOLLOW O_NONBLOCK O_NOCTTY O_DIRECTORY S_ISREG);
++
++my ($user, $group) = @ARGV;
++my $uid = getpwnam($user);
++my $gid = getgrnam($group);
++defined $uid && defined $gid && $uid != 0 or die "zmfixperms: $user or $group not found, or root\n";
++
++my $note;
++open($note, '>&=', 3) or $note = \*STDERR;
++select((select($note), $| = 1)[0]);
++
++sub held { return '/proc/self/fd/' . fileno($_[0]) }
++
++my $log;
++if (!sysopen($log, '/opt/zimbra/log', O_RDONLY | O_DIRECTORY | O_NOFOLLOW)) {
++    print $note "zmfixperms: /opt/zimbra/log left alone: $!\n" unless $!{ENOENT};
++    exit 0;
++}
++opendir(my $dh, held($log)) or exit 0;
++my @names = sort grep { /\Atrace_log\.[0-9]{4}_[0-9]{2}_[0-9]{2}\z/ } readdir($dh);
++closedir($dh);
++for my $name (@names) {
++    my $h;
++    if (!sysopen($h, held($log) . '/' . $name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY)) {
++        print $note "zmfixperms: /opt/zimbra/log/$name left alone: $!\n" unless $!{ENOENT};
++        next;
++    }
++    my @st = stat($h);
++    if (!@st) {
++        print $note "zmfixperms: /opt/zimbra/log/$name left alone: $!\n";
++    } elsif (!S_ISREG($st[2]) || $st[3] != 1) {
++        print $note "zmfixperms: /opt/zimbra/log/$name left alone: not a regular file with one link\n";
++    } elsif ($st[4] == 0) {
++        # chown on a handle is fchown.
++        chown($uid, $gid, $h) or print $note "zmfixperms: /opt/zimbra/log/$name left alone: $!\n";
++    }
++    close($h);
++}
++exit 0;
++PERL
++
++give_trace_logs() { env -i /usr/bin/perl -e "$give_pl" -- "${zimbra_user}" "${zimbra_group}"; }
++
+ # NOT /opt/zimbra/{store,backup,index}
+ # zcs-ng: what zmfixperms gives to root or to postfix below is left out of
+ # this sweep.
+@@ -431,6 +489,8 @@ if [ -d /opt/zimbra ]; then
+       chown ${root_user}:${root_group} /opt/zimbra/log/.hotspot_compiler
+       chmod 444 /opt/zimbra/log/.hotspot_compiler
+     fi
++    # zcs-ng: the trace logs a mailboxd started as root created as root.
++    give_trace_logs
+   fi
+ 
+   if [ -d /opt/zimbra/logger ]; then

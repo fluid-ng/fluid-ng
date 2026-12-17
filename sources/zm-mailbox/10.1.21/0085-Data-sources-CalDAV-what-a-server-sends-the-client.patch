@@ -1,0 +1,418 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 7 Dec 2026 13:00:00 +0000
+Subject: [PATCH] Data sources: CalDAV, what a server sends the client, and the
+ SMTP of a source go through the networks check
+
+The check on the networks an external data source may reach (0030) covered
+POP3 and IMAP. It now covers the rest of what a source connects to:
+
+- the CalDAV test and import check the host of the source, as POP3 and IMAP do;
+- every request of the WebDAV client is checked on its own host, so an address
+  a CalDAV server hands back (the principal, a href) or a redirect to another
+  host is refused unless its network is allowed; the refusal is logged with
+  the host and the localconfig key that allows it;
+- the redirections the HTTP client follows by itself (a 303 for every method,
+  the others for GET and HEAD) go through the same check, by a redirect
+  strategy set on the client;
+- the SMTP host of a source is checked in the test and where the source sets up
+  its sending session, whether or not SMTP is active.
+
+Same keys as 0030: a private range or a loopback address is refused by
+default, zimbra_data_source_target_whitelist (empty) allows chosen networks.
+DataSourceTargetTest serves a CalDAV server on 127.0.0.1 and an internal one on
+127.0.0.2: red without the change, green with it.
+---
+ .../cs/datasource/DataSourceTargetTest.java   | 253 ++++++++++++++++++
+ .../cs/datasource/CalDavDataImport.java       |   2 +
+ .../cs/datasource/DataSourceManager.java      |   1 +
+ .../zimbra/cs/datasource/MailItemImport.java  |  18 +-
+ .../zimbra/cs/dav/client/WebDavClient.java    |  23 ++
+ .../com/zimbra/cs/mailbox/MailSender.java     |   1 +
+ 6 files changed, 295 insertions(+), 3 deletions(-)
+ create mode 100644 store/src/java-test/com/zimbra/cs/datasource/DataSourceTargetTest.java
+
+diff --git a/store/src/java-test/com/zimbra/cs/datasource/DataSourceTargetTest.java b/store/src/java-test/com/zimbra/cs/datasource/DataSourceTargetTest.java
+new file mode 100644
+index 0000000..d63e2fb
+--- /dev/null
++++ b/store/src/java-test/com/zimbra/cs/datasource/DataSourceTargetTest.java
+@@ -0,0 +1,253 @@
++/*
++ * ***** BEGIN LICENSE BLOCK *****
++ * Zimbra Collaboration Suite Server
++ * Copyright (C) 2026 Synacor, Inc.
++ *
++ * This program is free software: you can redistribute it and/or modify it under
++ * the terms of the GNU General Public License as published by the Free Software Foundation,
++ * version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
++ * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
++ * See the GNU General Public License for more details.
++ * You should have received a copy of the GNU General Public License along with this program.
++ * If not, see <https://www.gnu.org/licenses/>.
++ * ***** END LICENSE BLOCK *****
++ */
++package com.zimbra.cs.datasource;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertTrue;
++import static org.junit.Assert.fail;
++
++import java.io.IOException;
++import java.io.OutputStream;
++import java.net.InetAddress;
++import java.net.InetSocketAddress;
++import java.nio.charset.StandardCharsets;
++import java.util.HashMap;
++import java.util.Map;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import org.junit.After;
++import org.junit.Before;
++import org.junit.BeforeClass;
++import org.junit.Test;
++
++import com.sun.net.httpserver.HttpServer;
++import com.zimbra.common.localconfig.LC;
++import com.zimbra.common.service.ServiceException;
++import com.zimbra.cs.account.Account;
++import com.zimbra.cs.account.DataSource;
++import com.zimbra.cs.account.Provisioning;
++import com.zimbra.cs.mailbox.MailSender;
++import com.zimbra.cs.mailbox.MailboxTestUtil;
++import com.zimbra.soap.admin.type.DataSourceType;
++
++/**
++ * The networks an external data source may reach: the CalDAV test and import, the places a CalDAV server can send the
++ * client to (the principal, a redirect), and the SMTP of a source. 127.0.0.1 stands for the allowed server, 127.0.0.2
++ * for an internal service that must not be reached; each is a local HTTP server counting what comes to it.
++ */
++public class DataSourceTargetTest {
++    private Account account;
++    private HttpServer allowed;
++    private HttpServer internal;
++    private final AtomicInteger allowedHits = new AtomicInteger();
++    private final AtomicInteger internalHits = new AtomicInteger();
++    private volatile String mode = "principal";
++    private String savedWhitelist;
++
++    @BeforeClass
++    public static void init() throws Exception {
++        MailboxTestUtil.initServer();
++    }
++
++    @Before
++    public void setUp() throws Exception {
++        MailboxTestUtil.clearData();
++        account = Provisioning.getInstance().createAccount("target@zimbra.com", "secret", new HashMap<String, Object>());
++        savedWhitelist = LC.zimbra_data_source_target_whitelist.value();
++        internal = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.2"), 0), 0);
++        internal.createContext("/", ex -> {
++            internalHits.incrementAndGet();
++            answer(ex, 207, "<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\"/>", null);
++        });
++        internal.start();
++        allowed = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
++        allowed.createContext("/", ex -> {
++            allowedHits.incrementAndGet();
++            String there = "http://127.0.0.2:" + internal.getAddress().getPort() + "/p/";
++            if ("redirect".equals(mode)) {
++                answer(ex, 301, "", there);
++            } else if ("redirect303".equals(mode)) {
++                answer(ex, 303, "", there);
++            } else if ("redirectget".equals(mode)) {
++                answer(ex, 302, "", there);
++            } else {
++                answer(ex, 207, "<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\"><d:response><d:href>/</d:href>"
++                    + "<d:propstat><d:prop><d:current-user-principal>" + there + "</d:current-user-principal></d:prop>"
++                    + "<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>", null);
++            }
++        });
++        allowed.start();
++    }
++
++    @After
++    public void tearDown() throws Exception {
++        allowed.stop(0);
++        internal.stop(0);
++        LC.zimbra_data_source_target_whitelist.setDefault(savedWhitelist);
++        MailboxTestUtil.clearData();
++    }
++
++    private static void answer(com.sun.net.httpserver.HttpExchange ex, int code, String body, String location)
++            throws IOException {
++        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
++        if (location != null) {
++            ex.getResponseHeaders().add("Location", location);
++        }
++        ex.getResponseHeaders().add("Content-Type", "application/xml");
++        ex.sendResponseHeaders(code, bytes.length == 0 ? -1 : bytes.length);
++        if (bytes.length > 0) {
++            try (OutputStream out = ex.getResponseBody()) {
++                out.write(bytes);
++            }
++        }
++        ex.close();
++    }
++
++    private DataSource caldav(String host, int port) throws ServiceException {
++        Map<String, Object> attrs = new HashMap<String, Object>();
++        attrs.put(Provisioning.A_zimbraDataSourceHost, host);
++        attrs.put(Provisioning.A_zimbraDataSourcePort, String.valueOf(port));
++        attrs.put(Provisioning.A_zimbraDataSourceConnectionType, "cleartext");
++        attrs.put(Provisioning.A_zimbraDataSourceUsername, "someone");
++        attrs.put(Provisioning.A_zimbraDataSourcePassword, DataSource.encryptData("target-ds", "secret"));
++        attrs.put(Provisioning.A_zimbraDataSourceDomain, "zimbra.com");
++        return new DataSource(account, DataSourceType.caldav, "Target", "target-ds", attrs, null);
++    }
++
++    /** Runs the test of a CalDAV source; a refusal or any failure is an exception, what counts is who was reached. */
++    private Exception testCalDav(DataSource ds) {
++        try {
++            new CalDavDataImport(ds).test();
++            return null;
++        } catch (Exception e) {
++            return e;
++        }
++    }
++
++    @Test
++    public void testCalDavTestRefusesALoopbackHost() throws Exception {
++        Exception e = testCalDav(caldav("127.0.0.1", allowed.getAddress().getPort()));
++        assertEquals("the CalDAV test must not connect to a loopback host", 0, allowedHits.get());
++        assertTrue("the refusal says the host is not allowed: " + e, e != null && String.valueOf(e.getMessage()).contains("not allowed"));
++    }
++
++    @Test
++    public void testCalDavWhitelistReopensTheHost() throws Exception {
++        LC.zimbra_data_source_target_whitelist.setDefault("127.0.0.1");
++        testCalDav(caldav("127.0.0.1", allowed.getAddress().getPort()));
++        assertTrue("a host in the whitelist is connected to", allowedHits.get() > 0);
++    }
++
++    @Test
++    public void testCalDavPrincipalUrlDoesNotLeadToAnInternalHost() throws Exception {
++        LC.zimbra_data_source_target_whitelist.setDefault("127.0.0.1");
++        mode = "principal";
++        Exception e = testCalDav(caldav("127.0.0.1", allowed.getAddress().getPort()));
++        assertTrue("the allowed server was asked first", allowedHits.get() > 0);
++        assertEquals("the principal URL must not lead the client to an internal host", 0, internalHits.get());
++        assertTrue("the refusal says the host is not allowed: " + e, e != null && String.valueOf(e.getMessage()).contains("not allowed"));
++    }
++
++    @Test
++    public void testCalDavRedirectDoesNotLeadToAnInternalHost() throws Exception {
++        LC.zimbra_data_source_target_whitelist.setDefault("127.0.0.1");
++        mode = "redirect";
++        Exception e = testCalDav(caldav("127.0.0.1", allowed.getAddress().getPort()));
++        assertTrue("the allowed server was asked first", allowedHits.get() > 0);
++        assertEquals("a redirect must not lead the client to an internal host", 0, internalHits.get());
++        // the client looks for the principal by itself and takes any failure for "none": the refusal is in the log
++        // (the warning of checkTargetHost); what the caller sees is the login failing
++        assertTrue("the login fails", e != null);
++    }
++
++    private com.zimbra.cs.dav.client.CalDavClient client() {
++        String base = "http://127.0.0.1:" + allowed.getAddress().getPort();
++        com.zimbra.cs.dav.client.CalDavClient c = new com.zimbra.cs.dav.client.CalDavClient(base);
++        c.setCredential("someone", "secret", base);
++        return c;
++    }
++
++    @Test
++    public void testCalDav303OnPropfindDoesNotLeadToAnInternalHost() throws Exception {
++        LC.zimbra_data_source_target_whitelist.setDefault("127.0.0.1");
++        mode = "redirect303";
++        Exception e = null;
++        try {
++            client().login(null);
++        } catch (Exception x) {
++            e = x;
++        }
++        assertTrue("the allowed server was asked first", allowedHits.get() > 0);
++        assertEquals("a 303 on a PROPFIND must not lead the client to an internal host", 0, internalHits.get());
++        assertTrue("the login fails", e != null);
++    }
++
++    @Test
++    public void testCalDavRedirectOfAGetDoesNotLeadToAnInternalHost() throws Exception {
++        LC.zimbra_data_source_target_whitelist.setDefault("127.0.0.1");
++        mode = "redirectget";
++        Exception e = null;
++        try {
++            client().sendGet("/appointment.ics");
++        } catch (Exception x) {
++            e = x;
++        }
++        assertTrue("the allowed server was asked first", allowedHits.get() > 0);
++        assertEquals("the redirect of a GET must not lead the client to an internal host", 0, internalHits.get());
++        assertTrue("the request fails", e != null);
++    }
++
++    @Test
++    public void testCalDavImportRefusesALoopbackHost() throws Exception {
++        CalDavDataImport imp = new CalDavDataImport(caldav("127.0.0.1", allowed.getAddress().getPort()));
++        try {
++            imp.getClient();
++            fail("the import must not connect to a loopback host");
++        } catch (ServiceException e) {
++            assertTrue("the refusal says the host is not allowed: " + e, String.valueOf(e.getMessage()).contains("not allowed"));
++        }
++        assertEquals("nothing reached the loopback host", 0, allowedHits.get());
++    }
++
++    @Test
++    public void testSmtpOfASourceRefusesALoopbackHost() throws Exception {
++        Map<String, Object> attrs = new HashMap<String, Object>();
++        attrs.put(Provisioning.A_zimbraDataSourceHost, "mail.example.com");
++        attrs.put(Provisioning.A_zimbraDataSourceSmtpEnabled, "TRUE");
++        attrs.put(Provisioning.A_zimbraDataSourceSmtpHost, "127.0.0.1");
++        attrs.put(Provisioning.A_zimbraDataSourceSmtpPort, "25");
++        DataSource ds = new DataSource(account, DataSourceType.imap, "Smtp", "smtp-ds", attrs, null);
++        try {
++            new MailSender().setSession(ds);
++            fail("the SMTP of a source must not be set to a loopback host");
++        } catch (ServiceException e) {
++            assertTrue("the refusal says the host is not allowed: " + e, String.valueOf(e.getMessage()).contains("not allowed"));
++        }
++    }
++
++    @Test
++    public void testSmtpOfASourceInTheWhitelistIsAllowed() throws Exception {
++        LC.zimbra_data_source_target_whitelist.setDefault("127.0.0.1");
++        Map<String, Object> attrs = new HashMap<String, Object>();
++        attrs.put(Provisioning.A_zimbraDataSourceHost, "mail.example.com");
++        attrs.put(Provisioning.A_zimbraDataSourceSmtpEnabled, "TRUE");
++        attrs.put(Provisioning.A_zimbraDataSourceSmtpHost, "127.0.0.1");
++        attrs.put(Provisioning.A_zimbraDataSourceSmtpPort, "25");
++        DataSource ds = new DataSource(account, DataSourceType.imap, "Smtp", "smtp-ds", attrs, null);
++        new MailSender().setSession(ds);
++    }
++}
+diff --git a/store/src/java/com/zimbra/cs/datasource/CalDavDataImport.java b/store/src/java/com/zimbra/cs/datasource/CalDavDataImport.java
+index 0907e2a..6d63864 100644
+--- a/store/src/java/com/zimbra/cs/datasource/CalDavDataImport.java
++++ b/store/src/java/com/zimbra/cs/datasource/CalDavDataImport.java
+@@ -108,6 +108,7 @@ public class CalDavDataImport extends MailItemImport {
+ 
+     @Override
+     public void test() throws ServiceException {
++        validateDataSource(); // zcs-ng: the networks an external data source may reach
+         mClient = new CalDavClient(getTargetUrl());
+         mClient.setAppName(getAppName());
+         mClient.setCredential(getUsername(), getDecryptedPassword(), getTargetUrl());
+@@ -164,6 +165,7 @@ public class CalDavDataImport extends MailItemImport {
+ 
+     protected CalDavClient getClient() throws ServiceException, IOException, DavException, HttpException {
+         if (mClient == null) {
++            validateDataSource(); // zcs-ng: before any connection, import included
+             mClient = new CalDavClient(getTargetUrl());
+             mClient.setAppName(getAppName());
+             mClient.setCredential(getUsername(), getDecryptedPassword(), getTargetUrl());
+diff --git a/store/src/java/com/zimbra/cs/datasource/DataSourceManager.java b/store/src/java/com/zimbra/cs/datasource/DataSourceManager.java
+index 200a86c..0899c15 100644
+--- a/store/src/java/com/zimbra/cs/datasource/DataSourceManager.java
++++ b/store/src/java/com/zimbra/cs/datasource/DataSourceManager.java
+@@ -270,6 +270,7 @@ public class DataSourceManager {
+             di.test();
+ 
+             if (ds.isSmtpEnabled()) {
++                MailItemImport.checkSmtpTarget(ds); // zcs-ng: the networks an external data source may reach
+                 Session session = JMSession.getSession(ds);
+                 Transport smtp = session.getTransport();
+                 String emailAddress = ds.getEmailAddress();
+diff --git a/store/src/java/com/zimbra/cs/datasource/MailItemImport.java b/store/src/java/com/zimbra/cs/datasource/MailItemImport.java
+index b9f2fe9..b42aa74 100644
+--- a/store/src/java/com/zimbra/cs/datasource/MailItemImport.java
++++ b/store/src/java/com/zimbra/cs/datasource/MailItemImport.java
+@@ -87,10 +87,22 @@ public abstract class MailItemImport implements DataSource.DataImport {
+     // zcs-ng: an external data source connects to a user-named host. By default it may reach only
+     // public addresses: loopback, the wildcard, link-local, multicast and the private ranges are
+     // refused, unless an operator widens the set by CIDR in localconfig (same scheme as the feed
+-    // manager). Checked on create, modify and test, and before each import connection. A name may
++    // manager). Checked on test and before each import connection. A name may
+     // resolve differently at connection time; full isolation needs outbound network filtering.
+     public static void checkTarget(DataSource ds) throws ServiceException {
+-        String host = ds.getHost();
++        checkTargetHost(ds.getHost(), ds.getName());
++    }
++
++    // zcs-ng: the SMTP server of a data source, when it has one, goes through the same check.
++    public static void checkSmtpTarget(DataSource ds) throws ServiceException {
++        if (ds.isSmtpEnabled()) {
++            checkTargetHost(ds.getSmtpHost(), ds.getName());
++        }
++    }
++
++    // zcs-ng: one host, named by the data source or handed to its client by a server (a CalDAV principal, a
++    // redirect, a link): the same rule as checkTarget.
++    public static void checkTargetHost(String host, String sourceName) throws ServiceException {
+         if (Strings.isNullOrEmpty(host)) {
+             throw ServiceException.INVALID_REQUEST("data source host not set", null);
+         }
+@@ -104,7 +116,7 @@ public abstract class MailItemImport implements DataSource.DataImport {
+             if (targetBlocked(address)) {
+                 ZimbraLog.datasource.warn(
+                     "data source %s refused: host %s is in a network not allowed; add it to localconfig %s to allow it",
+-                    ds.getName(), host, LC.zimbra_data_source_target_whitelist.key());
++                    sourceName, host, LC.zimbra_data_source_target_whitelist.key());
+                 throw ServiceException.INVALID_REQUEST("data source host '" + host
+                     + "' is not allowed; an administrator may allow its network in localconfig "
+                     + LC.zimbra_data_source_target_whitelist.key(), null);
+diff --git a/store/src/java/com/zimbra/cs/dav/client/WebDavClient.java b/store/src/java/com/zimbra/cs/dav/client/WebDavClient.java
+index 0a1d04a..57ede6f 100644
+--- a/store/src/java/com/zimbra/cs/dav/client/WebDavClient.java
++++ b/store/src/java/com/zimbra/cs/dav/client/WebDavClient.java
+@@ -83,6 +83,22 @@ public class WebDavClient {
+     public WebDavClient(String baseUrl, String app) {
+         mBaseUrl = baseUrl;
+         mClient = ZimbraHttpConnectionManager.getInternalHttpConnMgr().newHttpClient();
++        // zcs-ng: the client follows some redirections by itself (303 for every method, the others for GET and HEAD),
++        // without going through executeMethod: the host it is sent to goes through the same check.
++        mClient.setRedirectStrategy(new org.apache.http.impl.client.DefaultRedirectStrategy() {
++            @Override
++            public org.apache.http.client.methods.HttpUriRequest getRedirect(org.apache.http.HttpRequest request,
++                    org.apache.http.HttpResponse response, org.apache.http.protocol.HttpContext context)
++                    throws org.apache.http.ProtocolException {
++                org.apache.http.client.methods.HttpUriRequest redirect = super.getRedirect(request, response, context);
++                try {
++                    com.zimbra.cs.datasource.MailItemImport.checkTargetHost(redirect.getURI().getHost(), "caldav");
++                } catch (com.zimbra.common.service.ServiceException e) {
++                    throw new org.apache.http.ProtocolException(e.getMessage());
++                }
++                return redirect;
++            }
++        });
+         HttpProxyUtil.configureProxy(mClient);
+         setAppName(app);
+     }
+@@ -260,6 +276,13 @@ public class WebDavClient {
+     }
+ 
+     protected HttpResponse executeMethod(HttpRequestBase m, Depth d, String bodyForLogging) throws IOException, HttpException {
++        // zcs-ng: every request, the redirected ones and those to an address a server gave (principal, href), goes
++        // through the networks an external data source may reach.
++        try {
++            com.zimbra.cs.datasource.MailItemImport.checkTargetHost(m.getURI().getHost(), "caldav");
++        } catch (com.zimbra.common.service.ServiceException e) {
++            throw new HttpException(e.getMessage());
++        }
+         
+           
+         Registry<AuthSchemeProvider> authSchemeRegistry = RegistryBuilder.<AuthSchemeProvider>create()
+diff --git a/store/src/java/com/zimbra/cs/mailbox/MailSender.java b/store/src/java/com/zimbra/cs/mailbox/MailSender.java
+index 0e5f978..a809d66 100644
+--- a/store/src/java/com/zimbra/cs/mailbox/MailSender.java
++++ b/store/src/java/com/zimbra/cs/mailbox/MailSender.java
+@@ -281,6 +281,7 @@ public class MailSender {
+      * @throws ServiceException
+      */
+     public MailSender setSession(DataSource ds) throws ServiceException {
++        com.zimbra.cs.datasource.MailItemImport.checkTargetHost(ds.getSmtpHost(), ds.getName()); // zcs-ng: the networks an external data source may reach
+         mSession = JMSession.getSession(ds);
+         return this;
+     }
+-- 
+2.43.0

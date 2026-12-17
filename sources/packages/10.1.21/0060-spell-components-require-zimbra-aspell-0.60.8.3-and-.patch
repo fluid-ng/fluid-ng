@@ -1,0 +1,53 @@
+From adaeac0257da8f251c89f93340094395dc04e6f9 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 14:00:00 +0100
+Subject: [PATCH] spell-components: require zimbra-aspell 0.60.8.3 and the
+ zimbra-aspell-ca the recipes build
+
+zimbra-aspell was not required at all, and zimbra-aspell-ca without a
+version: a server that has Zimbra's aspell 0.60.8 and its
+zimbra-aspell-ca kept them when zcs-ng-spell and these dictionaries
+came in. zimbra-spell-components now requires zimbra-aspell
+(>= 0.60.8.3-1zimbra8.7b1ZAPPEND), which brings zimbra-aspell-lib at
+the same version, and zimbra-aspell-ca (>= 2.1.5.1-1zimbra8.7b1ZAPPEND).
+Its release moves to 1zimbra8.8b2: the same version with other
+Depends would never replace the one installed.
+---
+ .../zimbra-spell-components/debian/changelog              | 8 ++++++++
+ .../zimbra-spell-components/debian/control                | 4 +++-
+ 2 files changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/zimbra/spell-components/zimbra-spell-components/debian/changelog b/zimbra/spell-components/zimbra-spell-components/debian/changelog
+index 486f6e3..73cfec1 100644
+--- a/zimbra/spell-components/zimbra-spell-components/debian/changelog
++++ b/zimbra/spell-components/zimbra-spell-components/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-spell-components (2.0.24-1zimbra8.8b2ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: zimbra-aspell is required at 0.60.8.3, and zimbra-aspell-ca at the release its
++    recipe builds, 1zimbra8.7b1: without a floor, a server that has Zimbra's aspell 0.60.8
++    and its zimbra-aspell-ca keeps them
++
++ -- zcs-ng <zcs-ng@localhost>  Mon, 09 Nov 2026 14:00:00 +0100
++
+ zimbra-spell-components (2.0.24-1zimbra8.8b1ZAPPEND) unstable; urgency=medium
+ 
+   * zcs-ng: no zimbra-httpd nor zimbra-php any more. zcs-ng-spell answers in place of
+diff --git a/zimbra/spell-components/zimbra-spell-components/debian/control b/zimbra/spell-components/zimbra-spell-components/debian/control
+index d163ccf..6a5a2d6 100644
+--- a/zimbra/spell-components/zimbra-spell-components/debian/control
++++ b/zimbra/spell-components/zimbra-spell-components/debian/control
+@@ -8,7 +8,9 @@ Standards-Version: 3.9.5
+ Package: zimbra-spell-components
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends},
+- zimbra-spell-base, zimbra-aspell-am (>= 0.03.1-1zimbra8.7b1ZAPPEND), zimbra-aspell-ar (>= 1.2.0-1zimbra8.7b2ZAPPEND), zimbra-aspell-ca,
++ zimbra-spell-base, zimbra-aspell (>= 0.60.8.3-1zimbra8.7b1ZAPPEND),
++ zimbra-aspell-am (>= 0.03.1-1zimbra8.7b1ZAPPEND), zimbra-aspell-ar (>= 1.2.0-1zimbra8.7b2ZAPPEND),
++ zimbra-aspell-ca (>= 2.1.5.1-1zimbra8.7b1ZAPPEND),
+  zimbra-aspell-da (>= 1.4.42.1-1zimbra8.7b2ZAPPEND), zimbra-aspell-de (>= 20030222.1-1zimbra8.7b2ZAPPEND),
+  zimbra-aspell-en (>= 7.1.0-1zimbra8.7b2ZAPPEND), zimbra-aspell-es (>= 1.11.2-1zimbra8.7b2ZAPPEND),
+  zimbra-aspell-fr (>= 0.50.3-1zimbra8.7b2ZAPPEND), zimbra-aspell-hi (>= 0.02.0-1zimbra8.7b2ZAPPEND),
+-- 
+2.54.0 (Apple Git-157)
+

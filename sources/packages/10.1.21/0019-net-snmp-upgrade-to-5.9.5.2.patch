@@ -1,0 +1,80 @@
+From 1be64f482f79f5629ef47ca7eaab7e5c7f522c06 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] net-snmp: upgrade to 5.9.5.2
+
+Zimbra uses net-snmp's snmptrap client (swatch sends its notifications
+with it) and starts neither snmpd nor snmptrapd, so its exposure is low.
+5.8 still misses, among others, CVE-2025-68615 (9.8, snmptrapd, fixed in
+5.9.5), CVE-2022-24805 to CVE-2022-24810 (malformed OIDs in SET requests,
+5.9.2), CVE-2022-44792 and CVE-2022-44793 (NULL dereferences, 5.9.4),
+CVE-2020-15861 (symlink following, 5.9) and CVE-2019-20892 (double free in
+SNMPv3 USM, 5.9). 5.9.5.2 (2025-12-23) is the latest release: 5.9.5.1 is
+a version number fix and 5.9.5.2 a build fix over 5.9.5.
+
+CVE-2026-89147 (SMUX, still open in 5.9.5.2) does not apply: SMUX is an
+optional agent module, not in the default list, and our configure line
+does not add it. That line is unchanged: all its options still exist.
+
+The soname changes: libnetsnmp, libnetsnmpagent, libnetsnmpmibs and
+libnetsnmptrapd go from .so.35 (LIBCURRENT 35 in 5.8) to .so.45. The
+shlibs file still said 30, left from 5.7; it now says 45. No other recipe
+links these libraries: the binaries and the Perl modules that do are
+built here, in the same packages.
+
+The tarball has a good signature by the Net-SNMP Administrators key
+6E6718AEF1EB5C65C32D1B2A356BC0B552D53CAB (ed25519, valid until 2033), the
+key www.net-snmp.org publishes as net-snmp-admin.asc, the same on
+keyserver.ubuntu.com; it also signs the tag v5.9.5.2. Its MD5 is the one
+SourceForge lists.
+---
+ thirdparty/net-snmp/zimbra-net-snmp/debian/changelog      | 8 ++++++++
+ .../zimbra-net-snmp/debian/zimbra-net-snmp-lib.shlibs     | 8 ++++----
+ versions.def                                              | 2 +-
+ 3 files changed, 13 insertions(+), 5 deletions(-)
+
+diff --git a/thirdparty/net-snmp/zimbra-net-snmp/debian/changelog b/thirdparty/net-snmp/zimbra-net-snmp/debian/changelog
+index d25c81f6..c82ba11d 100644
+--- a/thirdparty/net-snmp/zimbra-net-snmp/debian/changelog
++++ b/thirdparty/net-snmp/zimbra-net-snmp/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-net-snmp (VERSION-1zimbra8.7b4ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded net-snmp to 5.9.5.2 (security fixes, among them
++    CVE-2025-68615, CVE-2022-24805 to CVE-2022-24810, CVE-2022-44792,
++    CVE-2022-44793, CVE-2020-15861 and CVE-2019-20892)
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-net-snmp (VERSION-1zimbra8.7b4ZAPPEND) unstable; urgency=medium
+ 
+   * ZBUG-3355, Upgraded OpenSSL to 3.0.9
+diff --git a/thirdparty/net-snmp/zimbra-net-snmp/debian/zimbra-net-snmp-lib.shlibs b/thirdparty/net-snmp/zimbra-net-snmp/debian/zimbra-net-snmp-lib.shlibs
+index fa228122..908254be 100644
+--- a/thirdparty/net-snmp/zimbra-net-snmp/debian/zimbra-net-snmp-lib.shlibs
++++ b/thirdparty/net-snmp/zimbra-net-snmp/debian/zimbra-net-snmp-lib.shlibs
+@@ -1,4 +1,4 @@
+-libnetsnmp 30 zimbra-net-snmp-lib (>= VERSION-ITERATION)
+-libnetsnmpagent 30 zimbra-net-snmp-lib (>= VERSION-ITERATION)
+-libnetsnmpmibs 30 zimbra-net-snmp-lib (>= VERSION-ITERATION)
+-libnetsnmptrapd 30 zimbra-net-snmp-lib (>= VERSION-ITERATION)
++libnetsnmp 45 zimbra-net-snmp-lib (>= VERSION-ITERATION)
++libnetsnmpagent 45 zimbra-net-snmp-lib (>= VERSION-ITERATION)
++libnetsnmpmibs 45 zimbra-net-snmp-lib (>= VERSION-ITERATION)
++libnetsnmptrapd 45 zimbra-net-snmp-lib (>= VERSION-ITERATION)
+diff --git a/versions.def b/versions.def
+index 5950324b..f485f917 100644
+--- a/versions.def
++++ b/versions.def
+@@ -160,7 +160,7 @@ SENDMAIL_VERSION	:= 8.15.2
+ 
+ SODIUM_VERSION		:= 1.0.19
+ 
+-SNMP_VERSION		:= 5.8
++SNMP_VERSION		:= 5.9.5.2
+ 
+ TCMALLOC_VERSION	:= 2.13
+ 
+-- 
+2.54.0 (Apple Git-157)
+

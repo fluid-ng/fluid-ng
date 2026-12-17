@@ -1,0 +1,182 @@
+From ad54f24cc3a911404c502b1e78668950b477836b Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-http-daemon: upgrade to 6.17
+
+Upgrade. HTTP-Daemon 6.17 (2026-05-19) is past the two advisories that
+CPANSA lists for 6.01, corrected in 6.15 and 6.17, and the last release.
+HTTP-Daemon is now published by OALDERS. libwww-perl 6.83 uses it in
+its tests only; libwww-perl 6.13 listed it at run time.
+
+Recipe changes:
+- HTTP-Daemon 6.17 has a Build.PL only, for Module::Build::Tiny:
+  debian/rules runs Build.PL with the same install paths as before
+  (lib, man1, man3), and Build-Depends on libmodule-build-tiny-perl
+  (>= 0.034), which the chain image now has. dh_auto_build and
+  dh_auto_install then run ./Build. The spec follows, unbuilt by our
+  chain.
+- zimbra-perl-io-socket-ip in pkgadd, Build-Depends, Depends and the
+  spec: HTTP::Daemon requires IO::Socket::IP 0.32 at least since 6.13.
+- t/basic.t is left out of the tests, by a list named in debian/rules:
+  it loads Test::Needs, a test tool that the chain image does not have,
+  and then LWP::UserAgent, which comes later in build-order. ./Build
+  test cannot take a list of files, so prove -b runs the other five.
+---
+ perl-versions.def                               |  2 +-
+ thirdparty/perl-http-daemon/Makefile            |  4 ++--
+ .../zimbra-perl-http-daemon/debian/changelog    |  6 ++++++
+ .../zimbra-perl-http-daemon/debian/control      |  6 +++---
+ .../zimbra-perl-http-daemon/debian/rules        | 15 ++++++++-------
+ .../rpm/SPECS/http-daemon.spec                  | 17 ++++++++---------
+ 6 files changed, 28 insertions(+), 22 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 2213015..3bbaba8 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -41,7 +41,7 @@ FILESYS_DF			:= 0.92
+ GEOGRAPHY_COUNTRIES		:= 2009041301
+ HTML_PARSER			:= 3.86
+ HTTP_COOKIES			:= 6.01
+-HTTP_DAEMON			:= 6.01
++HTTP_DAEMON			:= 6.17
+ HTTP_DATE			:= 6.08
+ HTTP_MESSAGE			:= 7.04
+ HTTP_NEGOTIATE			:= 6.01
+diff --git a/thirdparty/perl-http-daemon/Makefile b/thirdparty/perl-http-daemon/Makefile
+index dbbfd7b..047ee28 100644
+--- a/thirdparty/perl-http-daemon/Makefile
++++ b/thirdparty/perl-http-daemon/Makefile
+@@ -8,7 +8,7 @@ pname_lc := http-daemon
+ 
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/G/GA/GAAS/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/O/OA/OALDERS/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+@@ -23,7 +23,7 @@ $(psrc_file):
+ 
+ pkgadd:
+ 	$(PKG_EXTRACT) zimbra-perl-base zimbra-perl-http-date \
+-	zimbra-perl-http-message zimbra-perl-lwp-mediatypes
++	zimbra-perl-http-message zimbra-perl-io-socket-ip zimbra-perl-lwp-mediatypes
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+diff --git a/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/changelog b/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/changelog
+index 9aab16c..ac25525 100644
+--- a/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/changelog
++++ b/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-http-daemon (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded HTTP-Daemon to 6.17
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-http-daemon (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
+ 
+   * Updated dependency zimbra-perl-http-message
+diff --git a/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/control b/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/control
+index a68e5a6..5c92889 100644
+--- a/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/control
++++ b/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/control
+@@ -2,15 +2,15 @@ Source: zimbra-perl-http-daemon
+ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-perl-http-date, zimbra-perl-http-message (>= 6.11-1zimbra8.7b2ZAPPEND),
+- zimbra-perl-lwp-mediatypes
++Build-Depends: debhelper (>= 9), libmodule-build-tiny-perl (>= 0.034), zimbra-perl-base, zimbra-perl-http-date,
++ zimbra-perl-http-message (>= 6.11-1zimbra8.7b2ZAPPEND), zimbra-perl-io-socket-ip, zimbra-perl-lwp-mediatypes
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/HTTP-Daemon
+ 
+ Package: zimbra-perl-http-daemon
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base, zimbra-perl-http-date,
+- zimbra-perl-http-message (>= 6.11-1zimbra8.7b2ZAPPEND), zimbra-perl-lwp-mediatypes
++ zimbra-perl-http-message (>= 6.11-1zimbra8.7b2ZAPPEND), zimbra-perl-io-socket-ip, zimbra-perl-lwp-mediatypes
+ Description: HTTP::Daemon - a simple http server class
+  Instances of the HTTP::Daemon class are HTTP/1.1 servers that listen
+  on a socket for incoming requests. The HTTP::Daemon is a subclass of
+diff --git a/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/rules b/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/rules
+index 70e9b1e..dd1a5f4 100644
+--- a/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/rules
++++ b/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/debian/rules
+@@ -3,21 +3,22 @@
+ %:
+ 	dh $@
+ 
++# HTTP-Daemon 6.17 has a Build.PL only, for Module::Build::Tiny (libmodule-build-tiny-perl, in the chain image).
++# dh_auto_build and dh_auto_install then run ./Build and ./Build install --destdir ... --create_packlist 0.
+ override_dh_auto_configure:
+-	perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
+-	  INSTALLSITEMAN1DIR=OZCS/man/man1 INSTALLSITEMAN3DIR=OZCS/man/man3 \
+-	  LIB=OZCL/perl5
++	perl -I OZCL/perl5 Build.PL --install_base OZC --install_path lib=OZCL/perl5 \
++	  --install_path bindoc=OZCS/man/man1 --install_path libdoc=OZCS/man/man3
+ 
+ # these need to know about our custom location for modules
+ override_dh_perl:
+ 	dh_perl OZCL/perl5
+ 
++# Left out of the tests: t/basic.t loads Test::Needs, a test tool that the chain image does not have (then it needs
++# LWP::UserAgent, which comes later in build-order). ./Build test cannot take a list of files: prove runs them.
++TESTS_SKIPPED := t/basic.t
+ override_dh_auto_test:
+-	PERL5LIB=OZCL/perl5 dh_auto_test
++	PERL5LIB=OZCL/perl5 prove -b -v $(filter-out $(TESTS_SKIPPED),$(sort $(wildcard t/*.t)))
+ 
+-# remove .packlist and perllocal.pod
+-#  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
+-#  $(DESTINSTALLSITEARCH)/perllocal.pod
+ PERL_ARCHNAME := $(shell perl -MConfig -e 'print $$Config{archname}')
+ override_dh_auto_install:
+ 	dh_auto_install
+diff --git a/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/rpm/SPECS/http-daemon.spec b/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/rpm/SPECS/http-daemon.spec
+index b303fe3..f5aaeb5 100644
+--- a/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/rpm/SPECS/http-daemon.spec
++++ b/thirdparty/perl-http-daemon/zimbra-perl-http-daemon/rpm/SPECS/http-daemon.spec
+@@ -6,8 +6,9 @@ License:            GPL+ or Artistic
+ Source:             %{name}-%{version}.tar.gz
+ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+-BuildRequires:      zimbra-perl-base, zimbra-perl-http-date, zimbra-perl-http-message >= 6.11-1zimbra8.7b2ZAPPEND, zimbra-perl-lwp-mediatypes
+-Requires:           zimbra-perl-base, zimbra-perl-http-date, zimbra-perl-http-message >= 6.11-1zimbra8.7b2ZAPPEND, zimbra-perl-lwp-mediatypes
++BuildRequires:      perl-Module-Build-Tiny >= 0.034
++BuildRequires:      zimbra-perl-base, zimbra-perl-http-date, zimbra-perl-http-message >= 6.11-1zimbra8.7b2ZAPPEND, zimbra-perl-io-socket-ip, zimbra-perl-lwp-mediatypes
++Requires:           zimbra-perl-base, zimbra-perl-http-date, zimbra-perl-http-message >= 6.11-1zimbra8.7b2ZAPPEND, zimbra-perl-io-socket-ip, zimbra-perl-lwp-mediatypes
+ AutoReqProv:        no
+ URL:                https://metacpan.org/release/HTTP-Daemon
+ 
+@@ -27,19 +28,17 @@ too.
+ %setup -n HTTP-Daemon-%{version}
+ 
+ %build
+-perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
+- INSTALLSITEMAN1DIR=OZCS/man/man1 INSTALLSITEMAN3DIR=OZCS/man/man3 \
+- INSTALLMAN1DIR=OZCS/man/man1 INSTALLVENDORMAN1DIR=OZCS/man/man1 \
+- INSTALLMAN3DIR=OZCS/man/man3 INSTALLVENDORMAN3DIR=OZCS/man/man3 \
+- LIB=OZCL/perl5
+-PERL5LIB=OZCL/perl5 make test
++perl -I OZCL/perl5 Build.PL --install_base OZC --install_path lib=OZCL/perl5 \
++ --install_path bindoc=OZCS/man/man1 --install_path libdoc=OZCS/man/man3
++./Build
++PERL5LIB=OZCL/perl5 ./Build test
+ 
+ # remove .packlist and perllocal.pod
+ #  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
+ #  $(DESTINSTALLSITEARCH)/perllocal.pod
+ %define perl_archname %(perl -MConfig -e 'print $Config{archname}')
+ %install
+-make install DESTDIR=${RPM_BUILD_ROOT}
++./Build install --destdir ${RPM_BUILD_ROOT} --create_packlist 0
+ rm -rf %{buildroot}OZCL/perl5/%{perl_archname}
+ 
+ %files
+-- 
+2.54.0 (Apple Git-157)
+

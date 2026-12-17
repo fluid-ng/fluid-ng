@@ -1,0 +1,107 @@
+From bd787e68591ddffa96b322260e71d91cd43da137 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Wed, 11 Nov 2026 01:44:52 +0100
+Subject: [PATCH] LDAP setup tools: localconfig values on standard input, not
+ on the command line
+
+zmiptool, zmldapinit, zmldappromote-replica-mmr, zmldapmonitordb and
+zmsetservername set local config through a helper that gives the value
+to zmlocalconfig on standard input (-f -e -w key), like zmldappasswd
+(0005) and the MariaDB tools (0003). Same helper for every key.
+
+---
+ src/libexec/zmiptool                  | 6 +++++-
+ src/libexec/zmldapinit                | 6 +++++-
+ src/libexec/zmldapmonitordb           | 6 +++++-
+ src/libexec/zmldappromote-replica-mmr | 6 +++++-
+ src/libexec/zmsetservername           | 6 +++++-
+ 5 files changed, 25 insertions(+), 5 deletions(-)
+
+diff --git a/src/libexec/zmiptool b/src/libexec/zmiptool
+index 36df9c15..118f9df4 100755
+--- a/src/libexec/zmiptool
++++ b/src/libexec/zmiptool
+@@ -374,7 +374,11 @@ sub setLocalConfig {
+   my $key = shift;
+   my $val = shift;
+   print "Setting local config $key=$val\n";
+-  runCommand("$zmlocalconfig -f -e ${key}=\'${val}\' 2> /dev/null");
++  # The value on zmlocalconfig's standard input (-w).
++  local $SIG{PIPE} = 'IGNORE';
++  open(my $lc, "|-", "$zmlocalconfig -f -e -w ${key} > /dev/null 2>&1") or return;
++  print $lc "$val\n";
++  close($lc);
+ }
+ 
+ sub runCommand {
+diff --git a/src/libexec/zmldapinit b/src/libexec/zmldapinit
+index 00c3edb1..08649c24 100644
+--- a/src/libexec/zmldapinit
++++ b/src/libexec/zmldapinit
+@@ -245,7 +245,11 @@ sub setLocalConfig {
+     return;
+   }
+   $main::saved{lc}{$key} = $val;
+-  qx(/opt/zimbra/bin/zmlocalconfig -f -e ${key}=\'${val}\' 2> /dev/null);
++  # The value on zmlocalconfig's standard input (-w).
++  local $SIG{PIPE} = 'IGNORE';
++  open(my $lc, "|-", "/opt/zimbra/bin/zmlocalconfig -f -e -w ${key} > /dev/null 2>&1") or return;
++  print $lc "$val\n";
++  close($lc);
+ }
+ 
+ sub setLocalConfigRandom {
+diff --git a/src/libexec/zmldapmonitordb b/src/libexec/zmldapmonitordb
+index 58c8a401..ad951ed4 100755
+--- a/src/libexec/zmldapmonitordb
++++ b/src/libexec/zmldapmonitordb
+@@ -344,7 +344,11 @@ sub setLocalConfig {
+   my $key = shift;
+   my $val = shift;
+   print "Setting local config $key=$val\n" if $debug;
+-  runCommand("$zmlocalconfig -f -e ${key}=\'${val}\' 2> /dev/null");
++  # The value on zmlocalconfig's standard input (-w).
++  local $SIG{PIPE} = 'IGNORE';
++  open(my $lc, "|-", "$zmlocalconfig -f -e -w ${key} > /dev/null 2>&1") or return;
++  print $lc "$val\n";
++  close($lc);
+ }
+ 
+ sub runCommand {
+diff --git a/src/libexec/zmldappromote-replica-mmr b/src/libexec/zmldappromote-replica-mmr
+index b7f8afbf..1fdb2380 100755
+--- a/src/libexec/zmldappromote-replica-mmr
++++ b/src/libexec/zmldappromote-replica-mmr
+@@ -188,7 +188,11 @@ sub setLocalConfig {
+   my $key = shift;
+   my $val = shift;
+   print "Setting local config $key=$val\n";
+-  runCommand("$zmlocalconfig -f -e ${key}=\'${val}\' 2> /dev/null");
++  # The value on zmlocalconfig's standard input (-w).
++  local $SIG{PIPE} = 'IGNORE';
++  open(my $lc, "|-", "$zmlocalconfig -f -e -w ${key} > /dev/null 2>&1") or return;
++  print $lc "$val\n";
++  close($lc);
+ }
+ 
+ sub runCommand {
+diff --git a/src/libexec/zmsetservername b/src/libexec/zmsetservername
+index 2b012489..b2bb607b 100755
+--- a/src/libexec/zmsetservername
++++ b/src/libexec/zmsetservername
+@@ -588,7 +588,11 @@ sub setLocalConfig {
+   $saved{lc}{$key} = $val;
+   $loaded{lc}{$key} = $val;
+   print "Setting local config $key=$val\n";
+-  runCommand("$c{zmlocalconfig} -f -e ${key}=\'${val}\' 2> /dev/null");
++  # The value on zmlocalconfig's standard input (-w).
++  local $SIG{PIPE} = 'IGNORE';
++  open(my $lc, "|-", "$c{zmlocalconfig} -f -e -w ${key} > /dev/null 2>&1") or return;
++  print $lc "$val\n";
++  close($lc);
+ }
+ 
+ sub setLdapServerConfig($$$) {
+-- 
+2.54.0 (Apple Git-157)
+

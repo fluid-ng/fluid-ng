@@ -1,0 +1,199 @@
+From eb552c9dfcd3d1a39c889b316578b9aaf64b12b8 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] libxml2: upgrade to 2.15.4
+
+ClamAV parses the XML of received attachments (Office documents, XAR,
+DMG) with libxml2, and saslauthd the replies of mailboxd. 2.9.4 dates
+from 2016: OSV lists 57 CVEs against it, 4 critical and 23 high, among
+them CVE-2016-4658, CVE-2017-16931, CVE-2017-7376, CVE-2021-3518,
+CVE-2022-49043, CVE-2024-56171 and CVE-2025-24928. Two of 2026,
+CVE-2026-11979 and CVE-2026-86140, are fixed in 2.15.4 only (2026-09-01):
+the 2.13 and 2.14 branches, which ended in September 2025, do not have
+them.
+
+The soname changes: since 2.14, libxml2.so.2 is libxml2.so.16, without
+ELF symbol versions. The shlibs file now says 16. The packages that need
+the library, from the Depends of Zimbra's 1010 repository and from the
+NEEDED of its binaries, are zimbra-clamav-lib (libclamav), zimbra-cyrus-
+sasl (saslauthd) and zimbra-php (libphp); OpenLDAP and OpenDKIM install
+zimbra-libxml2-dev to build but do not link it. They must be rebuilt and
+published with this package: the old binaries ask for libxml2.so.2.
+- clamav: its rules named OZCL/libxml2.so.2 for cmake; they now name
+  OZCL/libxml2.so, from zimbra-libxml2-dev. Every libxml2 function
+  libclamav 1.4.6 calls is still in the 2.15.4 headers.
+- cyrus-sasl: the Zimbra auth module of saslauthd uses only core
+  functions (xmlReadMemory, xmlNewDoc, xmlXPathEvalExpression...), all
+  still there.
+- php: 8.3.0 does not build against libxml2 2.13 or later (php-src
+  GH-14563, fixed in 8.3.10). It must move to a later 8.3 in the same
+  lot, or leave the build with the spell checker it serves.
+
+The recipe: GNOME publishes libxml2 as .tar.xz under its major.minor
+series, so the download, the orig tarball and the RPM source are .tar.xz.
+2.15 no longer installs xml2Conf.sh, which leaves the -dev install list.
+The configure line is unchanged: since 2.13 libxml2 builds without zlib
+unless asked, and 2.15 removed its HTTP client, FTP and LZMA support;
+nothing we build relies on them. dh reruns autoreconf (compat 10): 2.15.4
+asks for automake 1.16.3 and autoconf 2.63, jammy has 1.16.5 and 2.71.
+
+GNOME does not sign its tarballs. The tarball's SHA-256 is the one of
+download.gnome.org's .sha256sum, and every file it shares with the tag
+v2.15.4 of gitlab.gnome.org/GNOME/libxml2 is identical; the files only in
+the tarball are generated (autotools output). The tag has a good
+signature by Daniel Garcia Moreno's key
+BB3FD16B22C34193BCFC66EA60B33F85ECD8D532, the same on his GNOME GitLab
+and GitHub accounts and on keyserver.ubuntu.com.
+---
+ thirdparty/clamav/zimbra-clamav/debian/changelog      |  6 ++++++
+ thirdparty/clamav/zimbra-clamav/debian/rules          |  2 +-
+ thirdparty/libxml2/Makefile                           | 11 ++++++-----
+ thirdparty/libxml2/zimbra-libxml2/debian/changelog    |  9 +++++++++
+ thirdparty/libxml2/zimbra-libxml2/debian/rules        |  4 ++++
+ .../zimbra-libxml2/debian/zimbra-libxml2-dev.install  |  1 -
+ .../zimbra-libxml2/debian/zimbra-libxml2-lib.shlibs   |  2 +-
+ .../libxml2/zimbra-libxml2/rpm/SPECS/libxml2.spec     |  2 +-
+ versions.def                                          |  2 +-
+ 9 files changed, 29 insertions(+), 10 deletions(-)
+
+diff --git a/thirdparty/clamav/zimbra-clamav/debian/changelog b/thirdparty/clamav/zimbra-clamav/debian/changelog
+index bf6d3df7..d57b2a6c 100644
+--- a/thirdparty/clamav/zimbra-clamav/debian/changelog
++++ b/thirdparty/clamav/zimbra-clamav/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-clamav (VERSION-1zimbra8.8b4ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Rebuilt against libxml2 2.15.4 (libxml2.so.16)
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-clamav (VERSION-1zimbra8.8b4ZAPPEND) unstable; urgency=medium
+ 
+   * zcs-ng: Upgraded ClamAV to 1.4.6 (security fixes since 1.4.3, among them
+diff --git a/thirdparty/clamav/zimbra-clamav/debian/rules b/thirdparty/clamav/zimbra-clamav/debian/rules
+index b73bd63f..fc1d8c21 100755
+--- a/thirdparty/clamav/zimbra-clamav/debian/rules
++++ b/thirdparty/clamav/zimbra-clamav/debian/rules
+@@ -17,7 +17,7 @@ override_dh_auto_configure:
+ 	-DOPENSSL_CRYPTO_LIBRARY="OZCL/libcrypto.so" \
+ 	-DOPENSSL_SSL_LIBRARY="OZCL/libssl.so" \
+ 	-DLIBXML2_INCLUDE_DIR="OZCI/libxml2" \
+-	-DLIBXML2_LIBRARY="OZCL/libxml2.so.2" \
++	-DLIBXML2_LIBRARY="OZCL/libxml2.so" \
+ 	-DCMAKE_INSTALL_PREFIX="OZC" \
+ 	-DCMAKE_INSTALL_LIBDIR="OZCL"
+ 
+diff --git a/thirdparty/libxml2/Makefile b/thirdparty/libxml2/Makefile
+index b6c9443e..8f33dc3a 100644
+--- a/thirdparty/libxml2/Makefile
++++ b/thirdparty/libxml2/Makefile
+@@ -4,9 +4,10 @@ include $(PKG_ROOT)/../../package.def
+ 
+ pvers := $(XML_VERSION)
+ pname :=  libxml2
+-pfile := $(pname)-$(pvers).tar.gz
++pfile := $(pname)-$(pvers).tar.xz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := http://xmlsoft.org/sources/$(pfile)
++# GNOME publishes libxml2 under its major.minor series ($(basename 2.15.4) is 2.15), as .tar.xz only.
++purl := https://download.gnome.org/sources/libxml2/$(basename $(pvers))/$(pfile)
+ zname := zimbra-$(pname)
+ zspec := $(pname).spec
+ 
+@@ -30,17 +31,17 @@ build_rpm:
+ 	$(replace-pkginfo) $(specfile) && \
+ 	$(replace-pathinfo) $(specfile) && \
+ 	$(MKDIR) BUILD BUILDROOT RPMS SOURCES SRPMS && \
+-	$(CP) $(psrc_file) SOURCES/$(zname)-$(pvers).tar.gz && \
++	$(CP) $(psrc_file) SOURCES/$(zname)-$(pvers).tar.xz && \
+ 	$(PKG_BUILD) $(specfile)
+ 
+-build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
++build_deb: z_tgz = $(zname)_$(pvers).orig.tar.xz
+ build_deb: z_shlibs = $(subst $(zname)/,,$(wildcard $(zname)/debian/z*.shlibs))
+ build_deb:
+ 	$(CD) $(PLATFORM_DIR)/$(zname) && \
+ 	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
+ 	$(replace-pathinfo) debian/rules && \
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+-	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
++	$(TAR) xf ../$(z_tgz) --strip-components=1 && \
+ 	$(PKG_BUILD)
+ 
+ clean:
+diff --git a/thirdparty/libxml2/zimbra-libxml2/debian/changelog b/thirdparty/libxml2/zimbra-libxml2/debian/changelog
+index 1ace9cf7..15169732 100644
+--- a/thirdparty/libxml2/zimbra-libxml2/debian/changelog
++++ b/thirdparty/libxml2/zimbra-libxml2/debian/changelog
+@@ -1,3 +1,12 @@
++zimbra-libxml2 (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded libxml2 to 2.15.4, soname libxml2.so.16 (security fixes
++    since 2.9.4, among them CVE-2016-4658, CVE-2017-16931, CVE-2017-7376,
++    CVE-2021-3518, CVE-2022-49043, CVE-2024-56171, CVE-2025-24928,
++    CVE-2026-11979 and CVE-2026-86140)
++
++ -- zcs-ng <zcs-ng@localhost>  Sun, 08 Nov 2026 12:00:00 +0100
++
+ zimbra-libxml2 (VERSION-ITERATIONZAPPEND) unstable; urgency=medium
+ 
+   * Initial Release.
+diff --git a/thirdparty/libxml2/zimbra-libxml2/debian/rules b/thirdparty/libxml2/zimbra-libxml2/debian/rules
+index 7584e907..8c5edbba 100755
+--- a/thirdparty/libxml2/zimbra-libxml2/debian/rules
++++ b/thirdparty/libxml2/zimbra-libxml2/debian/rules
+@@ -6,6 +6,10 @@ export DEB_LDFLAGS_MAINT_APPEND=-Wl,-rpath,OZCL
+ 
+ %:
+ 	dh $@
++
++# zcs-ng: since 2.13 libxml2 builds without zlib unless asked (it no longer inflates compressed XML by itself),
++# and 2.15 dropped its HTTP client, FTP and LZMA. Nothing we build relies on these: ClamAV and saslauthd parse
++# memory buffers.
+ override_dh_auto_configure:
+ 	./configure --prefix=OZC \
+ 	--enable-shared=yes --enable-static=no --without-python
+diff --git a/thirdparty/libxml2/zimbra-libxml2/debian/zimbra-libxml2-dev.install b/thirdparty/libxml2/zimbra-libxml2/debian/zimbra-libxml2-dev.install
+index 3cab2434..e1fec96a 100644
+--- a/thirdparty/libxml2/zimbra-libxml2/debian/zimbra-libxml2-dev.install
++++ b/thirdparty/libxml2/zimbra-libxml2/debian/zimbra-libxml2-dev.install
+@@ -4,4 +4,3 @@ opt/zimbra/common/lib/*.la
+ opt/zimbra/common/lib/*.so
+ opt/zimbra/common/lib/cmake
+ opt/zimbra/common/lib/pkgconfig
+-opt/zimbra/common/lib/xml2Conf.sh
+diff --git a/thirdparty/libxml2/zimbra-libxml2/debian/zimbra-libxml2-lib.shlibs b/thirdparty/libxml2/zimbra-libxml2/debian/zimbra-libxml2-lib.shlibs
+index f6713f25..28a742ab 100644
+--- a/thirdparty/libxml2/zimbra-libxml2/debian/zimbra-libxml2-lib.shlibs
++++ b/thirdparty/libxml2/zimbra-libxml2/debian/zimbra-libxml2-lib.shlibs
+@@ -1 +1 @@
+-libxml2 2 zimbra-libxml2-lib (>= VERSION-ITERATION)
++libxml2 16 zimbra-libxml2-lib (>= VERSION-ITERATION)
+diff --git a/thirdparty/libxml2/zimbra-libxml2/rpm/SPECS/libxml2.spec b/thirdparty/libxml2/zimbra-libxml2/rpm/SPECS/libxml2.spec
+index bf74e81d..7bf2f9c2 100644
+--- a/thirdparty/libxml2/zimbra-libxml2/rpm/SPECS/libxml2.spec
++++ b/thirdparty/libxml2/zimbra-libxml2/rpm/SPECS/libxml2.spec
+@@ -3,7 +3,7 @@ Name:               zimbra-libxml2
+ Version:            VERSION
+ Release:            ITERATIONZAPPEND
+ License:            MIT
+-Source:             %{name}-%{version}.tar.gz
++Source:             %{name}-%{version}.tar.xz
+ BuildRequires:      zlib-devel
+ Requires:           zlib, zimbra-libxml2-libs = %{version}-%{release}
+ AutoReqProv:        no
+diff --git a/versions.def b/versions.def
+index 05874ca8..882ef6c5 100644
+--- a/versions.def
++++ b/versions.def
+@@ -166,6 +166,6 @@ TCMALLOC_VERSION	:= 2.13
+ 
+ UNBOUND_VERSION		:= 1.26.2
+ 
+-XML_VERSION		:= 2.9.4
++XML_VERSION		:= 2.15.4
+ 
+ ZMQ_VERSION		:= 4.1.7
+-- 
+2.54.0 (Apple Git-157)
+

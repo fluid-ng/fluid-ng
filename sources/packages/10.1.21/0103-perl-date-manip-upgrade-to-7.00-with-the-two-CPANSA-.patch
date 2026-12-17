@@ -1,0 +1,614 @@
+From 44f8281829f05538a3fba854eaaad00fc5674692 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-date-manip: upgrade to 7.00, with the two CPANSA patches
+
+Upgrade. Date-Manip 7.00 (2026-09-01) is the last release, under the
+same terms as Perl. CPANSA lists two advisories for every release up to
+6.99, CVE-2026-60075 and CVE-2026-60074, with no fixed release: 7.00
+does not fix them either (its Date.pm and Base.pm are those of 6.99 but
+for $VERSION). The recipe applies the two patches that CPANSA publishes
+for them, as quilt patches, and runs a test of ours on top of the
+upstream suite. To be dropped once a fixed release is out; the test
+stays.
+
+Provenance of the patches (patches/):
+- CVE-2026-60075-r1.patch, sha256
+  c25402957195d7800cd6a74b7cc75526bf113058bd49470371b12e6df52ac60d,
+  2450 bytes, git blob f1d4e32bff6ab81f99bb4277526e6536438a59c5;
+- CVE-2026-60074-r1.patch, sha256
+  423c8ef0a425bc1d2c3762cdbc146cb4158f2a8b553a35dac6d9cb06a876950a,
+  10226 bytes, git blob 4655414863809a260849e1ef9c02ef85a1f2bfa5.
+Both from https://security.metacpan.org/patches/D/Date-Manip/6.99/,
+the site of the CPAN Security Group, published by commit 10a2aa45cddc
+of its repository CPAN-Security/security.metacpan.org on 2026-07-30
+(more than eight days ago), which adds these two files and nothing
+else; no later commit touches them. The commit is signed: its SSH
+signature checks against the RSA signing key that GitHub lists for its
+author's account (SHA256:ODPSOYuL50bZe4T/NgBXmR1FBCbIERYisfFqd0Wddeg),
+and its id is recomputed from the signed payload. The two blob ids
+above are the git hashes of our copies. The patches are not inside the
+signed CPANSA database itself: CPANSA-DB-20261101.010 (its sha256 is in
+the CHECKSUMS of BRIANDFOY, signed by PAUSE) cites these two URLs in
+the references of the two advisories, without a hash. The chain takes
+them from this tree, not from the mirror: the sha256 above is the pin.
+
+What the patches do, read in full; there is nothing else in them:
+- CVE-2026-60075 (3 hunks, Date.pm): declares our $MAXLENGTH = 256;
+  parse() and parse_time(), right after their empty string test,
+  return the errors "[parse] Date string too long" and "[parse_time]
+  Time string too long" for a longer string, before any regex runs.
+  _parse_time, whose unanchored s/$timerx/ / backtracks quadratically
+  over a run of spaces, is reached from these two entries only.
+- CVE-2026-60074 (14 hunks): Base.pm check() requires the year, month
+  and day to be defined strings of ASCII digits before its range tests;
+  check_time() tests "h:mn:s" with [0-9]{1,2} instead of \d\d?. In
+  Date.pm, every numeric field of the parse regexes is spelled [0-9]
+  instead of \d, with the same counts: the parse_format directives
+  (%Y %y %m %f %j %d %e %H %I %k %i %M %S %s %o %G %W %L %U), the ISO
+  8601 dates and times (fractional hours, minutes and seconds), the
+  fractions of the other times, the other dates (y4, y2, m, d, dd), the
+  epoch, the year of the relative forms (next, last, Nth day of a month)
+  and the N of "DoW week N". On a string of bytes, \d already
+  meant [0-9]; on a string of characters, it also took any Unicode
+  decimal digit, which check() then numified to its ASCII prefix.
+They apply to 7.00 without fuzz, in the order of debian/patches/series
+(60075, then 60074, offset by the 17 lines that 60075 adds).
+
+Recipe changes:
+- patches/ holds the two patches and a third one of ours,
+  zcsng-cpansa-tests.patch; debian/patches/series lists them in that
+  order; build_deb copies them to debian/patches, as amavisd does.
+- zcsng-cpansa-tests.patch only adds t/zcsng.cpansa.t, which runs with
+  the upstream tests: a string of 4002 characters refused by parse and
+  parse_time in less than half a second of CPU, 257 characters refused,
+  256 not refused for length; dates with Arabic-Indic digits in the
+  year, month or day refused by parse, and by set() through check();
+  the ASCII date still parsed. Against 7.00 without the CPANSA patches
+  it fails 12 of its 19 tests (13.3 s of CPU for parse on the long
+  string, in the chain image); with them, none.
+- The spec carries them too (Patch0 to Patch2); our chain does not
+  build RPMs, so that part has not been tried.
+
+What changes for the callers, from 6.90: on a host whose zone is an
+alias, the local zone is now recognized instead of falling back to GMT
+(6.91); TZ::convert returns an error on an invalid date (6.93); new
+Week1ofYear and Use_POSIX_Printf settings, whose defaults keep the old
+output; tzdata 2026c. Zimbra's callers (zmcpustat, zmiostat, zmreplchk)
+hand it short ASCII strings from local sources, which the patches do
+not change.
+---
+ perl-versions.def                             |   2 +-
+ thirdparty/perl-date-manip/Makefile           |   2 +
+ .../patches/CVE-2026-60074-r1.patch           | 273 ++++++++++++++++++
+ .../patches/CVE-2026-60075-r1.patch           |  64 ++++
+ .../patches/zcsng-cpansa-tests.patch          |  80 +++++
+ .../zimbra-perl-date-manip/debian/changelog   |   8 +
+ .../debian/patches/series                     |   3 +
+ .../rpm/SPECS/date-manip.spec                 |   6 +
+ 8 files changed, 437 insertions(+), 1 deletion(-)
+ create mode 100644 thirdparty/perl-date-manip/patches/CVE-2026-60074-r1.patch
+ create mode 100644 thirdparty/perl-date-manip/patches/CVE-2026-60075-r1.patch
+ create mode 100644 thirdparty/perl-date-manip/patches/zcsng-cpansa-tests.patch
+ create mode 100644 thirdparty/perl-date-manip/zimbra-perl-date-manip/debian/patches/series
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 2f31c7b..2277740 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -20,7 +20,7 @@ CRYPT_SALTEDHASH		:= 0.12
+ CRYPT_SYSRANDOM			:= 0.007
+ DATA_UUID			:= 1.227
+ DATE_CALC			:= 6.4
+-DATE_MANIP			:= 6.90
++DATE_MANIP			:= 7.00
+ DB_FILE				:= 1.835
+ DBD_MYSQL			:= 4.050
+ DBD_SQLITE			:= 1.78
+diff --git a/thirdparty/perl-date-manip/Makefile b/thirdparty/perl-date-manip/Makefile
+index 7585d9b..1c82457 100644
+--- a/thirdparty/perl-date-manip/Makefile
++++ b/thirdparty/perl-date-manip/Makefile
+@@ -53,6 +53,7 @@ build_rpm:
+ 	perl -pi -e 'if ("$(BUILD_PLATFORM)" eq "RHEL8_64") { s/, perl-Test-Inter//; s/^PERL5LIB=.*make test\n?//; }' $(specfile) && \
+ 	$(MKDIR) BUILD BUILDROOT RPMS SOURCES SRPMS && \
+ 	$(CP) $(psrc_file) SOURCES/$(zname)-$(pvers).tar.gz && \
++	$(CP) $(PKG_ROOT)/patches/*.patch SOURCES/ && \
+ 	$(PKG_BUILD) $(specfile)
+ 
+ build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
+@@ -64,6 +65,7 @@ build_deb:
+ 	$(replace-perl-modinfo) debian/changelog debian/control debian/copyright debian/watch && \
+ 	$(CP) $(psrc_file) ../$(z_tgz) && \
+ 	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
++	$(CP) $(PKG_ROOT)/patches/*.patch debian/patches/ && \
+ 	$(PKG_BUILD)
+ 
+ clean: pkgrm
+diff --git a/thirdparty/perl-date-manip/patches/CVE-2026-60074-r1.patch b/thirdparty/perl-date-manip/patches/CVE-2026-60074-r1.patch
+new file mode 100644
+index 0000000..4655414
+--- /dev/null
++++ b/thirdparty/perl-date-manip/patches/CVE-2026-60074-r1.patch
+@@ -0,0 +1,273 @@
++From: CPANSec Security Scanner Bot <cpan-security@security.metacpan.org>
++Subject: [PATCH] Date::Manip: restrict numeric date fields to ASCII digits
++
++CVE-2026-60074.  The parse regexes capture year, month and day with the
++\d shorthand, which on a character string matches the whole Unicode
++decimal digit property \p{Nd} and not just [0-9].
++Date::Manip::Base::check validates the captured fields with numeric
++comparisons alone, and _parse_check stores the numified fields, so a
++field whose leading characters are ASCII digits numifies to an in-range
++prefix and satisfies every test.  With U+0664 ARABIC-INDIC DIGIT FOUR as
++the final character of the year, ParseDate("202\x{664}-03-08") returns
++0202030800:00:00; a non-ASCII digit in the month or day field shifts
++those fields the same way ("2026-1\x{662}-08" returns January,
++"2026-03-1\x{665}" returns the 1st), and one in a fractional minute
++field drops the fraction.
++
++Fix: spell every numeric field capture in the date and time parsers as
++[0-9] rather than \d, so a field holding a non-ASCII digit fails to
++match and the string does not parse.  Both validators are hardened as
++well, since Date::Manip::Date's set() passes caller supplied values
++straight to them: check() requires the year, month and day to be ASCII
++digit strings before range testing them, and check_time() uses [0-9] in
++its format test.
++
++Every date string in a 42 entry corpus of legitimate formats (ISO 8601
++basic and extended, ordinal and week dates, m/d/y, RFC 2822 with a
++numeric offset, ctime, named months and zones, "1st Sunday in March
++2026", "in 3 days", "noon", 24:00 times, fractional hours and minutes)
++parses to the same value before and after.
++
++diff --git a/lib/Date/Manip/Base.pm b/lib/Date/Manip/Base.pm
++index 4195056..5de1637 100644
++--- a/lib/Date/Manip/Base.pm
+++++ b/lib/Date/Manip/Base.pm
++@@ -603,6 +603,15 @@ sub check {
++    my($self,$date) = @_;
++    my($y,$m,$d,$h,$mn,$s) = @$date;
++ 
+++   # The range tests below numify each field, and numifying truncates a
+++   # string at the first character which is not an ASCII digit, so a
+++   # field such as "202\x{664}" would pass them as 202.  Require ASCII
+++   # digits.
+++
+++   foreach my $val ($y,$m,$d) {
+++      return 0  if (! defined($val)  ||  $val !~ /^[0-9]+$/);
+++   }
+++
++    return 0  if (! $self->check_time([$h,$mn,$s])  ||
++                  $y<1  ||  $y>9999  ||
++                  $m<1  ||  $m>12);
++@@ -617,7 +626,7 @@ sub check_time {
++    my($self,$hms) = @_;
++    my($h,$mn,$s) = @$hms;
++ 
++-   return 0  if ("$h:$mn:$s" !~ /^\d\d?:\d\d?:\d\d?$/o  ||
+++   return 0  if ("$h:$mn:$s" !~ /^[0-9]{1,2}:[0-9]{1,2}:[0-9]{1,2}$/o  ||
++                  $h > 24  ||  $mn > 59  ||  $s > 59  ||
++                  ($h == 24  &&  ($mn  ||  $s)));
++    return 1;
++diff --git a/lib/Date/Manip/Date.pm b/lib/Date/Manip/Date.pm
++index 7699921..ead5e11 100644
++--- a/lib/Date/Manip/Date.pm
+++++ b/lib/Date/Manip/Date.pm
++@@ -837,16 +837,16 @@ BEGIN {
++          ###
++ 
++          if ($f eq 'Y') {
++-            $re .= '(?<y>\d\d\d\d)';
+++            $re .= '(?<y>[0-9]{4})';
++ 
++          } elsif ($f eq 'y') {
++-            $re .= '(?<y>\d\d)';
+++            $re .= '(?<y>[0-9]{2})';
++ 
++          } elsif ($f eq 'm') {
++-            $re .= '(?<m>\d\d)';
+++            $re .= '(?<m>[0-9]{2})';
++ 
++          } elsif ($f eq 'f') {
++-            $re .= '(?:(?<m>\d\d)| ?(?<m>\d))';
+++            $re .= '(?:(?<m>[0-9]{2})| ?(?<m>[0-9]))';
++ 
++          } elsif (exists $mon_form{$f}) {
++             my $abb = $$dmb{'data'}{'rx'}{'month_abb'}[0];
++@@ -854,13 +854,13 @@ BEGIN {
++             $re .= "(?:(?<mon_name>$nam)|(?<mon_abb>$abb))";
++ 
++          } elsif ($f eq 'j') {
++-            $re .= '(?<doy>\d\d\d)';
+++            $re .= '(?<doy>[0-9]{3})';
++ 
++          } elsif ($f eq 'd') {
++-            $re .= '(?<d>\d\d)';
+++            $re .= '(?<d>[0-9]{2})';
++ 
++          } elsif ($f eq 'e') {
++-            $re .= '(?:(?<d>\d\d)| ?(?<d>\d))';
+++            $re .= '(?:(?<d>[0-9]{2})| ?(?<d>[0-9]))';
++ 
++          } elsif (exists $day_form{$f}) {
++             my $abb  = $$dmb{'data'}{'rx'}{'day_abb'}[0];
++@@ -876,41 +876,41 @@ BEGIN {
++             $re .= "(?<nth>$nth)"
++ 
++          } elsif ($f eq 'H'  ||  $f eq 'I') {
++-            $re .= '(?<h>\d\d)';
+++            $re .= '(?<h>[0-9]{2})';
++ 
++          } elsif ($f eq 'k'  ||  $f eq 'i') {
++-            $re .= '(?:(?<h>\d\d)| ?(?<h>\d))';
+++            $re .= '(?:(?<h>[0-9]{2})| ?(?<h>[0-9]))';
++ 
++          } elsif ($f eq 'p') {
++             my $ampm = $$dmb{data}{rx}{ampm}[0];
++             $re .= "(?<ampm>$ampm)";
++ 
++          } elsif ($f eq 'M') {
++-            $re .= '(?<mn>\d\d)';
+++            $re .= '(?<mn>[0-9]{2})';
++ 
++          } elsif ($f eq 'S') {
++-            $re .= '(?<s>\d\d)';
+++            $re .= '(?<s>[0-9]{2})';
++ 
++          } elsif (exists $z_form{$f}) {
++             $re .= $dmt->_zrx('zrx');
++ 
++          } elsif ($f eq 's') {
++-            $re .= '(?<epochs>\d+)';
+++            $re .= '(?<epochs>[0-9]+)';
++ 
++          } elsif ($f eq 'o') {
++-            $re .= '(?<epocho>\d+)';
+++            $re .= '(?<epocho>[0-9]+)';
++ 
++          } elsif ($f eq 'G') {
++-            $re .= '(?<g>\d\d\d\d)';
+++            $re .= '(?<g>[0-9]{4})';
++ 
++          } elsif ($f eq 'W') {
++-            $re .= '(?<w>\d\d)';
+++            $re .= '(?<w>[0-9]{2})';
++ 
++          } elsif ($f eq 'L') {
++-            $re .= '(?<l>\d\d\d\d)';
+++            $re .= '(?<l>[0-9]{4})';
++ 
++          } elsif ($f eq 'U') {
++-            $re .= '(?<u>\d\d)';
+++            $re .= '(?<u>[0-9]{2})';
++ 
++          } elsif ($f eq 'c') {
++             $format = '%a %b %e %H:%M:%S %Y' . $format;
++@@ -1168,15 +1168,15 @@ sub _iso8601_rx {
++ 
++    if ($rx eq 'cdate'  ||  $rx eq 'tdate') {
++ 
++-      my $y4  = '(?<y>\d\d\d\d)';
++-      my $y2  = '(?<y>\d\d)';
+++      my $y4  = '(?<y>[0-9]{4})';
+++      my $y2  = '(?<y>[0-9]{2})';
++       my $m   = '(?<m>0[1-9]|1[0-2])';
++       my $d   = '(?<d>0[1-9]|[12][0-9]|3[01])';
++       my $doy = '(?<doy>00[1-9]|0[1-9][0-9]|[1-2][0-9][0-9]|3[0-5][0-9]|36[0-6])';
++       my $w   = '(?<w>0[1-9]|[1-4][0-9]|5[0-3])';
++       my $dow = '(?<dow>[1-7])';
++-      my $yod = '(?<yod>\d)';
++-      my $cc  = '(?<c>\d\d)';
+++      my $yod = '(?<yod>[0-9])';
+++      my $cc  = '(?<c>[0-9]{2})';
++ 
++       my @cdaterx =
++         (
++@@ -1238,9 +1238,9 @@ sub _iso8601_rx {
++       my $h24b   = '(?<h24>24(?:00){0,2})';
++       my $h      = '(?<h>[0-9])';
++ 
++-      my $fh     = '(?:[\.,](?<fh>\d*))'; # fractional hours (keep)
++-      my $fm     = '(?:[\.,](?<fm>\d*))'; # fractional seconds (keep)
++-      my $fs     = '(?:[\.,]\d*)'; # fractional hours (discard)
+++      my $fh     = '(?:[\.,](?<fh>[0-9]*))'; # fractional hours (keep)
+++      my $fm     = '(?:[\.,](?<fm>[0-9]*))'; # fractional seconds (keep)
+++      my $fs     = '(?:[\.,][0-9]*)'; # fractional hours (discard)
++ 
++       my $zrx    = $dmt->_zrx('zrx');
++ 
++@@ -1445,9 +1445,9 @@ sub _other_rx {
++          $f1 = "[.,]";
++          $f2 = "[.,:]";
++       }
++-      my $fh     = "(?:$f1(?<fh>\\d*))";  # fractional hours (keep)
++-      my $fm     = "(?:$f1(?<fm>\\d*))";  # fractional minutes (keep)
++-      my $fs     = "(?:$f2\\d*)";         # fractional seconds
+++      my $fh     = "(?:$f1(?<fh>[0-9]*))";  # fractional hours (keep)
+++      my $fm     = "(?:$f1(?<fm>[0-9]*))";  # fractional minutes (keep)
+++      my $fs     = "(?:${f2}[0-9]*)";       # fractional seconds
++ 
++       # AM/PM
++ 
++@@ -1533,10 +1533,10 @@ sub _other_rx {
++ 
++       # Do NOT replace <m> and <d> with a regular expression to
++       # match 1-12 since the DateFormat config may reverse the two.
++-      my $y4  = '(?<y>\d\d\d\d)';
++-      my $y2  = '(?<y>\d\d)';
++-      my $m   = '(?<m>\d\d?)';
++-      my $d   = '(?<d>\d\d?)';
+++      my $y4  = '(?<y>[0-9]{4})';
+++      my $y2  = '(?<y>[0-9]{2})';
+++      my $m   = '(?<m>[0-9]{1,2})';
+++      my $d   = '(?<d>[0-9]{1,2})';
++       my $sep = '(?<sep>[\s\.\/\-])';
++ 
++       my @daterx =
++@@ -1555,11 +1555,11 @@ sub _other_rx {
++       my $abb = $$dmb{'data'}{'rx'}{'month_abb'}[0];
++       my $nam = $$dmb{'data'}{'rx'}{'month_name'}[0];
++ 
++-      my $y4  = '(?<y>\d\d\d\d)';
++-      my $y2  = '(?<y>\d\d)';
++-      my $m   = '(?<m>\d\d?)';
++-      my $d   = '(?<d>\d\d?)';
++-      my $dd  = '(?<d>\d\d)';
+++      my $y4  = '(?<y>[0-9]{4})';
+++      my $y2  = '(?<y>[0-9]{2})';
+++      my $m   = '(?<m>[0-9]{1,2})';
+++      my $d   = '(?<d>[0-9]{1,2})';
+++      my $dd  = '(?<d>[0-9]{2})';
++       my $mmm = "(?:(?<mmm>$abb)|(?<month>$nam))";
++       my $sep = '(?<sep>[\s\.\/\-])';
++ 
++@@ -1610,7 +1610,7 @@ sub _other_rx {
++       my $abb = $$dmb{'data'}{'rx'}{'month_abb'}[0];
++       my $nam = $$dmb{'data'}{'rx'}{'month_name'}[0];
++ 
++-      my $y4  = '(?<y>\d\d\d\d)';
+++      my $y4  = '(?<y>[0-9]{4})';
++       my $mmm = "(?:(?<mmm>$abb)|(?<month>$nam))";
++       my $sep = '(?<sep>[\s\.\/\-])';
++ 
++@@ -1656,11 +1656,11 @@ sub _other_rx {
++       my $special  = $$dmb{'data'}{'rx'}{'offset_time'}[0];
++ 
++       $special     = "(?<special>$special)";
++-      my $secs     = "(?<epoch>[-+]?\\d+)";
+++      my $secs     = "(?<epoch>[-+]?[0-9]+)";
++       my $abb      = $$dmb{'data'}{'rx'}{'month_abb'}[0];
++       my $mmm      = "(?<mmm>$abb)";
++-      my $y4       = '(?<y>\d\d\d\d)';
++-      my $dd       = '(?<d>\d\d)';
+++      my $y4       = '(?<y>[0-9]{4})';
+++      my $dd       = '(?<d>[0-9]{2})';
++       my $h24      = '(?<h>2[0-3]|[01][0-9])';      # 00-23
++       my $mn       = '(?<mn>[0-5][0-9])';           # 00-59
++       my $ss       = '(?<s>[0-5][0-9])';            # 00-59
++@@ -1697,7 +1697,7 @@ sub _other_rx {
++       my $nth_wom  = $$dmb{'data'}{'rx'}{'nth_wom'}[0];
++       my $special  = $$dmb{'data'}{'rx'}{'offset_date'}[0];
++ 
++-      my $y        = '(?:(?<y>\d\d\d\d)|(?<y>\d\d))';
+++      my $y        = '(?:(?<y>[0-9]{4})|(?<y>[0-9]{2}))';
++       my $mmm      = "(?:(?<mmm>$abb)|(?<month>$nam))";
++       $next        = "(?<next>$next)";
++       $last        = "(?<last>$last)";
++@@ -1732,7 +1732,7 @@ sub _other_rx {
++                                           # nth day in MMM [YYYY]
++ 
++          "${nth}\\s+${wf}\\s*$y?",        # DoW Nth week [YYYY]
++-         "${wf}\\s+(?<n>\\d+)\\s*$y?",    # DoW week N [YYYY]
+++         "${wf}\\s+(?<n>[0-9]+)\\s*$y?",  # DoW week N [YYYY]
++ 
++          "${special}",                    # today, tomorrow
++          "${special}\\s+${wf}",           # today week
+diff --git a/thirdparty/perl-date-manip/patches/CVE-2026-60075-r1.patch b/thirdparty/perl-date-manip/patches/CVE-2026-60075-r1.patch
+new file mode 100644
+index 0000000..f1d4e32
+--- /dev/null
++++ b/thirdparty/perl-date-manip/patches/CVE-2026-60075-r1.patch
+@@ -0,0 +1,64 @@
++From: CPANSec Security Scanner Bot <cpan-security@security.metacpan.org>
++Subject: [PATCH] Date::Manip: cap the length of a string handed to the parsers
++
++CVE-2026-60075.  _parse_time removes a time from anywhere in the string
++with the unanchored substitution s/$timerx/ /, where $timerx is an
++auto-generated alternation of time patterns reached through a leading
++(?:$atrx|^|\s+).  The engine retries the match at every position of an
++interior whitespace run: at each start position the leading \s+ consumes
++the rest of the run greedily, the time alternation fails because the run
++holds no digits, and the engine backtracks a space at a time across the
++run before advancing the start position.  The cost is quadratic in the
++length of the run, and no time need be present in the string.  On the
++machine this patch was tested on, parsing "x" . (" " x 2000) . "x" took
++1.7 seconds of CPU and "x" . (" " x 16000) . "x" took 107 seconds,
++rising about fourfold for each doubling of the run.
++
++Fix: reject a string longer than $MAXLENGTH (256) at the parse and
++parse_time entries, before any regex runs, which is the shape of the fix
++libwww-perl shipped in HTTP::Date 6.08 for the same weakness class.
++Legitimate date strings are well under 100 characters, and a 42 entry
++corpus of legitimate formats parses to the same value before and after.
++
++diff --git a/lib/Date/Manip/Date.pm b/lib/Date/Manip/Date.pm
++index 7699921..859cef5 100644
++--- a/lib/Date/Manip/Date.pm
+++++ b/lib/Date/Manip/Date.pm
++@@ -94,6 +94,13 @@ sub input {
++ # DATE PARSING
++ ########################################################################
++ 
+++# The longest string the parsers will look at.  The time matching
+++# regexp is applied unanchored, so the cost of failing to match grows
+++# with the square of the length of an interior whitespace run.  Real
+++# date strings are well under 100 characters.
+++
+++our $MAXLENGTH = 256;
+++
++ sub parse {
++    my($self,$instring,@opts) = @_;
++    $self->_init();
++@@ -104,6 +111,11 @@ sub parse {
++       return 1;
++    }
++ 
+++   if (length($instring) > $MAXLENGTH) {
+++      $$self{'err'} = '[parse] Date string too long';
+++      return 1;
+++   }
+++
++    my %opts     = map { $_,1 } @opts;
++ 
++    my $dmt = $$self{'tz'};
++@@ -382,6 +394,11 @@ sub parse_time {
++       return 1;
++    }
++ 
+++   if (length($string) > $MAXLENGTH) {
+++      $$self{'err'} = '[parse_time] Time string too long';
+++      return 1;
+++   }
+++
++    my($y,$m,$d,$h,$mn,$s);
++ 
++    if ($$self{'err'}) {
+diff --git a/thirdparty/perl-date-manip/patches/zcsng-cpansa-tests.patch b/thirdparty/perl-date-manip/patches/zcsng-cpansa-tests.patch
+new file mode 100644
+index 0000000..8870f26
+--- /dev/null
++++ b/thirdparty/perl-date-manip/patches/zcsng-cpansa-tests.patch
+@@ -0,0 +1,80 @@
++Description: zcs-ng test of the two CPANSA patches (CVE-2026-60075, CVE-2026-60074)
++ Adds t/zcsng.cpansa.t, which runs with the upstream tests. It does not touch
++ the code: keep it if a fixed upstream release replaces the CPANSA patches.
++Author: zcs-ng <zcs-ng@localhost>
++Forwarded: not-needed
++---
++--- /dev/null
+++++ b/t/zcsng.cpansa.t
++@@ -0,0 +1,71 @@
+++#!/usr/bin/perl
+++# zcs-ng: checks for the two CPANSA patches that our recipe applies to
+++# Date-Manip (debian/patches/series), from the patch that adds this
+++# file; it runs with the upstream tests. Keep it if a fixed upstream
+++# release replaces the patches: it then checks that release.
+++
+++use strict;
+++use warnings;
+++use Test::More;
+++use Date::Manip::Date;
+++
+++my $obj = Date::Manip::Date->new;
+++$obj->config("forcedate", "2000-01-21-01:02:03, America/New_York");
+++
+++# Parses $string with $method and returns the error, or '' and the value.
+++sub try_parse {
+++   my ($method, $string) = @_;
+++   $obj->_init();
+++   my $failed = $obj->$method($string);
+++   return $failed ? ($obj->err(), undef) : ('', scalar $obj->value());
+++}
+++
+++sub cpu { my @t = times; return $t[0] + $t[1] }
+++
+++# CVE-2026-60075: a string longer than 256 characters is refused before
+++# any regular expression runs. Unpatched, a run of 4000 spaces costs
+++# seconds of CPU (quadratic backtracking); patched, almost nothing.
+++
+++my $long = "x" . (" " x 4000) . "x";
+++for my $case (['parse',      '[parse] Date string too long'],
+++              ['parse_time', '[parse_time] Time string too long']) {
+++   my ($method, $want) = @$case;
+++   my $start = cpu();
+++   my ($err) = try_parse($method, $long);
+++   my $spent = cpu() - $start;
+++   is($err, $want, "$method refuses a string of 4002 characters");
+++   cmp_ok($spent, '<', 0.5, "$method refuses it without waiting");
+++}
+++
+++my $date = "2026-03-08";
+++my ($err) = try_parse('parse', $date . (" " x (257 - length $date)));
+++is($err, '[parse] Date string too long', 'parse refuses 257 characters');
+++($err) = try_parse('parse', $date . (" " x (256 - length $date)));
+++unlike($err, qr/too long/, 'parse does not refuse 256 characters for length');
+++
+++# CVE-2026-60074: a numeric field written with a non-ASCII decimal digit
+++# (here ARABIC-INDIC DIGITS) is refused. Unpatched, \d matches it and the
+++# field numifies to its ASCII prefix: "202\x{664}" became the year 202.
+++
+++my $value;
+++($err, $value) = try_parse('parse', $date);
+++is($err, '', 'parse accepts an ASCII date');
+++is($value, '2026030800:00:00', 'parse gives the ASCII date');
+++
+++for my $string ("202\x{664}-03-08", "2026-1\x{662}-08", "2026-03-1\x{665}",
+++                "\x{662}\x{660}\x{662}\x{666}-\x{660}\x{663}-\x{660}\x{668}") {
+++   my $shown = join '', map { ord($_) < 128 ? $_ : sprintf('\x{%x}', ord $_) }
+++                        split //, $string;
+++   ($err, $value) = try_parse('parse', $string);
+++   isnt($err, '', "parse refuses $shown");
+++   is($value, undef, "parse gives no value for $shown");
+++}
+++
+++# The validators: set() hands the fields straight to check().
+++my $failed = $obj->set('date', ["202\x{664}", 3, 8, 0, 0, 0]);
+++ok($failed, 'set refuses a year with a non-ASCII digit');
+++is($obj->err(), '[set] Invalid date argument', 'set says why');
+++$obj->_init();
+++ok(! $obj->set('date', [2026, 3, 8, 0, 0, 0]), 'set accepts an ASCII date');
+++
+++done_testing();
+diff --git a/thirdparty/perl-date-manip/zimbra-perl-date-manip/debian/changelog b/thirdparty/perl-date-manip/zimbra-perl-date-manip/debian/changelog
+index 2b105ef..aa142b0 100644
+--- a/thirdparty/perl-date-manip/zimbra-perl-date-manip/debian/changelog
++++ b/thirdparty/perl-date-manip/zimbra-perl-date-manip/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded Date-Manip to 7.00
++  * zcs-ng: Applied the CPANSA patches for CVE-2026-60075 and
++    CVE-2026-60074, checked by a test of ours (debian/patches)
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
+ 
+   * Upgraded Date-Manip to 6.90
+diff --git a/thirdparty/perl-date-manip/zimbra-perl-date-manip/debian/patches/series b/thirdparty/perl-date-manip/zimbra-perl-date-manip/debian/patches/series
+new file mode 100644
+index 0000000..4ff9989
+--- /dev/null
++++ b/thirdparty/perl-date-manip/zimbra-perl-date-manip/debian/patches/series
+@@ -0,0 +1,3 @@
++CVE-2026-60075-r1.patch
++CVE-2026-60074-r1.patch
++zcsng-cpansa-tests.patch
+diff --git a/thirdparty/perl-date-manip/zimbra-perl-date-manip/rpm/SPECS/date-manip.spec b/thirdparty/perl-date-manip/zimbra-perl-date-manip/rpm/SPECS/date-manip.spec
+index cfdc8aa..0ac8638 100644
+--- a/thirdparty/perl-date-manip/zimbra-perl-date-manip/rpm/SPECS/date-manip.spec
++++ b/thirdparty/perl-date-manip/zimbra-perl-date-manip/rpm/SPECS/date-manip.spec
+@@ -4,6 +4,9 @@ Version:            VERSION
+ Release:            ITERATIONZAPPEND
+ License:            GPL+ or Artistic
+ Source:             %{name}-%{version}.tar.gz
++Patch0:             CVE-2026-60075-r1.patch
++Patch1:             CVE-2026-60074-r1.patch
++Patch2:             zcsng-cpansa-tests.patch
+ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+ BuildRequires:      zimbra-perl-base, perl-Test-Inter
+@@ -27,6 +30,9 @@ support for time changes due to daylight saving time
+ 
+ %prep
+ %setup -n MODNAME-%{version}
++%patch0 -p1
++%patch1 -p1
++%patch2 -p1
+ 
+ %build
+ perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
+-- 
+2.54.0 (Apple Git-157)
+

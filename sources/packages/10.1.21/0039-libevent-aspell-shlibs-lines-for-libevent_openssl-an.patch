@@ -1,0 +1,32 @@
+From 50a6d7aedf60857be0ec91cac67675eac871c174 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 8 Nov 2026 12:00:00 +0100
+Subject: [PATCH] libevent, aspell: shlibs lines for libevent_openssl and
+ libpspell
+
+zimbra-libevent-lib ships five libraries and its shlibs described four: add libevent_openssl-2.1.so.7.
+zimbra-aspell-lib ships libaspell.so.15 and libpspell.so.15, and its shlibs described only the first.
+---
+ thirdparty/aspell/zimbra-aspell/debian/zimbra-aspell-lib.shlibs  | 1 +
+ .../libevent/zimbra-libevent/debian/zimbra-libevent-lib.shlibs   | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/thirdparty/aspell/zimbra-aspell/debian/zimbra-aspell-lib.shlibs b/thirdparty/aspell/zimbra-aspell/debian/zimbra-aspell-lib.shlibs
+index dbdd02c..fc045bc 100644
+--- a/thirdparty/aspell/zimbra-aspell/debian/zimbra-aspell-lib.shlibs
++++ b/thirdparty/aspell/zimbra-aspell/debian/zimbra-aspell-lib.shlibs
+@@ -1 +1,2 @@
+ libaspell 15 zimbra-aspell-lib (>= VERSION-ITERATION)
++libpspell 15 zimbra-aspell-lib (>= VERSION-ITERATION)
+diff --git a/thirdparty/libevent/zimbra-libevent/debian/zimbra-libevent-lib.shlibs b/thirdparty/libevent/zimbra-libevent/debian/zimbra-libevent-lib.shlibs
+index f8697d0..8dc18c0 100644
+--- a/thirdparty/libevent/zimbra-libevent/debian/zimbra-libevent-lib.shlibs
++++ b/thirdparty/libevent/zimbra-libevent/debian/zimbra-libevent-lib.shlibs
+@@ -2,3 +2,4 @@ libevent-2.1 7 zimbra-libevent-lib (>= VERSION-ITERATION)
+ libevent_pthreads-2.1 7 zimbra-libevent-lib (>= VERSION-ITERATION)
+ libevent_core-2.1 7 zimbra-libevent-lib (>= VERSION-ITERATION)
+ libevent_extra-2.1 7 zimbra-libevent-lib (>= VERSION-ITERATION)
++libevent_openssl-2.1 7 zimbra-libevent-lib (>= VERSION-ITERATION)
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,24 @@
+From b7af2d1a90b036d76523bd2ab1cace253996b412 Mon Sep 17 00:00:00 2001
+From: Ashish Gupta <ashishkhms@gmail.com>
+Date: Mon, 17 Aug 2026 13:14:42 +0530
+Subject: [PATCH 11/28] ZCS-20392 added SamlTestReset callback to
+ zimbraMyoneloginSamlSigningCert
+
+(cherry picked from commit ade8547af1476d3feafd9496d5b7c4feed94e45e)
+---
+ store/conf/attrs/zimbra-attrs.xml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/store/conf/attrs/zimbra-attrs.xml b/store/conf/attrs/zimbra-attrs.xml
+index 94e1d7f1c0..1559804c11 100644
+--- a/store/conf/attrs/zimbra-attrs.xml
++++ b/store/conf/attrs/zimbra-attrs.xml
+@@ -5516,7 +5516,7 @@ TODO: delete them permanently from here
+   </desc>
+ </attr>
+ 
+-<attr id="1169" name="zimbraMyoneloginSamlSigningCert"  type="astring" cardinality="single" optionalIn="globalConfig,domain" flags="domainInherited" since="7.0.1">
++<attr id="1169" name="zimbraMyoneloginSamlSigningCert"  type="astring" cardinality="single" optionalIn="globalConfig,domain" flags="domainInherited" since="7.0.1" callback="SamlTestReset">
+   <desc>certificate to be used for validating the SAML assertions received from myonelogin (tricipher)</desc>
+ </attr>
+ 

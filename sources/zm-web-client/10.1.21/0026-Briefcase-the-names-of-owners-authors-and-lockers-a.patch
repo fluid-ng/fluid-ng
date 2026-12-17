@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 7 Dec 2026 12:00:00 +0000
+Subject: [PATCH] Briefcase: the names of owners, authors and lockers are
+ encoded in the detail list and the preview
+
+The detail list wrote the name of the owner of each file into the row as it
+came, and the preview wrote the owner of a folder, the author of the last
+modification, the creator and the author of the lock the same way; both are set
+as HTML. They go through AjxStringUtil.htmlEncode, as the other values of the
+two views do.
+---
+ WebRoot/js/zimbraMail/briefcase/view/ZmDetailListView.js  | 2 +-
+ WebRoot/js/zimbraMail/briefcase/view/ZmPreviewPaneView.js | 8 ++++----
+ 2 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/WebRoot/js/zimbraMail/briefcase/view/ZmDetailListView.js b/WebRoot/js/zimbraMail/briefcase/view/ZmDetailListView.js
+index 59ae019..e375cff 100644
+--- a/WebRoot/js/zimbraMail/briefcase/view/ZmDetailListView.js
++++ b/WebRoot/js/zimbraMail/briefcase/view/ZmDetailListView.js
+@@ -259,7 +259,7 @@ function(htmlArr, idx, item, field, colIdx, params) {
+ 			}
+ 		}
+ 		htmlArr[idx++] = "<span style='white-space:nowrap'>";
+-		htmlArr[idx++] = cname;
++		htmlArr[idx++] = AjxStringUtil.htmlEncode(cname);
+ 		htmlArr[idx++] = "</span>";
+ 	} else if (field == ZmItem.F_FOLDER) {
+ 		var briefcase = appCtxt.getById(item.folderId);
+diff --git a/WebRoot/js/zimbraMail/briefcase/view/ZmPreviewPaneView.js b/WebRoot/js/zimbraMail/briefcase/view/ZmPreviewPaneView.js
+index 5960bc4..c710299 100644
+--- a/WebRoot/js/zimbraMail/briefcase/view/ZmPreviewPaneView.js
++++ b/WebRoot/js/zimbraMail/briefcase/view/ZmPreviewPaneView.js
+@@ -798,7 +798,7 @@ function(item){
+     //Briefcase icon
+     this._headerImage.className = "ImgBriefcase_48";
+     if(this._headerModifier)
+-        this._headerModifier.innerHTML = item.getOwner();
++        this._headerModifier.innerHTML = AjxStringUtil.htmlEncode(item.getOwner());
+     this._setIframeContent(AjxTemplate.expand('briefcase.Briefcase#FolderPreview'));
+ };
+ 
+@@ -918,12 +918,12 @@ function(item){
+         this._headerModified.innerHTML = dateFormatter.format(item.contentChangeDate);
+ 	}
+     if(this._headerModifier)
+-        this._headerModifier.innerHTML = item.modifier;
++        this._headerModifier.innerHTML = AjxStringUtil.htmlEncode(item.modifier);
+     if (this._headerCreated && item.createDate) {
+         this._headerCreated.innerHTML = dateFormatter.format(item.createDate);
+ 	}
+     if(this._headerCreator)
+-        this._headerCreator.innerHTML = item.creator;
++        this._headerCreator.innerHTML = AjxStringUtil.htmlEncode(item.creator);
+ 
+     if(this._lockStatus)
+         this._lockStatus.innerHTML = AjxImg.getImageHtml(item.locked ? "Padlock" : "Blank_16");
+@@ -938,7 +938,7 @@ function(item){
+     }
+ 
+     if(this._headerLockUser){
+-        this._headerLockUser.innerHTML = item.locked ? item.lockUser : "";
++        this._headerLockUser.innerHTML = item.locked ? AjxStringUtil.htmlEncode(item.lockUser) : "";
+     }
+ 
+     this.setNotes(item);
+-- 
+2.43.0

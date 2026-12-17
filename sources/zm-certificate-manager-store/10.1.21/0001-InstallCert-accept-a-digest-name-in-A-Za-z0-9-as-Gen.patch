@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 03:54:01 +0100
+Subject: [PATCH] InstallCert: accept a digest name in [A-Za-z0-9], as
+ GenerateCSR does
+
+InstallCert accepts a digest name that matches [A-Za-z0-9]*, the class
+GenerateCSR uses, and passes it to zmcertmgr with -digest. Any other digest
+name gets INVALID_REQUEST.
+---
+ src/java/com/zimbra/cert/InstallCert.java | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/java/com/zimbra/cert/InstallCert.java b/src/java/com/zimbra/cert/InstallCert.java
+index b90d34b..38272e8 100644
+--- a/src/java/com/zimbra/cert/InstallCert.java
++++ b/src/java/com/zimbra/cert/InstallCert.java
+@@ -144,7 +144,7 @@ public class InstallCert extends AdminDocumentHandler {
+             if (!isCommercial) {
+                 String digest = req.getDigest();
+                 if (digest != null && !digest.isEmpty()) {
+-                    if (!digest.matches("[a-zA-z0-9]*")) {
++                    if (!digest.matches("[A-Za-z0-9]*")) {
+                         throw ServiceException.INVALID_REQUEST("digest is not valid.", null);
+                     }
+                     cmd.append(" -digest ").append(digest);

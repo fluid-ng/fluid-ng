@@ -1,0 +1,28 @@
+From 72dca5254afe73e5ae41c9a5f7a5346d8ea92069 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 11 Dec 2026 10:50:00 +0000
+Subject: [PATCH] zimbra-proxy: require zimbra-nginx 1.30.9
+
+nginx 1.30.9 fixes six vulnerabilities of 1.30.8 (CVE-2026-137663,
+CVE-2026-141128, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135 and
+CVE-2026-141138). zimbra-proxy now requires zimbra-nginx (>= 1.30.9), as
+zimbra-proxy-components does (packages): an upgrade of zimbra-proxy,
+which rewrites the proxy templates, cannot leave 1.30.8 in place.
+---
+ rpmconf/Spec/zimbra-proxy.deb | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/rpmconf/Spec/zimbra-proxy.deb b/rpmconf/Spec/zimbra-proxy.deb
+index b0fd15294..73c2f602b 100644
+--- a/rpmconf/Spec/zimbra-proxy.deb
++++ b/rpmconf/Spec/zimbra-proxy.deb
+@@ -5,5 +5,5 @@ Maintainer: build@zimbra.com
+ Section: Mail
+ Priority: optional
+ Architecture: @@ARCH@@
+-Depends: zimbra-core, zimbra-proxy-components, zimbra-memcached, zimbra-nginx (>= 1.30.8)
++Depends: zimbra-core, zimbra-proxy-components, zimbra-memcached, zimbra-nginx (>= 1.30.9)
+ Provides: fluid-ng-nginx-d
+-- 
+2.43.0
+

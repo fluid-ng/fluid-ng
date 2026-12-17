@@ -1,0 +1,66 @@
+From adab70a51171a66a096b8c9705b9a3bd3b93d6f5 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-net-http: upgrade to 6.24
+
+Upgrade, required by libwww-perl 6.83 (later in this series), whose
+LWP::Protocol::http loads Net::HTTP: it lists Net::HTTP 6.18 at least
+among its run-time prerequisites, and our 6.09 would not do. CPANSA
+lists no advisory for Net-HTTP itself. Net-HTTP 6.24 (2025-08-29) is the
+last release: from 6.18 on, the changes are minor (PeerAddr 0 accepted,
+use warnings, test fixes), and Net/HTTPS.pm changes only in its
+declarations, nothing in how it checks TLS. Net-HTTP is now published by
+OALDERS.
+
+The recipe changes only by its version: same dependencies as 6.09. Its
+tests run at build time; t/live.t and t/live-https.t skip themselves
+without network.
+---
+ perl-versions.def                                           | 2 +-
+ thirdparty/perl-net-http/Makefile                           | 2 +-
+ .../perl-net-http/zimbra-perl-net-http/debian/changelog     | 6 ++++++
+ 3 files changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 48ce716..2213015 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -73,7 +73,7 @@ NET_CIDR			:= 0.27
+ NET_CIDR_LITE			:= 0.24
+ NET_DNS				:= 1.57
+ NET_DNS_RESOLVER_PROGRAMMABLE	:= 0.003
+-NET_HTTP			:= 6.09
++NET_HTTP			:= 6.24
+ NET_LDAP			:= 0.65
+ NET_LDAPAPI			:= 3.0.3
+ NET_LIBIDN			:= 0.12
+diff --git a/thirdparty/perl-net-http/Makefile b/thirdparty/perl-net-http/Makefile
+index 2fa3d97..7aa21b7 100644
+--- a/thirdparty/perl-net-http/Makefile
++++ b/thirdparty/perl-net-http/Makefile
+@@ -8,7 +8,7 @@ pname_lc := net-http
+ 
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/E/ET/ETHER/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/O/OA/OALDERS/$(pfile)
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+ 
+diff --git a/thirdparty/perl-net-http/zimbra-perl-net-http/debian/changelog b/thirdparty/perl-net-http/zimbra-perl-net-http/debian/changelog
+index 03aa750..d9372a5 100644
+--- a/thirdparty/perl-net-http/zimbra-perl-net-http/debian/changelog
++++ b/thirdparty/perl-net-http/zimbra-perl-net-http/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-net-http (VERSION-1zimbra8.7b5ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded Net-HTTP to 6.24
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-net-http (VERSION-1zimbra8.7b5ZAPPEND) unstable; urgency=medium
+ 
+   * Updated dependency perl-io-socket-ssl for perl-net-http
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 9 Nov 2026 15:00:00 +0100
+Subject: [PATCH] Reproducibility (mechanism A): build timestamp from
+ SOURCE_DATE_EPOCH
+
+GetNewBuildTs() reads the wall clock (date +%Y%m%d%H%M%S). BUILD_TS feeds
+buildinfo RELEASE and, through zimbra.buildinfo.release, the web client's
+CLIENT_RELEASE, so two builds of the same tree differ by the second each
+started. Derive BUILD_TS from SOURCE_DATE_EPOCH when set (UTC), keep the wall
+clock otherwise.
+---
+ build.pl | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/build.pl b/build.pl
+index d2fca23..774b8ee 100755
+--- a/build.pl
++++ b/build.pl
+@@ -886,6 +886,17 @@ sub GetNewBuildNo()
+ 
+ sub GetNewBuildTs()
+ {
++   # zcs-ng (reproducibility, mechanism A): derive the build timestamp from the SOURCE, not the
++   # wall clock, when SOURCE_DATE_EPOCH is set (exported by construire-zcs.sh). BUILD_TS feeds
++   # buildinfo RELEASE and the web client's CLIENT_RELEASE; without this, two builds of the same
++   # tree differ by the second each was started. UTC, so the value does not depend on the builder's
++   # timezone. Falls back to the wall clock when the variable is absent.
++   if ( $ENV{SOURCE_DATE_EPOCH} && $ENV{SOURCE_DATE_EPOCH} =~ /^\d+$/ )
++   {
++      chomp( my $t = `TZ=UTC date -d \@$ENV{SOURCE_DATE_EPOCH} +'%Y%m%d%H%M%S'` );
++      return $t if ( $t =~ /^\d{14}$/ );
++   }
++
+    chomp( my $x = `date +'%Y%m%d%H%M%S'` );
+ 
+    return $x;

@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 3 Dec 2026 20:05:00 +0000
+Subject: [PATCH] store: spqr, geantyref and graphql-java leave service.war
+
+zm-gql, the GraphQL extension, is no longer built (zm-build), and it
+was the only code that ran graphql-java and spqr. They leave
+service.war, with reactive-streams and antlr4-runtime, which only
+graphql-java uses.
+
+spqr stays a compile dependency of soap (soap/ivy.xml): 166 classes of
+soap carry its annotations (@GraphQLQuery, @GraphQLType...). At run
+time, the JVM leaves out an annotation whose type is missing, and
+nothing else refers to these classes.
+---
+ store/build.xml | 5 -----
+ 1 file changed, 5 deletions(-)
+
+diff --git a/store/build.xml b/store/build.xml
+index d937453306..ea8b59bc89 100644
+--- a/store/build.xml
++++ b/store/build.xml
+@@ -335,11 +335,6 @@
+     <ivy:install organisation="org.apache.commons" module="commons-rng-client-api" revision="1.0" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>
+     <ivy:install organisation="org.apache.commons" module="commons-rng-core" revision="1.0" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>
+     <ivy:install organisation="org.apache.commons" module="commons-rng-simple" revision="1.0" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>  
+-    <ivy:install organisation="io.leangen.graphql" module="spqr" revision="0.9.7" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>
+-    <ivy:install organisation="io.leangen.geantyref" module="geantyref" revision="1.3.4" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>
+-    <ivy:install organisation="com.graphql-java" module="graphql-java" revision="9.0" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>
+-    <ivy:install organisation="org.reactivestreams" module="reactive-streams" revision="1.0.2" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>
+-    <ivy:install organisation="org.antlr" module="antlr4-runtime" revision="4.7.1" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>
+     <ivy:install organisation="org.eclipse.jetty" module="jetty-servlets" revision="9.4.57.v20241219" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>
+     <ivy:install organisation="org.eclipse.jetty" module="jetty-servlet" revision="9.4.57.v20241219" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>
+     <ivy:install organisation="org.tukaani" module="xz" revision="1.8" settingsRef="dev.settings" from="chain-resolver" to="build-tmp" overwrite="true" transitive="true" type="jar"/>
+-- 
+2.43.0
+

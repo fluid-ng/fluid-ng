@@ -1,0 +1,38 @@
+# La liste des occurrences de « zcs-ng » qui restent, avec leur raison et leur retrait. Format et règles : essais/nom.py.
+# Un retrait est une date, « jamais » (exception gardée, § 1.7 du plan de transition) ou un événement dont la date sera fixée plus tard :
+#   deux-ga-de-transition : étape 8 du plan, après la bêta ou à la montée de Zimbra, deux GA au moins après celle du renommage : les paquets
+#     cessent d'appeler le migrateur, et les paquets vides, leurs renvois et les lectures de l'ancien nom partent (jusqu'à ce que ce retrait ait le sien) ;
+#   montée-de-zimbra : la montée de Zimbra (10.1.22 ou suivante) change l'amont de tous les paquets refaits, qui perdent alors le suffixe d'avant ;
+#   renommage-du-depot : le dépôt GitLab prend son nom neuf, et avec lui son adresse et le nom du dépôt dans les textes.
+
+# --- Exceptions gardées (§ 1.7)
+sources/*	.	auteur des correctifs sous sources/ (§ 1.7)	jamais
+CHANGELOG.md	.	l'histoire du CHANGELOG (§ 1.7)	jamais
+
+# --- Les modules de C.2 et C.3 : webmail, passerelle, convertisseur, console, double facteur, office, office-ds, ActiveSync
+paquets/fluid-ng-*/debian/preinst	(?i)zcs[-_]?ng	les noms d'avant que le migrateur déplace et renomme	deux-ga-de-transition
+paquets/fluid-ng-*/debian/postinst	(?i)zcs[-_]?ng	la route et l'extension d'avant que la mise à jour accepte	deux-ga-de-transition
+paquets/fluid-ng-*/racine/usr/sbin/*-config	(?i)zcs[-_]?ng	les routes, la rotation, le journal, la table et l'unité d'avant que la commande ôte ou lit	deux-ga-de-transition
+paquets/fluid-ng-admin/racine/usr/lib/fluid-ng-admin/fluid-ng-admin-journal	(?i)zcs[-_]?ng	le journal d'avant, qui interdit de préparer une chaîne neuve à côté	deux-ga-de-transition
+paquets/fluid-ng-*/racine/usr/share/doc/*/README.fluid-ng	(?i)zcs[-_]?ng	le nom du dépôt, renommé à la fin	renommage-du-depot
+paquets/fluid-ng-*/source.json	(?i)zcs[-_]?ng	l'adresse du dépôt GitLab, renommé à la fin ; les relevés d'amont qui citent les noms d'avant	renommage-du-depot
+paquets/fluid-ng-*/construire.py	(?i)zcs[-_]?ng	le nom du dépôt dans les commentaires, et le répertoire cmd/zcs-ng-gateway, qui ne change pas	renommage-du-depot
+paquets/fluid-ng-*/ci.sh	(?i)zcs[-_]?ng	le paquet vide de transition, et le répertoire cmd/zcs-ng-gateway, qui ne change pas	deux-ga-de-transition
+paquets/fluid-ng-*/verifier.py	(?i)zcs[-_]?ng	ce que le vérificateur exige des noms d'avant : éléments du preinst, routes, vide	deux-ga-de-transition
+paquets/fluid-ng-*/essai-conteneur.sh	(?i)zcs[-_]?ng	les noms d'avant que l'essai joue : éléments, routes, réglage, rotation, extension	deux-ga-de-transition
+paquets/fluid-ng-*/essais/*	(?i)zcs[-_]?ng	les noms d'avant que l'essai joue	deux-ga-de-transition
+paquets/fluid-ng-2fa/patches/*	(?i)zcs[-_]?ng	les commentaires que les correctifs signent dans l'extension amont	jamais
+outils/paquet_vide.py	(?i)zcs[-_]?ng	le paquet vide porte l'ancien nom	deux-ga-de-transition
+outils/paquets/essais/vide.py	(?i)zcs[-_]?ng	les anciens noms et les versions en service que le vide doit dépasser	deux-ga-de-transition
+essais/nom.py	(?i)zcs[-_]?ng	la garde nomme ce qu'elle cherche, et ses cas d'essai	jamais
+essais/nom-liste.txt	(?i)zcs[-_]?ng	la liste nomme ce qui reste	jamais
+paquets/fluid-ng-convert/*	zcsng[./]convert	le paquet Java de l'extension (com.eyona.zcsng.convert) et sa classe, qui gardent leur nom (décision prise pour le renommage)	jamais
+paquets/fluid-ng-office-ds/essai-podman/*	zcsng[0-9]	une version publiée avant le renommage, citée telle qu'elle a été publiée (10.0.0.169-zcsng2)	jamais
+paquets/fluid-ng-*/essai-conteneur.sh	[+-]zcsng[0-9]	suffixe de version des paquets Zimbra refaits : l'archive le garde jusqu'à la montée de Zimbra	montée-de-zimbra
+
+# --- Les restes de l'archive du renommage : noms internes, sans effet visible, à la montée de Zimbra avec le suffixe
+outils/conteneur/construire-zcs.sh	(?i)zcs[-_]?ng	ZCSNG_PKG_SUFFIX et le suffixe +zcsng : l'archive les garde jusqu'à la montée de Zimbra	montée-de-zimbra
+outils/conteneur/essais/etiquette-ga/*	(?i)zcs[-_]?ng	le fichier .zcsng-version, posé à côté de .fluidng-version (BuildInfo le lit encore)	montée-de-zimbra
+outils/zm-core-utils/essais/*	(?i)zcs[-_]?ng	la marque zcsng-reset de zmresetmysqlpassword, interne entre le script et MariaDB	montée-de-zimbra
+outils/zm-build/essais/fluidng-archive.sh	(?i)zcs[-_]?ng	l'essai nomme l'ancienne fonction, l'ancien fichier de version et l'ancien mode, qu'il vérifie gardés	deux-ga-de-transition
+outils/zm-nginx-conf/essais/deux-repertoires.sh	(?i)zcs[-_]?ng	l'essai nomme l'ancien répertoire des routes, lu avec le neuf pendant la transition	deux-ga-de-transition

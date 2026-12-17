@@ -1,0 +1,183 @@
+From 057d862a5a77d69943a0d187e84447e7f79a986e Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-libwww: upgrade to 6.83
+
+Upgrade. libwww-perl 6.83 (2026-05-12) is past the advisories that
+CPANSA lists for 6.13; it is the first release past the last of them,
+and the last release. libwww-perl is now published by OALDERS.
+
+Recipe changes:
+- zimbra-perl-try-tiny in pkgadd, Build-Depends, Depends and the spec:
+  LWP::UserAgent and LWP::Protocol load Try::Tiny since 6.17.
+- Versioned dependencies raised to the recipes of this series:
+  zimbra-perl-http-message (>= 7.04), libwww-perl 6.83 asking for 7.01
+  at least; zimbra-perl-net-http (>= 6.24), it asks for 6.18;
+  zimbra-perl-http-daemon (>= 6.17). HTTP::Daemon serves only the
+  tests of 6.83; the run-time dependency stays, so that an upgrade
+  keeps the same packages.
+- libtest-fatal-perl, already in the chain image, in Build-Depends:
+  t/base/proxy.t and t/local/http.t load Test::Fatal.
+- Four test files are left out of dh_auto_test, by a list named in
+  debian/rules: t/leak/no_leak.t, t/redirect.t and
+  t/base/protocols/nntp.t load Test::Needs or Test::RequiresInternet,
+  test tools that the chain image does not have, and would skip
+  without network anyway; t/local/cookie_jar.t loads
+  HTTP::CookieJar::LWP, which neither the image nor a recipe provides.
+  t/redirect-credential-leak.t runs.
+
+What changes for the callers, from 6.13: a redirect that changes
+scheme, host or port drops Authorization and Proxy-Authorization; an
+https to http redirect is refused (the 3xx comes back, with a
+Client-Warning); both checks come before redirect_ok(), so that
+SOAP::Lite, which overrides it, does not bypass them. no_proxy matches
+on a label boundary (mail.com no longer covers gmail.com), and an
+upper-case proxy variable wins over the lower-case one. TLS defaults do
+not change. Zimbra's own callers (zmnotifyinstall, a plain GET without
+credentials; Zimbra::SOAP::Soap, a POST, which LWP does not redirect)
+are not affected.
+---
+ perl-versions.def                              |  2 +-
+ thirdparty/perl-libwww/Makefile                |  5 +++--
+ .../zimbra-perl-libwww/debian/changelog        |  6 ++++++
+ .../zimbra-perl-libwww/debian/control          | 18 ++++++++++--------
+ .../zimbra-perl-libwww/debian/rules            |  7 ++++++-
+ .../zimbra-perl-libwww/rpm/SPECS/libwww.spec   | 14 ++++++++------
+ 6 files changed, 34 insertions(+), 18 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index 3bbaba8..84ecdec 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -55,7 +55,7 @@ IO_SOCKET_SSL			:= 2.083
+ IO_STRINGY			:= 2.111
+ IP_COUNTRY			:= 2.28
+ JSON_PP				:= 2.27300
+-LIBWWW				:= 6.13
++LIBWWW				:= 6.83
+ LIST_MOREUTILS			:= 0.428
+ LWP_MEDIATYPES			:= 6.02
+ LWP_PROTOCOL_HTTPS		:= 6.10
+diff --git a/thirdparty/perl-libwww/Makefile b/thirdparty/perl-libwww/Makefile
+index 25840ef..70193c7 100644
+--- a/thirdparty/perl-libwww/Makefile
++++ b/thirdparty/perl-libwww/Makefile
+@@ -8,7 +8,7 @@ pname_lc := libwww
+ 
+ pfile := $(pname)-$(pvers).tar.gz
+ psrc_file := $(SRC_DIR)/$(pfile)
+-purl := https://cpan.metacpan.org/authors/id/E/ET/ETHER/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/O/OA/OALDERS/$(pfile)
+ 
+ zname := zimbra-perl-$(pname_lc)
+ zspec := $(pname_lc).spec
+@@ -26,7 +26,8 @@ pkgadd:
+ 	$(PKG_EXTRACT) zimbra-perl-base zimbra-perl-encode-locale zimbra-perl-file-listing \
+ 	zimbra-perl-http-cookies zimbra-perl-http-daemon zimbra-perl-http-date \
+ 	zimbra-perl-http-negotiate zimbra-perl-http-message zimbra-perl-lwp-mediatypes \
+-	zimbra-perl-uri zimbra-perl-net-http zimbra-perl-www-robotrules zimbra-perl-html-parser
++	zimbra-perl-uri zimbra-perl-net-http zimbra-perl-www-robotrules zimbra-perl-html-parser \
++	zimbra-perl-try-tiny
+ 
+ pkgrm: pkgrm%
+ pkgrm%:
+diff --git a/thirdparty/perl-libwww/zimbra-perl-libwww/debian/changelog b/thirdparty/perl-libwww/zimbra-perl-libwww/debian/changelog
+index f282b13..c5f5797 100644
+--- a/thirdparty/perl-libwww/zimbra-perl-libwww/debian/changelog
++++ b/thirdparty/perl-libwww/zimbra-perl-libwww/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-libwww (VERSION-1zimbra8.7b5ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Upgraded libwww-perl to 6.83
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
++
+ zimbra-perl-libwww (VERSION-1zimbra8.7b5ZAPPEND) unstable; urgency=low
+ 
+   * Updated dependency perl-net-http
+diff --git a/thirdparty/perl-libwww/zimbra-perl-libwww/debian/control b/thirdparty/perl-libwww/zimbra-perl-libwww/debian/control
+index 88cd159..efb60d2 100644
+--- a/thirdparty/perl-libwww/zimbra-perl-libwww/debian/control
++++ b/thirdparty/perl-libwww/zimbra-perl-libwww/debian/control
+@@ -2,20 +2,22 @@ Source: zimbra-perl-libwww
+ Section: perl
+ Priority: optional
+ Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
+-Build-Depends: debhelper (>= 9), zimbra-perl-base, zimbra-perl-encode-locale, zimbra-perl-file-listing,
+- zimbra-perl-http-cookies (>= 6.01-1zimbra8.7b2ZAPPEND), zimbra-perl-http-daemon (>= 6.01-1zimbra8.7b2ZAPPEND), zimbra-perl-http-date,
+- zimbra-perl-http-negotiate (>= 6.01-1zimbra8.7b2ZAPPEND), zimbra-perl-http-message (>= 6.11-1zimbra8.7b2ZAPPEND), zimbra-perl-lwp-mediatypes,
+- zimbra-perl-uri, zimbra-perl-net-http (>= 6.09-1zimbra8.7b5ZAPPEND), zimbra-perl-www-robotrules, zimbra-perl-html-parser
++Build-Depends: debhelper (>= 9), libtest-fatal-perl, zimbra-perl-base, zimbra-perl-encode-locale, zimbra-perl-file-listing,
++ zimbra-perl-http-cookies (>= 6.01-1zimbra8.7b2ZAPPEND), zimbra-perl-http-daemon (>= 6.17-1zimbra8.7b2ZAPPEND), zimbra-perl-http-date,
++ zimbra-perl-http-negotiate (>= 6.01-1zimbra8.7b2ZAPPEND), zimbra-perl-http-message (>= 7.04-1zimbra8.7b2ZAPPEND), zimbra-perl-lwp-mediatypes,
++ zimbra-perl-uri, zimbra-perl-net-http (>= 6.24-1zimbra8.7b5ZAPPEND), zimbra-perl-www-robotrules, zimbra-perl-html-parser,
++ zimbra-perl-try-tiny
+ Standards-Version: 3.9.5
+ Homepage: https://metacpan.org/release/libwww-perl
+ 
+ Package: zimbra-perl-libwww
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base, zimbra-perl-encode-locale,
+- zimbra-perl-file-listing, zimbra-perl-http-cookies (>= 6.01-1zimbra8.7b2ZAPPEND), zimbra-perl-http-daemon (>= 6.01-1zimbra8.7b2ZAPPEND),
+- zimbra-perl-http-date, zimbra-perl-http-negotiate (>= 6.01-1zimbra8.7b2ZAPPEND), zimbra-perl-http-message (>= 6.11-1zimbra8.7b2ZAPPEND),
+- zimbra-perl-lwp-mediatypes, zimbra-perl-uri, zimbra-perl-net-http (>= 6.09-1zimbra8.7b5ZAPPEND),
+- zimbra-perl-www-robotrules, zimbra-perl-html-parser
++ zimbra-perl-file-listing, zimbra-perl-http-cookies (>= 6.01-1zimbra8.7b2ZAPPEND), zimbra-perl-http-daemon (>= 6.17-1zimbra8.7b2ZAPPEND),
++ zimbra-perl-http-date, zimbra-perl-http-negotiate (>= 6.01-1zimbra8.7b2ZAPPEND), zimbra-perl-http-message (>= 7.04-1zimbra8.7b2ZAPPEND),
++ zimbra-perl-lwp-mediatypes, zimbra-perl-uri, zimbra-perl-net-http (>= 6.24-1zimbra8.7b5ZAPPEND),
++ zimbra-perl-www-robotrules, zimbra-perl-html-parser,
++ zimbra-perl-try-tiny
+ Description: libwww - The World-Wide Web library for Perl
+  The libwww-perl collection is a set of Perl modules which provides a
+  simple and consistent application programming interface to the
+diff --git a/thirdparty/perl-libwww/zimbra-perl-libwww/debian/rules b/thirdparty/perl-libwww/zimbra-perl-libwww/debian/rules
+index 338ea7e..b857f82 100644
+--- a/thirdparty/perl-libwww/zimbra-perl-libwww/debian/rules
++++ b/thirdparty/perl-libwww/zimbra-perl-libwww/debian/rules
+@@ -12,8 +12,13 @@ override_dh_auto_configure:
+ override_dh_perl:
+ 	dh_perl OZCL/perl5
+ 
++# Left out of the tests: t/leak/no_leak.t, t/redirect.t and t/base/protocols/nntp.t load Test::Needs or
++# Test::RequiresInternet, test tools that the chain image does not have (then all three would skip, without network);
++# t/local/cookie_jar.t loads HTTP::CookieJar::LWP, which neither the image nor a recipe provides.
++TESTS_SKIPPED := t/base/protocols/nntp.t t/leak/no_leak.t t/local/cookie_jar.t t/redirect.t
++TESTS_ALL = $(sort $(wildcard t/*.t t/base/*.t t/base/protocols/*.t t/leak/*.t t/local/*.t t/robot/*.t))
+ override_dh_auto_test:
+-	PERL5LIB=OZCL/perl5 dh_auto_test
++	PERL5LIB=OZCL/perl5 dh_auto_test -- TEST_FILES="$(filter-out $(TESTS_SKIPPED),$(TESTS_ALL))"
+ 
+ # remove .packlist and perllocal.pod
+ #  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
+diff --git a/thirdparty/perl-libwww/zimbra-perl-libwww/rpm/SPECS/libwww.spec b/thirdparty/perl-libwww/zimbra-perl-libwww/rpm/SPECS/libwww.spec
+index 3cfa77c..970195a 100644
+--- a/thirdparty/perl-libwww/zimbra-perl-libwww/rpm/SPECS/libwww.spec
++++ b/thirdparty/perl-libwww/zimbra-perl-libwww/rpm/SPECS/libwww.spec
+@@ -8,16 +8,18 @@ Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
+ Group:              Development/Languages
+ BuildRequires:      zimbra-perl-base, zimbra-perl-encode-locale, zimbra-perl-file-listing
+ BuildRequires:      zimbra-perl-http-cookies >= 6.01-1zimbra8.7b2ZAPPEND
+-BuildRequires:      zimbra-perl-http-daemon >= 6.01-1zimbra8.7b2ZAPPEND, zimbra-perl-http-date
++BuildRequires:      zimbra-perl-http-daemon >= 6.17-1zimbra8.7b2ZAPPEND, zimbra-perl-http-date
+ BuildRequires:      zimbra-perl-http-negotiate >= 6.01-1zimbra8.7b2ZAPPEND
+-BuildRequires:      zimbra-perl-http-message >= 6.11-1zimbra8.7b2ZAPPEND, zimbra-perl-lwp-mediatypes
+-BuildRequires:      zimbra-perl-uri, zimbra-perl-net-http >= 6.09-1zimbra8.7b5ZAPPEND, zimbra-perl-www-robotrules, zimbra-perl-html-parser
++BuildRequires:      zimbra-perl-http-message >= 7.04-1zimbra8.7b2ZAPPEND, zimbra-perl-lwp-mediatypes
++BuildRequires:      zimbra-perl-uri, zimbra-perl-net-http >= 6.24-1zimbra8.7b5ZAPPEND, zimbra-perl-www-robotrules, zimbra-perl-html-parser
++BuildRequires:      zimbra-perl-try-tiny
+ Requires:           zimbra-perl-base, zimbra-perl-encode-locale, zimbra-perl-file-listing
+ Requires:           zimbra-perl-http-cookies >= 6.01-1zimbra8.7b2ZAPPEND
+-Requires:           zimbra-perl-http-daemon >= 6.01-1zimbra8.7b2ZAPPEND, zimbra-perl-http-date
++Requires:           zimbra-perl-http-daemon >= 6.17-1zimbra8.7b2ZAPPEND, zimbra-perl-http-date
+ Requires:           zimbra-perl-http-negotiate >= 6.01-1zimbra8.7b2ZAPPEND
+-Requires:           zimbra-perl-http-message >= 6.11-1zimbra8.7b2ZAPPEND, zimbra-perl-lwp-mediatypes
+-Requires:           zimbra-perl-uri, zimbra-perl-net-http >= 6.09-1zimbra8.7b5ZAPPEND, zimbra-perl-www-robotrules, zimbra-perl-html-parser
++Requires:           zimbra-perl-http-message >= 7.04-1zimbra8.7b2ZAPPEND, zimbra-perl-lwp-mediatypes
++Requires:           zimbra-perl-uri, zimbra-perl-net-http >= 6.24-1zimbra8.7b5ZAPPEND, zimbra-perl-www-robotrules, zimbra-perl-html-parser
++Requires:           zimbra-perl-try-tiny
+ AutoReqProv:        no
+ URL:                https://metacpan.org/release/libwww-perl
+ 
+-- 
+2.54.0 (Apple Git-157)
+

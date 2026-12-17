@@ -1,0 +1,302 @@
+From de3d147435e08c5192dd287927ea72e68d01e595 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 13 Nov 2026 15:00:00 +0100
+Subject: [PATCH] perl-mime-base32: new recipe, MIME-Base32 1.303
+
+New recipe, required by URI 5.40 (next patch): URI::otpauth, added in
+URI 5.29, loads MIME::Base32, and URI lists it among its run-time
+prerequisites. URI 5.36, the first release past the advisory that
+CPANSA lists for 1.69 (our version), already requires it, so no
+corrective URI release does without this recipe.
+
+MIME-Base32 1.303 (2017-05-18) is the last release; pure Perl, under
+the same terms as Perl. Its tests run at build time. It comes just
+before perl-uri in build-order.
+---
+ build-order                                   |  1 +
+ perl-versions.def                             |  1 +
+ thirdparty/perl-mime-base32/Makefile          | 58 +++++++++++++++++++
+ .../zimbra-perl-mime-base32/debian/changelog  |  5 ++
+ .../zimbra-perl-mime-base32/debian/compat     |  1 +
+ .../zimbra-perl-mime-base32/debian/control    | 14 +++++
+ .../zimbra-perl-mime-base32/debian/copyright  | 39 +++++++++++++
+ .../zimbra-perl-mime-base32/debian/rules      | 24 ++++++++
+ .../debian/source/format                      |  1 +
+ .../zimbra-perl-mime-base32/debian/watch      |  2 +
+ .../rpm/SPECS/mime-base32.spec                | 40 +++++++++++++
+ 11 files changed, 186 insertions(+)
+ create mode 100644 thirdparty/perl-mime-base32/Makefile
+ create mode 100644 thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/changelog
+ create mode 100644 thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/compat
+ create mode 100644 thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/control
+ create mode 100644 thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/copyright
+ create mode 100755 thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/rules
+ create mode 100644 thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/source/format
+ create mode 100644 thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/watch
+ create mode 100644 thirdparty/perl-mime-base32/zimbra-perl-mime-base32/rpm/SPECS/mime-base32.spec
+
+diff --git a/build-order b/build-order
+index ea299cc..a7e60f9 100644
+--- a/build-order
++++ b/build-order
+@@ -91,6 +91,7 @@ thirdparty/perl-io-socket-ssl
+ thirdparty/perl-dbi
+ thirdparty/perl-html-parser
+ thirdparty/perl-parent
++thirdparty/perl-mime-base32
+ thirdparty/perl-uri
+ thirdparty/perl-net-http
+ thirdparty/perl-lwp-mediatypes
+diff --git a/perl-versions.def b/perl-versions.def
+index a63832f..3a8acc2 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -63,6 +63,7 @@ MAIL_SPAMASSASSIN		:= 4.0.1
+ MAIL_SPF			:= 2.9.0
+ MAILTOOLS			:= 2.14
+ MATH_BIGINT			:= 1.999708
++MIME_BASE32			:= 1.303
+ MIME_LITE			:= 3.030
+ MIME_TOOLS			:= 5.522
+ MIME_TYPES			:= 2.11
+diff --git a/thirdparty/perl-mime-base32/Makefile b/thirdparty/perl-mime-base32/Makefile
+new file mode 100644
+index 0000000..9f9aad5
+--- /dev/null
++++ b/thirdparty/perl-mime-base32/Makefile
+@@ -0,0 +1,58 @@
++PKG_ROOT := $(shell pwd)
++
++include $(PKG_ROOT)/../../package.def
++
++pvers := $(MIME_BASE32)
++pname := MIME-Base32
++pname_lc := mime-base32
++
++pfile := $(pname)-$(pvers).tar.gz
++psrc_file := $(SRC_DIR)/$(pfile)
++purl := https://cpan.metacpan.org/authors/id/R/RE/REHSACK/$(pfile)
++zname := zimbra-perl-$(pname_lc)
++zspec := $(pname_lc).spec
++
++.PHONY: all clean build getsrc pkgadd pkgrm setup
++
++all: clean getsrc build pkgrm1
++
++# $(@D) == directory part of the target
++getsrc: $(psrc_file)
++$(psrc_file):
++	$(MKDIR) $(@D) && $(CD) $(@D) && $(WGET) $(purl)
++
++pkgadd:
++	$(PKG_EXTRACT) zimbra-perl-base
++
++pkgrm: pkgrm%
++pkgrm%:
++	$(PKG_PURGE) zimbra-base
++
++setup:
++	$(generic-setup)
++
++build: setup pkgadd build_$(PKG_EXT)
++
++build_rpm: specfile = SPECS/$(zspec)
++build_rpm:
++	$(CD) $(PLATFORM_DIR)/$(zname)/rpm && \
++	$(replace-pkginfo) $(specfile) && \
++	$(replace-pathinfo) $(specfile) && \
++	$(replace-perl-modinfo) $(specfile) && \
++	$(MKDIR) BUILD BUILDROOT RPMS SOURCES SRPMS && \
++	$(CP) $(psrc_file) SOURCES/$(zname)-$(pvers).tar.gz && \
++	$(PKG_BUILD) $(specfile)
++
++build_deb: z_tgz = $(zname)_$(pvers).orig.tar.gz
++build_deb: z_shlibs = $(subst $(zname)/,,$(wildcard $(zname)/debian/z*.shlibs))
++build_deb:
++	$(CD) $(PLATFORM_DIR)/$(zname) && \
++	$(replace-pkginfo) debian/changelog $(z_shlibs) && \
++	$(replace-pathinfo) debian/rules && \
++	$(replace-perl-modinfo) debian/changelog debian/control debian/copyright debian/watch && \
++	$(CP) $(psrc_file) ../$(z_tgz) && \
++	$(TAR) xfz ../$(z_tgz) --strip-components=1 && \
++	$(PKG_BUILD)
++
++clean: pkgrm
++	$(generic-clean)
+diff --git a/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/changelog b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/changelog
+new file mode 100644
+index 0000000..78bc0c1
+--- /dev/null
++++ b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/changelog
+@@ -0,0 +1,5 @@
++zimbra-perl-MODNORMNAME (VERSION-ITERATIONZAPPEND) unstable; urgency=low
++
++  * zcs-ng: Initial Release, for URI 5.40.
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 13 Nov 2026 15:00:00 +0100
+diff --git a/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/compat b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/compat
+new file mode 100644
+index 0000000..f599e28
+--- /dev/null
++++ b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/compat
+@@ -0,0 +1 @@
++10
+diff --git a/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/control b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/control
+new file mode 100644
+index 0000000..1ec7e79
+--- /dev/null
++++ b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/control
+@@ -0,0 +1,14 @@
++Source: zimbra-perl-MODNORMNAME
++Section: perl
++Priority: optional
++Maintainer: Zimbra Packaging Services <packaging-devel@zimbra.com>
++Build-Depends: debhelper (>= 9), zimbra-perl-base
++Standards-Version: 3.9.5
++Homepage: https://metacpan.org/release/MODNAME
++
++Package: zimbra-perl-MODNORMNAME
++Architecture: all
++Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends}, zimbra-perl-base
++Description: MIME::Base32 - Base32 encoder and decoder
++ Encoding and decoding of RFC 4648 Base32. URI::otpauth, added in URI
++ 5.29, loads it.
+diff --git a/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/copyright b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/copyright
+new file mode 100644
+index 0000000..7d2267a
+--- /dev/null
++++ b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/copyright
+@@ -0,0 +1,39 @@
++Format: http://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
++Source: https://metacpan.org/release/MODNAME
++Upstream-Contact: rehsack@cpan.org
++Upstream-Name: MODNAME
++
++Files: *
++Copyright: 2003-2010 Daniel Peder
++ 2015-2016 Chase Whitener
++ 2016 Jens Rehsack
++License: Artistic or GPL-1+
++
++Files: debian/*
++Copyright: 2026, zcs-ng <zcs-ng@localhost>
++License: GPL-2
++
++License: Artistic
++ This program is free software; you can redistribute it and/or modify
++ it under the terms of the Artistic License, which comes with Perl.
++ .
++ On Debian systems, the complete text of the Artistic License can be
++ found in `/usr/share/common-licenses/Artistic'.
++
++License: GPL-1+
++ This program is free software; you can redistribute it and/or modify
++ it under the terms of the GNU General Public License as published by
++ the Free Software Foundation; either version 1, or (at your option)
++ any later version.
++ .
++ On Debian systems, the complete text of version 1 of the GNU General
++ Public License can be found in `/usr/share/common-licenses/GPL-1'.
++
++License: GPL-2
++ This program is free software; you can redistribute it and/or modify
++ it under the terms of the GNU General Public License as published by
++ the Free Software Foundation; either version 2 of the License, or
++ (at your option) any later version.
++ .
++ On Debian systems, the full text of the GNU General Public License
++ version 2 can be found in `/usr/share/common-licenses/GPL-2'.
+diff --git a/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/rules b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/rules
+new file mode 100755
+index 0000000..70e9b1e
+--- /dev/null
++++ b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/rules
+@@ -0,0 +1,24 @@
++#!/usr/bin/make -f
++
++%:
++	dh $@
++
++override_dh_auto_configure:
++	perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
++	  INSTALLSITEMAN1DIR=OZCS/man/man1 INSTALLSITEMAN3DIR=OZCS/man/man3 \
++	  LIB=OZCL/perl5
++
++# these need to know about our custom location for modules
++override_dh_perl:
++	dh_perl OZCL/perl5
++
++override_dh_auto_test:
++	PERL5LIB=OZCL/perl5 dh_auto_test
++
++# remove .packlist and perllocal.pod
++#  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
++#  $(DESTINSTALLSITEARCH)/perllocal.pod
++PERL_ARCHNAME := $(shell perl -MConfig -e 'print $$Config{archname}')
++override_dh_auto_install:
++	dh_auto_install
++	rm -rf $(CURDIR)/debian/$(shell dh_listpackages)/OZCL/perl5/$(PERL_ARCHNAME)
+diff --git a/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/source/format b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/source/format
+new file mode 100644
+index 0000000..163aaf8
+--- /dev/null
++++ b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/source/format
+@@ -0,0 +1 @@
++3.0 (quilt)
+diff --git a/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/watch b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/watch
+new file mode 100644
+index 0000000..9d9d093
+--- /dev/null
++++ b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/debian/watch
+@@ -0,0 +1,2 @@
++version=3
++https://metacpan.org/release/MODNAME .*/MODNAME-v?(\d[\d.-]*)\.(?:tar(?:\.gz|\.bz2)?|tgz)$
+diff --git a/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/rpm/SPECS/mime-base32.spec b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/rpm/SPECS/mime-base32.spec
+new file mode 100644
+index 0000000..0512fbb
+--- /dev/null
++++ b/thirdparty/perl-mime-base32/zimbra-perl-mime-base32/rpm/SPECS/mime-base32.spec
+@@ -0,0 +1,40 @@
++Summary:            MIME::Base32 - Base32 encoder and decoder
++Name:               zimbra-perl-MODNORMNAME
++Version:            VERSION
++Release:            ITERATIONZAPPEND
++License:            GPL+ or Artistic
++Source:             %{name}-%{version}.tar.gz
++Packager:           Zimbra Packaging Services <packaging-devel@zimbra.com>
++Group:              Development/Languages
++BuildRequires:      zimbra-perl-base
++Requires:           zimbra-perl-base
++AutoReqProv:        no
++URL:                https://metacpan.org/release/MODNAME
++
++%description
++Encoding and decoding of RFC 4648 Base32. URI::otpauth, added in URI
++5.29, loads it.
++
++%define debug_package %{nil}
++
++%prep
++%setup -n MODNAME-%{version}
++
++%build
++perl -I OZCL/perl5 Makefile.PL INSTALL_BASE=OZC \
++ INSTALLSITEMAN1DIR=OZCS/man/man1 INSTALLSITEMAN3DIR=OZCS/man/man3 \
++ LIB=OZCL/perl5
++PERL5LIB=OZCL/perl5 make
++
++# remove .packlist and perllocal.pod
++#  $(DESTINSTALLSITEARCH)/auto/$(FULLEXT)/.packlist
++#  $(DESTINSTALLSITEARCH)/perllocal.pod
++%define perl_archname %(perl -MConfig -e 'print $Config{archname}')
++%install
++make install DESTDIR=${RPM_BUILD_ROOT}
++rm -rf %{buildroot}OZCL/perl5/%{perl_archname}
++
++%files
++%defattr(-,root,root)
++OZCL
++OZCS/man
+-- 
+2.54.0 (Apple Git-157)
+
