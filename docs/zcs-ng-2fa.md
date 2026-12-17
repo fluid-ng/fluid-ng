@@ -1,200 +1,203 @@
 # fluid-ng-2fa
 
-La double authentification de Fluid-NG sur Zimbra FOSS : l'extension mailboxd libre de Maldua (BTACTIC), construite
-avec nos correctifs, qui tient la place de l'extension de la Network Edition quand un serveur passe en FOSS. Le
-paquet, l'arbre et la commande portent le nom `fluid-ng-2fa`. Ce fichier garde son ancien nom, `zcs-ng-2fa.md`, parce
-que d'autres pages y renvoient.
+Fluid-NG two-factor authentication on Zimbra FOSS: Maldua's (BTACTIC) free mailboxd extension, built with our
+patches, which takes the place of the Network Edition extension when a server moves to FOSS. The package, the tree
+and the command are all named `fluid-ng-2fa`. This file keeps its old name, `zcs-ng-2fa.md`, because other pages
+link to it.
 
-Une extension mailboxd s'écrit en Java : le code doit tourner dans mailboxd, qui enregistre la fabrique de double
-authentification (`TwoFactorAuth.setFactory`) et ses requêtes SOAP. C'est le seul cas où Java est admis. Nous ne
-l'écrivons pas : nous construisons celle de Maldua, avec nos correctifs. La source du paquet est livrée avec lui, sous `usr/share/doc/fluid-ng-2fa/source/`.
+A mailboxd extension is written in Java: the code must run inside mailboxd, which registers the two-factor
+authentication factory (`TwoFactorAuth.setFactory`) and its SOAP requests. This is the only case where Java is
+allowed. We do not write it: we build Maldua's extension, with our patches. The package source ships with the
+package, under `usr/share/doc/fluid-ng-2fa/source/`.
 
-## Source et licence
+## Source and license
 
-| Point | Valeur |
+| Item | Value |
 |---|---|
-| Dépôt | `https://github.com/maldua-suite/zimbra-maldua-2fa` |
-| Version | tag `v0.9.5` (objet `78154e39…`, non signé), commit `b4b882a8d4ce44ff8d4168d5f33954fbc66448c8` du 2025-05-14, arbre `7b5f7e9c…` |
-| Source épinglée | `git archive` du commit, chemins `extension`, `README.md`, `VERSION` : SHA-256 `25b1ffcb…07b49b1` |
-| Licence de l'extension | GPL-2 seule (« version 2 of the License »), dans l'en-tête de chaque fichier Java et dans le README ; copyright BTACTIC 2023 et Zimbra 2008-2014 |
-| Zimlet d'administration, module QR | GPL-2 ou ultérieure ; `qrcode.js` sous MIT. Ni l'un ni l'autre ne sont livrés |
+| Repository | `https://github.com/maldua-suite/zimbra-maldua-2fa` |
+| Version | tag `v0.9.5` (object `78154e39…`, unsigned), commit `b4b882a8d4ce44ff8d4168d5f33954fbc66448c8` of 2025-05-14, tree `7b5f7e9c…` |
+| Pinned source | `git archive` of the commit, paths `extension`, `README.md`, `VERSION`: SHA-256 `25b1ffcb…07b49b1` |
+| Extension license | GPL-2 only ("version 2 of the License"), in the header of every Java file and in the README; copyright BTACTIC 2023 and Zimbra 2008-2014 |
+| Admin zimlet, QR module | GPL-2 or later; `qrcode.js` under MIT. Neither is shipped |
 
-Le dépôt de Maldua n'a pas de fichier `LICENSE` : la licence se lit dans les en-têtes, vérifiés un par un. Le paquet
-livre la source correspondante (le tar épinglé et nos correctifs, sous `/usr/share/doc/fluid-ng-2fa/source/`) : la
-GPL-2 est respectée par le paquet lui-même, sans dépendre de la disponibilité de GitHub.
+Maldua's repository has no `LICENSE` file: the license is read from the headers, checked one by one. The package
+ships the corresponding source (the pinned tarball and our patches, under `/usr/share/doc/fluid-ng-2fa/source/`):
+the package itself complies with the GPL-2, without depending on GitHub being available.
 
-## Construction
+## Build
 
-Le jar se construit ainsi :
+The jar is built as follows:
 
-1. le tag de Maldua vise le commit épinglé, et l'archive de ce commit a l'empreinte épinglée ;
-2. nos correctifs s'appliquent, chacun épinglé par son SHA-256 ;
-3. les jars du classpath viennent de l'archive 10.1.21, chacun comparé à son empreinte ;
-4. la compilation tourne dans une image `eclipse-temurin` (JDK 17) épinglée par digest, **sans réseau**, avec
-   `-proc:none` (aucun processeur d'annotations du classpath ne s'exécute), `-implicit:none` et `--release 17`,
-   fichiers et classpath triés ;
-5. le jar est assemblé avec son manifeste en tête, ses entrées triées et non compressées, à la date du commit : il ne
-   dépend que des classes ;
-6. le `.deb` reçoit un rapport JSON et une SBOM CycloneDX.
+1. Maldua's tag points to the pinned commit, and the archive of that commit has the pinned hash;
+2. our patches are applied, each pinned by its SHA-256;
+3. the classpath jars come from the 10.1.21 archive, each checked against its hash;
+4. compilation runs in an `eclipse-temurin` image (JDK 17) pinned by digest, **with no network**, with
+   `-proc:none` (no annotation processor from the classpath runs), `-implicit:none` and `--release 17`,
+   files and classpath sorted;
+5. the jar is assembled with its manifest first, its entries sorted and uncompressed, dated to the commit: it
+   depends only on the classes;
+6. the `.deb` gets a JSON report and a CycloneDX SBOM.
 
-Deux constructions donnent les mêmes octets. La source du paquet est livrée avec lui, sous
-`usr/share/doc/fluid-ng-2fa/source/` : le tar de Maldua et nos correctifs.
+Two builds give the same bytes. The package source ships with the package, under
+`usr/share/doc/fluid-ng-2fa/source/`: Maldua's tarball and our patches.
 
-**Le classpath.** Aucun jar n'est livré : sur le serveur, ce sont ceux de Zimbra 10.1.21. Leurs versions ne se
-choisissent donc pas. Le jar se compile avec les seuls jars dont une classe est lue, et donne les mêmes classes avec
-tous les jars de `/opt/zimbra/lib/jars`.
+**The classpath.** No jar is shipped: on the server, they are those of Zimbra 10.1.21. Their versions are therefore
+not ours to choose. The jar compiles with only the jars from which a class is read, and gives the same classes
+with all the jars in `/opt/zimbra/lib/jars`.
 
-## Ce que fait le paquet
+## What the package does
 
-| Point | Choix |
+| Item | Choice |
 |---|---|
-| Paquet | `fluid-ng-2fa_<version>_all.deb` : un jar, donc `all`, pour Ubuntu 22.04 et 24.04 |
-| Dépendance | `zimbra-store (>= 10.1.21~), zimbra-store (<< 10.1.22~)` : le jar est compilé contre la 10.1.21. Une base nouvelle fait apparaître un retrait à la simulation de `prepare-upgrade`, avant tout arrêt, au lieu d'un jar qui ne se charge plus. Et `zimbra-common-core-jar` à la version qui porte la politique de verrouillage des codes. |
+| Package | `fluid-ng-2fa_<version>_all.deb`: one jar, hence `all`, for Ubuntu 22.04 and 24.04 |
+| Dependency | `zimbra-store (>= 10.1.21~), zimbra-store (<< 10.1.22~)`: the jar is compiled against 10.1.21. A newer base shows up as a removal in the `prepare-upgrade` simulation, before any shutdown, instead of a jar that no longer loads. And `zimbra-common-core-jar` at the version that carries the code lockout policy. |
 | Jar | `/usr/lib/fluid-ng-2fa/zetatwofactorauth.jar`, root, 0644 |
-| Visible de mailboxd | `/opt/zimbra/lib/ext/fluid-ng-2fa/zetatwofactorauth.jar`, un **lien** vers le jar, posé par `fluid-ng-2fa-config install` |
-| Commande | `/usr/sbin/fluid-ng-2fa-config install\|status\|remove` |
-| Configuration | `/etc/fluid-ng-2fa/fluid-ng-2fa.conf` : le port d'administration de la sonde, rien d'autre |
-| État | `/var/lib/fluid-ng-2fa/ecartes/` (root, 0700) : les extensions écartées, gardées même à la purge |
-| Accès | `zimbraFeatureTwoFactorAuthAvailable` sur le compte ou sa classe de service ; `zimbraFeatureTwoFactorAuthRequired` pour l'imposer |
-| Verrouillage | `zimbraTwoFactorAuthLockoutMaxFailures` (10 par défaut) compte les codes faux, seulement avec `zimbraPasswordLockoutEnabled` à TRUE ; l'installeur pose les deux sur chaque administrateur |
-| Non livrés | la zimlet d'administration, le module QR, `zetatotp` |
+| Visible to mailboxd | `/opt/zimbra/lib/ext/fluid-ng-2fa/zetatwofactorauth.jar`, a **link** to the jar, created by `fluid-ng-2fa-config install` |
+| Command | `/usr/sbin/fluid-ng-2fa-config install\|status\|remove` |
+| Configuration | `/etc/fluid-ng-2fa/fluid-ng-2fa.conf`: the probe's admin port, nothing else |
+| State | `/var/lib/fluid-ng-2fa/ecartes/` (root, 0700): the extensions set aside, kept even on purge |
+| Access | `zimbraFeatureTwoFactorAuthAvailable` on the account or its class of service; `zimbraFeatureTwoFactorAuthRequired` to enforce it |
+| Lockout | `zimbraTwoFactorAuthLockoutMaxFailures` (10 by default) counts wrong codes, only with `zimbraPasswordLockoutEnabled` set to TRUE; the installer sets both on every administrator |
+| Not shipped | the admin zimlet, the QR module, `zetatotp` |
 
-### Pourquoi un lien, et qui l'écrit
+### Why a link, and who writes it
 
-mailboxd charge chaque sous-répertoire de `/opt/zimbra/lib/ext` dans son propre chargeur de classes, et y lit
-`Zimbra-Extension-Class` dans le manifeste des jars. Le chargeur suit les liens.
+mailboxd loads each subdirectory of `/opt/zimbra/lib/ext` into its own class loader, and reads
+`Zimbra-Extension-Class` from the jars' manifest there. The loader follows links.
 
-`zmfixperms -extended` rend à l'utilisateur `zimbra` tout `/opt/zimbra/lib`, donc tous les répertoires de `lib/ext` :
-un jar posé là deviendrait remplaçable par `zimbra`. Le jar vit donc dans `/usr/lib/fluid-ng-2fa`, à root, hors de
-portée de `zmfixperms` ; `lib/ext` n'en reçoit qu'un lien, et `chown -R` ne suit pas les liens.
+`zmfixperms -extended` gives the whole of `/opt/zimbra/lib` back to the `zimbra` user, hence all the `lib/ext`
+directories: a jar placed there would become replaceable by `zimbra`. The jar therefore lives in
+`/usr/lib/fluid-ng-2fa`, owned by root, out of reach of `zmfixperms`; `lib/ext` receives only a link, and
+`chown -R` does not follow links.
 
-Root n'écrit dans `lib/ext` que si toute la chaîne `/opt`, `/opt/zimbra`, `/opt/zimbra/lib`, `/opt/zimbra/lib/ext`
-est à root, sans lien ni écriture pour le groupe et les autres. Sinon (après un `-extended`), c'est `zimbra` qui pose
-ou retire le lien : il possède déjà ce répertoire. Root ne fait jamais `chmod` ni `chown` sous `/opt/zimbra`.
+Root writes into `lib/ext` only if the whole chain `/opt`, `/opt/zimbra`, `/opt/zimbra/lib`, `/opt/zimbra/lib/ext`
+is owned by root, with no links and no group or other write permission. Otherwise (after an `-extended`), `zimbra`
+creates or removes the link: it already owns that directory. Root never runs `chmod` or `chown` under
+`/opt/zimbra`.
 
-Le répertoire `lib/ext/fluid-ng-2fa` ne contient que le lien : tout fichier qui s'y trouverait entrerait dans le
-chargeur de l'extension, et `install` le retire.
+The `lib/ext/fluid-ng-2fa` directory contains only the link: any file found there would enter the extension's class
+loader, and `install` removes it.
 
-## Mise en service
+## Putting it into service
 
-Le `.deb` s'installe avec Zimbra arrêté, et une première installation n'active rien. L'installeur appelle ensuite,
-après `zmsetup` :
+The `.deb` is installed with Zimbra stopped, and a first installation activates nothing. The installer then calls,
+after `zmsetup`:
 
 ```sh
 /usr/sbin/fluid-ng-2fa-config install [--sans-redemarrage] [--ecarter-autre] [--port-admin N]
 ```
 
-Puis, pour offrir la double authentification aux comptes d'une classe de service :
+Then, to offer two-factor authentication to the accounts of a class of service:
 
 ```sh
 zmprov mc default zimbraFeatureTwoFactorAuthAvailable TRUE
 ```
 
-`install` pose le lien, relance mailboxd sous `zimbra` (borné à 600 s) et attend que l'extension réponde (180 s). La
-sonde envoie, sans identifiants, une requête d'administration que seule une extension de double authentification
-enregistre (`GetClearTwoFactorAuthDataStatusRequest`) sur `https://127.0.0.1:7071/service/admin/soap` :
-`AUTH_REQUIRED` veut dire chargée, `UNKNOWN_DOCUMENT` absente. Le cœur FOSS n'enregistre aucune des requêtes de double
-authentification. La sonde tourne sous `nobody`, bornée, sans `.curlrc`.
+`install` creates the link, restarts mailboxd as `zimbra` (bounded to 600 s) and waits for the extension to answer
+(180 s). The probe sends, without credentials, an admin request that only a two-factor authentication extension
+registers (`GetClearTwoFactorAuthDataStatusRequest`) to `https://127.0.0.1:7071/service/admin/soap`:
+`AUTH_REQUIRED` means loaded, `UNKNOWN_DOCUMENT` means absent. The FOSS core registers none of the two-factor
+authentication requests. The probe runs as `nobody`, bounded, without `.curlrc`.
 
-La relance de mailboxd coupe le webmail et SOAP une à deux minutes. Avec `--sans-redemarrage`, ou mailboxd arrêté,
-`install` pose le lien et s'arrête : l'extension vaudra au prochain démarrage.
+The mailboxd restart cuts off the webmail and SOAP for one to two minutes. With `--sans-redemarrage`, or with
+mailboxd stopped, `install` creates the link and stops: the extension takes effect at the next start.
 
-**Rien ne change, rien n'est relancé.** Après chaque relance réussie, `install` range l'empreinte SHA-256 du jar chargé
-dans `/var/lib/fluid-ng-2fa/chargee` (root, 0600). Un `install` suivant ne relance mailboxd que si quelque chose
-change : le lien n'était pas en place, une autre extension a été écartée, le jar n'est plus celui chargé, ou la sonde
-ne voit pas l'extension. Sinon, il dit « déjà actif : même jar, extension chargée, mailboxd non relancé ». C'est ce
-qui permet à l'installeur de rejouer l'install de chaque module à chaque `configure` sans couper le webmail. `remove`,
-un chargement raté et la purge oublient l'empreinte.
+**Nothing changes, nothing is restarted.** After each successful restart, `install` stores the SHA-256 hash of the
+loaded jar in `/var/lib/fluid-ng-2fa/chargee` (root, 0600). A later `install` restarts mailboxd only if something
+changes: the link was not in place, another extension was set aside, the jar is no longer the loaded one, or the
+probe does not see the extension. Otherwise it says "déjà actif : même jar, extension chargée, mailboxd non
+relancé" (already active: same jar, extension loaded, mailboxd not restarted). This is what lets the installer
+replay each module's install at every `configure` without cutting off the webmail. `remove`, a failed load and the
+purge forget the hash.
 
-Une mise à jour du paquet relance un module actif dont le jar change ; la réinstallation du même jar ne relance rien.
-Le lien fait foi : un module retiré ne revient pas.
+A package update restarts an active module whose jar changes; reinstalling the same jar restarts nothing.
+The link is authoritative: a module that was removed does not come back.
 
 | Code | `install` | `remove` | `status` |
 |---|---|---|---|
-| 0 | Fait | Fait | Lien en place, pas d'autre extension, chargée, `coeur` autre que `non` |
-| 1 | Échec | Lien non retiré, ou relance ratée | État partiel, ou `coeur=non` (sauf extension absente : 3) |
-| 2 | Usage, ou valeur refusée | Usage | |
-| 3 | Prérequis absent | | Absente |
-| 4 | Une autre extension de double authentification est présente | | |
-| 5 | Relancé sans charger l'extension : état d'avant remis, mailboxd relancé de nouveau | | |
+| 0 | Done | Done | Link in place, no other extension, loaded, `coeur` other than `non` |
+| 1 | Failed | Link not removed, or restart failed | Partial state, or `coeur=non` (except extension absent: 3) |
+| 2 | Usage, or value refused | Usage | |
+| 3 | Prerequisite missing | | Absent |
+| 4 | Another two-factor authentication extension is present | | |
+| 5 | Restarted without loading the extension: previous state restored, mailboxd restarted again | | |
 
-`status` dit aussi `coeur=oui` si le `zimbrastore.jar` installé a la méthode de verrouillage dont dépend le paquet,
-`coeur=non` s'il ne l'a pas, `coeur=inconnue` s'il ne peut pas le lire (il faut `python3` avec sa bibliothèque
-standard).
+`status` also says `coeur=oui` if the installed `zimbrastore.jar` has the lockout method the package depends on,
+`coeur=non` if it does not, and `coeur=inconnue` if it cannot read it (it needs `python3` with its standard
+library).
 
-`install` refuse de côtoyer une autre extension (`lib/ext/twofactorauth/*`, ou un `zimbratwofactorauth*.jar` ou
-`zetatwofactorauth*.jar` ailleurs) : les deux enregistreraient les mêmes requêtes et la même fabrique, et la dernière
-chargée gagnerait. `--ecarter-autre` la déplace dans `/var/lib/fluid-ng-2fa/ecartes/<date>/`.
+`install` refuses to coexist with another extension (`lib/ext/twofactorauth/*`, or a `zimbratwofactorauth*.jar` or
+`zetatwofactorauth*.jar` elsewhere): both would register the same requests and the same factory, and the last one
+loaded would win. `--ecarter-autre` moves it to `/var/lib/fluid-ng-2fa/ecartes/<date>/`.
 
 ### `remove`
 
-Sans extension, la fabrique du cœur FOSS (`TwoFactorAuthUnavailable`) répond que la double authentification n'est pas
-requise : **les comptes entrent avec leur seul mot de passe**, y compris ceux où elle est imposée. Les enrôlements
-restent dans LDAP et reviennent avec `install`. `remove` n'est donc pas une coupure de sûreté : c'est le contraire.
-`remove`, `dpkg --remove` et le README le disent.
+Without an extension, the FOSS core factory (`TwoFactorAuthUnavailable`) answers that two-factor authentication is
+not required: **accounts sign in with their password alone**, including those where it is enforced. Enrollments
+stay in LDAP and come back with `install`. `remove` is therefore not a safety cutoff: it is the opposite.
+`remove`, `dpkg --remove` and the README all say so.
 
-## Le protocole SOAP exposé
+## The exposed SOAP protocol
 
-La connexion ne dépend pas de l'extension : c'est `Auth` du cœur FOSS. Après le mot de passe, un compte à double
-authentification reçoit un jeton provisoire (usage `TWO_FACTOR_AUTH`) ; le second `AuthRequest` porte ce jeton et
-`twoFactorCode`, et éventuellement `trustedDevice` et `deviceId`. Le webmail Fluid-NG le parle déjà.
+Sign-in does not depend on the extension: it is the FOSS core's `Auth`. After the password, an account with
+two-factor authentication receives a temporary token (usage `TWO_FACTOR_AUTH`); the second `AuthRequest` carries
+this token and `twoFactorCode`, and optionally `trustedDevice` and `deviceId`. The Fluid-NG webmail already speaks
+it.
 
-Requêtes enregistrées, `urn:zimbraAccount` : `EnableTwoFactorAuth`, `DisableTwoFactorAuth`,
+Registered requests, `urn:zimbraAccount`: `EnableTwoFactorAuth`, `DisableTwoFactorAuth`,
 `CreateAppSpecificPassword`, `RevokeAppSpecificPassword`, `GetAppSpecificPasswords`, `GetScratchCodes`,
 `GenerateScratchCodes`, `GetTrustedDevices`, `RevokeTrustedDevice`, `RevokeOtherTrustedDevices`,
-`SendTwoFactorAuthCode`. `urn:zimbraAdmin` : `ClearTwoFactorAuthData`, `DisableTwoFactorAuth`,
-`GetClearTwoFactorAuthDataStatus`, `SendTwoFactorAuthCode`. Les formes sont celles des classes JAXB de zm-soap.
-`EnableTwoFactorAuth` demande toujours `method` ; `DisableTwoFactorAuth` aussi.
+`SendTwoFactorAuthCode`. `urn:zimbraAdmin`: `ClearTwoFactorAuthData`, `DisableTwoFactorAuth`,
+`GetClearTwoFactorAuthDataStatus`, `SendTwoFactorAuthCode`. The shapes are those of the zm-soap JAXB classes.
+`EnableTwoFactorAuth` always requires `method`; so does `DisableTwoFactorAuth`.
 
-Le type de code, à la connexion, se déduit de sa **longueur** : 6 chiffres le code TOTP
-(`zimbraTwoFactorCodeLength`), 7 le code par courriel (`zimbraTwoFactorAuthEmailCodeLength`), 8 un code de secours
-(`zimbraTwoFactorScratchCodeLength`). Deux longueurs égales rendraient une méthode inutilisable : ne pas les
-rapprocher.
+At sign-in, the type of code is deduced from its **length**: 6 digits is the TOTP code
+(`zimbraTwoFactorCodeLength`), 7 is the email code (`zimbraTwoFactorAuthEmailCodeLength`), 8 is a scratch code
+(`zimbraTwoFactorScratchCodeLength`). Two equal lengths would make one method unusable: do not set them equal.
 
-Les mots de passe d'application suivent les règles de statut d'une connexion par mot de passe ordinaire, avec les
-mêmes codes : `account.MAINTENANCE_MODE` pour `maintenance`, `account.AUTH_FAILED` pour un statut absent, `closed`,
-`locked` ou `pending`. Pour `lockout`, la politique de verrouillage décide : un verrouillage en cours refuse ; un
-verrouillage expiré est levé par la connexion réussie, qui remet le compte à `active` et vide les compteurs d'échecs.
-Un code juste, comme un code de secours juste, vide le compteur des codes faux du compte.
+App-specific passwords follow the status rules of an ordinary password sign-in, with the same codes:
+`account.MAINTENANCE_MODE` for `maintenance`, `account.AUTH_FAILED` for a missing, `closed`, `locked` or `pending`
+status. For `lockout`, the lockout policy decides: a lockout in progress refuses; an expired lockout is lifted by
+the successful sign-in, which sets the account back to `active` and clears the failure counters. A correct code, like
+a correct scratch code, clears the account's wrong-code counter.
 
-## Les enrôlements d'une extension Network
+## Enrollments from a Network extension
 
-Les deux extensions rangent tout dans des attributs LDAP du compte, définis par le cœur FOSS, et les lisent avec les
-mêmes fonctions du cœur : les formats sont les mêmes, et les enrôlements sont repris tels quels.
+Both extensions store everything in LDAP attributes of the account, defined by the FOSS core, and read them with
+the same core functions: the formats are the same, and enrollments are taken over as they are.
 
-| Donnée | Attribut |
+| Data | Attribute |
 |---|---|
-| Secret TOTP | `zimbraTwoFactorAuthSecret` |
-| Codes de secours | `zimbraTwoFactorAuthScratchCodes` |
-| Mots de passe d'application | `zimbraAppSpecificPassword` (multiple) |
-| Appareils de confiance | `zimbraTwoFactorAuthTrustedDevices` (multiple) ; jeton signé par `zimbraTwoFactorAuthTrustedDeviceTokenKey` (configuration globale) |
-| Code par courriel | `zimbraTwoFactorCodeForEmail`, valable 2 minutes |
-| État | `zimbraTwoFactorAuthEnabled`, `zimbraTwoFactorAuthMethodEnabled`, `zimbraPrefPrimaryTwoFactorAuthMethod` |
+| TOTP secret | `zimbraTwoFactorAuthSecret` |
+| Scratch codes | `zimbraTwoFactorAuthScratchCodes` |
+| App-specific passwords | `zimbraAppSpecificPassword` (multi-valued) |
+| Trusted devices | `zimbraTwoFactorAuthTrustedDevices` (multi-valued); token signed by `zimbraTwoFactorAuthTrustedDeviceTokenKey` (global configuration) |
+| Email code | `zimbraTwoFactorCodeForEmail`, valid for 2 minutes |
+| State | `zimbraTwoFactorAuthEnabled`, `zimbraTwoFactorAuthMethodEnabled`, `zimbraPrefPrimaryTwoFactorAuthMethod` |
 
-Les codes TOTP sont vérifiés par `TOTPAuthenticator` du cœur, avec les réglages de la configuration globale (`SHA1`,
-6 chiffres, fenêtre de 30 s, décalage 1 par défaut) : un même secret donne les mêmes codes. Le secret TOTP et les codes
-de secours sont rangés chiffrés mais de façon réversible : la clé se tire de l'identifiant du compte, sans secret du
-serveur. Les sauvegardes de l'annuaire contiennent donc ces secrets : à traiter comme des secrets.
+TOTP codes are verified by the core's `TOTPAuthenticator`, with the global configuration settings (`SHA1`,
+6 digits, 30 s window, offset 1 by default): the same secret gives the same codes. The TOTP secret and the scratch
+codes are stored encrypted but reversibly: the key is derived from the account identifier, with no server secret.
+Directory backups therefore contain these secrets: treat them as secrets.
 
-## Réglages recommandés
+## Recommended settings
 
-- `zimbraTwoFactorAuthMethodAllowed` : `app` (la valeur par défaut). La méthode `email` repose sur l'adresse de
-  récupération du compte : à n'ouvrir qu'après réflexion.
-- L'horloge du serveur doit être juste (`systemd-timesyncd` ou `chrony`) : le TOTP en dépend.
+- `zimbraTwoFactorAuthMethodAllowed`: `app` (the default value). The `email` method relies on the account's
+  recovery address: open it only after careful thought.
+- The server clock must be correct (`systemd-timesyncd` or `chrony`): TOTP depends on it.
 
-## Créer un administrateur délégué sous double authentification
+## Creating a delegated administrator under two-factor authentication
 
-Quand la double authentification est exigée des administrateurs, un administrateur délégué se crée **par mailboxd** :
-par la console, ou par `zmprov` **sans `-l`**, qui passe en SOAP admin. `zmprov -l` écrit dans l'annuaire depuis sa
-propre JVM, où l'extension n'est pas déployée. Une création qui porte `zimbraFeatureTwoFactorAuthAvailable TRUE` y est
-donc refusée, et rien n'est créé :
+When two-factor authentication is required of administrators, a delegated administrator is created **through
+mailboxd**: with the console, or with `zmprov` **without `-l`**, which goes through admin SOAP. `zmprov -l` writes to
+the directory from its own JVM, where the extension is not deployed. A creation that carries
+`zimbraFeatureTwoFactorAuthAvailable TRUE` is therefore refused there, and nothing is created:
 
 ```
 ERROR: service.FAILURE (system failure: cannot make two-factor auth available because the extension is not deployed on this server)
 ```
 
-Les commandes passent sur l'entrée standard de `zmprov`, pour que le mot de passe ne paraisse pas dans la liste des
-processus :
+The commands go through `zmprov`'s standard input, so that the password does not appear in the process list:
 
 ```sh
 su - zimbra -c zmprov <<'FIN'
@@ -202,86 +205,87 @@ ca <adresse> <mot de passe> zimbraIsDelegatedAdminAccount TRUE zimbraFeatureTwoF
 FIN
 ```
 
-En mode lot, une commande de `zmprov` se juge sur ses lignes `ERROR`. Un administrateur créé sans ces attributs les
-reçoit au `configure` suivant de l'installeur, qui les pose lui aussi par mailboxd (voir [installeur.md](fr/installeur.md)).
+In batch mode, a `zmprov` command is judged by its `ERROR` lines. An administrator created without these
+attributes gets them at the installer's next `configure`, which also sets them through mailboxd (see
+[installeur.md](installeur.md)).
 
-## Ce qui n'est pas livré
+## What is not shipped
 
-- **La zimlet d'administration** (onglet « 2FA (Maldua) » de la console Classic) : les mêmes réglages se font par
-  `zmprov` sur la classe de service ou le compte.
-- **Le module QR** : il réécrit sur place des fichiers de Zimbra, qu'une mise à jour de `zimbra-mbox-webclient-war`
-  écrase. Le webmail Fluid-NG dessine son propre QR.
-- **`zetatotp`** : un outil de diagnostic posé dans `/opt/zimbra/bin`.
+- **The admin zimlet** ("2FA (Maldua)" tab of the Classic console): the same settings are made with `zmprov` on the
+  class of service or the account.
+- **The QR module**: it rewrites Zimbra files in place, which an update of `zimbra-mbox-webclient-war` overwrites.
+  The Fluid-NG webmail draws its own QR code.
+- **`zetatotp`**: a diagnostic tool installed in `/opt/zimbra/bin`.
 
 ## Maintenance
 
-- **Veille** : les tags de l'amont sont comparés à celui que nous avons épinglé. Une nouvelle version se relit comme
-  une contribution externe : diff complet de `extension/src`.
-- **Classpath** : une nouvelle version de zm-mailbox change les empreintes des jars. On reconstruit contre elle.
-- **Correctifs** : ils sont livrés dans le paquet, sous `usr/share/doc/fluid-ng-2fa/source/`.
+- **Watch**: upstream tags are compared with the one we pinned. A new version is reviewed like an external
+  contribution: full diff of `extension/src`.
+- **Classpath**: a new zm-mailbox version changes the jar hashes. We rebuild against it.
+- **Patches**: they ship in the package, under `usr/share/doc/fluid-ng-2fa/source/`.
 
-## Procédure d'essai sur la VM FOSS GA.3
+## Test procedure on the FOSS GA.3 VM
 
-Tout se fait sur une VM jetable, avec des comptes d'essai à mots de passe tirés au hasard et passés à `zmprov` par
-l'entrée standard.
+Everything runs on a disposable VM, with test accounts whose passwords are randomly generated and passed to `zmprov`
+through standard input.
 
-Les comptes sont créés et supprimés par SOAP ; aucun mot de passe, jeton, secret ni code n'est écrit dans un rapport.
+Accounts are created and deleted through SOAP; no password, token, secret or code is written to a report.
 
-**0. Instantané** de la VM avant tout.
+**0. Snapshot** of the VM before anything else.
 
-**1. Paquet** :
+**1. Package**:
 
 ```sh
-sha256sum fluid-ng-2fa_0.9.5.5-fluidng1_all.deb   # à comparer à l'empreinte livrée
+sha256sum fluid-ng-2fa_0.9.5.5-fluidng1_all.deb   # compare with the shipped hash
 dpkg -i fluid-ng-2fa_0.9.5.5-fluidng1_all.deb
-fluid-ng-2fa-config status ; echo $?          # lien=non … : 3 ; rien relancé
+fluid-ng-2fa-config status ; echo $?          # lien=non … : 3 ; nothing restarted
 ```
 
-**2. Mise en service** :
+**2. Putting into service**:
 
 ```sh
-fluid-ng-2fa-config install ; echo $?         # 0 : « actif : extension chargée par mailboxd »
+fluid-ng-2fa-config install ; echo $?         # 0: "actif : extension chargée par mailboxd"
 fluid-ng-2fa-config status                    # lien=oui autre=non mailboxd=oui chargee=oui coeur=oui
 grep 'Initialized extension twofactorauth' /opt/zimbra/log/mailbox.log | tail -n 1
-zmfixperms -extended ; fluid-ng-2fa-config status ; ls -l /usr/lib/fluid-ng-2fa   # toujours 0, jar à root
-fluid-ng-2fa-config install ; echo $?         # chaîne à zimbra : lien posé par zimbra, 0
+zmfixperms -extended ; fluid-ng-2fa-config status ; ls -l /usr/lib/fluid-ng-2fa   # still 0, jar owned by root
+fluid-ng-2fa-config install ; echo $?         # chain owned by zimbra: link created by zimbra, 0
 ```
 
-**3. Fonctionnel** : une classe de service d'essai avec `zimbraFeatureTwoFactorAuthAvailable` à TRUE, deux comptes
-`a` et `b`. Pour `a`, par le webmail ou Classic : activation de l'application (secret, puis code), codes de secours,
-connexion avec un code TOTP, avec un code de secours (consommé), refus d'un mauvais code, mot de passe d'application
-en IMAP, appareil de confiance, `DisableTwoFactorAuth` avec `method`. Puis `Required` à TRUE sur un compte neuf :
-activation forcée à la connexion.
+**3. Functional**: a test class of service with `zimbraFeatureTwoFactorAuthAvailable` set to TRUE, two accounts
+`a` and `b`. For `a`, through the webmail or Classic: activation of the app (secret, then code), scratch codes,
+sign-in with a TOTP code, with a scratch code (consumed), refusal of a wrong code, app-specific password
+over IMAP, trusted device, `DisableTwoFactorAuth` with `method`. Then `Required` set to TRUE on a new account:
+activation forced at sign-in.
 
-**4. Reprise d'un enrôlement Network** : avec un compte enrôlé sous l'extension Network, relire ses attributs
-`zimbraId`, `zimbraTwoFactorAuth*`, `zimbraAppSpecificPassword` et `zimbraTwoFactorAuthTrustedDeviceTokenKey` de la
-configuration globale, recréer le compte sur la VM avec le même `zimbraId` et ces valeurs, puis se connecter avec un
-code TOTP de l'application déjà enrôlée, un code de secours non utilisé et le mot de passe d'application. Ces valeurs
-sont des secrets : ne jamais les écrire dans un rapport.
+**4. Taking over a Network enrollment**: with an account enrolled under the Network extension, read back its
+attributes `zimbraId`, `zimbraTwoFactorAuth*`, `zimbraAppSpecificPassword` and the global configuration's
+`zimbraTwoFactorAuthTrustedDeviceTokenKey`, recreate the account on the VM with the same `zimbraId` and these
+values, then sign in with a TOTP code from the already enrolled app, an unused scratch code and the app-specific
+password. These values are secrets: never write them to a report.
 
-**5. Retrait** : `fluid-ng-2fa-config remove` ; `a` se connecte alors avec son seul mot de passe (c'est l'effet
-décrit) ; `install` rétablit la demande du code, avec le même secret.
+**5. Removal**: `fluid-ng-2fa-config remove`; `a` then signs in with its password alone (this is the described
+effect); `install` restores the code prompt, with the same secret.
 
-**6. Mise à jour et purge** : `dpkg -i` du même paquet ne relance pas mailboxd (même jar), celui d'une autre révision
-le relance ; `fluid-ng-2fa-config install` rejoué dit « déjà actif » sans relancer ; `dpkg --purge` retire
-`/etc/fluid-ng-2fa` et garde `/var/lib/fluid-ng-2fa/ecartes` s'il n'est pas vide.
+**6. Update and purge**: `dpkg -i` of the same package does not restart mailboxd (same jar), that of another
+revision restarts it; `fluid-ng-2fa-config install` replayed says "déjà actif" without restarting; `dpkg --purge`
+removes `/etc/fluid-ng-2fa` and keeps `/var/lib/fluid-ng-2fa/ecartes` if it is not empty.
 
-**7. Verrouillage**, sur le paquet déjà en service (une quinzaine de minutes). Une vingtaine de comptes jetables, le seuil des codes à 3, celui des mots de passe à 0 ou 3, les durées à 60 s là où
-un cas les demande : codes et mots de passe faux jusqu'aux seuils, sur 443 et 7071 ; un code juste entre des faux ;
-les seuils à 0 ; un compte sans second facteur ; la fin du verrouillage et la durée de vie des échecs ; un compte
-verrouillé refusé sur 7071, 9071, 443, IMAP, POP et le port du MTA ; les mots de passe d'application sur IMAP, POP, le
-port du MTA, et ActiveSync quand `fluid-ng-eas` est installé. Chaque ligne lit le statut et les deux compteurs dans
-l'annuaire.
+**7. Lockout**, on the package already in service (about fifteen minutes). About twenty disposable accounts, the code
+threshold at 3, the password threshold at 0 or 3, durations at 60 s where a case calls for them: wrong codes and
+passwords up to the thresholds, on 443 and 7071; a correct code between wrong ones; thresholds at 0; an account
+without a second factor; the end of the lockout and the lifetime of failures; a locked account refused on 7071,
+9071, 443, IMAP, POP and the MTA port; app-specific passwords on IMAP, POP, the MTA port, and ActiveSync when
+`fluid-ng-eas` is installed. Each line reads the status and the two counters in the directory.
 
-Toujours lire `mailbox.log` après un essai.
+Always read `mailbox.log` after a test.
 
-## Ce qui est prouvé
+## What is proven
 
-- Construction reproductible, dans un conteneur sans réseau.
-- Essai du paquet sur Ubuntu 22.04 et 24.04 : première installation inerte, refus et mise à l'écart de l'extension
-  Network, lien et répertoire à root, relance sous `zimbra`, sonde sous `nobody`, `zmfixperms` et `-extended` sans
-  effet sur le jar, chaîne à `zimbra` avec un répertoire piégé, extension non chargée, mailboxd bloqué (délai tenu),
-  mise à jour avec et sans relance, retrait, purge, `install` rejoué sans relance.
+- Reproducible build, in a container with no network.
+- Package test on Ubuntu 22.04 and 24.04: inert first installation, refusal and setting aside of the Network
+  extension, link and directory owned by root, restart as `zimbra`, probe as `nobody`, `zmfixperms` and `-extended`
+  with no effect on the jar, chain owned by `zimbra` with a booby-trapped directory, extension not loaded, mailboxd
+  blocked (timeout held), update with and without restart, removal, purge, `install` replayed without restart.
 
-Cet essai simule mailboxd et sa réponse à la sonde : le chargement réel du jar et la sonde contre un vrai port 7071
-se jouent sur la VM, avec la procédure ci-dessus.
+This test simulates mailboxd and its answer to the probe: the real loading of the jar and the probe against a real
+port 7071 are played on the VM, with the procedure above.

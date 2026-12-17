@@ -1,339 +1,334 @@
-# Dépendances déclarées entre les paquets tiers (shlibs, Depends)
+# Declared dependencies between third-party packages (shlibs, Depends)
 
-Étude du 2026-11-08, sans patch. La question : quand un paquet de zcs-ng charge une bibliothèque d'un autre (par
-son RUNPATH `/opt/zimbra/common/lib`), apt le sait-il ?
+Study of 2026-11-08, no patch. The question: when a zcs-ng package loads a library from another one (through its
+RUNPATH `/opt/zimbra/common/lib`), does apt know about it?
 
 ## Sources
 
-- **Paquets** : les 211 paquets du dépôt 1010 de Zimbra en jammy, sans les -dbg, les dictionnaires, `clamav-db`,
-  `openjdk` et `jetty`. On prend la version la plus récente de chacun, vérifiée par l'index signé. On relève :
-  - les champs de contrôle ;
-  - les fichiers `shlibs` et `symbols` ;
-  - pour chacun des 477 objets ELF, son SONAME, ses NEEDED et son RUNPATH.
-- **noble** : les Depends viennent de l'index noble signé du même dépôt. Les NEEDED sont supposés les mêmes qu'en
-  jammy : les .deb noble n'ont pas été relevés.
-- **Ubuntu** : quel paquet livre chaque soname, d'après les `Contents-amd64.gz` de jammy et de noble (instantané
+- **Packages**: the 211 packages of Zimbra's 1010 repository on jammy, without the -dbg packages, the dictionaries,
+  `clamav-db`, `openjdk` and `jetty`. We take the most recent version of each, checked against the signed index. We
+  collect:
+  - the control fields;
+  - the `shlibs` and `symbols` files;
+  - for each of the 477 ELF objects, its SONAME, its NEEDED entries and its RUNPATH.
+- **noble**: the Depends come from the signed noble index of the same repository. The NEEDED entries are assumed to
+  be the same as on jammy: the noble .deb files were not scanned.
+- **Ubuntu**: which package ships each soname, according to the `Contents-amd64.gz` of jammy and noble (snapshot
   20261101T000000Z).
-- **Recettes** : les `.shlibs` de notre série à l'arbre `cbac7663` (0001-0034).
-- **Outils** : `outils/dependances/`, qui se rejouent dans un conteneur.
-  - `scan.py` lit les .deb et produit `scan.jsonl`.
-  - `consommateurs.py scan.jsonl consommateurs.json` résout les NEEDED par le RUNPATH.
-  - `ubuntu.py jammy=… noble=…` lit les Contents.
-  - `classer.py <Packages jammy> <Packages noble>` classe chaque lien.
+- **Recipes**: the `.shlibs` files of our series at tree `cbac7663` (0001-0034).
+- **Tools**: `outils/dependances/`, which can be replayed in a container.
+  - `scan.py` reads the .deb files and produces `scan.jsonl`.
+  - `consommateurs.py scan.jsonl consommateurs.json` resolves the NEEDED entries through the RUNPATH.
+  - `ubuntu.py jammy=… noble=…` reads the Contents files.
+  - `classer.py <Packages jammy> <Packages noble>` classifies each link.
 
-## En bref
+## In short
 
-- **100 liens** d'un paquet vers une bibliothèque d'un autre paquet Zimbra. **60** sont déclarés dans les deux suites,
-  **40** ne le sont pas.
-- **31 des 40 tiennent à un seul fichier** : le `zimbra-openssl-lib.shlibs` dit `libssl 1.0.0` et `libcrypto 1.0.0`,
-  alors que le paquet livre `libssl.so.3` et `libcrypto.so.3`. dpkg-shlibdeps ne trouve donc pas de règle chez
-  nous et retombe sur le `libssl3` d'Ubuntu (`libssl3t64` en noble). Les 22 paquets (18 recettes) qui lient OpenSSL
-  dépendent ainsi du libssl d'Ubuntu, et aucun de zimbra-openssl-lib, hormis la CLI zimbra-openssl, de même source,
-  qui la déclare `(=)`.
-- **La casse est prouvée** :
-  - nos constructions demandent des symboles `OPENSSL_3.2.0` (curl, postfix), voire `OPENSSL_3.4.0` (clamav) ;
-  - le libssl3 de jammy (3.0.2-0ubuntu1.30) s'arrête à `OPENSSL_3.0.3`, et la zimbra-openssl-lib 3.0.9, encore dans
-    l'index 1010, n'a pas `OPENSSL_3.2.0` ;
-  - notre zimbra-curl s'installe sans broncher à côté d'une zimbra-openssl-lib 3.0.9, puis
+- **100 links** from a package to a library of another Zimbra package. **60** are declared in both suites, **40** are
+  not.
+- **31 of the 40 come down to a single file**: `zimbra-openssl-lib.shlibs` says `libssl 1.0.0` and `libcrypto 1.0.0`,
+  while the package ships `libssl.so.3` and `libcrypto.so.3`. So dpkg-shlibdeps finds no rule of ours and falls back
+  to Ubuntu's `libssl3` (`libssl3t64` on noble). The 22 packages (18 recipes) that link OpenSSL therefore depend on
+  Ubuntu's libssl, and none depends on zimbra-openssl-lib, except the zimbra-openssl CLI, from the same source, which
+  declares it `(=)`.
+- **The breakage is proven**:
+  - our builds ask for `OPENSSL_3.2.0` symbols (curl, postfix), even `OPENSSL_3.4.0` (clamav);
+  - jammy's libssl3 (3.0.2-0ubuntu1.30) stops at `OPENSSL_3.0.3`, and zimbra-openssl-lib 3.0.9, still in the 1010
+    index, does not have `OPENSSL_3.2.0`;
+  - our zimbra-curl installs without complaint next to a zimbra-openssl-lib 3.0.9, then
     `curl: /opt/zimbra/common/lib/libssl.so.3: version 'OPENSSL_3.2.0' not found (required by …/libcurl.so.4)`.
-- **Les autres** :
-  - **OpenLDAP** (4 liens) : corrigé par le 0024, à la reconstruction des consommateurs. En noble, rien n'est
-    déclaré, et Ubuntu n'a pas `libldap-2.5.so.0`.
-  - **zimbra-perl-berkeleydb** (1) : pas de zimbra-bdb-lib, et Ubuntu n'a pas de `libdb-5.2.so`.
-  - **curl pour clamav** (2) : du bruit.
-  - **libbsd en noble** (2) : du bruit.
+- **The others**:
+  - **OpenLDAP** (4 links): fixed by 0024, when the consumers are rebuilt. On noble, nothing is declared, and Ubuntu
+    does not have `libldap-2.5.so.0`.
+  - **zimbra-perl-berkeleydb** (1): no zimbra-bdb-lib, and Ubuntu has no `libdb-5.2.so`.
+  - **curl for clamav** (2): noise.
+  - **libbsd on noble** (2): noise.
 
-## 1. Les producteurs
+## 1. The producers
 
-Ce sont les bibliothèques que d'autres paquets lient par NEEDED. Les modules chargés par `dlopen` ne figurent pas
-ici, puisque personne ne les lie : modules d'Apache, `apr-util-1/*`, greffons SASL, overlays d'OpenLDAP, filtres
-d'aspell, `libphp.so`.
+These are the libraries that other packages link through NEEDED. Modules loaded with `dlopen` are not listed here,
+since nobody links them: Apache modules, `apr-util-1/*`, SASL plugins, OpenLDAP overlays, aspell filters,
+`libphp.so`.
 
-| Recette | Paquet | Sonames livrés | shlibs de la série | Verdict |
+| Recipe | Package | Sonames shipped | shlibs in the series | Verdict |
 |---|---|---|---|---|
-| openssl | zimbra-openssl-lib | libssl.so.3, libcrypto.so.3 | `libssl 1.0.0`, `libcrypto 1.0.0` | **faux** : ne couvre pas la 3, d'où le libssl3 d'Ubuntu partout |
-| openldap | zimbra-openldap-lib | libldap-2.5.so.0, liblber-2.5.so.0 | `libldap-2.5 0`, `liblber-2.5 0` | juste depuis le 0024 (le 1010 disait `-2.4 2`) |
-| openldap | zimbra-lmdb-lib | liblmdb.so.0 | `liblmdb 0` | juste. Mais zimbra-lmdb-dev livre une vraie copie de `liblmdb.so`, et dh_makeshlibs lui a fabriqué `liblmdb 0 zimbra-lmdb-dev` (bruit) |
-| clamav | zimbra-clamav-lib | libclamav.so.12, libclamunrar.so.12, libclamunrar_iface.so.12, libfreshclam.so.3, libclammspack.so.0 | `libclamav 7`, `libclamunrar 7`, `libclamunrar_iface 7` | **faux** : 7 au lieu de 12, et deux manquent. Seul consommateur, zimbra-clamav, qui déclare `(=)` |
-| unbound | zimbra-unbound-lib | libunbound.so.8 | `libunbound 2` | **faux**. Seul consommateur, zimbra-unbound, qui déclare `(=)` |
-| libevent | zimbra-libevent-lib | 5 bibliothèques | 4 lignes | `libevent_openssl-2.1 7` manque ; aucun consommateur |
-| aspell | zimbra-aspell-lib | libaspell.so.15, libpspell.so.15 | `libaspell 15` | `libpspell 15` manque ; aucun consommateur |
-| net-snmp | zimbra-net-snmp-lib | libnetsnmp*.so.45 | `… 45` | juste depuis le 0019 (le 1010 disait 30 pour des .so.35) |
-| libxml2 | zimbra-libxml2-lib | libxml2.so.16 | `libxml2 16` | juste depuis le 0021 |
-| libsodium | zimbra-libsodium-lib | libsodium.so.26 | `libsodium 26` | juste dans la base (le .deb 1010 disait 17) |
-| mariadb | zimbra-mariadb-lib | libmysqlclient.so.18 | `libmysqlclient 18` | juste |
-| postfix | zimbra-postfix | libmariadb.so.3 (1010) | `libmariadb 3 zimbra-postfix` | disparu avec le 0034, qui ne livre plus de bibliothèque |
+| openssl | zimbra-openssl-lib | libssl.so.3, libcrypto.so.3 | `libssl 1.0.0`, `libcrypto 1.0.0` | **wrong**: does not cover 3, hence Ubuntu's libssl3 everywhere |
+| openldap | zimbra-openldap-lib | libldap-2.5.so.0, liblber-2.5.so.0 | `libldap-2.5 0`, `liblber-2.5 0` | right since 0024 (1010 said `-2.4 2`) |
+| openldap | zimbra-lmdb-lib | liblmdb.so.0 | `liblmdb 0` | right. But zimbra-lmdb-dev ships a real copy of `liblmdb.so`, and dh_makeshlibs generated `liblmdb 0 zimbra-lmdb-dev` for it (noise) |
+| clamav | zimbra-clamav-lib | libclamav.so.12, libclamunrar.so.12, libclamunrar_iface.so.12, libfreshclam.so.3, libclammspack.so.0 | `libclamav 7`, `libclamunrar 7`, `libclamunrar_iface 7` | **wrong**: 7 instead of 12, and two are missing. Only consumer, zimbra-clamav, which declares `(=)` |
+| unbound | zimbra-unbound-lib | libunbound.so.8 | `libunbound 2` | **wrong**. Only consumer, zimbra-unbound, which declares `(=)` |
+| libevent | zimbra-libevent-lib | 5 libraries | 4 lines | `libevent_openssl-2.1 7` is missing; no consumer |
+| aspell | zimbra-aspell-lib | libaspell.so.15, libpspell.so.15 | `libaspell 15` | `libpspell 15` is missing; no consumer |
+| net-snmp | zimbra-net-snmp-lib | libnetsnmp*.so.45 | `… 45` | right since 0019 (1010 said 30 for .so.35 files) |
+| libxml2 | zimbra-libxml2-lib | libxml2.so.16 | `libxml2 16` | right since 0021 |
+| libsodium | zimbra-libsodium-lib | libsodium.so.26 | `libsodium 26` | right in the base (the 1010 .deb said 17) |
+| mariadb | zimbra-mariadb-lib | libmysqlclient.so.18 | `libmysqlclient 18` | right |
+| postfix | zimbra-postfix | libmariadb.so.3 (1010) | `libmariadb 3 zimbra-postfix` | gone with 0034, which no longer ships a library |
 
-Sont justes aussi : apr, apr-util, bdb (`libdb 5.2`, pour `libdb-5.2.so`), curl, cyrus-sasl, freetype, heimdal
-(13 lignes), libart, libbsd, libltdl, libpng, opendkim, rrdtool, tcmalloc et zeromq. Aucun paquet n'a de fichier
-`symbols`. La version minimale `(>= VERSION-ITERATION)` vaut la version amont construite, suivie de l'itération
-générique de la souche (`1zimbra8.7b1`) : `(>= 1.4.6-1zimbra8.7b1)` pour un clamav `1.4.6-1zimbra8.8b4.22.04+zcsng1`.
-C'est un peu en dessous du paquet construit, mais à la même version amont, et ce sont les versions amont qui
-apportent les symboles.
+Also right: apr, apr-util, bdb (`libdb 5.2`, for `libdb-5.2.so`), curl, cyrus-sasl, freetype, heimdal (13 lines),
+libart, libbsd, libltdl, libpng, opendkim, rrdtool, tcmalloc and zeromq. No package has a `symbols` file. The
+minimum version `(>= VERSION-ITERATION)` is the upstream version built, followed by the stock's generic iteration
+(`1zimbra8.7b1`): `(>= 1.4.6-1zimbra8.7b1)` for a clamav `1.4.6-1zimbra8.8b4.22.04+zcsng1`. This is a little below
+the package built, but at the same upstream version, and it is the upstream versions that provide the symbols.
 
-## 2. Les consommateurs
+## 2. The consumers
 
-Il y a 40 liens non déclarés. On lit ainsi les colonnes : « Ubuntu : X » veut dire que le Depends nomme le paquet
-d'Ubuntu qui porte le même soname, à la place du nôtre ; « rien » veut dire que rien ne le couvre.
+There are 40 undeclared links. The columns read as follows: "Ubuntu: X" means the Depends names the Ubuntu package
+that carries the same soname, in place of ours; "nothing" means nothing covers it.
 
-| Producteur | Consommateurs | jammy aujourd'hui | noble aujourd'hui | Avec des shlibs justes |
+| Producer | Consumers | jammy today | noble today | With correct shlibs |
 |---|---|---|---|---|
-| zimbra-openssl-lib (31 liens) | apr-util-lib, clamav-lib, curl-lib, cyrus-sasl-lib, erlang, httpd, libevent-lib, net-snmp, net-snmp-lib, nginx, opendkim, opendkim-lib, openldap-lib, openldap-server, perl-crypt-openssl-random, perl-crypt-openssl-rsa, perl-dbd-mysql, perl-net-ssleay, postfix, rsync, unbound, unbound-lib | Ubuntu : libssl3 (perl-dbd-mysql : rien) | Ubuntu : libssl3t64 (httpd et perl-dbd-mysql : rien) | `zimbra-openssl-lib (>= 3.5.9-…)` |
-| zimbra-openldap-lib (4) | postfix, opendkim (libldap et liblber) | Ubuntu : libldap-2.5-0 | **rien, et absent d'Ubuntu** | `zimbra-openldap-lib (>= 2.5.20-…)`, par le 0024 |
-| zimbra-curl-lib (2) | clamav, clamav-lib | Ubuntu : libcurl4 | Ubuntu : libcurl4t64 | idem : clamav se construit contre le `libcurl4-openssl-dev` d'Ubuntu (`pkgadd_deb`) et charge le nôtre par son RUNPATH |
-| zimbra-libbsd-lib (2) | opendkim, opendkim-lib | déclaré | rien (Ubuntu : libbsd0) | déclaré |
-| zimbra-bdb-lib (1) | perl-berkeleydb | **rien, et absent d'Ubuntu** | **idem** | rien, tant que le control ne le nomme pas |
+| zimbra-openssl-lib (31 links) | apr-util-lib, clamav-lib, curl-lib, cyrus-sasl-lib, erlang, httpd, libevent-lib, net-snmp, net-snmp-lib, nginx, opendkim, opendkim-lib, openldap-lib, openldap-server, perl-crypt-openssl-random, perl-crypt-openssl-rsa, perl-dbd-mysql, perl-net-ssleay, postfix, rsync, unbound, unbound-lib | Ubuntu: libssl3 (perl-dbd-mysql: nothing) | Ubuntu: libssl3t64 (httpd and perl-dbd-mysql: nothing) | `zimbra-openssl-lib (>= 3.5.9-…)` |
+| zimbra-openldap-lib (4) | postfix, opendkim (libldap and liblber) | Ubuntu: libldap-2.5-0 | **nothing, and absent from Ubuntu** | `zimbra-openldap-lib (>= 2.5.20-…)`, through 0024 |
+| zimbra-curl-lib (2) | clamav, clamav-lib | Ubuntu: libcurl4 | Ubuntu: libcurl4t64 | same: clamav is built against Ubuntu's `libcurl4-openssl-dev` (`pkgadd_deb`) and loads ours through its RUNPATH |
+| zimbra-libbsd-lib (2) | opendkim, opendkim-lib | declared | nothing (Ubuntu: libbsd0) | declared |
+| zimbra-bdb-lib (1) | perl-berkeleydb | **nothing, and absent from Ubuntu** | **same** | nothing, as long as the control file does not name it |
 
-**Les modules Perl compilés** : 26 des 32 paquets Perl qui portent un `.so` sont en `Architecture: all`. Sur
-ceux-là, dh_shlibdeps ne calcule rien, et seul le control écrit à la main compte.
-- db-file, dbd-mysql, net-ldapapi, file-libmagic, net-libidn et xml-parser le nomment correctement.
-- perl-berkeleydb oublie zimbra-bdb-lib.
-- compress-raw-zlib nomme `zlib1g` depuis le 0033.
-- Le `libssl.so.3` de perl-dbd-mysql venait de `mysql_config --libs` du 1010 (`-lmysqlclient -lm -lssl -lcrypto`).
-  Le nôtre, après le 0031, ne donne plus que `-lmysqlclient -lm` : ce lien disparaît à la reconstruction.
+**The compiled Perl modules**: 26 of the 32 Perl packages that carry a `.so` are `Architecture: all`. On those,
+dh_shlibdeps computes nothing, and only the hand-written control file counts.
+- db-file, dbd-mysql, net-ldapapi, file-libmagic, net-libidn and xml-parser name it correctly.
+- perl-berkeleydb forgets zimbra-bdb-lib.
+- compress-raw-zlib names `zlib1g` since 0033.
+- The `libssl.so.3` of perl-dbd-mysql came from the 1010's `mysql_config --libs` (`-lmysqlclient -lm -lssl
+  -lcrypto`). Ours, after 0031, gives only `-lmysqlclient -lm`: this link disappears at the rebuild.
 
-**La dépendance de zimbra-mariadb-lib à zimbra-openssl-lib** : le paquet 1010 déclarait
-`zimbra-openssl-lib (>= 1.0.2t)`. C'est une coïncidence : le shlibs périmé `libssl 1.0.0` correspondait aux copies
-`lib/mysql/libssl.so.1.0.0`. Avec le 0031, elle disparaît. zimbra-openssl-lib reste retenu par
-`zimbra-core-components → zimbra-openssl (>= 3.5.1) → zimbra-openssl-lib (=)`, si bien qu'`apt autoremove` ne
-l'emportera pas.
+**The dependency of zimbra-mariadb-lib on zimbra-openssl-lib**: the 1010 package declared
+`zimbra-openssl-lib (>= 1.0.2t)`. This is a coincidence: the stale shlibs `libssl 1.0.0` matched the
+`lib/mysql/libssl.so.1.0.0` copies. With 0031, it goes away. zimbra-openssl-lib is still held by
+`zimbra-core-components → zimbra-openssl (>= 3.5.1) → zimbra-openssl-lib (=)`, so `apt autoremove` will not remove
+it.
 
-## 3. Le risque concret
+## 3. The concrete risk
 
-**Ce qui peut casser une installation ou une mise à jour :**
+**What can break an install or an upgrade:**
 
-1. **La version minimale d'OpenSSL.** C'est prouvé ci-dessus. Une mise à jour partielle depuis notre dépôt
-   (`apt-get install zimbra-curl`, `zimbra-postfix`…) sur un serveur qui garde une zimbra-openssl-lib plus ancienne
-   installe le nouveau paquet sans tirer la nouvelle openssl. Le programme ne charge plus, et retirer
-   zimbra-openssl-lib ne sauve rien, puisque le libssl3 d'Ubuntu est trop vieux lui aussi. La mise à jour complète
-   ne passe que parce que zimbra-core-components exige `zimbra-openssl (>= 3.5.1)`, et ce lien est indirect et
-   approximatif.
-2. **OpenLDAP en noble.** postfix et opendkim ne déclarent rien pour `libldap-2.5.so.0`, qu'Ubuntu 24.04 n'a pas (il a
-   `libldap2`, en 2.6). Sans zimbra-openldap-lib, ils ne démarrent pas (`cannot open shared object file`). En pratique,
-   les méta-paquets la tirent. Le 0024 corrige le shlibs, mais seule la reconstruction de postfix et d'opendkim
-   corrige leurs Depends.
-3. **perl-berkeleydb sans zimbra-bdb-lib.** `libdb-5.2.so` n'existe que chez nous. En pratique, `zimbra-perl` tire
-   aussi `zimbra-perl-db-file`, qui déclare zimbra-bdb-lib : le trou est réel, mais couvert.
+1. **The minimum OpenSSL version.** This is proven above. A partial upgrade from our repository
+   (`apt-get install zimbra-curl`, `zimbra-postfix`…) on a server that keeps an older zimbra-openssl-lib installs
+   the new package without pulling the new openssl. The program no longer loads, and removing zimbra-openssl-lib
+   saves nothing, since Ubuntu's libssl3 is too old as well. The full upgrade works only because
+   zimbra-core-components requires `zimbra-openssl (>= 3.5.1)`, and that link is indirect and approximate.
+2. **OpenLDAP on noble.** postfix and opendkim declare nothing for `libldap-2.5.so.0`, which Ubuntu 24.04 does not
+   have (it has `libldap2`, at 2.6). Without zimbra-openldap-lib, they do not start (`cannot open shared object
+   file`). In practice, the meta-packages pull it in. 0024 fixes the shlibs, but only rebuilding postfix and
+   opendkim fixes their Depends.
+3. **perl-berkeleydb without zimbra-bdb-lib.** `libdb-5.2.so` exists only in our packages. In practice,
+   `zimbra-perl` also pulls `zimbra-perl-db-file`, which declares zimbra-bdb-lib: the gap is real, but covered.
 
-**Ce qui n'est que du bruit :**
-- les `libssl3`, `libcurl4` et `libldap-2.5-0` d'Ubuntu en trop, qui sont toujours installés ;
-- les shlibs faux de clamav et d'unbound, dont les seuls consommateurs, de même source, déclarent `(=)` ;
-- `libevent_openssl` et `libpspell` sans règle, puisque personne ne les lie ;
-- le shlibs de zimbra-lmdb-dev ;
-- les shlibs automatiques des overlays d'OpenLDAP ;
-- libbsd et le libssl de httpd non déclarés en noble, puisque `libbsd0` et `libssl3t64` y sont de base.
+**What is only noise:**
+- the extra Ubuntu `libssl3`, `libcurl4` and `libldap-2.5-0`, which are always installed;
+- the wrong shlibs of clamav and unbound, whose only consumers, from the same source, declare `(=)`;
+- `libevent_openssl` and `libpspell` without a rule, since nobody links them;
+- the shlibs of zimbra-lmdb-dev;
+- the automatic shlibs of the OpenLDAP overlays;
+- libbsd and httpd's libssl undeclared on noble, since `libbsd0` and `libssl3t64` are part of the base there.
 
-## 4. Proposition
+## 4. Proposal
 
-Chaque patch reste dans `thirdparty/<recette>/` : rien de partagé. Un shlibs corrigé ne change les Depends des
-consommateurs qu'à leur reconstruction : tout ira dans la prochaine passe complète.
+Each patch stays in `thirdparty/<recipe>/`: nothing shared. A corrected shlibs changes the consumers' Depends only
+when they are rebuilt: everything will go into the next full pass.
 
-| Ordre | Recette | Patch | À reconstruire |
+| Order | Recipe | Patch | To rebuild |
 |---|---|---|---|
-| 1 | openssl | `zimbra-openssl-lib.shlibs` : `libssl 3` et `libcrypto 3` | openssl, puis les 18 recettes de ses 22 paquets consommateurs : apr-util, clamav, curl, cyrus-sasl, erlang, httpd, libevent, net-snmp, nginx, opendkim, openldap, perl-crypt-openssl-random, perl-crypt-openssl-rsa, perl-dbd-mysql, perl-net-ssleay, postfix, rsync, unbound |
-| 2 | perl-berkeleydb | `zimbra-bdb-lib` dans le Depends du control (paquet `all`) | perl-berkeleydb |
-| 3 | clamav | shlibs : `libclamav 12`, `libclamunrar 12`, `libclamunrar_iface 12`, `libfreshclam 3`, `libclammspack 0` | clamav |
-| 4 | unbound | shlibs : `libunbound 8` | unbound |
-| 5 | libevent, aspell | `libevent_openssl-2.1 7` ; `libpspell 15` | libevent, aspell |
-| 6 | openldap | `dh_makeshlibs` sans les overlays du serveur, et `liblmdb.so` de -dev en lien et non en copie | openldap |
+| 1 | openssl | `zimbra-openssl-lib.shlibs`: `libssl 3` and `libcrypto 3` | openssl, then the 18 recipes of its 22 consumer packages: apr-util, clamav, curl, cyrus-sasl, erlang, httpd, libevent, net-snmp, nginx, opendkim, openldap, perl-crypt-openssl-random, perl-crypt-openssl-rsa, perl-dbd-mysql, perl-net-ssleay, postfix, rsync, unbound |
+| 2 | perl-berkeleydb | `zimbra-bdb-lib` in the control file's Depends (an `all` package) | perl-berkeleydb |
+| 3 | clamav | shlibs: `libclamav 12`, `libclamunrar 12`, `libclamunrar_iface 12`, `libfreshclam 3`, `libclammspack 0` | clamav |
+| 4 | unbound | shlibs: `libunbound 8` | unbound |
+| 5 | libevent, aspell | `libevent_openssl-2.1 7`; `libpspell 15` | libevent, aspell |
+| 6 | openldap | `dh_makeshlibs` without the server overlays, and `liblmdb.so` of -dev as a link, not a copy | openldap |
 
-Le 1 est le seul urgent : c'est lui qui rend fausse une mise à jour partielle. Les 3 à 6 ne changent aucun Depends
-d'un autre paquet. Déjà fait dans la série : 0019 (net-snmp), 0021 (libxml2), 0024 (openldap) et 0034 (postfix).
+Item 1 is the only urgent one: it is what makes a partial upgrade wrong. Items 3 to 6 change no other package's
+Depends. Already done in the series: 0019 (net-snmp), 0021 (libxml2), 0024 (openldap) and 0034 (postfix).
 
-**À décider à part, sans patch ici :**
-- **Les 26 paquets Perl compilés en `Architecture: all`.** Passer en `any` laisserait dh_shlibdeps calculer leurs
-  Depends, mais changerait le nom des fichiers (`_amd64`) et toucherait l'assembleur.
-- **clamav contre notre curl.** Le construire contre `zimbra-curl-dev` le ferait dépendre de zimbra-curl-lib, et non
-  de libcurl4. Cela change sa construction.
-- **Un contrôle dans la chaîne**, sur chaque .deb construit : tout NEEDED qui se résout par le RUNPATH vers un paquet
-  zimbra-* doit être couvert par le Depends. Écrit en relevé : voir la section 6.
+**To decide separately, no patch here:**
+- **The 26 compiled Perl packages in `Architecture: all`.** Switching to `any` would let dh_shlibdeps compute their
+  Depends, but would change the file names (`_amd64`) and affect the assembler.
+- **clamav against our curl.** Building it against `zimbra-curl-dev` would make it depend on zimbra-curl-lib, and
+  not on libcurl4. This changes how it is built.
+- **A check in the chain**, on every .deb built: any NEEDED that resolves through the RUNPATH to a zimbra-* package
+  must be covered by the Depends. Written as a report: see section 6.
 
-## 5. Écrit : 0035 à 0040
+## 5. Written: 0035 to 0040
 
-Les points 1 à 6 de la section 4 sont validés. Il y a un patch par recette, dans `thirdparty/<recette>/`
-seulement. libevent et aspell partagent le 0039, pour la numérotation de la série. Chaque producteur est construit pour
-de vrai :
-- dans l'image de la chaîne (`Containerfile.tiers`), en jammy, sans réseau, avec le suffixe `+zcsng1` ;
-- avec les dépendances prises dans le dépôt 1010 ou dans nos constructions.
+Items 1 to 6 of section 4 are approved. There is one patch per recipe, in `thirdparty/<recipe>/` only. libevent and
+aspell share 0039, for the series numbering. Each producer is built for real:
+- in the chain image (`Containerfile.tiers`), on jammy, without network, with the `+zcsng1` suffix;
+- with the dependencies taken from the 1010 repository or from our builds.
 
-| Patch | Recette | Ce que dit le paquet construit |
+| Patch | Recipe | What the built package says |
 |---|---|---|
-| 0035 | openssl | zimbra-openssl-lib : `libssl 3` et `libcrypto 3 zimbra-openssl-lib (>= 3.5.9-1zimbra8.7b1)` |
+| 0035 | openssl | zimbra-openssl-lib: `libssl 3` and `libcrypto 3 zimbra-openssl-lib (>= 3.5.9-1zimbra8.7b1)` |
 | 0036 | perl-berkeleydb | `Depends: perl, perlapi-5.34.0, zimbra-perl-base, zimbra-bdb-lib` |
-| 0037 | clamav | `libclamav 12`, `libclamunrar_iface 12`, `libclamunrar 12`, `libfreshclam 3`, `libclammspack 0` : les cinq sonames de la 1.4.6 |
-| 0038 | unbound | `libunbound 8`, pour `libunbound.so.8.1.41` |
-| 0039 | libevent, aspell | cinq lignes pour libevent, dont `libevent_openssl-2.1 7` ; `libaspell 15` et `libpspell 15` |
-| 0040 | openldap | voir ci-dessous |
+| 0037 | clamav | `libclamav 12`, `libclamunrar_iface 12`, `libclamunrar 12`, `libfreshclam 3`, `libclammspack 0`: the five sonames of 1.4.6 |
+| 0038 | unbound | `libunbound 8`, for `libunbound.so.8.1.41` |
+| 0039 | libevent, aspell | five lines for libevent, including `libevent_openssl-2.1 7`; `libaspell 15` and `libpspell 15` |
+| 0040 | openldap | see below |
 
-Pour openldap :
-- zimbra-openldap-server n'a plus de shlibs (36 lignes dans le paquet 1010) ;
-- dans zimbra-lmdb-lib, `liblmdb.so.0` est maintenant un lien vers `liblmdb.so.0.0.0`, et dans zimbra-lmdb-dev,
-  `liblmdb.so` aussi ;
-- zimbra-lmdb-dev n'a plus de shlibs.
+For openldap:
+- zimbra-openldap-server no longer has shlibs (36 lines in the 1010 package);
+- in zimbra-lmdb-lib, `liblmdb.so.0` is now a link to `liblmdb.so.0.0.0`, and in zimbra-lmdb-dev, `liblmdb.so` too;
+- zimbra-lmdb-dev no longer has shlibs.
 
-Essai : slapd charge back_mdb, syncprov et accesslog ; slapadd écrit une base LMDB, slapcat la relit, et slaptest
-réussit.
+Test: slapd loads back_mdb, syncprov and accesslog; slapadd writes an LMDB database, slapcat reads it back, and
+slaptest succeeds.
 
-**Les consommateurs.** Reconstruits après openssl, curl, clamav, libevent, unbound et openldap déclarent tous
-`zimbra-openssl-lib (>= 3.5.9-1zimbra8.7b1)`, et plus `libssl3`. zimbra-curl-lib déclare `libc6 (>= 2.34),
-zimbra-openssl-lib (>= 3.5.9-1zimbra8.7b1), zlib1g (>= 1:1.2.3.4), zimbra-base`. Le `libcurl4` d'Ubuntu reste dans
-clamav et clamav-lib : c'est le point différé.
+**The consumers.** Rebuilt after openssl, curl, clamav, libevent, unbound and openldap, they all declare
+`zimbra-openssl-lib (>= 3.5.9-1zimbra8.7b1)`, and no longer `libssl3`. zimbra-curl-lib declares `libc6 (>= 2.34),
+zimbra-openssl-lib (>= 3.5.9-1zimbra8.7b1), zlib1g (>= 1:1.2.3.4), zimbra-base`. Ubuntu's `libcurl4` stays in clamav
+and clamav-lib: that is the deferred point.
 
-**La preuve, rejouée.** Sur un jammy qui a zimbra-openssl-lib 3.0.9 du 1010, `apt-get install zimbra-curl` depuis
-un dépôt d'essai, qui contient zimbra-base, notre zimbra-openssl-lib 3.5.9 et le curl à essayer :
-- **curl d'avant le 0035**, qui déclare `libssl3 (>= 3.0.0~~alpha1)` :
-  - apt installe curl et garde l'openssl-lib 3.0.9 (« 0 upgraded, 2 newly installed ») ;
-  - puis `curl --version` donne `version 'OPENSSL_3.2.0' not found`.
-- **curl reconstruit**, qui déclare `zimbra-openssl-lib (>= 3.5.9-1zimbra8.7b1)` :
-  - apt met zimbra-openssl-lib à jour en 3.5.9 (« 1 upgraded, 2 newly installed ») ;
-  - `curl --version` donne `libcurl/8.23.0 OpenSSL/3.5.9` ;
-  - une connexion à un `openssl s_server` local passe en TLS 1.3 (`TLS_AES_256_GCM_SHA384`).
+**The proof, replayed.** On a jammy that has the 1010's zimbra-openssl-lib 3.0.9, `apt-get install zimbra-curl` from
+a test repository that contains zimbra-base, our zimbra-openssl-lib 3.5.9 and the curl under test:
+- **curl from before 0035**, which declares `libssl3 (>= 3.0.0~~alpha1)`:
+  - apt installs curl and keeps openssl-lib 3.0.9 ("0 upgraded, 2 newly installed");
+  - then `curl --version` gives `version 'OPENSSL_3.2.0' not found`.
+- **rebuilt curl**, which declares `zimbra-openssl-lib (>= 3.5.9-1zimbra8.7b1)`:
+  - apt upgrades zimbra-openssl-lib to 3.5.9 ("1 upgraded, 2 newly installed");
+  - `curl --version` gives `libcurl/8.23.0 OpenSSL/3.5.9`;
+  - a connection to a local `openssl s_server` succeeds over TLS 1.3 (`TLS_AES_256_GCM_SHA384`).
 
-**Reste à faire** : la prochaine passe complète, qui reconstruira les 18 recettes de la section 4. Leurs Depends ne
-changent qu'à ce moment-là.
+**Still to do**: the next full pass, which will rebuild the 18 recipes of section 4. Their Depends change only then.
 
-## 6. Le contrôle des liens dans la chaîne
+## 6. The link check in the chain
 
-Demandé après le lot 0035-0040. Il est écrit en relevé seulement : la recette n'échoue pas sur lui.
+Requested after the 0035-0040 batch. It is written as a report only: the recipe does not fail on it.
 
-**Le trou.** `--exiger-dependances` de l'assembleur (`unresolved()`) vérifie qu'un Depends vers zimbra-* est
-satisfait dans l'ensemble publié. Il ne voit pas l'inverse : un lien réel que rien ne déclare. C'est par là qu'est
-passé le shlibs d'OpenSSL.
+**The gap.** The assembler's `--exiger-dependances` (`unresolved()`) checks that a Depends on zimbra-* is satisfied
+within the published set. It does not see the reverse: a real link that nothing declares. That is how OpenSSL's
+shlibs got through.
 
-**La règle.** Pour chaque objet ELF d'un paquet construit, chaque NEEDED que le RUNPATH (à défaut le RPATH) résout
-vers un fichier d'un autre paquet doit avoir ce paquet dans le Depends ou le Pre-Depends, par son nom.
-- Une dépendance par un tiers ne compte pas. C'est ainsi que zimbra-mariadb-lib a tenu à zimbra-openssl-lib, par
-  coïncidence.
-- La règle lit le Depends quelle que soit l'architecture. Elle attrape donc les Perl compilés en `all`, comme
-  perl-berkeleydb, sans les passer en `any`.
-- Un NEEDED qu'aucun producteur ne livre est laissé à Ubuntu, sauf s'il est orphelin (voir plus bas).
-- Les paquets -dbg et -dbgsym, et `usr/lib/debug`, ne sont pas contrôlés.
+**The rule.** For each ELF object of a built package, each NEEDED that the RUNPATH (or else the RPATH) resolves to a
+file of another package must have that package in the Depends or Pre-Depends, by name.
+- A dependency through a third package does not count. That is how zimbra-mariadb-lib held on to zimbra-openssl-lib,
+  by coincidence.
+- The rule reads the Depends whatever the architecture. So it catches the compiled Perl modules built as `all`, like
+  perl-berkeleydb, without switching them to `any`.
+- A NEEDED that no producer ships is left to Ubuntu, unless it is orphaned (see below).
+- The -dbg and -dbgsym packages, and `usr/lib/debug`, are not checked.
 
-**Le code.** `outils/dependances/liens.py`, en bibliothèque standard, avec `outils/depot/depot.py` pour le control.
-- Il lit les .deb lui-même, sans les dépaqueter, et la section dynamique ELF (ELF32 et ELF64, petit et
-  grand-boutiste) ; il ne lui faut ni readelf ni conteneur.
-- Comme `depot.py`, il lui faut Python 3.14 pour un paquet en zstd, sinon `dpkg-deb`.
-- Il rend un objet JSON : `liens_non_declares` et `liens_exceptes`, avec pour chaque lien le paquet, le soname, le
-  producteur, le nombre d'objets qui le demandent et l'un d'eux ; `liens_orphelins` et `bornes_insuffisantes` (voir
-  plus bas).
-- `--cache` garde, pour chaque paquet lu, ses chemins de bibliothèques et les versions de symboles qu'elles
-  définissent, par chemin, taille et date. Chaque .deb n'est lu qu'une fois sur toute la chaîne.
+**The code.** `outils/dependances/liens.py`, in the standard library, with `outils/depot/depot.py` for the control
+file.
+- It reads the .deb files itself, without unpacking them, and the ELF dynamic section (ELF32 and ELF64, little and
+  big endian); it needs neither readelf nor a container.
+- Like `depot.py`, it needs Python 3.14 for a zstd package, otherwise `dpkg-deb`.
+- It returns a JSON object: `liens_non_declares` and `liens_exceptes`, with for each link the package, the soname,
+  the producer, the number of objects that ask for it and one of them; `liens_orphelins` and
+  `bornes_insuffisantes` (see below).
+- `--cache` keeps, for each package read, its library paths and the symbol versions they define, by path, size and
+  date. Each .deb is read only once across the whole chain.
 
-**La borne de version.** Un lien déclaré peut l'être trop bas. curl a besoin d'`OPENSSL_3.2.0`, et
-`zimbra-openssl-lib (>= 3.0.0)` laisserait passer une 3.0.9, qui ne l'a pas.
-- `liens.py` lit les versions de symboles que chaque objet demande à chaque bibliothèque (`.gnu.version_r`), et
-  celles que définit chaque version connue du producteur (`.gnu.version_d`).
-- Il relève toute version du producteur que le Depends accepte et à laquelle il manque une version demandée, avec ce
-  qui manque.
-- Les versions connues sont celles des producteurs, et celles de `--references` : d'anciens paquets, comme le pool de
-  notre miroir du 1010. Il ne lit, dans `--references`, que les paquets qui portent le nom d'un producteur.
-- Les versions sont comparées comme le fait dpkg. Dans une clause à alternatives, seule compte celle qui nomme le
-  producteur.
-- Sans version plus ancienne connue, il n'y a rien à relever : la passe complète ne verra cette borne qu'avec
-  `--references`. Le répertoire `amont/` de la chaîne ne suffit pas : il n'a que les paquets de l'amont de même
-  version que les nôtres, donc rien des recettes que nous avons montées, et aucune zimbra-openssl-lib.
-- Une version acceptée qui ne livre pas du tout la bibliothèque, au chemin où l'objet la trouve, est relevée aussi,
-  avec `fichier_absent` (le chemin) et, dans `manque`, toutes les versions de symboles demandées, éventuellement
-  aucune. C'est le cas d'un changement de soname : un Depends resté à `(>= 2.5.17…)` accepte la zimbra-openldap-lib
-  2.5.17, qui n'a pas `libldap.so.2`. Tout lien déclaré est contrôlé ainsi, même sans version de symbole.
+**The version bound.** A declared link can be declared too low. curl needs `OPENSSL_3.2.0`, and
+`zimbra-openssl-lib (>= 3.0.0)` would let a 3.0.9 through, which does not have it.
+- `liens.py` reads the symbol versions that each object asks of each library (`.gnu.version_r`), and those that
+  each known version of the producer defines (`.gnu.version_d`).
+- It reports every producer version that the Depends accepts and that lacks a requested version, with what is
+  missing.
+- The known versions are those of the producers, and those of `--references`: old packages, like the pool of our
+  1010 mirror. From `--references`, it reads only the packages that carry a producer's name.
+- Versions are compared the way dpkg does. In an alternatives clause, only the one that names the producer counts.
+- With no known older version, there is nothing to report: the full pass will see this bound only with
+  `--references`. The chain's `amont/` directory is not enough: it holds only the upstream packages of the same
+  version as ours, so nothing of the recipes we added, and no zimbra-openssl-lib.
+- An accepted version that does not ship the library at all, at the path where the object finds it, is reported too,
+  with `fichier_absent` (the path) and, in `manque`, all the requested symbol versions, possibly none. This is the
+  case of a soname change: a Depends left at `(>= 2.5.17…)` accepts zimbra-openldap-lib 2.5.17, which does not have
+  `libldap.so.2`. Every declared link is checked this way, even without a symbol version.
 
-**Les liens orphelins.** Un NEEDED qu'aucun producteur ne livre, mais qu'une version plus ancienne d'un producteur
-(`--references`) livrait dans un répertoire du RUNPATH de l'objet, est un lien orphelin. La bibliothèque est sortie
-de nos paquets, le plus souvent parce que son producteur a changé de soname (`libldap-2.5.so.0` → `libldap.so.2`)
-et que l'objet n'a pas été reconstruit. Le chargeur prend alors la bibliothèque du système de même nom (jammy a
-`libldap-2.5.so.0`), ou rien (noble).
-- Il est relevé que le paquet déclare le producteur ou non : les consommateurs du 1010 ne déclarent pas
+**Orphaned links.** A NEEDED that no producer ships, but that an older version of a producer (`--references`)
+shipped in a directory of the object's RUNPATH, is an orphaned link. The library has left our packages, most often
+because its producer changed soname (`libldap-2.5.so.0` → `libldap.so.2`) and the object was not rebuilt. The
+loader then takes the system library of the same name (jammy has `libldap-2.5.so.0`), or nothing (noble).
+- It is reported whether the package declares the producer or not: the 1010 consumers do not declare
   zimbra-openldap-lib.
-- Chaque relevé donne le paquet, le soname, le producteur qui le livrait, ses versions connues qui le livraient, le
-  chemin, le nombre d'objets et l'un d'eux.
-- Pour cela, `liens.py` lit dans `--references` tous les paquets qui portent le nom d'un producteur, et plus
-  seulement ceux des liens déclarés. Sans références, un orphelin reste laissé à Ubuntu.
-- Un NEEDED d'un objet sans RUNPATH ni RPATH, ou qu'aucune ancienne version ne livrait dans ses répertoires, n'est
-  pas orphelin.
+- Each report gives the package, the soname, the producer that shipped it, its known versions that shipped it, the
+  path, the number of objects and one of them.
+- For this, `liens.py` reads in `--references` all the packages that carry a producer's name, and no longer only
+  those of the declared links. Without references, an orphan is left to Ubuntu.
+- A NEEDED of an object with neither RUNPATH nor RPATH, or that no old version shipped in its directories, is not
+  orphaned.
 
-**Les références : `outils/dependances/references.py <suite> <sortie>`.**
-- Il lit l'InRelease et le Packages de la suite par `outils/miroir/apt.py --index-seuls`, dans `<sortie>/index/`. Il
-  les revérifie lui-même : gpgv contre la clé épinglée (254F9170…), puis le Packages contre l'InRelease.
-- Il prend les producteurs d'après le Packages, sans liste écrite : tous les paquets zimbra-* de `Section: libs`, en
-  toutes leurs versions. Ce sont les 25 producteurs de la section 1, plus zimbra-tcmalloc-lib, qui livre une
-  bibliothèque que personne ne lie.
-  - Dans l'index jammy du 1010 : 26 producteurs, 32 fichiers, 41 Mo.
-  - En noble : 26 producteurs, 28 fichiers, 26 Mo. La zimbra-openssl-lib 3.0.9 n'existe qu'en jammy.
-- Il les télécharge depuis repo.zimbra.com, une fois, en vérifiant leur taille et leur SHA-256 contre le Packages.
-  Une seconde passe reprend : un fichier déjà là, à la bonne empreinte, est gardé, et une copie abîmée est refaite.
-  Rien n'est retiré.
-- Il écrit `references.json` : suite, dépôt, origine, SHA-256 et date de l'InRelease, la règle, et pour chaque
-  fichier son paquet, sa version, son empreinte, sa taille, son URL et ce qui a été fait.
-- La passe complète s'en sert ainsi : `references.py jammy /srv/travail/tiers/references-jammy`, puis
+**The references: `outils/dependances/references.py <suite> <output>`.**
+- It reads the suite's InRelease and Packages through `outils/miroir/apt.py --index-seuls`, into `<output>/index/`.
+  It rechecks them itself: gpgv against the pinned key (254F9170…), then the Packages against the InRelease.
+- It takes the producers from the Packages, with no written list: all the zimbra-* packages of `Section: libs`, in
+  all their versions. These are the 25 producers of section 1, plus zimbra-tcmalloc-lib, which ships a library that
+  nobody links.
+  - In the jammy 1010 index: 26 producers, 32 files, 41 MB.
+  - On noble: 26 producers, 28 files, 26 MB. zimbra-openssl-lib 3.0.9 exists only on jammy.
+- It downloads them from repo.zimbra.com, once, checking their size and SHA-256 against the Packages. A second pass
+  resumes: a file already there, with the right hash, is kept, and a damaged copy is redone. Nothing is removed.
+- It writes `references.json`: suite, repository, origin, SHA-256 and date of the InRelease, the rule, and for each
+  file its package, version, hash, size, URL and what was done.
+- The full pass uses it like this: `references.py jammy /srv/travail/tiers/references-jammy`, then
   `chaine.py … --references /srv/travail/tiers/references-jammy`.
 
-**Dans chaine.py**, après chaque recette construite, avec `depot/pool` comme producteurs (les paquets de la recette
-y sont déjà) :
-- le résultat va dans la ligne de `chaine.jsonl` : `liens_non_declares`, toujours présent ; `liens_exceptes`, s'il y
-  en a ;
-- `liens_orphelins`, s'il y en a ;
-- `bornes_insuffisantes`, s'il y en a, avec la clause du Depends, la version acceptée et ce qui lui manque ;
-- l'affichage ajoute « N lien(s) non déclaré(s) », « N lien(s) orphelin(s) » et « N borne(s) insuffisante(s) » ;
-- `--references <répertoire>...` donne les anciennes versions des producteurs ;
-- une erreur du contrôle va dans `liens_erreur` et n'arrête rien ;
-- le cache est `liens-cache.json`, dans le répertoire de travail.
+**In chaine.py**, after each recipe is built, with `depot/pool` as the producers (the recipe's packages are already
+there):
+- the result goes into the `chaine.jsonl` line: `liens_non_declares`, always present; `liens_exceptes`, if there are
+  any;
+- `liens_orphelins`, if there are any;
+- `bornes_insuffisantes`, if there are any, with the Depends clause, the accepted version and what it lacks;
+- the display adds "N lien(s) non déclaré(s)", "N lien(s) orphelin(s)" and "N borne(s) insuffisante(s)";
+- `--references <directory>...` gives the old versions of the producers;
+- an error in the check goes into `liens_erreur` and stops nothing;
+- the cache is `liens-cache.json`, in the working directory.
 
-**Les exceptions** sont dans `EXCEPTIONS` de `liens.py`, par paquet et producteur, chacune avec sa raison, pour les
-deux suites. Une seule pour l'instant : clamav et clamav-lib vers zimbra-curl-lib. Ils sont construits contre le
-libcurl d'Ubuntu et chargent le nôtre par leur RUNPATH, tant que ce point n'est pas décidé. Les NEEDED des paquets
-noble n'ont jamais été relevés : le premier passage en noble dira si libbsd en est une autre.
+**The exceptions** are in `EXCEPTIONS` in `liens.py`, by package and producer, each with its reason, for both
+suites. Only one for now: clamav and clamav-lib to zimbra-curl-lib. They are built against Ubuntu's libcurl and load
+ours through their RUNPATH, as long as this point is undecided. The NEEDED entries of the noble packages have never
+been scanned: the first noble pass will tell whether libbsd is another one.
 
-**Essais**
-- `python3 -I outils/dependances/essais/liens.py` : 49 points conformes, sur des ELF et des .deb fabriqués (gz, xz,
-  zst). Il couvre :
-  - l'oubli, l'alternative, Pre-Depends ;
-  - `$ORIGIN`, RPATH, l'ordre du RUNPATH ;
-  - le paquet lui-même, l'exception et le cache ;
-  - la lecture des versions de symboles, en ELF64 et en ELF32 grand-boutiste ;
-  - la comparaison des versions ;
-  - la borne : suffisante ou non, sans version, `=`, `<<`, en alternative, sans références ;
-  - le changement de soname (une zimbra-libw-lib 2.0 qui ne livre que `libw.so.2`, la 1.0 en référence avec
-    `libw.so.1`) : l'orphelin, déclaré ou non ; sans références, hors du RUNPATH, sans RUNPATH (rien) ; la borne qui
-    accepte la 1.0 sans le fichier, avec ou sans version, avec ou sans versions de symboles ; `(>= 2.0)` (rien).
-  Avec le `liens.py` d'avant, les cinq points qui doivent relever quelque chose ne relèvent rien.
-- **Sur le corpus de l'étude** (les 210 paquets jammy du 1010) : les 38 liens que la section 2 relève en jammy, ni
-  plus ni moins, dont les 2 de clamav en exception. 1,4 s sans cache. Avec les liens orphelins et le fichier absent,
-  le résultat est le même, au point près, et aucun orphelin sans références.
-- **Le changement de soname d'OpenLDAP, simulé sur ce corpus** : une zimbra-openldap-lib 2.6.16 fabriquée
-  (`libldap.so.2`, `liblber.so.2`, version `OPENLDAP_2.200`) parmi les producteurs, celle du 1010 (2.5.17) en
-  référence, les 209 autres paquets contrôlés. Sont relevés orphelins, pour `libldap-2.5.so.0` et `liblber-2.5.so.0` : zimbra-postfix
-  (32 objets), zimbra-opendkim (4), zimbra-perl-net-ldapapi (1), et zimbra-openldap-server et -client, non
-  reconstruits dans la simulation. Un `LDAPapi.so` refait contre la 2.6 et déclarant encore
-  `zimbra-openldap-lib (>= 2.5.17-1zimbra10.0b1ZAPPEND)` relève la 2.5.17, sans `libldap.so.2` ni `liblber.so.2`.
-  Rien quand sa borne est à 2.6.16. Le `liens.py` d'avant ne relève rien de tout cela.
-- **Sur nos paquets 0035 à 0040** (openssl, unbound, libevent, aspell, perl-berkeleydb, clamav, curl, openldap) :
-  aucun lien non déclaré, et les 2 exceptions de clamav.
-- **chaine.py pour de vrai**, sur perl-berkeleydb, dans l'image de la chaîne :
-  - sans le 0036, la recette passe, et sa ligne relève `libdb-5.2.so` vers zimbra-bdb-lib ;
-  - avec le 0036, `liens_non_declares` est vide.
-- **La borne, sur nos paquets.** zimbra-curl-lib (0035) déclare `(>= 3.5.9-1zimbra8.7b1)`, avec la
-  zimbra-openssl-lib 3.0.9 du 1010 en référence : rien. La même copie, avec `(>= 3.0.0)` ou sans version : la 3.0.9
-  est relevée, à qui il manque `OPENSSL_3.2.0`.
-- **La borne, par chaine.py pour de vrai**, sur unbound, qui demande `OPENSSL_3.4.0` à libcrypto :
-  - avec une zimbra-openssl-lib 3.5.9 dont le shlibs est ramené à `(>= 3.0.0)`, la recette passe, et sa ligne relève
-    zimbra-unbound et zimbra-unbound-lib : la 3.0.9 est acceptée, et il lui manque `OPENSSL_3.4.0` ;
-  - avec le vrai shlibs du 0035, rien.
-- Sur le corpus du 1010 et sur nos paquets 0035 à 0040, la borne ne relève rien : les liens du 1010 vers OpenSSL ne
-  sont pas déclarés du tout, et les nôtres le sont à la bonne version.
-- **`outils/dependances/essais/references.sh <travail>`** : 12 points conformes, sur un faux dépôt signé par une clé
-  jetable et lu en `file://`. Il couvre :
-  - le tri : Section libs, zimbra-* seulement, toutes les versions ;
-  - les octets et `references.json` ;
-  - la reprise, la copie abîmée, `--seulement` ;
-  - un fichier dont l'empreinte diffère de l'index : échec, rien de gardé ;
-  - un InRelease signé par une autre clé : refus.
-- **Sur le vrai index 1010 jammy**, depuis le poste, avec `--seulement zimbra-openssl-lib` : l'InRelease du
-  2026-09-17 est vérifié, et les 3.5.1 et 3.0.9 sont téléchargées (8,7 Mo). La 3.0.9 a les mêmes octets que la copie
-  de l'étude. Une seconde passe dit « 2 déjà là ». Avec ce répertoire en `--references`, notre zimbra-curl-lib ne
-  relève rien, et sa copie à `(>= 3.0.0)` relève la 3.0.9, à qui il manque `OPENSSL_3.2.0`.
+**Tests**
+- `python3 -I outils/dependances/essais/liens.py`: 49 checks pass, on fabricated ELF files and .deb files (gz, xz,
+  zst). It covers:
+  - the omission, the alternative, Pre-Depends;
+  - `$ORIGIN`, RPATH, RUNPATH order;
+  - the package itself, the exception and the cache;
+  - reading symbol versions, in ELF64 and in big-endian ELF32;
+  - version comparison;
+  - the bound: sufficient or not, without a version, `=`, `<<`, in an alternative, without references;
+  - the soname change (a zimbra-libw-lib 2.0 that ships only `libw.so.2`, with 1.0 as reference shipping
+    `libw.so.1`): the orphan, declared or not; without references, outside the RUNPATH, without RUNPATH (nothing);
+    the bound that accepts 1.0 without the file, with or without a version, with or without symbol versions;
+    `(>= 2.0)` (nothing).
+  With the previous `liens.py`, the five checks that must report something report nothing.
+- **On the study corpus** (the 210 jammy packages of the 1010): the 38 links that section 2 reports on jammy, no
+  more and no fewer, including the 2 of clamav as exceptions. 1.4 s without cache. With the orphaned links and the
+  missing file, the result is the same, to the dot, and no orphan without references.
+- **The OpenLDAP soname change, simulated on this corpus**: a fabricated zimbra-openldap-lib 2.6.16 (`libldap.so.2`,
+  `liblber.so.2`, version `OPENLDAP_2.200`) among the producers, the 1010's (2.5.17) as reference, the other 209
+  packages checked. Reported as orphans, for `libldap-2.5.so.0` and `liblber-2.5.so.0`: zimbra-postfix (32 objects),
+  zimbra-opendkim (4), zimbra-perl-net-ldapapi (1), and zimbra-openldap-server and -client, not rebuilt in the
+  simulation. A `LDAPapi.so` rebuilt against 2.6 and still declaring
+  `zimbra-openldap-lib (>= 2.5.17-1zimbra10.0b1ZAPPEND)` reports 2.5.17, without `libldap.so.2` or `liblber.so.2`.
+  Nothing when its bound is at 2.6.16. The previous `liens.py` reports none of this.
+- **On our packages 0035 to 0040** (openssl, unbound, libevent, aspell, perl-berkeleydb, clamav, curl, openldap): no
+  undeclared link, and the 2 clamav exceptions.
+- **chaine.py for real**, on perl-berkeleydb, in the chain image:
+  - without 0036, the recipe passes, and its line reports `libdb-5.2.so` toward zimbra-bdb-lib;
+  - with 0036, `liens_non_declares` is empty.
+- **The bound, on our packages.** zimbra-curl-lib (0035) declares `(>= 3.5.9-1zimbra8.7b1)`, with the 1010's
+  zimbra-openssl-lib 3.0.9 as reference: nothing. The same copy, with `(>= 3.0.0)` or without a version: 3.0.9 is
+  reported, lacking `OPENSSL_3.2.0`.
+- **The bound, through chaine.py for real**, on unbound, which asks libcrypto for `OPENSSL_3.4.0`:
+  - with a zimbra-openssl-lib 3.5.9 whose shlibs is reduced to `(>= 3.0.0)`, the recipe passes, and its line
+    reports zimbra-unbound and zimbra-unbound-lib: 3.0.9 is accepted, and it lacks `OPENSSL_3.4.0`;
+  - with the real shlibs of 0035, nothing.
+- On the 1010 corpus and on our packages 0035 to 0040, the bound reports nothing: the 1010's links to OpenSSL are
+  not declared at all, and ours are declared at the right version.
+- **`outils/dependances/essais/references.sh <work>`**: 12 checks pass, on a fake repository signed by a throwaway
+  key and read over `file://`. It covers:
+  - the selection: Section libs, zimbra-* only, all versions;
+  - the bytes and `references.json`;
+  - resuming, the damaged copy, `--seulement`;
+  - a file whose hash differs from the index: failure, nothing kept;
+  - an InRelease signed by another key: refused.
+- **On the real jammy 1010 index**, from the workstation, with `--seulement zimbra-openssl-lib`: the InRelease of
+  2026-09-17 is verified, and 3.5.1 and 3.0.9 are downloaded (8.7 MB). 3.0.9 has the same bytes as the study's copy.
+  A second pass says "2 already there". With this directory as `--references`, our zimbra-curl-lib reports nothing,
+  and its copy at `(>= 3.0.0)` reports 3.0.9, lacking `OPENSSL_3.2.0`.
 
-**Après la passe complète**, selon ce qui reste :
-- **dans assembler.py**, le même `liens.check()` sur l'ensemble gardé, à côté d'`unresolved()`, avec une option qui
-  le rend fatal pour une publication, comme `--exiger-dependances`. C'est lui qui fera foi, puisqu'il voit les
-  producteurs tels qu'ils seront publiés. Il tourne sur l'hôte, comme `liens.py` ;
-- **la borne de version, rendue fatale** au même endroit, avec le pool de notre miroir du 1010 en `--references`.
+**After the full pass**, depending on what remains:
+- **in assembler.py**, the same `liens.check()` on the kept set, next to `unresolved()`, with an option that makes
+  it fatal for a release, like `--exiger-dependances`. It is the one that will be authoritative, since it sees the
+  producers as they will be published. It runs on the host, like `liens.py`;
+- **the version bound, made fatal** at the same place, with the pool of our 1010 mirror as `--references`.

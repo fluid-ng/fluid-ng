@@ -1,161 +1,160 @@
-# Maintenance de zcs-ng : correctifs de sécurité et montées de version
+# zcs-ng maintenance: security fixes and version upgrades
 
-Document de conception, 2026-11-05. Il décrit comment zcs-ng suit l'amont et publie ses
-correctifs. Le déploiement sur un parc donné relève de son exploitant et n'est pas décrit ici.
+Design document, 2026-11-05. It describes how zcs-ng follows upstream and publishes its
+fixes. Deployment on a given fleet is the operator's concern and is not described here.
 
-## Décisions
+## Decisions
 
-| | Décision |
+| | Decision |
 |---|---|
-| Intégration continue | Le GitLab du projet, avec un runner dédié : une VM amd64 hors production (environ 8 vCPU, 16 Go de RAM, 200 Go de disque). Une construction Zimbra complète est lourde, elle ne doit pas partager une machine de service. |
-| Signature | **Hors CI.** La clé GPG du dépôt apt reste sur une machine de signature, et chaque publication est signée par une action humaine. Un runner compromis ne peut ainsi rien publier de signé. |
-| Priorité | La sécurité passe avant le reste, sur tout ce que le projet livre. Analyser vite. Si on ne peut pas corriger, bloquer par une contre-mesure provisoire. Corriger vite, livrer vite. |
-| Délais des correctifs | Pas de délai garanti : selon la criticité, au mieux. Une faille sur une partie exposée (proxy, authentification, webmail) passe devant tout le reste. |
-| Montées de version | On suit l'amont : versions 10.1.x, puis 10.2 et les suivantes. C'est un coût récurrent, accepté. |
+| Continuous integration | The project's GitLab, with a dedicated runner: a non-production amd64 VM (about 8 vCPU, 16 GB of RAM, 200 GB of disk). A full Zimbra build is heavy and must not share a machine with a service. |
+| Signing | **Outside CI.** The GPG key of the apt repository stays on a signing machine, and each publication is signed by a human action. A compromised runner therefore cannot publish anything signed. |
+| Priority | Security comes before everything else, across everything the project ships. Analyze fast. If we cannot fix, block with a temporary countermeasure. Fix fast, ship fast. |
+| Fix deadlines | No guaranteed deadline: best effort, depending on criticality. A flaw in an exposed part (proxy, authentication, webmail) goes ahead of everything else. |
+| Version upgrades | We follow upstream: 10.1.x versions, then 10.2 and the following ones. This is a recurring cost, and it is accepted. |
 
-## Ce qu'on maintient
+## What we maintain
 
-| Flux | Source | Rythme | Difficulté |
+| Stream | Source | Pace | Difficulty |
 |---|---|---|---|
-| Cœur Zimbra FOSS (zm-mailbox, zm-web-client, zm-nginx-conf, zm-onlyoffice, zm-core-utils, zm-build…) | Dépôts GitHub de Zimbra | Environ une 10.1.x par mois | Les tags FOSS arrivent avec environ 40 jours de retard ; les correctifs apparaissent avant dans develop, sous forme de commits ZS-/ZBUG- (voir [foss-10.1.21.md](foss-10.1.21.md)). |
-| Paquets tiers (environ 190 : OpenJDK, nginx, OpenLDAP, Postfix, MariaDB, OpenSSL…) | `repo.zimbra.com/apt/1010`, public | Celui de Zimbra | On les reprend tels quels. On ne reconstruit qu'en cas de CVE critique sur lequel Zimbra traîne. |
-| Paquets de ce dépôt (`paquets/`, dont zimbra-onlyoffice) | Artefacts officiels des éditeurs, épinglés par SHA-256 (`amont.json`) | Celui de l'éditeur | Nous seuls en sommes responsables. |
-| Webmail (projet front) | Modules Go, htmx | Continu | Pas de dépendance publiée depuis moins de 8 jours. |
+| Zimbra FOSS core (zm-mailbox, zm-web-client, zm-nginx-conf, zm-onlyoffice, zm-core-utils, zm-build…) | Zimbra GitHub repositories | About one 10.1.x per month | FOSS tags arrive about 40 days late; fixes appear earlier in develop, as ZS-/ZBUG- commits (see [foss-10.1.21.md](foss-10.1.21.md)). |
+| Third-party packages (about 190: OpenJDK, nginx, OpenLDAP, Postfix, MariaDB, OpenSSL…) | `repo.zimbra.com/apt/1010`, public | Zimbra's own | We take them as they are. We only rebuild for a critical CVE that Zimbra is slow to fix. |
+| Packages of this repository (`paquets/`, including zimbra-onlyoffice) | Official vendor artifacts, pinned by SHA-256 (`amont.json`) | The vendor's | We alone are responsible for them. |
+| Webmail (front project) | Go modules, htmx | Continuous | No dependency published less than 8 days ago. |
 
-## Le pipeline
+## The pipeline
 
-### 1. Veille (tâche planifiée, chaque nuit)
-Chaque nouveauté ouvre un ticket, un par sujet, avec sa source. La veille regarde :
-- les nouveaux tags et les commits ZS-/ZBUG- des dépôts Zimbra que l'on construit ;
-- le Security Center et les notes de version de Zimbra ;
-- les index de `repo.zimbra.com`, pour les versions des paquets tiers, et parce qu'une nouvelle NE est le signal
-  qu'il faut reconstituer une FOSS ;
-- les sorties d'ONLYOFFICE Document Server ;
-- les CVE (OSV) touchant un composant de nos SBOM ;
-- ce qui se publie ailleurs : Carbonio, SOGo et les autres projets dont un module s'inspire, les avis de sécurité
-  de ces projets, et Ubuntu pour les paquets tiers.
+### 1. Watch (scheduled task, every night)
+Each new item opens a ticket, one per subject, with its source. The watch looks at:
+- new tags and ZS-/ZBUG- commits of the Zimbra repositories we build;
+- the Security Center and the Zimbra release notes;
+- the `repo.zimbra.com` indexes, for third-party package versions, and because a new NE is the signal
+  that a FOSS must be reconstructed;
+- ONLYOFFICE Document Server releases;
+- CVEs (OSV) affecting a component of our SBOMs;
+- what is published elsewhere: Carbonio, SOGo and the other projects a module draws inspiration from, the security advisories
+  of those projects, and Ubuntu for third-party packages.
 
-Pour front : `govulncheck`, et Renovate avec `minimumReleaseAge: "8 days"`. Renovate est lui-même installé dans une
-version publiée depuis plus de 8 jours.
+For front: `govulncheck`, and Renovate with `minimumReleaseAge: "8 days"`. Renovate itself is installed in a
+version published more than 8 days ago.
 
-### 2. Construction
-- Les recettes de `outils/conteneur/` (zm-build, Java 8, amd64), pour Ubuntu 22.04 et 24.04, et `construire.py`
-  pour chaque paquet de `paquets/`.
-- Images épinglées par digest et `SOURCE_DATE_EPOCH` : deux constructions du même commit doivent donner les mêmes
-  octets.
-- Chaque construction sort les paquets, leurs empreintes et une SBOM.
-- Versions : pour les paquets de `paquets/`, celle de l'amont plus une révision zcs-ng (`10.0.0.169-zcsng4`) ;
-  pour ceux de zm-build et des recettes tierces, celle de l'amont suivie de `+zcsng<n>`
-  ([fabrication.md](fabrication.md), « Versions »).
+### 2. Build
+- The recipes in `outils/conteneur/` (zm-build, Java 8, amd64), for Ubuntu 22.04 and 24.04, and `construire.py`
+  for each package in `paquets/`.
+- Images pinned by digest and `SOURCE_DATE_EPOCH`: two builds of the same commit must give the same
+  bytes.
+- Each build outputs the packages, their checksums and an SBOM.
+- Versions: for the packages in `paquets/`, the upstream one plus a zcs-ng revision (`10.0.0.169-zcsng4`);
+  for those of zm-build and the third-party recipes, the upstream one followed by `+zcsng<n>`
+  ([fabrication.md](fabrication.md), "Versions").
 
-### 3. Essais
-1. Essais unitaires, puis `verifier.py` de chaque paquet : contenu identique à l'amont, propriété, et aucun script
-   qui rende l'arbre à l'utilisateur de service.
-2. Essai du paquet en conteneur (`paquets/*/essai-conteneur.sh`) : dpkg, puis **les scripts que root lance après
-   l'installation**, puis le service démarré sous son vrai utilisateur jusqu'à son healthcheck. Vérifier la seule
-   propriété des fichiers ne suffit pas. zimbra-onlyoffice zcsng2 avait des fichiers correctement possédés, mais une
-   configuration illisible par docservice. zcsng3 a été corrigé à l'installation, mais un script lancé ensuite en
-   root rendait à nouveau des bibliothèques à zimbra.
-3. Installation complète sur une VM jetable : `zmsetup` sans interaction, puis un essai de bout en bout (connexion
-   SOAP, envoi et réception d'un message, proxy, healthcheck OnlyOffice, aperçu d'une pièce jointe).
+### 3. Tests
+1. Unit tests, then the `verifier.py` of each package: content identical to upstream, ownership, and no script
+   that gives the tree back to the service user.
+2. Package test in a container (`paquets/*/essai-conteneur.sh`): dpkg, then **the scripts that root runs after
+   installation**, then the service started under its real user up to its healthcheck. Checking file
+   ownership alone is not enough. zimbra-onlyoffice zcsng2 had correctly owned files, but a
+   configuration docservice could not read. zcsng3 was fixed at installation, but a script run afterwards as
+   root again gave libraries back to zimbra.
+3. Full installation on a disposable VM: non-interactive `zmsetup`, then an end-to-end test (SOAP login,
+   sending and receiving a message, proxy, OnlyOffice healthcheck, attachment preview).
 
 ### 4. Publication
-Deux canaux apt, `testing` et `stable`. Le CI dépose des paquets non signés avec leurs empreintes ; la signature et
-le passage en `stable` sont faits à la main, hors CI. Un paquet ne passe en `stable` qu'après avoir tourné sur un
-serveur pilote, qui n'héberge pas d'utilisateurs extérieurs.
+Two apt channels, `testing` and `stable`. CI drops unsigned packages with their checksums; signing and
+the move to `stable` are done by hand, outside CI. A package only moves to `stable` after running on a
+pilot server, which hosts no outside users.
 
-## Trois circuits
+## Three paths
 
-- **Urgence** : une faille exploitée ou facile à exploiter sur une partie exposée. Voir « Réagir à une faille ».
-- **Correctif de sécurité** : on reporte le ou les commits sur la branche zcs-ng de la version en cours, on ne
-  reconstruit que les paquets touchés, et on monte la révision. Pour l'essai d'installation complète, la criticité
-  décide. **Pour un paquet de l'archive, ce circuit ne sert pas encore : `apt-get upgrade` ne corrige pas un paquet
-  de la GA.** L'installeur tient les paquets de la GA installée à leur version (`docs/installeur.md`, « Les paquets
-  de la GA »), et un correctif livré par apt n'est plus candidat. Deux voies, à décider avant que ce circuit serve :
-  - une commande de l'installeur qui lève le pin pour des paquets nommés ;
-  - un composant par GA dans le dépôt, dont la source du serveur nomme sa GA.
-  Un correctif d'un paquet tiers (une recette) n'est pas concerné : il passe par apt. Une mise à jour par
-  l'installeur ne laisse aucun de nos paquets en retard sur le dépôt (règle du mainteneur, 2026-11-09 ;
-  `docs/installeur.md`, « Nos paquets à jour »). La même montée, simulée, les `zimbra-*` Zimbra arrêté puis les
-  `zcs-ng-*`, servira ce circuit entre deux GA ; elle n'a pas encore de commande à elle.
-- **Montée de version** : passage complet, VM jetable obligatoire, et quelques jours sur le pilote avant `stable`.
+- **Emergency**: a flaw that is exploited or easy to exploit in an exposed part. See "Responding to a flaw".
+- **Security fix**: we port the commit or commits onto the zcs-ng branch of the current version, rebuild
+  only the affected packages, and bump the revision. For the full installation test, criticality
+  decides. **For a package of the archive, this path does not work yet: `apt-get upgrade` does not fix a package
+  of the GA.** The installer holds the packages of the installed GA at their version (`docs/installeur.md`, "GA packages: held at their version"), and a fix delivered through apt is no longer a candidate. Two options, to be decided before this path is used:
+  - an installer command that lifts the pin for named packages;
+  - one component per GA in the repository, where the server's source names its GA.
+  A fix to a third-party package (a recipe) is not concerned: it goes through apt. An update through the
+  installer leaves none of our packages behind the repository (maintainer's rule, 2026-11-09;
+  `docs/installeur.md`, "Our packages up to date"). The same upgrade, simulated, with Zimbra's `zimbra-*` stopped and then the
+  `zcs-ng-*`, will serve this path between two GAs; it does not have a command of its own yet.
+- **Version upgrade**: full pass, disposable VM mandatory, and a few days on the pilot before `stable`.
 
-## Réagir à une faille
+## Responding to a flaw
 
-La cible interne, sans garantie : sur une partie exposée, l'analyse le jour même, et la contre-mesure dans la foulée
-si le correctif n'est pas prêt.
+The internal target, with no guarantee: for an exposed part, analysis the same day, and the countermeasure right after
+if the fix is not ready.
 
-1. **Analyser.** Un module d'investigation, `outils/faille/`, part d'une CVE ou d'un avis et rend une fiche : sommes-nous
-   touchés, quel composant et quelle version d'après les SBOM, quel chemin est exposé, l'exploit est-il public, quel
-   commit corrige. Il réutilise `chercher_commits.py`, `commits_dans_binaires.py` et `comparer_classes.py`. Il cherche
-   le correctif dans cet ordre : amont, notes de version et binaires NE (le comportement, jamais le code), projets
-   voisins, paquet Ubuntu. Sans correctif publié, il part de la description de la faille et du code que nous
-   construisons.
-2. **Bloquer si on ne peut pas corriger.** Une contre-mesure provisoire se livre sans reconstruire Zimbra :
-   - une règle dans `/etc/fluid-ng/nginx.d`, pour refuser ou limiter un chemin ;
-   - un attribut Zimbra qui coupe la fonction, ou un service arrêté ;
-   - le retrait d'un module par son `remove`, qui rend la route d'origine ;
-   - une règle côté MTA quand la faille passe par le mail.
+1. **Analyze.** An investigation module, `outils/faille/`, starts from a CVE or an advisory and returns a sheet: are we
+   affected, which component and which version according to the SBOMs, which path is exposed, is the exploit public, which
+   commit fixes it. It reuses `chercher_commits.py`, `commits_dans_binaires.py` and `comparer_classes.py`. It looks for
+   the fix in this order: upstream, release notes and NE binaries (the behavior, never the code), neighboring projects,
+   Ubuntu package. With no published fix, it starts from the description of the flaw and the code we
+   build.
+2. **Block if we cannot fix.** A temporary countermeasure ships without rebuilding Zimbra:
+   - a rule in `/etc/fluid-ng/nginx.d`, to refuse or limit a path;
+   - a Zimbra attribute that turns off the function, or a stopped service;
+   - removal of a module through its `remove`, which restores the original route;
+   - a rule on the MTA side when the flaw goes through mail.
 
-   Chaque contre-mesure a un test qui montre le blocage, un retour arrière, et une note de ce qu'elle coupe pour les
-   utilisateurs. Elle part dans un petit paquet `zcs-ng-contre-mesures`, avec une date de revue.
-3. **Corriger.** Le plus petit report possible, avec un essai qui rejoue l'attaque et reste dans la suite. On vérifie la
-   licence avant de reprendre le code d'un autre projet. Si elle ne convient pas, on réécrit à partir du comportement.
-4. **Livrer.** Seuls les paquets touchés sont reconstruits. Les essais 1 et 2 ne se sautent jamais. La VM jetable et le
-   passage sur le pilote se réduisent selon la criticité, et ce choix se consigne. La signature reste humaine.
-5. **Fermer.** On retire la contre-mesure, on publie la note, et on garde l'essai.
+   Each countermeasure has a test that shows the blocking, a rollback, and a note on what it cuts off for
+   users. It ships in a small package, `zcs-ng-contre-mesures`, with a review date.
+3. **Fix.** The smallest possible port, with a test that replays the attack and stays in the suite. We check the
+   license before taking code from another project. If it does not fit, we rewrite from the behavior.
+4. **Ship.** Only the affected packages are rebuilt. Tests 1 and 2 are never skipped. The disposable VM and the
+   pilot pass are reduced according to criticality, and that choice is recorded. Signing stays human.
+5. **Close.** We remove the countermeasure, publish the note, and keep the test.
 
-La règle des 8 jours sur les dépendances a une seule exception : un correctif de sécurité critique, sur décision
-humaine consignée.
+The 8-day rule on dependencies has a single exception: a critical security fix, on a recorded
+human decision.
 
-Ce circuit se répète à blanc, par exemple sur ZS-176 et ZS-177 : le chronomètre dit où il faut encore outiller.
+This path is rehearsed dry, for example on ZS-176 and ZS-177: the stopwatch says where tooling is still needed.
 
-## Chaque module, dès sa création
+## Each module, from its creation
 
-Un module (`zcs-ng-front`, `zcs-ng-eas`…) ne se conçoit pas sans sa maintenance. Dès le premier paquet :
-- son CI : essais, `govulncheck` ou l'équivalent de son langage, SBOM, construction reproductible ;
-- ses sources dans la veille : l'amont dont il s'inspire, et ses dépendances ;
-- sa commande `install|status|remove`, rejouable, dont `remove` sert aussi de coupure d'urgence ;
-- un `essai-conteneur.sh`, et une place dans l'essai de bout en bout de la VM jetable.
+A module (`zcs-ng-front`, `zcs-ng-eas`…) is not designed without its maintenance. From the first package:
+- its CI: tests, `govulncheck` or the equivalent for its language, SBOM, reproducible build;
+- its sources in the watch: the upstream it draws inspiration from, and its dependencies;
+- its `install|status|remove` command, rerunnable, where `remove` also serves as an emergency cutoff;
+- an `essai-conteneur.sh`, and a place in the end-to-end test of the disposable VM.
 
-Rien de ce que root exécute ou écrit ne vit sous `/opt/zimbra` : `zmfixperms` rend `/opt/zimbra/conf` à zimbra, et son
-mode `-extended` la plupart de l'arbre. Un module se range sous `/usr/lib`, `/usr/sbin` et `/etc/fluid-ng`, et son service
-tourne sous son propre utilisateur.
+Nothing that root runs or writes lives under `/opt/zimbra`: `zmfixperms` gives `/opt/zimbra/conf` back to zimbra, and its
+`-extended` mode most of the tree. A module lives under `/usr/lib`, `/usr/sbin` and `/etc/fluid-ng`, and its service
+runs under its own user.
 
-## Reconstituer une FOSS avant son tag
+## Reconstructing a FOSS before its tag
 
-C'est la méthode de la 10.1.21 (`outils/chercher_commits.py`, `commits_dans_binaires.py`, `comparer_classes.py`). On
-retrouve dans les jars d'une version NE les empreintes (classes, chaînes, attributs) des commits publics de develop,
-puis on reporte ces commits sur le tag précédent. On ne reprend aucun code Network : seulement la liste des commits
-publics que la version contient.
+This is the 10.1.21 method (`outils/chercher_commits.py`, `commits_dans_binaires.py`, `comparer_classes.py`). In
+the jars of an NE release we find the fingerprints (classes, strings, attributes) of the public develop commits,
+then we port those commits onto the previous tag. We take no Network code: only the list of public commits
+that the release contains.
 
-**Dépendance** : il faut les jars NE de la version. Pour la 10.1.21, ils venaient de paquets tiers. **À vérifier** :
-peut-on télécharger les paquets NE de `repo.zimbra.com` ? Sinon, on attend le tag FOSS, et on ne reporte en avance
-que les correctifs de sécurité identifiés par leur ticket.
+**Dependency**: the NE jars of the release are needed. For 10.1.21, they came from third-party packages. **To check**:
+can the NE packages of `repo.zimbra.com` be downloaded? If not, we wait for the FOSS tag, and only port ahead of time
+the security fixes identified by their ticket.
 
-## Risques
+## Risks
 
-- Zimbra ralentit encore, voire cesse de publier les sources FOSS. La veille doit le voir tôt : plusieurs mois sans
-  commit public rouvrent la question.
-- La reconstitution avant tag dépend des binaires NE (voir ci-dessus).
-- Le coût des montées de version, accepté. Il faut l'outiller pour qu'il reste supportable.
+- Zimbra slows down further, or even stops publishing the FOSS sources. The watch must see it early: several months without
+  a public commit reopen the question.
+- Reconstruction before the tag depends on the NE binaries (see above).
+- The cost of version upgrades, which is accepted. It needs tooling to stay bearable.
 
-## Mise en place, par étapes
+## Setup, step by step
 
-1. Le premier essai d'installation de l'archive FOSS, sur une VM jetable : tout le reste en dépend.
-2. Le runner CI, sur une VM dédiée.
-3. Le CI de `paquets/zimbra-onlyoffice` (construction, `verifier.py`, `essai-conteneur.sh`) : le plus petit cas,
-   pour éprouver le runner.
-4. La veille automatisée, qui ouvre des tickets.
-5. Le module d'investigation et le paquet de contre-mesures, puis une répétition à blanc du circuit d'urgence.
-6. Le CI de la FOSS complète, pour Ubuntu 22.04 et 24.04.
-7. L'essai d'installation de bout en bout, à chaque construction.
-8. Les canaux apt `testing` et `stable`, avec la signature hors CI.
-9. front et les autres modules : Renovate, `govulncheck`, et leurs essais dans le CI.
+1. The first installation test of the FOSS archive, on a disposable VM: everything else depends on it.
+2. The CI runner, on a dedicated VM.
+3. The CI of `paquets/zimbra-onlyoffice` (build, `verifier.py`, `essai-conteneur.sh`): the smallest case,
+   to prove the runner.
+4. The automated watch, which opens tickets.
+5. The investigation module and the countermeasure package, then a dry rehearsal of the emergency path.
+6. The CI of the full FOSS, for Ubuntu 22.04 and 24.04.
+7. The end-to-end installation test, on each build.
+8. The `testing` and `stable` apt channels, with signing outside CI.
+9. front and the other modules: Renovate, `govulncheck`, and their tests in CI.
 
-## Questions ouvertes
+## Open questions
 
-- D'autres parcs que le nôtre consommeront-ils zcs-ng ? Si oui, il faut des canaux et une documentation
-  d'exploitation pensés pour eux dès le départ.
-- La source des jars NE (voir plus haut).
-- La signature humaine en urgence : qui signe quand la personne habituelle n'est pas joignable ?
+- Will fleets other than ours consume zcs-ng? If so, we need channels and operating
+  documentation designed for them from the start.
+- The source of the NE jars (see above).
+- Human signing in an emergency: who signs when the usual person cannot be reached?

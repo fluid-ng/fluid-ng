@@ -1,208 +1,199 @@
-# Les deux CVE de Jetty 9.4.58 sur mailboxd
+# The two Jetty 9.4.58 CVEs on mailboxd
 
-Jetty est le serveur HTTP de mailboxd. Nous le construisons en **9.4.58.v20250814**, la dernière
-version publique de la branche 9.4 (patch `0018` de `sources/packages`). Trois CVE « graves » visent
-cette branche ; la première, CVE-2025-5115 (HTTP/2, « MadeYouReset »), est corrigée par 9.4.58. Restent
-les deux que traite cette étude :
+Jetty is mailboxd's HTTP server. We build it as **9.4.58.v20250814**, the latest public release of the 9.4
+branch (patch `0018` of `sources/packages`). Three "severe" CVEs target this branch; the first, CVE-2025-5115
+(HTTP/2, "MadeYouReset"), is fixed by 9.4.58. That leaves the two this study covers:
 
-- **CVE-2026-2332** (7,4) — contrebande de requête HTTP/1.1 par une extension de *chunk* entre guillemets ;
-- **CVE-2026-10050** (v4 : 8,7) — contournement de l'authentification Digest par encodage ISO-8859-1.
+- **CVE-2026-2332** (7.4): HTTP/1.1 request smuggling through a quoted *chunk* extension;
+- **CVE-2026-10050** (v4: 8.7): Digest authentication bypass through ISO-8859-1 encoding.
 
-Les correctifs de ces deux failles ne sont **pas publics** pour la branche 9.4 : 9.4.60 et 9.4.63 sont
-des versions commerciales de fin de vie (Webtide / HeroDevs NES), absentes de Maven Central et du dépôt
-git public `jetty/jetty.project` (les étiquettes `jetty-9.4.60` et `jetty-9.4.63` n'existent pas ; la tête
-de la branche `jetty-9.4.x` est antérieure aux deux CVE). Les seules corrections publiques sont sur Jetty
-12 (et, elles aussi « voir Webtide pour la disponibilité », sur 10.0.x et 11.0.x, de fin de vie également).
-L'hypothèse de départ — reprendre les commits publics de 9.4.60 / 9.4.63 — ne tient donc pas : il n'y a
-rien de public à reprendre sur 9.4.
+The fixes for these two flaws are **not public** for the 9.4 branch: 9.4.60 and 9.4.63 are commercial end-of-life
+releases (Webtide / HeroDevs NES), absent from Maven Central and from the public git repository
+`jetty/jetty.project` (the tags `jetty-9.4.60` and `jetty-9.4.63` do not exist; the head of the `jetty-9.4.x`
+branch predates both CVEs). The only public fixes are on Jetty 12 (and, also "see Webtide for availability", on
+10.0.x and 11.0.x, also end-of-life). The starting hypothesis, taking over the public commits of 9.4.60 / 9.4.63,
+therefore does not hold: there is nothing public to take over on 9.4.
 
-## Recommandation
+## Recommendation
 
-1. **CVE-2026-10050 ne nous touche pas.** Rien à corriger ; on le consigne. Surtout, **ne pas rétroporter**
-   son correctif : c'est une réécriture de l'authentification Digest (~2500 lignes, client *et* serveur),
-   disproportionnée et sans objet ici.
-2. **CVE-2026-2332 : sans prise chez nous** (vérifié sur la beta — `ss -ltnp`, pare-feu, config nginx).
-   Derrière le proxy, nginx réécrit le corps et proxifie mailboxd en HTTP/1.0 (donc sans *chunked*) ; le
-   seul connecteur joignable sans proxy est le 7071 d'administration, où — faute de frontal — il n'y a rien
-   à faire passer en contrebande. **Aucun correctif à livrer pour la GA 105** ; le rétroport (option a, une
-   réécriture de ~350 lignes du parseur) n'est pas nécessaire. Reste un point d'hygiène de déploiement, pas
-   de Jetty : resserrer `ADMIN_NETWORKS` en production (la beta l'ouvre à tous, choix du mainteneur).
-3. **Jetty 12 (option b) est la vraie sortie pour rester à jour**, mais c'est un chantier à part (modèle
-   de configuration réécrit, servlets/filtres/continuations/websocket de Zimbra à reprendre sous `ee8`) :
-   à planifier, pas pour la GA 105. Il corrige les deux CVE — et les suivantes — d'un coup.
+1. **CVE-2026-10050 does not affect us.** Nothing to fix; we record it. Above all, **do not backport** its fix: it
+   is a rewrite of Digest authentication (~2500 lines, client *and* server), disproportionate and irrelevant here.
+2. **CVE-2026-2332: no foothold on our side** (checked on the beta: `ss -ltnp`, firewall, nginx config). Behind the
+   proxy, nginx rewrites the body and proxies to mailboxd over HTTP/1.0 (so without *chunked*); the only connector
+   reachable without the proxy is the administration port 7071, where, with no front end, there is nothing to
+   smuggle. **No fix to ship for GA 105**; the backport (option a, a rewrite of ~350 lines of the parser) is not
+   needed. One deployment hygiene point remains, not a Jetty one: tighten `ADMIN_NETWORKS` in production (the beta
+   opens it to everyone, the maintainer's choice).
+3. **Jetty 12 (option b) is the real way to stay up to date**, but it is a separate project (rewritten
+   configuration model, Zimbra's servlets/filters/continuations/websocket to rework under `ee8`): to be planned, not
+   for GA 105. It fixes both CVEs, and the following ones, at once.
 
-Aucune de ces décisions ne demande d'arbitrage extérieur : les options se défendent seules.
+None of these decisions needs outside arbitration: the options stand on their own.
 
-## Les deux failles
+## The two flaws
 
-### CVE-2026-2332 — contrebande par extension de *chunk* (CWE-444)
+### CVE-2026-2332: smuggling through a *chunk* extension (CWE-444)
 
-Jetty, en HTTP/1.1, lit mal une **extension de *chunk* entre guillemets** : un `CRLF` à l'intérieur d'une
-chaîne entre guillemets devrait être une erreur d'analyse, Jetty le prend pour une fin de ligne et arrête
-là l'en-tête du *chunk* (RFC 9112 §7.1.1, RFC 9110 §5.6.4). Un frontal et Jetty peuvent alors être en
-désaccord sur la frontière des messages : contrebande de requête, et contournement des contrôles du
-frontal. C'est une variante de la recherche « Funky Chunks ». Score 7,4, mais complexité d'attaque
-**élevée** (`AC:H`, `CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N`). Avis GHSA-355h-qmc2-wpwf.
+Jetty, in HTTP/1.1, misreads a **quoted *chunk* extension**: a `CRLF` inside a quoted string should be a parse
+error, Jetty takes it for an end of line and stops the *chunk* header there (RFC 9112 §7.1.1, RFC 9110 §5.6.4). A
+front end and Jetty can then disagree on message boundaries: request smuggling, and bypass of the front end's
+controls. It is a variant of the "Funky Chunks" research. Score 7.4, but attack complexity **high** (`AC:H`,
+`CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N`). Advisory GHSA-355h-qmc2-wpwf.
 
-- **Correctif public** : Jetty 12.0.33 (PR #14496, rétroportée en #14570, commit `ff9eb742`). Ce n'est pas
-  un petit correctif : ~350 lignes de production dans `HttpParser.java` (nouvelle machine à états
-  `ChunkSizeState`, `addAndCheckHeadersSize()`, longueur de *chunk* en `long` avec garde de débordement,
-  `reset()` revu). Sur 9.4 : seulement en 9.4.60 commercial.
+- **Public fix**: Jetty 12.0.33 (PR #14496, backported as #14570, commit `ff9eb742`). It is not a small fix:
+  ~350 lines of production code in `HttpParser.java` (new `ChunkSizeState` state machine,
+  `addAndCheckHeadersSize()`, *chunk* length as a `long` with an overflow guard, reworked `reset()`). On 9.4: only
+  in the commercial 9.4.60.
 
-### CVE-2026-10050 — Digest et l'encodage ISO-8859-1
+### CVE-2026-10050: Digest and ISO-8859-1 encoding
 
-La faille est dans le **client HTTP de Jetty** : `org.eclipse.jetty.client.DigestAuthentication.apply()`
-encode le mot de passe en **ISO-8859-1**, ce qui remplace tout caractère au-dessus de U+00FF par `?`. Deux
-mots de passe qui ne diffèrent que par des caractères hors Latin-1 produisent alors le même hash ; un
-attaquant **qui connaît l'identifiant** de la victime peut contourner l'authentification Digest en
-remplaçant les caractères hors Latin-1 par des `?` — à condition que la victime ait un mot de passe
-contenant au moins un tel caractère. Score **v4 (CNA) 8,7** (`CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/...`) ;
-`docs/inventaire-tiers.md` le note 7,0 en v3.1 (le CNA ne publie qu'un vecteur v4). CWE-173, CWE-303. Avis
-GHSA-2fvj-hgj9-j2gr. De toute façon sans objet chez nous (voir plus bas), le score ne change pas la conclusion.
+The flaw is in **Jetty's HTTP client**: `org.eclipse.jetty.client.DigestAuthentication.apply()` encodes the password
+in **ISO-8859-1**, which replaces any character above U+00FF with `?`. Two passwords that differ only in characters
+outside Latin-1 then produce the same hash; an attacker **who knows the victim's identifier** can bypass Digest
+authentication by replacing the non-Latin-1 characters with `?`, provided the victim has a password containing at
+least one such character. **v4 (CNA) score 8.7** (`CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/...`);
+`docs/inventaire-tiers.md` records it as 7.0 in v3.1 (the CNA publishes only a v4 vector). CWE-173, CWE-303.
+Advisory GHSA-2fvj-hgj9-j2gr. It is irrelevant for us anyway (see below), so the score does not change the
+conclusion.
 
-- **Correctif public** : Jetty 12.0.36 / 12.1.10 (issue #15136, « Refresh Digest authentication
-  implementation », commits `4bcdbc7d` / `d0bb829c` : ~2500 à 3200 lignes touchées, côté client *et*
-  `jetty-security` serveur). Sur 9.4 : seulement en 9.4.63 commercial.
+- **Public fix**: Jetty 12.0.36 / 12.1.10 (issue #15136, "Refresh Digest authentication implementation", commits
+  `4bcdbc7d` / `d0bb829c`: ~2500 to 3200 lines touched, on the client side *and* in server-side `jetty-security`).
+  On 9.4: only in the commercial 9.4.63.
 
-## Ce que mailboxd expose, tel que nous le configurons
+## What mailboxd exposes, as we configure it
 
-### CVE-2026-10050 : sans objet (ni le serveur ni le client Digest de Jetty ne servent)
+### CVE-2026-10050: not applicable (neither Jetty's Digest server nor client is used)
 
-Lecture de la source `zm-mailbox` (étiquette 10.1.20) :
+Reading the `zm-mailbox` source (tag 10.1.20):
 
-- **Pas d'authentification Digest côté serveur.** Aucun descripteur de webapp ne déclare
-  `<auth-method>DIGEST</auth-method>` ni `<login-config>` ; aucun `DigestAuthenticator`. Le seul
-  descripteur complet, `store/conf/web.xml.production`, n'a que des `<security-constraint>` de transport
-  (forcer HTTPS), sans `<auth-constraint>`. L'authentification de Zimbra est la sienne : filtre SPNEGO
-  (`com.zimbra.cs.servlet.SpnegoFilter`), formulaire, `AuthRequest` SOAP. Le seul authentificateur Jetty
-  sous-classé est **Basic**, pas Digest : `ZimbraAuthenticator extends BasicAuthenticator`.
-- **Pas de client HTTP Jetty.** Aucune source Java n'importe `org.eclipse.jetty.client` ; aucun usage de
-  `DigestAuthentication` ni `AuthenticationStore`. La sortie HTTP passe par **Apache HttpClient 4.x**
-  (`org.apache.http`, via `ZimbraHttpConnectionManager` et `HttpClientUtil`). Le code exact où vit la
-  faille n'est donc jamais appelé.
-- **`jetty-client` n'est même pas une dépendance déclarée** de `zm-mailbox` (les jars Jetty déclarés sont
+- **No server-side Digest authentication.** No webapp descriptor declares `<auth-method>DIGEST</auth-method>` or
+  `<login-config>`; no `DigestAuthenticator`. The only complete descriptor, `store/conf/web.xml.production`, has
+  only transport `<security-constraint>` entries (forcing HTTPS), with no `<auth-constraint>`. Zimbra's
+  authentication is its own: SPNEGO filter (`com.zimbra.cs.servlet.SpnegoFilter`), form, SOAP `AuthRequest`. The
+  only Jetty authenticator subclassed is **Basic**, not Digest: `ZimbraAuthenticator extends BasicAuthenticator`.
+- **No Jetty HTTP client.** No Java source imports `org.eclipse.jetty.client`; no use of `DigestAuthentication` or
+  `AuthenticationStore`. Outgoing HTTP goes through **Apache HttpClient 4.x** (`org.apache.http`, via
+  `ZimbraHttpConnectionManager` and `HttpClientUtil`). The exact code where the flaw lives is therefore never
+  called.
+- **`jetty-client` is not even a declared dependency** of `zm-mailbox` (the declared Jetty jars are
   `jetty-rewrite`, `jetty-util`, `jetty-continuation`, `jetty-security`, `jetty-http`, `jetty-io`,
-  `jetty-server`, `jetty-servlet`, `jetty-servlets`). Un jar jamais appelé n'est pas une exposition.
+  `jetty-server`, `jetty-servlet`, `jetty-servlets`). A jar that is never called is not an exposure.
 
-Conclusion : CVE-2026-10050 n'est atteignable chez nous ni côté serveur ni côté client.
+Conclusion: CVE-2026-10050 is reachable on our side neither server-side nor client-side.
 
-### CVE-2026-2332 : le proxy réécrit le corps ; le reste tient par le pare-feu
+### CVE-2026-2332: the proxy rewrites the body; the rest holds thanks to the firewall
 
-Les connecteurs HTTP/1.1 de mailboxd, relevés sur la beta (`ss -ltnp`, lecture seule) — et non les valeurs
-du `jetty.xml` d'exemple de `zm-jetty-conf` (7070/7443), que la production remplace par `zimbraMailPort`=8080
-et `zimbraMailSSLPort`=8443 :
+The HTTP/1.1 connectors of mailboxd, as read on the beta (`ss -ltnp`, read-only), and not the values of the sample
+`jetty.xml` from `zm-jetty-conf` (7070/7443), which production replaces with `zimbraMailPort`=8080 and
+`zimbraMailSSLPort`=8443:
 
-- `ssl` **8443** (0.0.0.0) = `zimbraMailSSLPort` — **la cible du `proxy_pass` de nginx** ;
-- `http` **8080** (127.0.0.1 seulement) = `zimbraMailPort`, en clair, sur la boucle locale ;
-- `admin` **7071** (0.0.0.0) = `zimbraAdminPort` ;
-- `ext` **7072**, `mtaAdmin` **7073**, `docServer` **7074** (0.0.0.0) — `docServer` = `zimbraDocumentEditingCallbackPort`, le rappel OnlyOffice ;
-- rien sur 7070, 7443 ni 9443 (le connecteur client-cert est éteint) ; **pas de HTTP/2** (confirmé en VM, et
-  en source chaque `SslConnectionFactory` enchaîne sur `http/1.1`).
+- `ssl` **8443** (0.0.0.0) = `zimbraMailSSLPort`: **the target of nginx's `proxy_pass`**;
+- `http` **8080** (127.0.0.1 only) = `zimbraMailPort`, in clear text, on the loopback;
+- `admin` **7071** (0.0.0.0) = `zimbraAdminPort`;
+- `ext` **7072**, `mtaAdmin` **7073**, `docServer` **7074** (0.0.0.0): `docServer` =
+  `zimbraDocumentEditingCallbackPort`, the OnlyOffice callback;
+- nothing on 7070, 7443 or 9443 (the client-cert connector is off); **no HTTP/2** (confirmed on a VM, and in the
+  source every `SslConnectionFactory` chains to `http/1.1`).
 
-nginx écoute en **443** (web) et **9071** (console d'administration), pas sur ces ports. Aucun **mode de
-conformité** n'est fixé (`HttpCompliance` absent) ; de toute façon ce bouton ne changerait pas l'analyse des
-extensions de *chunk* — la faille est dans le parseur. Pas de parade côté Jetty, donc : elle est réseau.
+nginx listens on **443** (web) and **9071** (admin console), not on these ports. No **compliance mode** is set
+(`HttpCompliance` absent); in any case that switch would not change how *chunk* extensions are parsed: the flaw is
+in the parser. So there is no countermeasure on the Jetty side: it is a network matter.
 
-**Pare-feu** (nft de l'installeur) : `iif lo accept`, puis un `accept` des `ADMIN_NETWORKS` sur {7071, 9071},
-puis `tcp dport { …, 7000-8999, 9071, … } drop`. La plage 7000-8999 jette donc 8443, 7072, 7073 et 7074 ;
-8080 est de toute façon sur la boucle. **Seul 7071 reste joignable directement**, depuis `ADMIN_NETWORKS`,
-sans passer par nginx — la console d'administration parle alors à Jetty sans mandataire. (Sur la beta,
-`ADMIN_NETWORKS=0.0.0.0/0`, choix du mainteneur : 7071 y est ouvert à tous ; sondé de l'extérieur, 443, 7071 et
-9071 répondent, tout le reste est fermé.) Ces écoutes sur 0.0.0.0 ne tiennent que par ce pare-feu — même
-constat que pour le 7073 dans le chantier EAS zcsng9 (point 8 de son essai : 7073 lié à 0.0.0.0, couvert par
-le `drop` de la plage 7000-8999).
+**Firewall** (the installer's nft): `iif lo accept`, then an `accept` of `ADMIN_NETWORKS` on {7071, 9071}, then
+`tcp dport { …, 7000-8999, 9071, … } drop`. The 7000-8999 range therefore drops 8443, 7072, 7073 and 7074; 8080 is
+on the loopback anyway. **Only 7071 stays directly reachable**, from `ADMIN_NETWORKS`, without going through nginx:
+the admin console then talks to Jetty with no proxy. (On the beta, `ADMIN_NETWORKS=0.0.0.0/0`, the maintainer's
+choice: 7071 is open to everyone there; probed from outside, 443, 7071 and 9071 answer, everything else is closed.)
+These listeners on 0.0.0.0 hold only because of this firewall, the same finding as for 7073 in the EAS work
+zcsng9 (point 8 of its test: 7073 bound to 0.0.0.0, covered by the `drop` of the 7000-8999 range).
 
-Reste à peser CVE-2026-2332 sur les deux cas : derrière le mandataire, et en accès direct au 7071.
+CVE-2026-2332 remains to be weighed on the two cases: behind the proxy, and with direct access to 7071.
 
-**Derrière le mandataire** (443 → 8443, et 9071 → 7071) : la contrebande exige qu'un frontal transmette les
-octets bruts du corps *chunké* et lise la frontière des messages autrement que Jetty. nginx fait l'inverse.
-Sur les deux chemins, `proxy_request_buffering` reste au défaut `on` (aucun `proxy_request_buffering off`
-dans les gabarits de zm-nginx-conf) : nginx décode le corps *chunké* du client avec son propre analyseur et
-le réémet vers mailboxd. Mieux : `proxy_http_version` n'est pas forcé sur ces emplacements, donc le défaut
-**1.0** s'applique vers l'amont — or HTTP/1.0 n'a pas de *transfer-encoding chunked* : le corps qui atteint
-Jetty est en `Content-Length`, **jamais *chunké***. Les extensions de *chunk* du client ne survivent donc
-pas. De plus, nos blocs `upstream` vers mailboxd sont en `keepalive 0` (zm-nginx-conf, cf.
-`docs/nginx-1.30.md`) : aucune connexion amont partagée d'un client à l'autre, donc rien à empoisonner sur
-une connexion réutilisée. Le chemin admin (9071 → 7071) se comporte exactement comme le chemin web (vérifié :
-mêmes `location … proxy_pass` en contexte `http{}`, `proxy_request_buffering` au défaut `on`, aucun bloc
-`stream{}`). Vecteur retiré.
+**Behind the proxy** (443 → 8443, and 9071 → 7071): smuggling requires a front end to pass on the raw bytes of the
+*chunked* body and to read message boundaries differently from Jetty. nginx does the opposite. On both paths,
+`proxy_request_buffering` stays at its default `on` (no `proxy_request_buffering off` in the zm-nginx-conf
+templates): nginx decodes the client's *chunked* body with its own parser and re-emits it to mailboxd. Better:
+`proxy_http_version` is not forced on these locations, so the default **1.0** applies toward the upstream, and
+HTTP/1.0 has no *transfer-encoding chunked*: the body that reaches Jetty uses `Content-Length`, **never
+*chunked***. The client's *chunk* extensions therefore do not survive. In addition, our `upstream` blocks toward
+mailboxd use `keepalive 0` (zm-nginx-conf, see `docs/nginx-1.30.md`): no upstream connection is shared from one
+client to another, so there is nothing to poison on a reused connection. The admin path (9071 → 7071) behaves
+exactly like the web path (checked: same `location … proxy_pass` in `http{}` context, `proxy_request_buffering` at
+its default `on`, no `stream{}` block). Vector removed.
 
-**En accès direct au 7071** (sans nginx) : il n'y a plus de frontal. CVE-2026-2332 est une « interprétation
-divergente des requêtes HTTP » (CWE-444) — elle ne vaut que pour désynchroniser deux analyseurs en chaîne.
-Sans mandataire devant, l'attaquant parle directement à Jetty : faire passer une requête en contrebande dans
-une autre ne lui donne rien qu'il ne puisse déjà envoyer en clair. Le correctif `ff9eb742` corrige justement
-l'analyse de la frontière des *chunks* ; la CVE est cotée `A:N` (aucune atteinte à la disponibilité), ce
-n'est donc pas non plus un déni de service. **En accès direct, il n'y a rien à faire passer en contrebande.**
-(Atteindre 7071 n'est pas être authentifié : 2332 ne contourne pas l'auth de Jetty, mais les contrôles d'un
-frontal — absent ici. La console reste gardée par l'authentification d'administration et, en production, par
-un `ADMIN_NETWORKS` resserré.)
+**With direct access to 7071** (without nginx): there is no front end anymore. CVE-2026-2332 is a "divergent
+interpretation of HTTP requests" (CWE-444): it only matters for desynchronizing two parsers in a chain. With no
+proxy in front, the attacker talks directly to Jetty: smuggling one request inside another gives them nothing they
+could not already send in the clear. Fix `ff9eb742` precisely corrects the parsing of *chunk* boundaries; the CVE is
+rated `A:N` (no impact on availability), so it is not a denial of service either. **With direct access, there is
+nothing to smuggle.** (Reaching 7071 is not being authenticated: 2332 does not bypass Jetty's auth, but a front
+end's controls, which are absent here. The console remains guarded by admin authentication and, in production, by
+a tightened `ADMIN_NETWORKS`.)
 
-Conclusion : sur les deux chemins, CVE-2026-2332 n'a pas de prise chez nous.
+Conclusion: on both paths, CVE-2026-2332 has no foothold on our side.
 
-## Les options
+## The options
 
-### (a) Rétroporter le correctif sur 9.4.58
+### (a) Backport the fix to 9.4.58
 
-- **CVE-2026-2332** : adapter le correctif public de Jetty 12 (`ff9eb742`) vers le `HttpParser` de 9.4.58.
-  Même module (`jetty-http`), donc faisable, mais **pas un *cherry-pick*** : la machine à états du parseur
-  diffère entre 9.4 et 12, c'est un portage manuel de ~350 lignes dans un code critique, avec sa batterie
-  d'essais à reprendre. Un bug de portage casserait **toutes** les requêtes. Coût moyen, risque moyen.
-  S'ajouterait à notre série comme un patch de recette, à la suite du 0018.
-- **CVE-2026-10050** : le correctif public (~2500–3200 lignes, réécriture de l'auth Digest) est
-  disproportionné, et **sans objet** (faille non atteignable). À ne pas faire.
-- **Licence** : Jetty est **EPL-2.0 OR Apache-2.0**. Reprendre et adapter un commit public dans notre
-  construction de 9.4.58 est permis ; on note l'origine du commit dans l'en-tête du patch.
-- **Règle des 8 jours** : sans objet ici — on ne monte pas vers une version publiée (il n'y en a pas de
-  publique au-delà de 9.4.58) ; on rétroporte un commit dans une source qu'on construit déjà.
+- **CVE-2026-2332**: adapt the public Jetty 12 fix (`ff9eb742`) to the `HttpParser` of 9.4.58. Same module
+  (`jetty-http`), so feasible, but **not a *cherry-pick***: the parser's state machine differs between 9.4 and 12,
+  it is a manual port of ~350 lines in critical code, with its test suite to redo. A porting bug would break
+  **every** request. Medium cost, medium risk. It would be added to our series as a build-recipe patch, after
+  0018.
+- **CVE-2026-10050**: the public fix (~2500-3200 lines, rewrite of Digest auth) is disproportionate, and
+  **irrelevant** (flaw not reachable). Not to be done.
+- **License**: Jetty is **EPL-2.0 OR Apache-2.0**. Taking and adapting a public commit in our build of 9.4.58 is
+  permitted; we note the commit's origin in the patch header.
+- **8-day rule**: not applicable here: we are not moving up to a published version (there is no public one beyond
+  9.4.58); we backport a commit into a source we already build.
 
 ### (b) Jetty 12 (`ee8`, `javax`)
 
-La vraie mise à jour. `ee8` garde `javax.servlet`, donc les servlets et filtres de Zimbra peuvent tourner,
-mais le chantier est lourd. Il porte surtout sur `zm-jetty-conf` — un seul fichier câblé à la main,
-`jetty.xml.production` (1042 lignes, DTD `configure_9_3.dtd`), qui monte 9 connecteurs, deux
-`HttpConfiguration`, deux `SslContextFactory`, un `RewriteHandler` d'environ 35 règles, un `GzipHandler`,
-un `NCSARequestLog` et le `SpnegoLoginService` :
+The real update. `ee8` keeps `javax.servlet`, so Zimbra's servlets and filters can run, but the project is heavy.
+It mostly concerns `zm-jetty-conf`, a single hand-wired file, `jetty.xml.production` (1042 lines, DTD
+`configure_9_3.dtd`), which sets up 9 connectors, two `HttpConfiguration`, two `SslContextFactory`, a
+`RewriteHandler` of about 35 rules, a `GzipHandler`, an `NCSARequestLog` and the `SpnegoLoginService`:
 
-- **Modèle de configuration réécrit** : Jetty 12 = `jetty-core` + modules d'environnement `ee8`, nouvel
-  enchaînement des `Handler` (`Handler.Wrapper`/`Handler.Sequence`), mécanique de démarrage changée
-  (`-Djava.endorsed.dirs` et `-DSTART=.../start.config` de `jettyrc` n'existent plus).
-- **Classes et modules disparus** : les **continuations** (`org.eclipse.jetty.continuation`, demandées par
-  `jettyrc` et importées par `zm-mailbox`) sont **supprimées** dès Jetty 10 → à porter en servlets
-  asynchrones ; `NCSARequestLog` → `CustomRequestLog` ; `MsieSslRule` retiré ; `GzipHandler` repackagé ;
-  les modules websocket et jsp/jstl changent de nom et d'API.
-- **Code Zimbra à recompiler** : les classes maison compilées contre les API 9.4 —
-  `com.zimbra.common.jetty.PortRule` (règle de réécriture qui réserve `/service/certauth` au port
-  client-cert) et `JettyMonitor` — plus la revalidation des ~35 règles de réécriture.
-- **Reconstruction** : `zm-mailbox` compile contre les jars 9.4 (`jetty-servlet`, `jetty-servlets`…) ;
-  il faudrait recompiler contre `ee8` et vérifier chaque point d'intégration (SPNEGO, `BasicAuthenticator`,
-  `EwsAuthenticator`). Pas de `DoSFilter` ni de `ProxyServlet` en service — autant de moins à porter.
+- **Rewritten configuration model**: Jetty 12 = `jetty-core` + `ee8` environment modules, new chaining of
+  `Handler`s (`Handler.Wrapper`/`Handler.Sequence`), changed startup mechanics (`-Djava.endorsed.dirs` and
+  `-DSTART=.../start.config` from `jettyrc` no longer exist).
+- **Removed classes and modules**: **continuations** (`org.eclipse.jetty.continuation`, requested by `jettyrc` and
+  imported by `zm-mailbox`) are **removed** as of Jetty 10 → to be ported to async servlets; `NCSARequestLog` →
+  `CustomRequestLog`; `MsieSslRule` removed; `GzipHandler` repackaged; the websocket and jsp/jstl modules change
+  name and API.
+- **Zimbra code to recompile**: the in-house classes compiled against the 9.4 APIs,
+  `com.zimbra.common.jetty.PortRule` (a rewrite rule that reserves `/service/certauth` for the client-cert port)
+  and `JettyMonitor`, plus revalidation of the ~35 rewrite rules.
+- **Rebuild**: `zm-mailbox` compiles against the 9.4 jars (`jetty-servlet`, `jetty-servlets`…); it would have to be
+  recompiled against `ee8` and every integration point checked (SPNEGO, `BasicAuthenticator`,
+  `EwsAuthenticator`). No `DoSFilter` or `ProxyServlet` in use: that much less to port.
 
-Coût élevé, risque élevé (régressions d'authentification, de réécriture, de websocket), mais gain durable :
-les deux CVE et les suivantes disparaissent, et on rejoint une branche entretenue. Migration « mécanique
-mais non triviale » — le gros du travail manuel est la recompilation de `PortRule`/`JettyMonitor` et la
-revalidation des règles.
+High cost, high risk (regressions in authentication, rewriting, websocket), but a lasting gain: both CVEs and the
+following ones disappear, and we join a maintained branch. A "mechanical but non-trivial" migration: the bulk of
+the manual work is recompiling `PortRule`/`JettyMonitor` and revalidating the rules.
 
-### (c) Parade, en attendant
+### (c) Countermeasures, in the meantime
 
-- **CVE-2026-2332** : c'est l'état déjà en place, pas un travail à faire. (i) Le pare-feu confine déjà les
-  connecteurs sur 0.0.0.0 (8443, 7072, 7073, 7074 jetés par la plage 7000-8999) — vérifié sur la beta.
-  (ii) nginx réécrit le corps et proxifie mailboxd en HTTP/1.0 sur les deux chemins (web et admin) : déjà le
-  cas, à garder. Il n'y a **pas** de levier côté Jetty 9.4 (aucun bouton ne change l'analyse des extensions
-  de *chunk*). Le seul reste est de **resserrer `ADMIN_NETWORKS`** en production pour que le 7071 ne soit pas
-  ouvert à tous comme sur la beta — hygiène de déploiement, sans effet sur 2332 lui-même (l'accès direct
-  n'ouvre rien à la contrebande). Coût faible, pas de correctif de code.
-- **CVE-2026-10050** : sans objet (pas d'auth Digest). Si l'on activait un jour une auth Digest Jetty, ne
-  pas le faire tant qu'on est sur 9.4.
+- **CVE-2026-2332**: this is the state already in place, not work to do. (i) The firewall already confines the
+  connectors on 0.0.0.0 (8443, 7072, 7073, 7074 dropped by the 7000-8999 range), checked on the beta. (ii) nginx
+  rewrites the body and proxies to mailboxd over HTTP/1.0 on both paths (web and admin): already the case, to be
+  kept. There is **no** lever on the Jetty 9.4 side (no switch changes how *chunk* extensions are parsed). The only
+  remaining item is to **tighten `ADMIN_NETWORKS`** in production so that 7071 is not open to everyone as on the
+  beta: deployment hygiene, with no effect on 2332 itself (direct access opens nothing to smuggling). Low cost, no
+  code fix.
+- **CVE-2026-10050**: not applicable (no Digest auth). If a Jetty Digest auth were ever enabled, do not do it while
+  we are on 9.4.
 
-## Vérifié sur la beta, et ce qui reste
+## Checked on the beta, and what remains
 
-**Fait** (relevé de la beta, lecture seule) : `ss -ltnp` et le pare-feu confirment les connecteurs ci-dessus,
-et que la plage 7000-8999 du `nft` jette 8443, 7072, 7073 et 7074 ; sondé de l'extérieur, seuls 443, 7071 et
-9071 répondent. La configuration de nginx confirme que les deux chemins (web et admin) réécrivent le corps et
-proxifient en HTTP/1.0. L'exposition de CVE-2026-2332 est donc constatée, pas supposée.
+**Done** (beta survey, read-only): `ss -ltnp` and the firewall confirm the connectors above, and that the
+7000-8999 range of the `nft` drops 8443, 7072, 7073 and 7074; probed from outside, only 443, 7071 and 9071
+answer. The nginx configuration confirms that both paths (web and admin) rewrite the body and proxy over HTTP/1.0.
+The exposure to CVE-2026-2332 is therefore observed, not assumed.
 
-**Reste** :
-- **Hygiène de déploiement** : resserrer `ADMIN_NETWORKS` en production (la beta = `0.0.0.0/0`, choix du mainteneur)
-  pour que le 7071 d'administration ne soit pas ouvert à tous. Sans effet sur 2332, mais c'est la bonne porte.
-- **Seulement si l'on retenait l'option (a)** : chiffrer le portage en comparant le `HttpParser` de 9.4.58 à
-  celui de Jetty 12 (`ff9eb742`). Pas nécessaire au vu de ce qui précède.
+**Remaining**:
+- **Deployment hygiene**: tighten `ADMIN_NETWORKS` in production (the beta = `0.0.0.0/0`, the maintainer's choice)
+  so that the admin port 7071 is not open to everyone. No effect on 2332, but it is the right door.
+- **Only if option (a) were chosen**: size the port by comparing the `HttpParser` of 9.4.58 with that of Jetty 12
+  (`ff9eb742`). Not necessary given the above.

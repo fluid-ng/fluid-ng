@@ -1,103 +1,103 @@
-# SBOM produit, pour la veille CVE
+# Product SBOM, for CVE watching
 
-À chaque GA, `outils/faille/sbom-produit.py` décrit tout ce que la forge livre, composant par composant, chacun avec sa
-classe d'exposition. Le résultat va à l'outil de veille des failles, l'outil unique de
-détection des failles : il rapproche les composants des sources de failles, trie, et tient une fiche par CVE et par
-composant. La correction reste à la forge, en CI, avec les trois portes de [maintenance.md](maintenance.md). Ce SBOM
-est le lot L0 de l'étude de la veille : il ferme ses angles morts, les jars, les modules Go, OnlyOffice et les images.
+At each GA, `outils/faille/sbom-produit.py` describes everything the forge ships, component by component, each with its
+exposure class. The result goes to the vulnerability-watch tool, the single tool for
+detecting flaws: it matches components against flaw sources, triages, and keeps one sheet per CVE and per
+component. The fix stays on the forge, in CI, with the three gates of [maintenance.md](maintenance.md). This SBOM
+is batch L0 of the watch study: it closes its blind spots, the jars, the Go modules, OnlyOffice and the images.
 
-## Ce qu'il contient
+## What it contains
 
-| Famille | D'où elle vient |
+| Family | Where it comes from |
 |---|---|
-| `tiers` | les recettes de notre série de Zimbra/packages, lues comme les lit `inventaire.py`, avec leur classe dans `composants.json`. N'y entrent que les recettes dont un paquet est dans la GA (par son `zname`) |
-| `zimbra` | Zimbra lui-même, un seul composant, à la version de `zimbra-core`, avec son CPE |
-| `jar` | chaque `.jar` de chaque paquet, et ceux qu'un `.jar` ou un `.war` contient (un niveau) |
-| `go` | les modules de chaque binaire Go, lus dans le binaire, et la version de Go (`pkg:golang/stdlib`) |
-| `amont`, `js` | ce que le SBOM d'un de nos paquets déclare en plus : le projet amont de `zcs-ng-2fa`, htmx dans la console |
-| `onlyoffice` | Document Server, tel que le SBOM de `zcs-ng-office-ds` le nomme |
-| `image` | les images de conteneur que la construction et les essais nomment par leur empreinte (`image@sha256:…`) |
-| `paquet` | chaque `.deb` de la GA, avec son SHA-256 : aucune source de failles ne les connaît, ils portent ce qu'ils livrent |
+| `tiers` | the recipes of our Zimbra/packages series, read the way `inventaire.py` reads them, with their class in `composants.json`. Only recipes with a package in the GA (by its `zname`) are included |
+| `zimbra` | Zimbra itself, a single component, at the version of `zimbra-core`, with its CPE |
+| `jar` | each `.jar` of each package, and those that a `.jar` or a `.war` contains (one level) |
+| `go` | the modules of each Go binary, read from the binary, and the Go version (`pkg:golang/stdlib`) |
+| `amont`, `js` | what the SBOM of one of our packages declares in addition: the upstream project of `zcs-ng-2fa`, htmx in the console |
+| `onlyoffice` | Document Server, as the SBOM of `zcs-ng-office-ds` names it |
+| `image` | the container images that the build and the tests name by their digest (`image@sha256:…`) |
+| `paquet` | each `.deb` of the GA, with its SHA-256: no flaw source knows them, they carry what they ship |
 
-**L'identification d'un jar**, dans cet ordre :
-1. son `META-INF/maven/*/pom.properties` ; un jar qui en porte plusieurs embarque les autres, et chacun est un composant ;
-2. sinon, les `ivy.xml` de Zimbra (`--ivy`) : la construction copie un jar sous `<nom>-<rev>.jar`, et l'`ivy.xml`
-   donne son organisation ;
-3. sinon, la table `jars` de `composants.json`, tenue à la main et relue ;
-4. sinon, s'il est de Zimbra (`jars_zimbra`), il est compté avec Zimbra ;
-5. sinon, il entre comme `pkg:generic/<nom>@<version>`, est compté « non identifié » et n'est jamais tu.
+**Identifying a jar**, in this order:
+1. its `META-INF/maven/*/pom.properties`; a jar that carries several embeds the others, and each is a component;
+2. otherwise, the Zimbra `ivy.xml` files (`--ivy`): the build copies a jar as `<name>-<rev>.jar`, and the `ivy.xml`
+   gives its organization;
+3. otherwise, the `jars` table of `composants.json`, maintained by hand and reviewed;
+4. otherwise, if it is Zimbra's (`jars_zimbra`), it is counted with Zimbra;
+5. otherwise, it enters as `pkg:generic/<name>@<version>`, is counted as "unidentified" and is never hidden.
 
-Un jar que le SBOM de son paquet nomme par son empreinte est le sien : le jar de `zcs-ng-2fa`, l'extension de
+A jar that the SBOM of its package names by its checksum is that package's own: the jar of `zcs-ng-2fa`, the extension of
 `zcs-ng-convert`.
 
-**Les modules Go** sont lus dans le binaire, puis comparés à ce que déclare le SBOM du paquet (`<deb>.sbom.json`
-à côté du paquet, ou les composants du paquet dans le `sbom.json` d'`outils/depot/assembler.py`). Un SBOM vide alors
-que le binaire porte des modules est signalé, comme tout écart ; le binaire fait foi, et un module seulement déclaré
-n'entre pas.
+**The Go modules** are read from the binary, then compared with what the package SBOM declares (`<deb>.sbom.json`
+next to the package, or the package's components in the `sbom.json` of `outils/depot/assembler.py`). An empty SBOM while
+the binary carries modules is reported, like any difference; the binary is authoritative, and a module that is only declared
+does not enter.
 
-**Le `source.json` de chaque module**, dans l'arbre de la GA (`--arbre`), doit donner la version du paquet livré :
-sinon l'arbre n'est pas celui de la GA, et tout s'arrête. Chaque tiers que nomme sa `veille.tiers` doit être dans le
-SBOM : celui que le SBOM du paquet tait, comme l'htmx que le webmail embarque, est pris de `source.json` (son purl
-dans `tiers_modules` de `composants.json`) et dit dans `controle.json` ; celui que `tiers_modules` ne connaît pas
-arrête tout.
+**The `source.json` of each module**, in the GA tree (`--arbre`), must give the version of the shipped package:
+otherwise the tree is not the GA's, and everything stops. Each third party named by its `veille.tiers` must be in the
+SBOM: one that the package SBOM omits, like the htmx the webmail embeds, is taken from `source.json` (its purl
+in `tiers_modules` of `composants.json`) and recorded in `controle.json`; one that `tiers_modules` does not know
+stops everything.
 
-**Les classes** sont celles de `composants.json` : `entree`, `sortie`, `local`, `construction`, `donnees`. Un jar ou
-un module Go prend la classe du paquet qui le livre. Les paquets qu'aucune recette ne nomme ont leur classe dans la
-section `paquets` (nos modules, les paquets de l'archive Zimbra, les méta-paquets). Ce que le SBOM d'un paquet
-déclare comme exclu (`scope: excluded`, pour la seule construction) prend `construction`. Un paquet inconnu, ou un
-composant sans classe, arrête tout, et rien n'est écrit.
+**The classes** are those of `composants.json`: `entree`, `sortie`, `local`, `construction`, `donnees`. A jar or
+a Go module takes the class of the package that ships it. The packages that no recipe names have their class in the
+`paquets` section (our modules, the packages of the Zimbra archive, the meta-packages). What a package SBOM
+declares as excluded (`scope: excluded`, for the build only) takes `construction`. An unknown package, or a
+component without a class, stops everything, and nothing is written.
 
-## Ce qu'il ne contient pas, et ses limites
+## What it does not contain, and its limits
 
-- **Les paquets Ubuntu installés** (base du système, dépendances d'exécution) ne sont pas dans ce SBOM :
-  l'inventaire par hôte de veille-cve les couvre, par dpkg. C'est dit en tête du SBOM (`zcsng:exclus`) et dans
+- **Installed Ubuntu packages** (system base, runtime dependencies) are not in this SBOM:
+  the per-host inventory of veille-cve covers them, through dpkg. This is stated at the top of the SBOM (`zcsng:exclus`) and in
   `produit.json` (`exclus`).
-- **OnlyOffice Document Server est un composant opaque** : ses dépendances internes ne sont pas inventoriées, et
-  on le suit par les avis de l'éditeur. C'est dit dans `produit.json` (`limites`). Si veille-cve en a besoin, on
-  déballera son paquet.
-- **Les jars corrigés par Zimbra** gardent la version que leur donne la construction (`1.5.8z4`, `2.9.1-patch-01`,
-  `2.4.2-zimbra`). Une base de failles qui ne connaît pas ce suffixe peut répondre « indéterminé » ; c'est le statut
-  juste, puisque le correctif de Zimbra peut couvrir la faille, ou non.
-- **Les images** sont nommées, pas analysées : veille-cve ne lit pas leur contenu.
+- **OnlyOffice Document Server is an opaque component**: its internal dependencies are not inventoried, and
+  we follow it through the vendor's advisories. This is stated in `produit.json` (`limites`). If veille-cve needs it, we
+  will unpack its package.
+- **The jars patched by Zimbra** keep the version the build gives them (`1.5.8z4`, `2.9.1-patch-01`,
+  `2.4.2-zimbra`). A flaw database that does not know this suffix may answer "undetermined"; that is the correct status,
+  since Zimbra's fix may or may not cover the flaw.
+- **The images** are named, not analyzed: veille-cve does not read their content.
 
-## Les fichiers
+## The files
 
-`--sortie` reçoit, de façon reproductible (la date est `--date`, le numéro de série est tiré du contenu) :
+`--sortie` receives, reproducibly (the date is `--date`, the serial number is derived from the content):
 
-- `composants.cdx.json` : CycloneDX 1.6. La classe est la propriété `veille-cve:exposition` de chaque composant, la
-  convention de veille-cve ; nos propriétés sont préfixées `zcsng:` (famille, paquets, séries, identification) ;
-- `produit.json` : l'inventaire de type `produit` de veille-cve (schéma 1), avec exactement les mêmes purl.
-  `version` est le numéro de la GA, `collecte` sa date. Les champs facultatifs (`cpe`, `famille`, `paquets`,
-  `series`, `sha256`) servent au rapprochement, en particulier le CPE des `pkg:generic` ;
-- `SHA256SUMS` des deux ;
-- `controle.json` : les comptes par classe et par famille, les jars non identifiés, le contrôle des SBOM des
-  paquets, et les recettes de `composants.json` absentes du SBOM, chacune avec sa raison (`hors_ga`), ou
-  « AUCUNE : à expliquer ».
+- `composants.cdx.json`: CycloneDX 1.6. The class is the `veille-cve:exposition` property of each component, the
+  veille-cve convention; our properties are prefixed `zcsng:` (family, packages, series, identification);
+- `produit.json`: the veille-cve inventory of type `produit` (schema 1), with exactly the same purls.
+  `version` is the GA number, `collecte` its date. The optional fields (`cpe`, `famille`, `paquets`,
+  `series`, `sha256`) are used for matching, in particular the CPE of `pkg:generic` entries;
+- `SHA256SUMS` of both;
+- `controle.json`: the counts by class and by family, the unidentified jars, the check of the package
+  SBOMs, and the recipes of `composants.json` missing from the SBOM, each with its reason (`hors_ga`), or
+  "AUCUNE : à expliquer".
 
-## La publication
+## Publication
 
-À chaque GA, après l'assemblage et ses contrôles (étape 7 de la première publication, dans
-[fabrication.md](fabrication.md)), et à chaque changement de `composants.json` : on rejoue l'outil sur les mêmes
-entrées, et la même version est republiée. `--publier <répertoire>` écrit dans
-`<répertoire>/<produit>/<version>/`, que veille-cve lit, par un répertoire temporaire renommé à la fin. Pour
-veille-cve, la version la plus haute fait foi, et `produit.json` fait foi sur le CycloneDX : un écart de purl entre
-les deux lève chez lui l'alerte « SBOM incohérent ».
+At each GA, after assembly and its checks (step 7 of the first publication, in
+[fabrication.md](fabrication.md)), and at each change of `composants.json`: the tool is replayed on the same
+inputs, and the same version is republished. `--publier <directory>` writes into
+`<directory>/<product>/<version>/`, which veille-cve reads, through a temporary directory renamed at the end. For
+veille-cve, the highest version is authoritative, and `produit.json` is authoritative over the CycloneDX: a purl difference between
+the two raises the "inconsistent SBOM" alert on its side.
 
-## Avec la CI de correction
+## With the fix CI
 
-Dans les deux sens, selon le §12 de la spécification de veille-cve :
+In both directions, according to §12 of the veille-cve specification:
 
-- **veille-cve vers la CI** : un événement par fiche, à chaque transition ou aggravation, par fichier ou par
-  webhook signé (`X-Veille-Signature`). La fiche est `CVE-…|zcs-ng/<purl>` : le purl, parce qu'un même nom revient
-  d'une famille à l'autre. `cible.version_produit` dit la GA ;
-- **la CI vers veille-cve** : son état, rattaché à la fiche : `EN_CONTRE_MESURE`, `EN_CORRECTION`, `EN_ESSAI`
-  (verdict `ok` ou `ko`), `PRET_A_SIGNER` (la troisième porte : la signature humaine), `LIVREE` (avec la
-  `version_produit` qui porte le correctif). C'est la machine d'états du §3.1 de l'étude.
+- **veille-cve to CI**: one event per sheet, at each transition or worsening, by file or by
+  signed webhook (`X-Veille-Signature`). The sheet is `CVE-…|zcs-ng/<purl>`: the purl, because the same name comes back
+  from one family to another. `cible.version_produit` gives the GA;
+- **CI to veille-cve**: its state, attached to the sheet: `EN_CONTRE_MESURE`, `EN_CORRECTION`, `EN_ESSAI`
+  (verdict `ok` or `ko`), `PRET_A_SIGNER` (the third gate: the human signature), `LIVREE` (with the
+  `version_produit` that carries the fix). This is the state machine of §3.1 of the study.
 
-La CI ne clôt jamais une fiche : seul le SBOM de la GA suivante la clôt, quand le composant y est à la version
-corrigée, ou n'y figure plus.
+The CI never closes a sheet: only the SBOM of the next GA closes it, when the component is there at the
+fixed version, or no longer appears.
 
-## Lancer
+## Running
 
 ```sh
 python3 -I outils/faille/sbom-produit.py --version <n> --date <date de la GA> --recettes <ses recettes> \
@@ -105,43 +105,43 @@ python3 -I outils/faille/sbom-produit.py --version <n> --date <date de la GA> --
     --ivy <dépôts de Zimbra de la construction> --sortie <répertoire> [--publier <répertoire de veille-cve>]
 ```
 
-Hors ligne, en lecture seule, bibliothèque standard. Les paquets en zstd passent par `dpkg-deb`, par le
-`compression.zstd` de Python 3.14, ou par `zstd`.
+Offline, read-only, standard library. Packages in zstd go through `dpkg-deb`, through the
+`compression.zstd` of Python 3.14, or through `zstd`.
 
-## Essais
+## Tests
 
-`outils/faille/essais/sbom-produit.py <répertoire vide>` joue l'outil sur des paquets factices : une recette, un
-paquet de l'archive Zimbra porteur de jars de chaque sorte (`pom.properties` dont un embarqué, `ivy.xml`, table, un
-jar de Zimbra, un jar inconnu, un `.war`), un module avec un binaire Go et son propre SBOM, une image nommée par
-empreinte, et deux arbres fautifs. 21 points, conformes sous Python 3.15 et 3.12 (zstd par la commande `zstd`), le
-2026-11-19. Contre l'outil d'avant ces quatre derniers, S7 et S18 à S21 échouent ; chacun des mutants relevés en
-relecture (la série du contrôle de `source.json`, le libellé du jar ombré, la borne de l'en-tête, l'encadrement du
-modinfo, la version qui doit être de Go, la longueur du modinfo, l'erreur d'un varint qui sort du binaire) en fait
-échouer au moins un :
+`outils/faille/essais/sbom-produit.py <empty directory>` runs the tool on dummy packages: a recipe, a
+package of the Zimbra archive carrying jars of each kind (`pom.properties` including an embedded one, `ivy.xml`, table, a
+Zimbra jar, an unknown jar, a `.war`), a module with a Go binary and its own SBOM, an image named by
+digest, and two faulty trees. 21 points, passing under Python 3.15 and 3.12 (zstd through the `zstd` command), on
+2026-11-19. Against the tool as it was before the last four, S7 and S18 to S21 fail; each of the mutants found in
+review (the series of the `source.json` check, the label of the shaded jar, the header bound, the framing of the
+modinfo, the version that must be Go's, the length of the modinfo, the error of a varint running out of the binary) makes
+at least one fail:
 
-| Point | Ce qui doit être vrai |
+| Point | What must be true |
 |---|---|
-| S1, S2 | l'outil écrit ses quatre fichiers ; CycloneDX 1.6 et `produit.json` portent les mêmes purl, la classe dans `veille-cve:exposition` |
-| S3 | la recette livrée, avec sa classe, son CPE, son paquet et les deux séries |
-| S4, S5 | chaque jar par la bonne voie (dont un jar ombré qu'aucun de ses `pom.properties` ne nomme, qui prend le premier et le dit), avec la classe du paquet qui le livre |
-| S6 | le jar de Zimbra compté avec Zimbra, le jar inconnu compté « non identifié » |
-| S7, S8 | les modules Go lus dans le binaire ; l'écart avec le SBOM du paquet dit, et le module déclaré seul pas pris |
-| S19 | la vraie section de buildinfo, après trois faux magiques (hors frontière ; sur la frontière mais mal encadré ; bien encadré mais d'une version qui n'est pas de Go) ; un binaire qui finit avant ses drapeaux, dans un modinfo ou dans un varint n'en donne aucune |
-| S9 | ce que le SBOM du paquet déclare en plus : htmx en `js`, OnlyOffice opaque dans `limites`, l'image exclue en `construction` |
-| S10, S11 | Zimbra à la version de `zimbra-core` avec son CPE ; l'image de l'arbre en `construction` |
-| S12 | les recettes de `composants.json` absentes : de la série, ou non livrées, avec leur raison |
-| S13, S14 | les exclus dits en tête ; `SHA256SUMS` juste |
-| S15 | deux passes, mêmes octets |
-| S16 | `--publier` deux fois : `produits/zcs-ng/106/` et ses trois fichiers, sans reste |
-| S17 | un paquet inconnu arrête tout, et rien n'est écrit |
-| S18 | un tiers de `source.json` que le SBOM du paquet tait est pris de `source.json`, et dit pour la seule série où il manque |
-| S20, S21 | un `source.json` d'une autre version que le paquet, ou un tiers que `tiers_modules` ne connaît pas, arrête tout |
+| S1, S2 | the tool writes its four files; CycloneDX 1.6 and `produit.json` carry the same purls, the class in `veille-cve:exposition` |
+| S3 | the shipped recipe, with its class, its CPE, its package and both series |
+| S4, S5 | each jar by the right route (including a shaded jar that none of its `pom.properties` names, which takes the first and says so), with the class of the package that ships it |
+| S6 | the Zimbra jar counted with Zimbra, the unknown jar counted "unidentified" |
+| S7, S8 | the Go modules read from the binary; the difference with the package SBOM reported, and the module declared alone not taken |
+| S19 | the real buildinfo section, after three false magics (out of bounds; on the boundary but badly framed; well framed but of a version that is not Go's); a binary that ends before its flags, inside a modinfo or inside a varint yields none |
+| S9 | what the package SBOM declares in addition: htmx as `js`, OnlyOffice opaque in `limites`, the image excluded as `construction` |
+| S10, S11 | Zimbra at the version of `zimbra-core` with its CPE; the image of the tree as `construction` |
+| S12 | the `composants.json` recipes that are missing: from the series, or not shipped, with their reason |
+| S13, S14 | the exclusions stated at the top; `SHA256SUMS` correct |
+| S15 | two passes, same bytes |
+| S16 | `--publier` twice: `produits/zcs-ng/106/` and its three files, no leftovers |
+| S17 | an unknown package stops everything, and nothing is written |
+| S18 | a `source.json` third party that the package SBOM omits is taken from `source.json`, and reported for the only series where it is missing |
+| S20, S21 | a `source.json` of a different version than the package, or a third party that `tiers_modules` does not know, stops everything |
 
-**Banc, sur une répétition locale de la publication de la GA 106 (2026-11-16)**, qui n'est pas la GA : son
-assemblage n'en porte qu'une partie (125 paquets par série), et cinq de nos modules y sont des paquets factices. Il
-sert à mesurer l'outil sur de vrais paquets, avec l'arbre de la GA (`57ba542`) : 565 composants, dont 229 jars
-distincts. Par série, 348 fichiers jar : 214 par leur `pom.properties` (dont 5, ombrés, au premier de plusieurs ; ils
-en embarquent 43 autres), 97 par les `ivy.xml` de Zimbra, 8 par la table, 25 de Zimbra, et 4 non identifiés
-(`ant-tar-patched.jar`, `json.jar`, et `sizeof-agent.jar` dans deux paquets). Les modules Go du webmail et d'EAS
-sont conformes à leur SBOM ; l'htmx du webmail, que son SBOM tait, vient de son `source.json`. Deux passes, mêmes
-octets.
+**Test bench, on a local rehearsal of the GA 106 publication (2026-11-16)**, which is not the GA: its
+assembly only carries part of it (125 packages per series), and five of our modules there are dummy packages. It
+serves to measure the tool on real packages, with the GA tree (`57ba542`): 565 components, including 229 distinct
+jars. Per series, 348 jar files: 214 by their `pom.properties` (including 5, shaded, assigned to the first of several; they
+embed 43 others), 97 by the Zimbra `ivy.xml` files, 8 by the table, 25 from Zimbra, and 4 unidentified
+(`ant-tar-patched.jar`, `json.jar`, and `sizeof-agent.jar` in two packages). The Go modules of the webmail and of EAS
+match their SBOM; the webmail's htmx, which its SBOM omits, comes from its `source.json`. Two passes, same
+bytes.
