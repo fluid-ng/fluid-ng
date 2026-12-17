@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the apt repository's mode and address (D.1, step S1 of the renaming): apt_in_place, apt_settings and
+# Tests of the apt repository's mode and address (D.1, step S1 of the renaming): apt_in_place, apt_settings and
 # apt_mode_for_archive of fluid-ng-installer, the functions read from the script itself (all before its dispatch). What is checked:
 #  - without APT_REPOSITORY, a server that has no repository gets fluid-ng and its default address;
 #  - a server that has one keeps it: fluid-ng (the source's Components main, under either file name, the new one first) or

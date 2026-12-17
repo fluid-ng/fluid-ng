@@ -1,12 +1,12 @@
-"""Construit zimbra-onlyoffice (zcs-ng) à partir du .deb officiel d'ONLYOFFICE Document Server.
+"""Builds zimbra-onlyoffice (fluid-ng) from the official ONLYOFFICE Document Server .deb.
 
-Usage : python3 -I paquets/zimbra-onlyoffice/construire.py <onlyoffice-documentserver.deb> <répertoire_sortie>
+Usage: python3 -I paquets/zimbra-onlyoffice/construire.py <onlyoffice-documentserver.deb> <output_directory>
 
-Les fichiers de l'éditeur, binaires compris, sont repris octet pour octet. Seuls changent :
-- leur emplacement : var/www/onlyoffice → opt/zimbra/onlyoffice, comme le paquet zcsplus ;
-- la configuration : celle de l'éditeur, plus onlyofficeconfig.json (NODE_ENV) généré ici ;
-- la glue Zimbra (racine/) et les scripts de maintenance (debian/).
-Variable facultative : SOURCE_DATE_EPOCH (date des entrées ajoutées ; par défaut, celle du paquet amont).
+The vendor's files, binaries included, are taken byte for byte. Only these change:
+- their location: var/www/onlyoffice → opt/zimbra/onlyoffice, like the zcsplus package;
+- the configuration: the vendor's, plus onlyofficeconfig.json (NODE_ENV) generated here;
+- the Zimbra glue (racine/) and the maintainer scripts (debian/).
+Optional variable: SOURCE_DATE_EPOCH (date of the added entries; by default, the upstream package's).
 """
 import hashlib
 import io
@@ -25,7 +25,7 @@ import deb  # noqa: E402
 
 AMONT = json.loads((ICI / "amont.json").read_text(encoding="utf-8"))
 
-# chemins dans data.tar, sans « ./ »
+# paths in data.tar, without "./"
 DS_AMONT = "var/www/onlyoffice/documentserver/"
 DS = "opt/zimbra/onlyoffice/documentserver/"
 CONF_AMONT = "etc" + "/onlyoffice/documentserver/"
@@ -41,7 +41,7 @@ RESTES_INTERDITS = ("/var/www/onlyoffice", "/var/lib/onlyoffice", "etc" + "/only
 
 
 def destination(nom):
-    """Chemin zcs-ng d'un fichier amont, ou None s'il n'est pas repris."""
+    """fluid-ng path of an upstream file, or None if it is not taken."""
     if nom.startswith(DS_AMONT):
         return DS + nom[len(DS_AMONT):]
     if nom.startswith(CONF_AMONT):
@@ -53,7 +53,7 @@ def destination(nom):
 
 
 class Lecteur:
-    """Enveloppe un flux de lecture pour en calculer md5 et sha256 au passage."""
+    """Wraps a read stream to compute md5 and sha256 on the way."""
 
     def __init__(self, flux):
         self.flux, self.md5, self.sha = flux, hashlib.md5(), hashlib.sha256()
@@ -66,7 +66,7 @@ class Lecteur:
 
 
 class Archive:
-    """data.tar en écriture : répertoires parents émis avant leur contenu, md5sums tenu à jour."""
+    """data.tar being written: parent directories emitted before their content, md5sums kept up to date."""
 
     def __init__(self, tar, mtime):
         self.tar, self.mtime = tar, mtime
@@ -139,17 +139,17 @@ def chaines(valeur, chemin=""):
 
 
 def onlyofficeconfig(production_linux):
-    """production-linux.json de l'éditeur, chemins déplacés, puis surcharges zcs-ng."""
+    """The vendor's production-linux.json, paths moved, then fluid-ng overrides."""
     conf = remplacer_chemins(json.loads(production_linux))
     fusionner(conf, json.loads((ICI / "configuration" / "surcharges.json").read_text(encoding="utf-8")))
     restes = [(c, v) for c, v in chaines(conf) if any(r in v for r in RESTES_INTERDITS)]
     if restes:
-        raise SystemExit(f"onlyofficeconfig.json : chemins amont non déplacés : {restes}")
+        raise SystemExit(f"onlyofficeconfig.json: upstream paths not moved: {restes}")
     return (json.dumps(conf, indent=2, ensure_ascii=False) + "\n").encode()
 
 
 def createdb(schema):
-    """Schéma MySQL de l'éditeur, précédé de la création de la base dans le MariaDB de Zimbra (comme zcsplus)."""
+    """The vendor's MySQL schema, preceded by the creation of the database in Zimbra's MariaDB (like zcsplus)."""
     entete = (ICI / "configuration" / "createdb-entete.sql").read_bytes()
     return entete + schema
 
@@ -179,13 +179,13 @@ def main():
 
     empreinte = deb.sha256(source)
     if empreinte != AMONT["sha256"]:
-        raise SystemExit(f"{source} : SHA-256 {empreinte}, attendu {AMONT['sha256']} (amont.json)")
+        raise SystemExit(f"{source}: SHA-256 {empreinte}, expected {AMONT['sha256']} (amont.json)")
     nom_c, brut_c = deb.lire_membre(source, "control.tar")
     with tarfile.open(fileobj=deb.decompresseur(nom_c, brut_c), mode="r:") as t:
         controle_amont = t.extractfile("./control").read().decode()
     champs = dict(l.split(": ", 1) for l in controle_amont.splitlines() if ": " in l and not l.startswith(" "))
     if champs.get("Version") != AMONT["version_amont"] or champs.get("Package") != AMONT["paquet_amont"]:
-        raise SystemExit(f"paquet amont inattendu : {champs.get('Package')} {champs.get('Version')}")
+        raise SystemExit(f"unexpected upstream package: {champs.get('Package')} {champs.get('Version')}")
 
     version = AMONT["version_amont"].replace("-", ".") + "-" + AMONT["revision"]
     nom_d, brut_d = deb.lire_membre(source, "data.tar")
@@ -227,18 +227,18 @@ def main():
                         archive.fichier(dest, amont.extractfile(m), m.size, m.mode, m.mtime)
                     gardes[dest] = m.size
                 else:
-                    raise SystemExit(f"entrée amont de type inattendu ({m.type!r}) : {nom}")
+                    raise SystemExit(f"upstream entry of unexpected type ({m.type!r}): {nom}")
             del brut_d
 
-            # scripts amont adaptés à la main : l'adaptation ne vaut que pour la version vérifiée
+            # upstream scripts adapted by hand: the adaptation holds only for the verified version
             for nom, attendu in AMONT["scripts_adaptes"].items():
                 if scripts.get(nom) != attendu:
-                    raise SystemExit(f"usr/bin/{nom} amont : SHA-256 {scripts.get(nom)}, attendu {attendu} "
-                                     "→ revoir racine/opt/zimbra/onlyoffice/bin/" + nom + ".sh puis amont.json")
+                    raise SystemExit(f"upstream usr/bin/{nom}: SHA-256 {scripts.get(nom)}, expected {attendu} "
+                                     "→ review racine/opt/zimbra/onlyoffice/bin/" + nom + ".sh then amont.json")
             if production_linux is None or schema is None:
-                raise SystemExit("production-linux.json ou createdb.sql absent du paquet amont")
+                raise SystemExit("production-linux.json or createdb.sql missing from the upstream package")
 
-            # ajouts zcs-ng
+            # fluid-ng additions
             racine = ICI / "racine"
             for f in sorted(p for p in racine.rglob("*") if p.is_file()):
                 rel = f.relative_to(racine).as_posix()
@@ -249,7 +249,7 @@ def main():
 
         hors_perimetre = [n for n in archive.md5sums if not n.startswith(PREFIXES_ADMIS)]
         if hors_perimetre:
-            raise SystemExit(f"fichiers hors périmètre : {hors_perimetre[:5]}")
+            raise SystemExit(f"files out of scope: {hors_perimetre[:5]}")
 
         controle = (ICI / "debian" / "control.in").read_text(encoding="utf-8").format(
             version=version, mainteneur=AMONT["mainteneur"], taille_kio=(archive.octets + 1023) // 1024 + len(archive.reps),

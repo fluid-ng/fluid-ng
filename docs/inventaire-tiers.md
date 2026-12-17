@@ -324,8 +324,8 @@ of caution, without proof: to be settled.
     `sa-learn --dump magic`.
 - **Heimdal**, rerun the upstream test (`lib/hx509/test_cms.in`) with the test certificates of
   `lib/hx509/data`:
-  - `hxtool cms-create-sd --certificate=FILE:test.crt,test.key entrée sd.data`;
-  - then `hxtool cms-verify-sd --missing-revoke --anchors=FILE:ca.crt sd.data sortie`;
+  - `hxtool cms-create-sd --certificate=FILE:test.crt,test.key input sd.data`;
+  - then `hxtool cms-verify-sd --missing-revoke --anchors=FILE:ca.crt sd.data output`;
   - also verify `sd.data` with `openssl cms -verify -inform DER`, to cross-check with another implementation.
 - **rrdtool**: `zmlogger` must keep writing its RRDs, and `zmrrdfetch` keep rereading them.
 
@@ -504,7 +504,7 @@ perl-innotop (no. 183) is pure Perl, and the umbrella packages do not move (`>=`
 ## Family 4: Perl modules (CPANSA)
 
 On 2026-11-08, the inventory did not look for Perl modules in any database: 101 `perl-*` recipes came out with
-0 CVEs, which was read as healthy. The report now says "not assessed", and the tool reads CPANSA (`--cpansa`), the database
+0 CVEs, which was read as healthy. The report now says "not evaluated", and the tool reads CPANSA (`--cpansa`), the database
 of the CPAN Security Group:
 - pinned version `release-20261101.010`, commit `6e2edc47`;
 - `cpan-security-advisory.json`, sha256 `6cb58eebfbdee107dd63f85acb9190afa7998158f9d5d039c41caf624b39b147`;
@@ -620,7 +620,7 @@ takes the source from the signed Zimbra source index.
 `outils/faille/inventaire.py`, in standard Python with no dependency. It only reads:
 
 ```
-python3 -I outils/faille/inventaire.py --paquets <notre série de Zimbra/packages> --cache <répertoire> \
+python3 -I outils/faille/inventaire.py --paquets <our Zimbra/packages series> --cache <directory> \
     --sbom sbom.json --json inventaire.json --rapport inventaire.md --nvd
 ```
 
@@ -661,7 +661,7 @@ Everything that is read is kept in `--cache`. `--hors-ligne` replays without net
 ## What the inventory does not see
 
 - **The Perl modules, without `--cpansa`.** OSV has no CPAN ecosystem, and the NVD names almost no module
-  with a CPE. Without CPANSA, they come out "not assessed" (see "Family 4"). The CPANSA ranges can be
+  with a CPE. Without CPANSA, they come out "not evaluated" (see "Family 4"). The CPANSA ranges can be
   too wide: CVE-2026-64193 targets Net-DNS "up to 1.55", for code absent from 1.04.
 - **What OSV links to no commit.** OSV returns zero for OpenLDAP, Cyrus SASL, Heimdal, Erlang, Postfix, apr
   and apr-util. This is not the absence of a flaw: apr 1.5.2 is affected by CVE-2017-12613. Hence the fallback by

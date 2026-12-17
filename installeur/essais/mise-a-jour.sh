@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of fluid-ng-installer's upgrade (docs/installeur.md, 'Upgrading an installation'):
+# Tests of fluid-ng-installer's upgrade (docs/installeur.md, 'Upgrading an installation'):
 #   installeur/essais/mise-a-jour.sh <travail>
 # In a throwaway jammy container, as root, against a fake Zimbra and fake packages that dpkg installs for real:
 # prepare-upgrade, upgrade and reopen, their refusals, their failures and their states. nftables is real; the
@@ -16,8 +16,8 @@ MOTEUR=${MOTEUR:-$(command -v container > /dev/null && echo container || echo po
 IMAGE_JAMMY=${IMAGE_JAMMY:-zcsng-build:jammy-amd64}
 IMAGE_NOBLE=${IMAGE_NOBLE:-zcsng-build:noble-amd64}
 # The gateway's reading of our table, firewall_closes_7073, has its reference in its package, in this repository. The
-# fake gateway of the container essay carries a copy of it, whole; the installer's nft_drops_7073 its awk program,
-# indented otherwise. Both are compared to it before anything runs, and the least difference stops the essays.
+# fake gateway of the container test carries a copy of it, whole; the installer's nft_drops_7073 its awk program,
+# indented otherwise. Both are compared to it before anything runs, and the least difference stops the tests.
 G=$(cd "$I/.." && pwd)/paquets/fluid-ng-gateway/racine/usr/sbin/fluid-ng-gateway-config
 fonction() { sed -n '/^'"$2"'() {$/,/^}$/p' "$1"; }
 # The awk program alone, without indentation, nor the call around it (its variable, its input).

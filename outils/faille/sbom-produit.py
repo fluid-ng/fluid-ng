@@ -20,7 +20,10 @@ Read-only, offline. It aggregates what exists, and reads the shipped bytes where
     of the package in the sbom.json that outils/depot/assembler.py writes beside the packages): a package SBOM that
     is empty while the binary carries modules, or that differs from it, is said;
   - onlyoffice: the components of fluid-ng-office-ds's own SBOM (Document Server), as an opaque component: its
-    internal dependencies are not inventoried, and produit.json says so;
+    internal dependencies are not inventoried, and produit.json says so. A module rebuilt from an upstream .deb
+    (paquets/<module>/amont.json in --arbre, as zimbra-onlyoffice) is linked to the component a package SBOM
+    declares with that .deb's SHA-256; none declaring it stops everything (two upstream sums that differ, or the
+    upstream's components missing);
   - image: the container images the build and the tests name by digest (image@sha256:…) in the tree's tracked
     scripts, Containerfiles and JSON files (source.json names the JDK image of the Java modules);
   - paquet: each .deb itself, with its SHA-256 (no CVE source knows them; they carry what they ship).
@@ -30,9 +33,11 @@ Each module's paquets/<module>/source.json, in --arbre, must give the version of
 GA's), and each third party its veille.tiers names must be in the SBOM: one the package's own SBOM does not declare
 is taken from source.json (tiers_modules of composants.json gives its purl) and said in controle.json; one
 tiers_modules does not know stops everything.
-Each package of the GA must be known: a tiers package by its recipe, a module or a package of the Zimbra archive by
-the "paquets" table of composants.json. An unknown package, or a component without an exposure class, stops
-everything and nothing is written.
+Each package of the GA must be known: a tiers package by its recipe, a module, a package of the Zimbra archive, a
+meta-package or an empty transition package by the "paquets" table of composants.json. An unknown package, a family
+that table does not define, a transition package that ships a jar or a Go binary, or a component without an exposure
+class, stops everything and nothing is written. The transition packages, which keep a module's former name while it
+is renamed, are in the SBOM as packages, listed apart in controle.json, and never read as modules.
 
 Writes into --sortie: composants.cdx.json (CycloneDX 1.6, the class in the property veille-cve:exposition),
 produit.json (veille-cve's "produit" inventory, schema 1: the same purl), SHA256SUMS of the two, and controle.json
@@ -66,6 +71,8 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ORDER = ["entree", "sortie", "local", "construction", "donnees"]
 FAMILLES = ["tiers", "zimbra", "amont", "jar", "go", "js", "onlyoffice", "image", "paquet"]
+# The families of the "paquets" table of composants.json (a package a recipe builds takes "tiers").
+TABLE_FAMILLES = ["module", "zimbra", "meta", "transition"]
 EXCLUS = [{"quoi": "les paquets Ubuntu installés (base du système et dépendances d'exécution)",
            "pourquoi": "l'inventaire par hôte de veille-cve les couvre, par dpkg"}]
 OPAQUE = "composant opaque : dépendances internes non inventoriées"
@@ -86,7 +93,7 @@ class Refus(Exception):
 
 def ar_members(blob):
     if blob[:8] != b"!<arch>\n":
-        raise Refus("pas une archive ar")
+        raise Refus("not an ar archive")
     out, i = {}, 8
     while i + 60 <= len(blob):
         head = blob[i:i + 60]
@@ -105,7 +112,7 @@ def unzstd(data):
         pass
     if shutil.which("zstd"):
         return subprocess.run(["zstd", "-dc"], input=data, capture_output=True, check=True).stdout
-    raise Refus("paquet en zstd : ni compression.zstd (Python 3.14), ni zstd, ni dpkg-deb")
+    raise Refus("zstd package: neither compression.zstd (Python 3.14), nor zstd, nor dpkg-deb")
 
 
 def member_tar(name, data):
@@ -116,7 +123,7 @@ def member_tar(name, data):
     elif name.endswith(".gz"):
         data = gzip.decompress(data)
     elif not name.endswith(".tar"):
-        raise Refus("membre %s : compression inconnue" % name)
+        raise Refus("member %s: unknown compression" % name)
     return tarfile.open(fileobj=io.BytesIO(data))
 
 
@@ -128,7 +135,7 @@ def read_deb(path):
     control = next((n for n in members if n.startswith("control.tar")), None)
     data = next((n for n in members if n.startswith("data.tar")), None)
     if not control or not data:
-        raise Refus("%s : control.tar ou data.tar absent" % path)
+        raise Refus("%s: control.tar or data.tar missing" % path)
     with member_tar(control, members[control]) as t:
         text = t.extractfile(next(m for m in t if m.name.lstrip("./") == "control")).read().decode("utf-8")
     fields, key = {}, None
@@ -370,7 +377,7 @@ class Components:
 
     def add(self, famille, purl, nom, version, exposition, paquet=None, serie=None, sha256=None, **extra):
         if exposition not in ORDER:
-            raise Refus("%s : classe d'exposition %r" % (purl, exposition))
+            raise Refus("%s: exposure class %r" % (purl, exposition))
         c = self.by.setdefault(purl, {"famille": famille, "purl": purl, "nom": nom, "version": version,
                                       "exposition": exposition, "paquets": set(), "series": set(), "sha256": set()})
         if ORDER.index(exposition) < ORDER.index(c["exposition"]):
@@ -390,7 +397,7 @@ class Components:
 
 
 def classify_packages(debs, comps_tiers, table):
-    """Each package to (kind, detail): ("tiers", recipe), ("module"|"zimbra"|"meta", class)."""
+    """Each package to (kind, detail): ("tiers", recipe), ("module"|"zimbra"|"meta"|"transition", class)."""
     znames = {c["zname"]: c for c in comps_tiers}
     out, unknown = {}, []
     for name in sorted(debs):
@@ -399,6 +406,9 @@ def classify_packages(debs, comps_tiers, table):
             out[name] = ("tiers", entry["recette"])
             continue
         if entry:
+            if entry.get("famille") not in TABLE_FAMILLES:
+                raise Refus("%s: family %r in the paquets table of composants.json, not one of %s"
+                            % (name, entry.get("famille"), ", ".join(TABLE_FAMILLES)))
             out[name] = (entry["famille"], entry)
             continue
         hit = [z for z in znames if name == z or name.startswith(z + "-")]
@@ -415,7 +425,7 @@ def build(args, table, inv):
     ivy, ivy_files = ivy_index(args.ivy)
     C = Components()
     ctl = {"jars": collections.Counter(), "jars_non_identifies": collections.defaultdict(set),
-           "jars_zimbra": collections.defaultdict(set), "jars_du_paquet": collections.defaultdict(set), "go": {}, "paquets_inconnus": [], "recettes_livrees": set(),
+           "jars_zimbra": collections.defaultdict(set), "jars_du_paquet": collections.defaultdict(set), "go": {}, "paquets_inconnus": [], "paquets_transition": [], "recettes_livrees": set(),
            "zimbra_version": None, "series": {}}
     for serie, directory in args.serie:
         debs = {}
@@ -437,7 +447,7 @@ def build(args, table, inv):
             for path in debs[name]:
                 fields, sha, data = read_deb(path)
                 if fields.get("Package") != name:
-                    raise Refus("%s : le paquet se nomme %s" % (path, fields.get("Package")))
+                    raise Refus("%s: the package is named %s" % (path, fields.get("Package")))
                 version, arch = fields["Version"], fields.get("Architecture", "all")
                 if kind == "tiers":
                     r = by_recipe[detail]
@@ -460,9 +470,20 @@ def build(args, table, inv):
                     declared = assembled[name]
                 known = known_hashes(declared, meta, deb_purl)
                 scan(C, ctl, name, serie, exposition, data, ivy, table, kind, known)
+                if kind == "transition":
+                    code = sorted(m.name.lstrip("./") for m in data if m.isfile() and m.name.endswith((".jar", ".war")))
+                    code += sorted(ctl["go"].get(name, {}))
+                    if code:
+                        raise Refus("%s: transition package that ships code (%s): an empty package ships no jar "
+                                    "and no Go binary" % (path, ", ".join(code)))
+                    ctl["paquets_transition"].append("%s (%s)" % (name, serie))
                 declare(C, ctl, name, serie, exposition, declared, kind)
                 if kind == "module":
                     module_source(C, ctl, args.arbre, name, version, serie, exposition, table)
+                    upstream = module_upstream(args.arbre, name, version)
+                    if upstream:
+                        ctl.setdefault("amont", []).append((name, serie, exposition, upstream))
+    link_upstream(C, ctl)
     # Tiers recipes: those the GA ships.
     for r in sorted(ctl["recettes_livrees"]):
         c = by_recipe[r]
@@ -580,7 +601,8 @@ def declare(C, ctl, paquet, serie, exposition, declared, kind):
             path, _, v = purl[len("pkg:golang/"):].partition("@")
             decl.add((urllib.parse.unquote(path), urllib.parse.unquote(v)))
             if constated:
-                continue  # the binary says what is linked: a module only declared is an « écart », not a component
+                # the binary says what is linked: a module only declared is an "écart" (difference), not a component
+                continue
         ctl.setdefault("declares", collections.defaultdict(set))[(paquet, serie)].add(purl)
         famille = famille_of(purl)
         version = c.get("version") or urllib.parse.unquote(purl.rpartition("@")[2].split("?")[0])
@@ -605,6 +627,41 @@ def declare(C, ctl, paquet, serie, exposition, declared, kind):
 TIERS = re.compile(r"^(https?://\S+?)\s*\(([0-9][\w.+~-]*)")
 
 
+def module_upstream(tree, paquet, version):
+    """paquets/<module>/amont.json of the tree, for a module rebuilt from an upstream .deb: the version it gives
+    (upstream version, rank, revision, as construire.py forms it) must be the package's (the tree is the GA's)."""
+    path = os.path.join(tree, "paquets", paquet, "amont.json")
+    if not os.path.isfile(path):
+        return None
+    a = json.load(open(path, encoding="utf-8"))
+    missing = [k for k in ("paquet_amont", "version_amont", "sha256", "revision") if not a.get(k)]
+    if missing:
+        raise Refus("%s: paquets/%s/amont.json without %s" % (paquet, paquet, ", ".join(missing)))
+    want = a["version_amont"].replace("-", ".") + ("." + a["rang"] if a.get("rang") else "") + "-" + a["revision"]
+    if want != version:
+        raise Refus("%s: %s in paquets/%s/amont.json, %s shipped: --arbre is not the GA's tree"
+                    % (paquet, want, paquet, version))
+    return a
+
+
+def link_upstream(C, ctl):
+    """Each module rebuilt from an upstream .deb ships what that .deb ships: it joins the component a package SBOM
+    declares with the upstream's SHA-256 (fluid-ng-office-ds's Document Server for zimbra-onlyoffice). None
+    declaring it stops everything: the two upstream sums differ, or no package of the GA describes the upstream."""
+    for paquet, serie, exposition, a in ctl.get("amont", []):
+        hits = [c for c in C.by.values() if c["famille"] != "paquet" and a["sha256"] in c["sha256"]]
+        if not hits:
+            raise Refus("%s (%s): upstream %s %s of paquets/%s/amont.json (SHA-256 %s) declared by no package SBOM: "
+                        "its components would be missing from the SBOM"
+                        % (paquet, serie, a["paquet_amont"], a["version_amont"], paquet, a["sha256"]))
+        for c in sorted(hits, key=lambda c: c["purl"]):
+            if c["purl"] in ctl.get("declares", {}).get((paquet, serie), ()):
+                continue  # the package's own SBOM declares it
+            C.add(c["famille"], c["purl"], c["nom"], c["version"], exposition, paquet=paquet, serie=serie,
+                  declare_par={"amont.json"})
+            ctl.setdefault("amont_lies", []).append("%s (%s) : %s" % (paquet, serie, c["purl"]))
+
+
 def module_source(C, ctl, tree, paquet, version, serie, exposition, table):
     """paquets/<module>/source.json of the tree: its version must be the package's (the tree is the GA's), and
     each third party of veille.tiers must be in the SBOM. One its package's own SBOM does not declare is taken from
@@ -617,13 +674,13 @@ def module_source(C, ctl, tree, paquet, version, serie, exposition, table):
     if src.get("version") and src.get("revision"):
         want = "%s-%s" % (src["version"], src["revision"])
         if want != version:
-            raise Refus("%s : %s dans paquets/%s/source.json, %s livré : --arbre n'est pas l'arbre de la GA"
+            raise Refus("%s: %s in paquets/%s/source.json, %s shipped: --arbre is not the GA's tree"
                         % (paquet, want, paquet, version))
     for entry in (src.get("veille") or {}).get("tiers", []):
         m = TIERS.match(entry)
         known = m and table.get("tiers_modules", {}).get(m.group(1))
         if not known:
-            raise Refus("%s : tiers « %s » de source.json, sans entrée dans tiers_modules de composants.json"
+            raise Refus("%s: third party '%s' of source.json, with no entry in tiers_modules of composants.json"
                         % (paquet, entry))
         purl = known["purl"].replace("{v}", m.group(2))
         if purl in ctl.get("declares", {}).get((paquet, serie), ()):
@@ -722,6 +779,8 @@ def controle(C, ctl, comps_tiers, table, ivy_files, args):
         "tiers_de_source_json_absents_du_sbom_du_paquet": ctl.get("tiers_hors_sbom_du_paquet", []),
         "binaires_go": {p: sorted(v) for p, v in sorted(ctl["go"].items())},
         "paquets_inconnus": ctl["paquets_inconnus"],
+        "paquets_de_transition": ctl["paquets_transition"],
+        "modules_lies_par_amont_json": ctl.get("amont_lies", []),
     }
 
 
@@ -751,7 +810,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--produit", default="zcs-ng")
     ap.add_argument("--version", required=True, help="the GA's number, as veille-cve's version_produit")
-    ap.add_argument("--date", required=True, help="the GA's date, AAAA-MM-JJ")
+    ap.add_argument("--date", required=True, help="the GA's date, YYYY-MM-DD")
     ap.add_argument("--recettes", required=True, help="checkout of our Zimbra/packages series")
     ap.add_argument("--serie", action="append", required=True, type=lambda s: tuple(s.split("=", 1)),
                     help="<suite>=<directory of that suite's .deb>, once per suite")
@@ -762,16 +821,16 @@ def main():
     ap.add_argument("--publier", help="veille-cve's products directory")
     args = ap.parse_args()
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
-        ap.error("--date AAAA-MM-JJ")
+        ap.error("--date YYYY-MM-DD")
     datetime.date.fromisoformat(args.date)
     table = json.load(open(args.composants, encoding="utf-8"))
     try:
         C, ctl, comps_tiers, ivy_files = build(args, table, load_inventaire())
         if ctl["paquets_inconnus"]:
-            raise Refus("paquets sans recette ni entrée dans « paquets » de composants.json : " +
+            raise Refus("packages with no recipe and no entry in 'paquets' of composants.json: " +
                         ", ".join(ctl["paquets_inconnus"]))
     except Refus as e:
-        print("arrêt : %s ; rien n'est écrit" % e, file=sys.stderr)
+        print("stopped: %s; nothing is written" % e, file=sys.stderr)
         return 2
     bom = cyclonedx(C, args, ctl)
     prod = produit(bom, args)
@@ -786,10 +845,10 @@ def main():
                 f.write("%s  %s\n" % (hashlib.sha256(g.read()).hexdigest(), n))
     write(os.path.join(args.sortie, "controle.json"), ctl_out)
     print(json.dumps({k: ctl_out[k] for k in ("total", "par_classe", "comptes", "jars")}, ensure_ascii=False))
-    print("jars non identifiés : %d ; recettes de composants.json absentes du SBOM : %d"
+    print("unidentified jars: %d; recipes of composants.json absent from the SBOM: %d"
           % (len(ctl_out["jars_non_identifies"]), len(ctl_out["composants_json"]["non_livrees"])))
     if args.publier:
-        print("publié : " + publish(args.sortie, args.publier, args.produit, args.version))
+        print("published: " + publish(args.sortie, args.publier, args.produit, args.version))
     return 0
 
 

@@ -115,6 +115,12 @@ if SOURCE_DATE_EPOCH=1797591600 python3 -I "$T/inst/outils/conteneur/reemballer.
     [ -z "$w" ] && ok "the folder that reemballer.py makes has no write bit for the group nor the others" || ko "write bit left: $w"
     ( cd "$G" && sha256sum --check --quiet MANIFEST.sha256 ) > /dev/null 2>&1 && ok "its manifest matches after extraction" || ko "manifest does not match after extraction"
     [ -r "$G/outils/mariadb/migration-11.4.sh" ] && [ -r "$G/outils/mariadb/mdb-commun.sh" ] && ok "the MariaDB migration is beside the installer, where full-upgrade looks for it" || ko "no migration in the folder"
+    # the same archive given by ARCHIVE (the .tgz way): its folder is named fluid-ng-ga150a-..., not zcs-*, and install.sh is found
+    out=$(run "ARCHIVE=$T/out/fluid-ng-ga150a-ubuntu24-amd64.tgz; FOLDER_MODE=; extract_archive test >/dev/null 2>&1; echo \"dir=\$(basename \"\${ARCHIVE_DIR:-none}\")\"; rm -rf \"\$WORK\"")
+    [ "$out" = "dir=fluid-ng-ga150a-ubuntu24-amd64" ] && ok "ARCHIVE naming a .tgz of the GA 150a: its folder is found, whatever its name" || ko "the .tgz of the GA 150a is not extracted as an archive: $out"
+    # and the GA pin read from that .tgz (ga_list_from_archive): the list is taken from the folder named fluid-ng-ga150a-..., not zcs-*
+    out=$(run "ARCHIVE=$T/out/fluid-ng-ga150a-ubuntu24-amd64.tgz; ARCHIVE_SHA256=x; FOLDER_MODE=; GA_LIST=$T/galist; archive_problem() { :; }; need_space() { :; }; dpkg-deb() { echo 10.1.21-1; }; pkg_version() { echo 10.1.21-1; }; ga_list_record() { echo \"dir=\$(basename \"\$1\")\" > \"\$GA_LIST\"; }; ga_list_from_archive > /dev/null 2>&1; cat \"\$GA_LIST\" 2>/dev/null || echo none")
+    [ "$out" = "dir=fluid-ng-ga150a-ubuntu24-amd64" ] && ok "the GA pin from a .tgz of the GA 150a: the list is read in its folder, whatever its name" || ko "the GA pin does not find the folder of the .tgz of the GA 150a: $out"
 else
     ko "reemballer.py failed on a small archive"
 fi

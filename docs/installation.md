@@ -123,6 +123,21 @@ the webmail says "Your administrator has not opened it for this account." for th
 the other accounts, open it for everyone (it is not required, only offered):
 `su - zimbra -c "zmprov mc default zimbraFeatureTwoFactorAuthAvailable TRUE"`.
 
+## Coming from GA 150
+
+A server already in GA 150, brought there by the previous installer, takes the installer of this page (steps 1 to 3). Then
+`./fluid-ng-installer full-upgrade` says "nothing to update", since Zimbra is the same, but `status` stays red (the firewall, the
+console limit) until `configure` has been run: run it with your answers file, `/root/fluid-ng.conf` (or the former
+`/root/zcs-ng.conf`, which the installer still reads when it is alone):
+
+```sh
+./fluid-ng-installer configure
+./fluid-ng-installer status
+```
+
+On the trial server it took 160 seconds, nothing was cut, the firewall stayed active throughout, and `status` was green
+afterwards. With the same answers file as before, the service does not stop (`configure` restarts the mail service only when a setting changes). The rest of the upgrades: [the reference](installeur.md), "Upgrading an installation".
+
 ## Going further
 
 - Everything the installer does, and every setting: [the installer's reference](installeur.md).

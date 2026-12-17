@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Essays of outils/dependances/liens.py, on packages and ELF objects made here (standard library only):
+"""Tests of outils/dependances/liens.py, on packages and ELF objects made here (standard library only):
 
     python3 -I outils/dependances/essais/liens.py
 
@@ -99,7 +99,7 @@ def deb(path, package, entries, depends=None, pre_depends=None, comp="gz", versi
     control = "Package: %s\nVersion: %s\nArchitecture: amd64\n" % (package, version)
     control += "Pre-Depends: %s\n" % pre_depends if pre_depends else ""
     control += "Depends: %s\n" % depends if depends else ""
-    control += "Description: essai\n"
+    control += "Description: test\n"
     data = tar(entries)
     if comp == "gz":
         data = gzip.compress(data, mtime=0)
@@ -127,7 +127,7 @@ def main():
         if got == want:
             print("ok    " + label)
         else:
-            print("ÉCHEC %s\n        obtenu  %r\n        attendu %r" % (label, got, want))
+            print("FAIL %s\n        got      %r\n        expected %r" % (label, got, want))
             failures += 1
 
     try:
@@ -152,52 +152,52 @@ def main():
             return ([(l["paquet"], l["soname"], l["producteur"], l["objets"]) for l in got["liens_non_declares"]],
                     [(l["paquet"], l["producteur"]) for l in got["liens_exceptes"]])
 
-        expect("lien déclaré, avec une version", one("zimbra-bon", [("/opt/zimbra/common/bin/bon", user)],
+        expect("declared link, with a version", one("zimbra-bon", [("/opt/zimbra/common/bin/bon", user)],
                                                      depends="libc6 (>= 2.34), zimbra-libfoo-lib (>= 1.2)"), ([], []))
-        expect("lien non déclaré", one("zimbra-oubli", [("/opt/zimbra/common/bin/oubli", user)], depends="libc6"),
+        expect("undeclared link", one("zimbra-oubli", [("/opt/zimbra/common/bin/oubli", user)], depends="libc6"),
                ([("zimbra-oubli", "libfoo.so.1", "zimbra-libfoo-lib", 1)], []))
-        expect("deux objets, un lien", one("zimbra-deux", [("/opt/zimbra/common/bin/x", user),
+        expect("two objects, one link", one("zimbra-deux", [("/opt/zimbra/common/bin/x", user),
                                                           ("/opt/zimbra/common/bin/y", user)]),
                ([("zimbra-deux", "libfoo.so.1", "zimbra-libfoo-lib", 2)], []))
-        expect("une alternative suffit", one("zimbra-alt", [("/opt/zimbra/common/bin/alt", user)],
+        expect("one alternative is enough", one("zimbra-alt", [("/opt/zimbra/common/bin/alt", user)],
                                              depends="libfoo1 | zimbra-libfoo-lib:amd64"), ([], []))
-        expect("Pre-Depends compte", one("zimbra-pre", [("/opt/zimbra/common/bin/pre", user)],
+        expect("Pre-Depends counts", one("zimbra-pre", [("/opt/zimbra/common/bin/pre", user)],
                                          pre_depends="zimbra-libfoo-lib"), ([], []))
-        expect("$ORIGIN résolu", one("zimbra-origine", [("/opt/zimbra/common/bin/o",
+        expect("$ORIGIN resolved", one("zimbra-origine", [("/opt/zimbra/common/bin/o",
                                                          elf(needed=["libfoo.so.1"], runpath="$ORIGIN/../lib"))]),
                ([("zimbra-origine", "libfoo.so.1", "zimbra-libfoo-lib", 1)], []))
-        expect("RPATH sans RUNPATH", one("zimbra-rpath", [("/opt/zimbra/common/bin/r",
+        expect("RPATH without RUNPATH", one("zimbra-rpath", [("/opt/zimbra/common/bin/r",
                                                            elf(needed=["libfoo.so.1"], rpath=L))]),
                ([("zimbra-rpath", "libfoo.so.1", "zimbra-libfoo-lib", 1)], []))
-        expect("RUNPATH l'emporte sur RPATH", one("zimbra-deuxchemins", [(
+        expect("RUNPATH wins over RPATH", one("zimbra-deuxchemins", [(
             "/opt/zimbra/common/bin/d", elf(needed=["libfoo.so.1"], runpath="/opt/ailleurs", rpath=L))]), ([], []))
-        expect("sans RUNPATH ni RPATH, rien", one("zimbra-nu", [("/opt/zimbra/common/bin/n",
+        expect("no RUNPATH or RPATH, nothing", one("zimbra-nu", [("/opt/zimbra/common/bin/n",
                                                                  elf(needed=["libfoo.so.1"]))]), ([], []))
-        expect("le paquet lui-même", one("zimbra-soi", [(L + "/libbar.so.1", elf(soname="libbar.so.1")),
+        expect("the package itself", one("zimbra-soi", [(L + "/libbar.so.1", elf(soname="libbar.so.1")),
                                                         ("/opt/zimbra/common/bin/s",
                                                          elf(needed=["libbar.so.1"], runpath=L))]), ([], []))
-        expect("le premier répertoire du RUNPATH", one("zimbra-ordre", [(
+        expect("the first RUNPATH directory", one("zimbra-ordre", [(
             "/opt/zimbra/common/bin/o", elf(needed=["libdup.so.1"], runpath="/opt/b:/opt/a"))], depends="zimbra-b"),
             ([], []))
-        expect("le premier répertoire, non déclaré", one("zimbra-ordre2", [(
+        expect("the first directory, undeclared", one("zimbra-ordre2", [(
             "/opt/zimbra/common/bin/o", elf(needed=["libdup.so.1"], runpath="/opt/b:/opt/a"))], depends="zimbra-a"),
             ([("zimbra-ordre2", "libdup.so.1", "zimbra-b", 1)], []))
-        expect("ELF32 grand-boutiste", one("zimbra-gb", [("/opt/zimbra/common/bin/g", elf(
+        expect("ELF32 big-endian", one("zimbra-gb", [("/opt/zimbra/common/bin/g", elf(
             needed=["libfoo.so.1"], runpath=L, bits=32, big=True))], comp="xz"),
             ([("zimbra-gb", "libfoo.so.1", "zimbra-libfoo-lib", 1)], []))
-        expect("paquet -dbg ignoré", one("zimbra-oubli-dbg", [("/opt/zimbra/common/bin/oubli", user)]), ([], []))
-        expect("usr/lib/debug ignoré", one("zimbra-debug", [("/usr/lib/debug/.build-id/ab/cd.debug", user)]),
+        expect("-dbg package ignored", one("zimbra-oubli-dbg", [("/opt/zimbra/common/bin/oubli", user)]), ([], []))
+        expect("usr/lib/debug ignored", one("zimbra-debug", [("/usr/lib/debug/.build-id/ab/cd.debug", user)]),
                ([], []))
-        expect("fichier qui n'est pas ELF", one("zimbra-texte", [("/opt/zimbra/common/bin/script",
+        expect("file that is not ELF", one("zimbra-texte", [("/opt/zimbra/common/bin/script",
                                                                   b"#!/bin/sh\necho\n")]), ([], []))
-        expect("ELF tronqué", one("zimbra-tronque", [("/opt/zimbra/common/bin/t", user[:40])]), ([], []))
-        expect("exception, avec sa raison", one("zimbra-clamav", [("/opt/zimbra/common/bin/clamscan", elf(
+        expect("truncated ELF", one("zimbra-tronque", [("/opt/zimbra/common/bin/t", user[:40])]), ([], []))
+        expect("exception, with its reason", one("zimbra-clamav", [("/opt/zimbra/common/bin/clamscan", elf(
             needed=["libcurl.so.4"], runpath=L))], depends="libcurl4"), ([], [("zimbra-clamav", "zimbra-curl-lib")]))
 
         for bits, big in ((64, False), (32, True)):
             got = liens.dynamic(elf(needed=["libv.so.1"], soname="libw.so.1", verneed={"libv.so.1": ["V_1", "V_2"]},
                                     verdef=["W_1", "W_2"], bits=bits, big=big))
-            expect("versions de symboles lues (ELF%d)" % bits, (got["verneed"], got["verdef"]),
+            expect("symbol versions read (ELF%d)" % bits, (got["verneed"], got["verdef"]),
                    ({"libv.so.1": ["V_1", "V_2"]}, ["W_1", "W_2"]))
         for a, b, want in (("1.0~rc1", "1.0", -1), ("1:0.1", "2.0", 1), ("3.0.9-1zimbra8.8b1.22.04", "3.5.9-1zimbra8.7b1", -1),
                            ("3.5.9-1zimbra8.8b1.22.04+zcsng1", "3.5.9-1zimbra8.7b1", 1), ("1.0", "1.0-0", 0),
@@ -214,7 +214,7 @@ def main():
         deb(R + "/zimbra-libv-lib_1.0-1_amd64.deb", "zimbra-libv-lib",
             [(L + "/libv.so.1", elf(soname="libv.so.1", verdef=["V_1"]))], version="1.0-1")
         with open(R + "/zimbra-autre_1.0-1_amd64.deb", "wb") as f:
-            f.write(b"pas un paquet : jamais lu, faute de producteur de ce nom")
+            f.write(b"not a package: never read, no producer of this name")
         v2 = elf(needed=["libv.so.1"], runpath=L, verneed={"libv.so.1": ["V_1", "V_2"]})
 
         def bound(package, obj, depends, refs=(R,)):
@@ -222,22 +222,22 @@ def main():
             got = liens.check([path], [P], references=list(refs))
             return [(b["paquet"], b["declare"], b["version_producteur"], b["manque"]) for b in got["bornes_insuffisantes"]]
 
-        expect("borne : (>= 2.0) suffit", bound("zimbra-borne1", v2, "zimbra-libv-lib (>= 2.0)"), [])
-        expect("borne : (>= 1.0) laisse passer la 1.0, sans V_2", bound("zimbra-borne2", v2, "zimbra-libv-lib (>= 1.0)"),
+        expect("bound: (>= 2.0) is enough", bound("zimbra-borne1", v2, "zimbra-libv-lib (>= 2.0)"), [])
+        expect("bound: (>= 1.0) lets 1.0 through, without V_2", bound("zimbra-borne2", v2, "zimbra-libv-lib (>= 1.0)"),
                [("zimbra-borne2", "zimbra-libv-lib (>= 1.0)", "1.0-1", ["V_2"])])
-        expect("borne : sans version", bound("zimbra-borne3", v2, "zimbra-libv-lib"),
+        expect("bound: no version", bound("zimbra-borne3", v2, "zimbra-libv-lib"),
                [("zimbra-borne3", "zimbra-libv-lib", "1.0-1", ["V_2"])])
-        expect("borne : la 1.0 inconnue sans références", bound("zimbra-borne4", v2, "zimbra-libv-lib (>= 1.0)", refs=()), [])
-        expect("borne : V_1 seul, la 1.0 suffit", bound("zimbra-borne5", elf(
+        expect("bound: 1.0 unknown without references", bound("zimbra-borne4", v2, "zimbra-libv-lib (>= 1.0)", refs=()), [])
+        expect("bound: V_1 alone, 1.0 is enough", bound("zimbra-borne5", elf(
             needed=["libv.so.1"], runpath=L, verneed={"libv.so.1": ["V_1"]}), "zimbra-libv-lib (>= 1.0)"), [])
-        expect("borne : (= 2.0-1+zcsng1)", bound("zimbra-borne6", v2, "zimbra-libv-lib (= 2.0-1+zcsng1)"), [])
-        expect("borne : (<< 2.0) n'accepte que la 1.0", bound("zimbra-borne7", v2, "zimbra-libv-lib (<< 2.0)"),
+        expect("bound: (= 2.0-1+zcsng1)", bound("zimbra-borne6", v2, "zimbra-libv-lib (= 2.0-1+zcsng1)"), [])
+        expect("bound: (<< 2.0) accepts only 1.0", bound("zimbra-borne7", v2, "zimbra-libv-lib (<< 2.0)"),
                [("zimbra-borne7", "zimbra-libv-lib (<< 2.0)", "1.0-1", ["V_2"])])
-        expect("borne : en alternative, la nôtre compte", bound("zimbra-borne8", v2, "libv1 | zimbra-libv-lib (>= 1.0)"),
+        expect("bound: in an alternative, ours counts", bound("zimbra-borne8", v2, "libv1 | zimbra-libv-lib (>= 1.0)"),
                [("zimbra-borne8", "libv1 | zimbra-libv-lib (>= 1.0)", "1.0-1", ["V_2"])])
-        expect("borne : en alternative, (>= 2.0) suffit", bound("zimbra-borne10", v2, "libv1 | zimbra-libv-lib (>= 2.0)"),
+        expect("bound: in an alternative, (>= 2.0) is enough", bound("zimbra-borne10", v2, "libv1 | zimbra-libv-lib (>= 2.0)"),
                [])
-        expect("borne : un lien non déclaré n'en a pas", bound("zimbra-borne9", v2, "libc6"), [])
+        expect("bound: an undeclared link has none", bound("zimbra-borne9", v2, "libc6"), [])
 
         # A soname change, as OpenLDAP 2.5 to 2.6: zimbra-libw-lib 2.0, among the producers, ships libw.so.2 only;
         # 1.0, only in the references, shipped libw.so.1. Apart from P and R, so that the cache points below count
@@ -262,42 +262,42 @@ def main():
                      for b in got["bornes_insuffisantes"]],
                     [(l["paquet"], l["soname"]) for l in got["liens_non_declares"]])
 
-        expect("orphelin : NEEDED sans producteur, qu'une ancienne version livrait",
+        expect("orphan: NEEDED without a producer, shipped by an older version",
                soname("zimbra-ancien", old_user, "zimbra-libw-lib (>= 1.0)"),
                ([("zimbra-ancien", "libw.so.1", "zimbra-libw-lib", ["1.0-1"], 1)], [], []))
-        expect("orphelin : même sans le déclarer", soname("zimbra-ancien2", old_user, "libc6"),
+        expect("orphan: even without declaring it", soname("zimbra-ancien2", old_user, "libc6"),
                ([("zimbra-ancien2", "libw.so.1", "zimbra-libw-lib", ["1.0-1"], 1)], [], []))
-        expect("orphelin : sans références, laissé à Ubuntu",
+        expect("orphan: without references, left to Ubuntu",
                soname("zimbra-ancien3", old_user, "zimbra-libw-lib (>= 1.0)", refs=()), ([], [], []))
-        expect("orphelin : hors du RUNPATH, rien", soname("zimbra-ailleurs", elf(
+        expect("orphan: outside the RUNPATH, nothing", soname("zimbra-ailleurs", elf(
             needed=["libw.so.1"], runpath="/opt/ailleurs"), "zimbra-libw-lib"), ([], [], []))
-        expect("orphelin : sans RUNPATH ni RPATH, rien", soname("zimbra-nu2", elf(needed=["libw.so.1"]), "libc6"),
+        expect("orphan: no RUNPATH or RPATH, nothing", soname("zimbra-nu2", elf(needed=["libw.so.1"]), "libc6"),
                ([], [], []))
         new_user = elf(needed=["libw.so.2"], runpath=L, verneed={"libw.so.2": ["W_2"]})
-        expect("borne : (>= 1.0) accepte la 1.0, qui n'a pas libw.so.2",
+        expect("bound: (>= 1.0) accepts 1.0, which has no libw.so.2",
                soname("zimbra-neuf1", new_user, "zimbra-libw-lib (>= 1.0)"),
                ([], [("zimbra-neuf1", "1.0-1", ["W_2"], L + "/libw.so.2")], []))
-        expect("borne : sans version, la 1.0 aussi", soname("zimbra-neuf2", new_user, "zimbra-libw-lib"),
+        expect("bound: no version, 1.0 too", soname("zimbra-neuf2", new_user, "zimbra-libw-lib"),
                ([], [("zimbra-neuf2", "1.0-1", ["W_2"], L + "/libw.so.2")], []))
-        expect("borne : (>= 2.0) suffit au changement de soname",
+        expect("bound: (>= 2.0) is enough for the soname change",
                soname("zimbra-neuf3", new_user, "zimbra-libw-lib (>= 2.0)"), ([], [], []))
-        expect("borne : sans versions de symboles, le fichier manque quand même",
+        expect("bound: no symbol versions, the file is still missing",
                soname("zimbra-neuf4", elf(needed=["libw.so.2"], runpath=L), "zimbra-libw-lib (>= 1.0)"),
                ([], [("zimbra-neuf4", "1.0-1", [], L + "/libw.so.2")], []))
 
         cache = os.path.join(work, "cache.json")
         path = deb(os.path.join(C, "zimbra-cache.deb"), "zimbra-cache", [("/opt/zimbra/common/bin/c", user)])
         first = liens.check([path], [P], cache)
-        expect("cache : même résultat", liens.check([path], [P], cache), first)
+        expect("cache: same result", liens.check([path], [P], cache), first)
         held = json.load(open(cache))["paquets"]
-        expect("cache : un paquet par .deb", len(held), 6)
+        expect("cache: one package per .deb", len(held), 6)
         deb(P + "/libfoo.deb", "zimbra-libfoo-lib", [(L + "/libautre.so.1", elf(soname="libautre.so.1"))])
         os.utime(P + "/libfoo.deb", ns=(0, 1))
-        expect("cache : un producteur refait est relu", liens.check([path], [P], cache),
+        expect("cache: a rebuilt producer is read again", liens.check([path], [P], cache),
                {"liens_non_declares": [], "liens_exceptes": [], "liens_orphelins": [], "bornes_insuffisantes": []})
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    print("%d point(s) en échec" % failures if failures else "tout est conforme")
+    print("%d point(s) FAIL" % failures if failures else "all pass")
     return 1 if failures else 0
 
 

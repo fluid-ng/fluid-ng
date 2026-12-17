@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the Ansible role (installeur/ansible/README.md, « Essais »):
+# Tests of the Ansible role (installeur/ansible/README.md, « Essais »):
 #   installeur/ansible/essais/role.sh <travail>
 # 1. The lines of fluid-ng-installer that the role reads to tell a change are still the installer's.
 # 2. In a throwaway container of SUITE (noble by default, or jammy), as root, the ansible-core of that release plays

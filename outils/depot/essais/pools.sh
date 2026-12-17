@@ -10,7 +10,7 @@ deb() { # deb <dir> <name> <version> <content>
   local d; d=$(mktemp -d)
   mkdir -p "$d/DEBIAN" "$d/opt/zimbra/common"
   echo "$4" > "$d/opt/zimbra/common/$2"
-  printf 'Package: %s\nVersion: %s\nArchitecture: amd64\nMaintainer: essai <essai@localhost>\nDescription: chaîne factice\n' \
+  printf 'Package: %s\nVersion: %s\nArchitecture: amd64\nMaintainer: essai <essai@localhost>\nDescription: dummy chain package\n' \
     "$2" "$3" > "$d/DEBIAN/control"
   mkdir -p "$O/$1"
   SOURCE_DATE_EPOCH=1794096000 dpkg-deb --root-owner-group -b "$d" "$O/$1/${2}_${3}_amd64.deb" > /dev/null

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the removal of the empty packages of transition in fluid-ng-installer (docs/installeur.md, "Empty packages of
+# Tests of the removal of the empty packages of transition in fluid-ng-installer (docs/installeur.md, "Empty packages of
 # transition"): transition_candidates and transition_remove, called by upgrade after the Recommends and before configure.
 # The installer's functions are read from the script itself (all before its dispatch). The fakes: apt-get, apt-mark and
 # dpkg-query, from files of the work directory (W/installes: « package status version », W/auto: names marked automatic).

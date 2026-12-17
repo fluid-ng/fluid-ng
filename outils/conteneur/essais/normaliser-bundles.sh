@@ -26,83 +26,83 @@
 #
 # <repos>: a directory with zm-build (a git repository, bare or not, zm-build or zm-build.git) holding its base-commit.
 # <debs>: the zimbra-core, zimbra-store and zimbra-common-core-libs .deb of one GA, one of each. <out>: outputs (the
-# .deb, the logs, the member lists). One line per check, « ok … » or « ÉCHEC … », then « normaliser-bundles : N ok,
-# M ÉCHEC »; code 0 only without ÉCHEC.
+# .deb, the logs, the member lists). One line per check, "ok ..." or "FAIL ...", then "normaliser-bundles : N ok,
+# M FAIL"; code 0 only without FAIL.
 set -u
-REPOS=${1:?dépôts}; DEBS=${2:?paquets}; OUT=${3:?sortie}
+REPOS=${1:?repos}; DEBS=${2:?packages}; OUT=${3:?output}
 HERE=$(cd "$(dirname "$0")" && pwd); FLUIDNG=$(cd "$HERE/../../.." && pwd)
 D=$FLUIDNG/sources/zm-build/10.1.21
 SHIFT=4723
 ok=0; ko=0
 pass() { echo "ok $1"; ok=$((ok + 1)); }
-fail() { echo "ÉCHEC $1"; ko=$((ko + 1)); }
-end() { echo "normaliser-bundles : $ok ok, $ko ÉCHEC"; [ "$ko" = 0 ]; exit $?; }
+fail() { echo "FAIL $1"; ko=$((ko + 1)); }
+end() { echo "normaliser-bundles : $ok ok, $ko FAIL"; [ "$ko" = 0 ]; exit $?; }
 stop() { fail "$1"; end; }
 
 for c in git dpkg-deb perl java javac unzip zipinfo md5sum sha256sum find sort cmp tar truncate; do
-    command -v "$c" > /dev/null || stop "$c absent"
+    command -v "$c" > /dev/null || stop "$c missing"
 done
-[ ! -e "$OUT" ] || stop "$OUT existe déjà"
-mkdir -p "$OUT" || stop "$OUT : écriture impossible"
-W=$(mktemp -d "${TMPDIR:-/tmp}/normaliser-bundles.XXXXXX") || stop "espace de travail impossible"
+[ ! -e "$OUT" ] || stop "$OUT already exists"
+mkdir -p "$OUT" || stop "$OUT : cannot write"
+W=$(mktemp -d "${TMPDIR:-/tmp}/normaliser-bundles.XXXXXX") || stop "cannot create the work directory"
 export TZ=UTC
-echo "dpkg-deb : $(dpkg-deb --version | head -1) ; File::StripNondeterminism $(perl -MFile::StripNondeterminism -e 'print $File::StripNondeterminism::VERSION' 2> /dev/null || echo absent) ; $(java -version 2>&1 | head -1)"
+echo "dpkg-deb : $(dpkg-deb --version | head -1) ; File::StripNondeterminism $(perl -MFile::StripNondeterminism -e 'print $File::StripNondeterminism::VERSION' 2> /dev/null || echo missing) ; $(java -version 2>&1 | head -1)"
 
 # 1. zm-build, as preparer-sources.sh prepares it; "avant" stops before 0018.
 src=$REPOS/zm-build; [ -e "$src" ] || src=$REPOS/zm-build.git
 G=$W/git
-git clone -q --no-checkout "$src" "$G" 2> /dev/null || stop "zm-build : clone de $src en échec"
+git clone -q --no-checkout "$src" "$G" 2> /dev/null || stop "zm-build : clone of $src failed"
 base=$(cat "$D/base-commit"); want=$(cat "$D/arbre")
 p18=$(ls "$D"/0018-*.patch 2> /dev/null)
-[ "$(echo "$p18" | grep -c .)" = 1 ] || stop "zm-build : un seul patch 0018 attendu dans $D"
-git -C "$G" -c advice.detachedHead=false checkout -q "$base" 2> /dev/null || stop "zm-build : base-commit $base absent de $src"
-git -C "$G" switch -q -C "zcsng/10.1.21" || stop "zm-build : branche zcsng/10.1.21 impossible"
+[ "$(echo "$p18" | grep -c .)" = 1 ] || stop "zm-build : exactly one 0018 patch expected in $D"
+git -C "$G" -c advice.detachedHead=false checkout -q "$base" 2> /dev/null || stop "zm-build : base-commit $base not in $src"
+git -C "$G" switch -q -C "fluid-ng/10.1.21" || stop "zm-build : cannot create branch fluid-ng/10.1.21"
 am() { git -C "$G" -c user.name=zcs-ng -c user.email=zcs-ng@localhost am -q --whitespace=nowarn --committer-date-is-author-date "$@"; }
 before=(); after=()
 for p in "$D"/*.patch; do
     if [[ "$(basename "$p")" < "$(basename "$p18")" ]]; then before+=("$p"); else after+=("$p"); fi
 done
-am "${before[@]}" || stop "zm-build : git am de la série avant 0018 en échec"
+am "${before[@]}" || stop "zm-build : git am of the series before 0018 failed"
 AVANT=$(git -C "$G" rev-parse HEAD)
-am "${after[@]}" || stop "zm-build : git am de 0018 et de la suite en échec"
+am "${after[@]}" || stop "zm-build : git am of 0018 and the rest failed"
 got=$(git -C "$G" rev-parse "HEAD^{tree}")
-[ "$got" = "$want" ] && pass "1 zm-build : base ${base:0:12} + ${#before[@]} patchs (avant) + ${#after[@]} (après), arbre $want" \
-    || stop "zm-build : arbre $got, attendu $want"
+[ "$got" = "$want" ] && pass "1 zm-build: base ${base:0:12} + ${#before[@]} patches (before) + ${#after[@]} (after), tree $want" \
+    || stop "zm-build : tree $got, expected $want"
 for b in core store; do
     s=instructions/bundling-scripts/zimbra-$b.sh
-    [ "$(git -C "$G" show "HEAD:$s" | tail -n 1)" = 'main "$@"' ] || stop "$s : la dernière ligne n'est pas main \"\$@\""
+    [ "$(git -C "$G" show "HEAD:$s" | tail -n 1)" = 'main "$@"' ] || stop "$s : the last line is not main \"\$@\""
 done
 HELPER=instructions/bundling-scripts/normalize-archives.pl
 git -C "$G" cat-file -e "HEAD:$HELPER" 2> /dev/null && ! git -C "$G" cat-file -e "$AVANT:$HELPER" 2> /dev/null \
-    || stop "$HELPER : attendu après 0018 seulement"
+    || stop "$HELPER : expected after 0018 only"
 git -C "$G" show "HEAD:$HELPER" > "$W/normalize-archives.pl"
 
 # 2. The GA: its packages, its SOURCE_DATE_EPOCH, its archives, and a copy shifted by $SHIFT seconds.
 pick() {
     local m; m=$(ls "$DEBS"/"$2"_*.deb 2> /dev/null)
-    [ "$(echo "$m" | grep -c .)" = 1 ] || stop "$DEBS : un seul $2_*.deb attendu"
+    [ "$(echo "$m" | grep -c .)" = 1 ] || stop "$DEBS : exactly one $2_*.deb expected"
     printf -v "$1" %s "$m"
 }
 pick DEB_core zimbra-core; pick DEB_store zimbra-store; pick DEB_ccl zimbra-common-core-libs
 newest=$(dpkg-deb --fsys-tarfile "$DEB_ccl" | tar -tv --full-time | awk '{print $4 " " $5}' | sort | tail -n 1)
 SDE=$(date -u -d "$newest UTC" +%s 2> /dev/null)
-[[ $SDE =~ ^[0-9]+$ ]] || stop "SOURCE_DATE_EPOCH : heure la plus récente de zimbra-common-core-libs illisible (« $newest »)"
+[[ $SDE =~ ^[0-9]+$ ]] || stop "SOURCE_DATE_EPOCH : newest time of zimbra-common-core-libs unreadable (\"$newest\")"
 DOS=$(date -u -d "@$((SDE / 2 * 2))" +%Y%m%d.%H%M%S); HEX=$(printf %x $((SDE * 1000)))
 for b in core store ccl; do
-    v=DEB_$b; mkdir -p "$W/ga/$b" && dpkg-deb -x "${!v}" "$W/ga/$b" || stop "$b : dpkg-deb -x en échec"
+    v=DEB_$b; mkdir -p "$W/ga/$b" && dpkg-deb -x "${!v}" "$W/ga/$b" || stop "$b : dpkg-deb -x failed"
 done
 for b in core store; do
     (cd "$W/ga/$b" && find . -type f \( -name '*.jar' -o -name '*.war' -o -name '*.zip' -o -name '*.nar' \) -printf '%P\n' \
         | LC_ALL=C sort) > "$W/$b.archives"
-    [ -s "$W/$b.archives" ] || stop "$b : aucune archive"
+    [ -s "$W/$b.archives" ] || stop "$b : no archive"
 done
 NC=$(grep -c . "$W/core.archives"); NS=$(grep -c . "$W/store.archives")
 # dh's own time, read in a jar it normalized: the newest file time must be the SOURCE_DATE_EPOCH it used.
 ccl_jars=$(cd "$W/ga/ccl" && find . -type f -name '*.jar' -printf '%P\n' | LC_ALL=C sort)
 j=$(echo "$ccl_jars" | grep -m1 '/commons-csv-[^/]*\.jar$' || echo "$ccl_jars" | head -n 1)
 t=$(cd "$W/ga/ccl" && zipinfo -T -s "$j" 2> /dev/null | awk 'length($7) == 15 && $7 ~ /^[0-9]+\.[0-9]+$/ {print $7}' | sort -u)
-[ "$t" = "$DOS" ] && pass "2 SOURCE_DATE_EPOCH=$SDE ($newest UTC), celui de dh dans zimbra-common-core-libs (membres de $(basename "$j") à $DOS) ; $NC archives dans core, $NS dans store" \
-    || stop "SOURCE_DATE_EPOCH=$SDE : les membres des jar de zimbra-common-core-libs sont à « $t », pas à $DOS"
+[ "$t" = "$DOS" ] && pass "2 SOURCE_DATE_EPOCH=$SDE ($newest UTC), the one dh used in zimbra-common-core-libs (members of $(basename "$j") at $DOS) ; $NC archives in core, $NS in store" \
+    || stop "SOURCE_DATE_EPOCH=$SDE : the jar members of zimbra-common-core-libs are at \"$t\", not $DOS"
 
 # Shifts the archives given after the delta: the DOS time and date of every member, in its central and local
 # headers, in place; in a nar, first the lastModified attributes of history.xml (hexadecimal milliseconds).
@@ -192,22 +192,22 @@ public class Lister {
     }
 }
 EOF
-javac -d "$W/java" "$W/java/Lister.java" 2> "$OUT/javac.log" || stop "javac en échec ($OUT/javac.log)"
+javac -d "$W/java" "$W/java/Lister.java" 2> "$OUT/javac.log" || stop "javac failed ($OUT/javac.log)"
 lister() { (cd "$1" && java -cp "$W/java" Lister "$3" < "$2") 2>> "$OUT/java.log"; }
 
 for b in core store; do
-    cp -a "$W/ga/$b" "$W/shift-$b" || stop "copie de $b en échec"
+    cp -a "$W/ga/$b" "$W/shift-$b" || stop "copy of $b failed"
     (cd "$W/shift-$b" && mapfile -t a < "$W/$b.archives" && perl "$W/shift.pl" "$SHIFT" "${a[@]}") 2> "$OUT/shift-$b.log" \
-        || stop "$b : décalage des archives en échec ($OUT/shift-$b.log)"
+        || stop "$b : shifting the archives failed ($OUT/shift-$b.log)"
     n=0
     while IFS= read -r a; do cmp -s "$W/ga/$b/$a" "$W/shift-$b/$a" || n=$((n + 1)); done < "$W/$b.archives"
     lister "$W/ga/$b" "$W/$b.archives" "$OUT/ga-$b.list" && lister "$W/shift-$b" "$W/$b.archives" "$OUT/shift-$b.list" \
-        || stop "$b : java ne lit pas les archives de la GA ou de la copie décalée ($OUT/java.log)"
+        || stop "$b : java cannot read the archives of the GA or of the shifted copy ($OUT/java.log)"
     nh=$(grep -c $'\t[^\t]*history\.xml\t' "$OUT/ga-$b.list")
     [ "$n" = "$(grep -c . "$W/$b.archives")" ] \
         && cmp -s <(grep -v $'\t[^\t]*history\.xml\t' "$OUT/ga-$b.list") <(grep -v $'\t[^\t]*history\.xml\t' "$OUT/shift-$b.list") \
-        && pass "3 $b : copie décalée de $SHIFT s, ses $n archives toutes différentes de la GA, aux mêmes membres et contenus (hors $nh history.xml)" \
-        || fail "3 $b : copie décalée : $n archives différentes sur $(grep -c . "$W/$b.archives"), ou des contenus changés"
+        && pass "3 $b: copy shifted by $SHIFT s, its $n archives all different from the GA, with the same members and contents (except $nh history.xml)" \
+        || fail "3 $b: shifted copy: $n archives different out of $(grep -c . "$W/$b.archives"), or contents changed"
 done
 
 # 3. The real CreateDebianPackage, before and after 0018, on the GA and on the shifted copy.
@@ -236,29 +236,29 @@ for v in avant apres; do
         for b in core store; do
             case $c in ga) tree=$W/ga/$b ;; shift) tree=$W/shift-$b ;; esac
             R=$W/$v-$c
-            build "$R" "$b" "$rev" "$tree" "$OUT/$v-$c-$b.log" || stop "$b $v $c : CreateDebianPackage en échec ($OUT/$v-$c-$b.log)"
+            build "$R" "$b" "$rev" "$tree" "$OUT/$v-$c-$b.log" || stop "$b $v $c : CreateDebianPackage failed ($OUT/$v-$c-$b.log)"
             deb=$(ls "$R/zm-build/amd64"/zimbra-${b}_*.deb 2> /dev/null)
-            [ "$(echo "$deb" | grep -c .)" = 1 ] || stop "$b $v $c : pas un seul .deb"
+            [ "$(echo "$deb" | grep -c .)" = 1 ] || stop "$b $v $c : not exactly one .deb"
             cp "$deb" "$OUT/$v-$c-$b.deb"
         done
     done
 done
-pass "4 core et store construits avant et après, sur la GA et sur la copie décalée"
+pass "4 core and store built before and after, on the GA and on the shifted copy"
 
 # 4. The checks.
 manifest_lines='^(Built-By|Bnd-LastModified):'
 for b in core store; do
     A=$W/apres-ga/zm-build/${b}build; N=$(grep -c . "$W/$b.archives")
     cmp -s "$OUT/avant-ga-$b.deb" "$OUT/avant-shift-$b.deb" \
-        && fail "5 $b avant : même .deb pour la GA et la copie décalée, le banc ne voit pas les heures" \
-        || pass "5 $b avant : la GA et la copie décalée donnent deux .deb"
+        && fail "5 $b before: same .deb for the GA and the shifted copy, the bench does not see the times" \
+        || pass "5 $b before: the GA and the shifted copy give two .deb"
     cmp -s "$OUT/apres-ga-$b.deb" "$OUT/apres-shift-$b.deb" \
-        && pass "6 $b après : même .deb pour la GA et la copie décalée ($(sha256sum < "$OUT/apres-ga-$b.deb" | cut -c1-12))" \
-        || fail "6 $b après : la GA et la copie décalée donnent deux .deb"
+        && pass "6 $b after: same .deb for the GA and the shifted copy ($(sha256sum < "$OUT/apres-ga-$b.deb" | cut -c1-12))" \
+        || fail "6 $b after: the GA and the shifted copy give two .deb"
     grep -qx "normalize-archives: $N of $N archives normalized .*" "$OUT/apres-ga-$b.log" \
         && ! grep -q 'left as it is' "$OUT/apres-ga-$b.log" && ! grep -q normalize-archives "$OUT/avant-ga-$b.log" \
-        && pass "7 $b après : « $(grep 'archives normalized' "$OUT/apres-ga-$b.log") »" \
-        || fail "7 $b après : le journal ne dit pas $N archives normalisées sur $N"
+        && pass "7 $b after: \"$(grep 'archives normalized' "$OUT/apres-ga-$b.log")\"" \
+        || fail "7 $b after: the log does not say $N of $N archives normalized"
 
     # The files other than the archives, unchanged; the same paths.
     files() { (cd "$1" && find . -path ./DEBIAN -prune -o -type f -printf '%P\n' | LC_ALL=C sort); }
@@ -268,15 +268,15 @@ for b in core store; do
             grep -qxF "$f" "$W/$b.archives" && continue
             cmp -s "$W/ga/$b/$f" "$A/$f" || n=$((n + 1))
         done < <(files "$A")
-        [ "$n" = 0 ] && pass "8 $b après : les $(files "$A" | grep -c .) fichiers aux mêmes chemins, ceux hors des $N archives inchangés" \
-            || fail "8 $b après : $n fichiers hors des archives changés"
+        [ "$n" = 0 ] && pass "8 $b after: the $(files "$A" | grep -c .) files at the same paths, those outside the $N archives unchanged" \
+            || fail "8 $b after: $n files outside the archives changed"
     else
-        fail "8 $b après : les chemins diffèrent de ceux de la GA"
+        fail "8 $b after: the paths differ from those of the GA"
     fi
 
     # Members and contents: the same, except the manifest lines and the history.xml times.
-    lister "$A" "$W/$b.archives" "$OUT/apres-$b.list" || { fail "9 $b après : java ne lit pas les archives ($OUT/java.log)"; continue; }
-    pass "9 $b après : java lit les $N archives (répertoire central, manifeste des jar, chaque membre et son CRC)"
+    lister "$A" "$W/$b.archives" "$OUT/apres-$b.list" || { fail "9 $b after: java cannot read the archives ($OUT/java.log)"; continue; }
+    pass "9 $b after: java reads the $N archives (central directory, jar manifest, every member and its CRC)"
     awk -F'\t' 'NR == FNR { a[$1 "\t" $2] = $3; next } ($1 "\t" $2) in a && a[$1 "\t" $2] != $3 { print $1 "\t" $2 }' \
         "$OUT/ga-$b.list" "$OUT/apres-$b.list" > "$OUT/apres-$b.changes"
     bad=0; jars=; hist=0
@@ -294,8 +294,8 @@ for b in core store; do
         esac
     done < "$OUT/apres-$b.changes"
     [ "$bad" = 0 ] && cmp -s <(cut -f1,2 "$OUT/ga-$b.list" | LC_ALL=C sort) <(cut -f1,2 "$OUT/apres-$b.list" | LC_ALL=C sort) \
-        && pass "10 $b après : mêmes membres, mêmes contenus, sauf le manifeste de$( [ -n "$jars" ] && echo "$jars" || echo ' rien') (Built-By, Bnd-LastModified) et $hist history.xml (lastModified=\"$HEX\")" \
-        || fail "10 $b après : $bad contenus changés autrement, ou des membres ajoutés ou retirés ($OUT/apres-$b.changes)"
+        && pass "10 $b after: same members, same contents, except the manifest of$( [ -n "$jars" ] && echo "$jars" || echo ' nothing') (Built-By, Bnd-LastModified) and $hist history.xml (lastModified=\"$HEX\")" \
+        || fail "10 $b after: $bad contents changed otherwise, or members added or removed ($OUT/apres-$b.changes)"
 
     # Times, order and modes, read by zipinfo; unzip -t.
     bad=0; badt=0; other=0
@@ -303,8 +303,8 @@ for b in core store; do
         e() { bad=$((bad + 1)); echo "$a : $1" >> "$OUT/apres-$b.ecarts"; }
         zipinfo -T -s "$A/$a" > "$W/zi" 2> /dev/null || { e zipinfo; continue; }
         awk 'length($7) == 15 && $7 ~ /^[0-9]+\.[0-9]+$/' "$W/zi" > "$W/zi.m"
-        [ -z "$(awk -v t="$DOS" '$7 != t' "$W/zi.m")" ] || e heure
-        [ -z "$(awk '$3 == "unx" && substr($1, 2) != "rw-r--r--" && substr($1, 2) != "rwxr-xr-x"' "$W/zi.m")" ] || e droits
+        [ -z "$(awk -v t="$DOS" '$7 != t' "$W/zi.m")" ] || e time
+        [ -z "$(awk '$3 == "unx" && substr($1, 2) != "rw-r--r--" && substr($1, 2) != "rwxr-xr-x"' "$W/zi.m")" ] || e mode
         other=$((other + $(awk '$3 != "unx"' "$W/zi.m" | grep -c .)))
         zipinfo -1 "$A/$a" > "$W/names" 2> /dev/null || { e "zipinfo -1"; continue; }
         case $a in
@@ -312,56 +312,56 @@ for b in core store; do
                            grep -vx -e 'META-INF/' -e 'META-INF/MANIFEST.MF' "$W/names" | LC_ALL=C sort; } > "$W/expected" ;;
             *) LC_ALL=C sort "$W/names" > "$W/expected" ;;
         esac
-        cmp -s "$W/names" "$W/expected" || e ordre
+        cmp -s "$W/names" "$W/expected" || e order
         unzip -tqq "$A/$a" > /dev/null 2>&1 || badt=$((badt + 1))
     done < "$W/$b.archives"
-    [ "$bad" = 0 ] && pass "11 $b après : dans les $N archives, chaque membre à $DOS, triés par nom (manifeste en tête des jar), droits 644 ou 755 ($other membres hors Unix)" \
-        || fail "11 $b après : $bad écarts d'heure, d'ordre ou de droits ($OUT/apres-$b.ecarts)"
-    [ "$badt" = 0 ] && pass "12 $b après : unzip -t passe sur les $N archives" || fail "12 $b après : unzip -t échoue sur $badt archives"
+    [ "$bad" = 0 ] && pass "11 $b after: in the $N archives, every member at $DOS, sorted by name (manifest first in jars), mode 644 or 755 ($other non-Unix members)" \
+        || fail "11 $b after: $bad time, order or mode diffs ($OUT/apres-$b.ecarts)"
+    [ "$badt" = 0 ] && pass "12 $b after: unzip -t passes on the $N archives" || fail "12 $b after: unzip -t fails on $badt archives"
 
     # md5sums of the package: the normalized files.
     X=$W/x-$b; mkdir -p "$X/DEBIAN"
     dpkg-deb -x "$OUT/apres-ga-$b.deb" "$X" && dpkg-deb -e "$OUT/apres-ga-$b.deb" "$X/DEBIAN" \
         && (cd "$X" && md5sum -c --quiet DEBIAN/md5sums) > "$OUT/apres-$b.md5" 2>&1 \
-        && pass "13 $b après : md5sums du .deb ($(grep -c . "$X/DEBIAN/md5sums") lignes) conforme aux fichiers normalisés" \
-        || fail "13 $b après : md5sums ne correspond pas aux fichiers du .deb ($OUT/apres-$b.md5)"
+        && pass "13 $b after: md5sums of the .deb ($(grep -c . "$X/DEBIAN/md5sums") lines) matches the normalized files" \
+        || fail "13 $b after: md5sums does not match the files of the .deb ($OUT/apres-$b.md5)"
 
     # The jars that zimbra-common-core-libs also ships, normalized there by dh.
-    same=; witness=1
+    same=; control=1
     while IFS= read -r a; do
         c=$(echo "$ccl_jars" | grep -m1 "/$(basename "$a")\$") || continue
-        if cmp -s "$A/$a" "$W/ga/ccl/$c"; then same="$same $(basename "$a")"; else same="$same ÉCART:$(basename "$a")"; fi
-        cmp -s "$W/ga/$b/$a" "$W/ga/ccl/$c" && witness=0
+        if cmp -s "$A/$a" "$W/ga/ccl/$c"; then same="$same $(basename "$a")"; else same="$same DIFF:$(basename "$a")"; fi
+        cmp -s "$W/ga/$b/$a" "$W/ga/ccl/$c" && control=0
     done < "$W/$b.archives"
     if [ -n "$same" ]; then
-        case $same in *ÉCART:*) fail "14 $b après : jar de zimbra-common-core-libs :$same" ;;
-            *) [ "$witness" = 1 ] && pass "14 $b après :$same identiques à ceux de zimbra-common-core-libs, normalisés par dh (différents dans la GA)" \
-                || fail "14 $b : un jar était déjà identique dans la GA, le témoin ne prouve rien" ;;
+        case $same in *DIFF:*) fail "14 $b after: jar of zimbra-common-core-libs :$same" ;;
+            *) [ "$control" = 1 ] && pass "14 $b after :$same identical to those of zimbra-common-core-libs, normalized by dh (different in the GA)" \
+                || fail "14 $b: a jar was already identical in the GA, the control proves nothing" ;;
         esac
     else
-        echo "-- 14 $b : aucun jar en commun avec zimbra-common-core-libs"
+        echo "-- 14 $b : no jar in common with zimbra-common-core-libs"
     fi
 done
 
 # The script alone.
 sums() { (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum); }
-H=$W/seul; cp -a "$W/ga/core" "$H" || stop "copie de core en échec"
+H=$W/seul; cp -a "$W/ga/core" "$H" || stop "copy of core failed"
 ref=$(sums "$H")
 for sde in absent '' 1794429283x; do
     if [ "$sde" = absent ]; then msg=$(env -u SOURCE_DATE_EPOCH perl "$W/normalize-archives.pl" "$H" 2>&1); rc=$?
     else msg=$(SOURCE_DATE_EPOCH=$sde perl "$W/normalize-archives.pl" "$H" 2>&1); rc=$?; fi
     [ "$rc" = 0 ] && [ "$(sums "$H")" = "$ref" ] && [[ $msg == *"not an integer"* ]] \
-        && pass "15 seul, SOURCE_DATE_EPOCH ${sde:-vide} : rien de changé (« $msg »)" \
-        || fail "15 seul, SOURCE_DATE_EPOCH ${sde:-vide} : code $rc, ou l'arborescence a changé"
+        && pass "15 alone, SOURCE_DATE_EPOCH ${sde:-empty}: nothing changed (\"$msg\")" \
+        || fail "15 alone, SOURCE_DATE_EPOCH ${sde:-empty}: code $rc, or the tree changed"
 done
-H2=$W/seul2; cp -a "$W/apres-ga/zm-build/corebuild" "$H2" || stop "copie de corebuild en échec"
+H2=$W/seul2; cp -a "$W/apres-ga/zm-build/corebuild" "$H2" || stop "copy of corebuild failed"
 ref=$(sums "$H2")
 SOURCE_DATE_EPOCH=$SDE perl "$W/normalize-archives.pl" "$H2" > /dev/null 2>&1 && [ "$(sums "$H2")" = "$ref" ] \
-    && pass "16 seul : un second passage ne change aucun octet" || fail "16 seul : un second passage change des octets"
-mkdir -p "$W/nolib/File"; echo 'die "File::StripNondeterminism absent (banc)\n";' > "$W/nolib/File/StripNondeterminism.pm"
+    && pass "16 alone: a second pass changes no byte" || fail "16 alone: a second pass changes bytes"
+mkdir -p "$W/nolib/File"; echo 'die "File::StripNondeterminism missing (bench)\n";' > "$W/nolib/File/StripNondeterminism.pm"
 msg=$(PERL5LIB=$W/nolib SOURCE_DATE_EPOCH=$SDE perl "$W/normalize-archives.pl" "$H" 2>&1); rc=$?
 [ "$rc" != 0 ] && [ "$(sums "$H")" = "$(sums "$W/ga/core")" ] \
-    && pass "17 seul, sans la bibliothèque : arrêt, code $rc, rien de changé" || fail "17 seul, sans la bibliothèque : code $rc"
+    && pass "17 alone, without the library: stop, code $rc, nothing changed" || fail "17 alone, without the library: code $rc"
 
 # A broken archive stops the package.
 for b in core store; do
@@ -369,7 +369,7 @@ for b in core store; do
     a=$(grep -m1 -E '\.(jar|zip)$' "$W/$b.archives"); truncate -s 200 "$T/$a"
     build "$W/casse-$b" "$b" HEAD "$T" "$OUT/casse-$b.log"; rc=$?
     deb=$(ls "$W/casse-$b/zm-build/amd64"/zimbra-${b}_*.deb 2> /dev/null)
-    [ "$rc" != 0 ] && [ -z "$deb" ] && pass "18 $b : une archive tronquée ($(basename "$a")) arrête le paquet (code $rc, aucun .deb)" \
-        || fail "18 $b : archive tronquée, code $rc, .deb « $deb »"
+    [ "$rc" != 0 ] && [ -z "$deb" ] && pass "18 $b: a truncated archive ($(basename "$a")) stops the package (code $rc, no .deb)" \
+        || fail "18 $b: truncated archive, code $rc, .deb \"$deb\""
 done
 end

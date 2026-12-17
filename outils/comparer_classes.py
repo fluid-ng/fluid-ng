@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Compare deux jars classe par classe : méthodes et champs (nom + signature), et chaînes constantes.
+"""Compares two jars class by class: methods and fields (name + signature), and constant strings.
 
-Usage : python3 -I comparer_classes.py <jar de référence> <jar construit> [--details N]
+Usage: python3 -I comparer_classes.py <reference jar> <built jar> [--details N]
 
-Lit les fichiers .class sans JVM (pool de constantes, champs, méthodes). Deux classes sont
-« identiques en structure » si elles déclarent les mêmes champs et les mêmes méthodes, avec les
-mêmes signatures. Les chaînes du pool (littéraux) sont comparées à part : elles trahissent un
-changement de code qui ne touche pas aux signatures.
+Reads the .class files without a JVM (constant pool, fields, methods). Two classes are
+"identical in structure" if they declare the same fields and the same methods, with the
+same signatures. The pool's strings (literals) are compared separately: they reveal a
+code change that does not touch the signatures.
 """
 import struct
 import sys
@@ -79,19 +79,19 @@ def main():
     for c in communes:
         (cr, mr, sr), (cn, mn, sn) = ref[c], nous[c]
         if cr != cn or mr != mn:
-            struct_diff.append((c, sorted(mr - mn) + sorted('champ ' + x for x in cr - cn),
-                                sorted(mn - mr) + sorted('champ ' + x for x in cn - cr)))
+            struct_diff.append((c, sorted(mr - mn) + sorted('field ' + x for x in cr - cn),
+                                sorted(mn - mr) + sorted('field ' + x for x in cn - cr)))
         elif sr != sn:
             chaines_diff.append((c, sorted(sr - sn), sorted(sn - sr)))
-    print(f'{len(communes)} classes communes ; structure différente : {len(struct_diff)} ; '
-          f'mêmes signatures mais chaînes différentes : {len(chaines_diff)}')
-    for titre, liste in (('STRUCTURE', struct_diff), ('CHAÎNES', chaines_diff)):
+    print(f'{len(communes)} common classes; different structure: {len(struct_diff)}; '
+          f'same signatures but different strings: {len(chaines_diff)}')
+    for titre, liste in (('STRUCTURE', struct_diff), ('STRINGS', chaines_diff)):
         for c, moins, plus in liste[:details]:
             print(f'[{titre}] {c}')
             for x in moins[:6]:
-                print('    réf seulement :', x[:140])
+                print('    ref only :', x[:140])
             for x in plus[:6]:
-                print('    nous seulement:', x[:140])
+                print('    ours only:', x[:140])
 
 
 if __name__ == '__main__':

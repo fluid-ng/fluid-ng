@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Essay of zm-nginx-conf 0011 without nginx: every upstream block of the templates that leads to mailboxd says
+"""Test of zm-nginx-conf 0011 without nginx: every upstream block of the templates that leads to mailboxd says
 "keepalive 0;", and every other block is a known one.
 
 Usage: keepalive.py <conf/nginx of a zm-nginx-conf tree>
@@ -11,7 +11,7 @@ nothing. Their "keepalive 0;" must carry the same variable, so that it is writte
 
 A block without zmauth fails unless it is in KNOWN, with the reason it keeps the nginx default: a new block must be
 classified, as leading to mailboxd (zmauth and keepalive 0) or as known. Blocks that ProxyConfGen writes whole from a
-variable (${web.upstream.chat}, ${web.upstream.onlyoffice.docservice}, ...) are not in the templates: this essay does
+variable (${web.upstream.chat}, ${web.upstream.onlyoffice.docservice}, ...) are not in the templates: this test does
 not see them.
 """
 import glob
@@ -25,8 +25,8 @@ if len(sys.argv) != 2 or not os.path.isdir(sys.argv[1]):
 # Blocks without zmauth, by template and name, with the reason they keep the nginx 1.30 default.
 KNOWN = {
     ("nginx.conf.docs.upstream.template", "docs-${server_id}"):
-        "Zimbra Docs (port 9980), pas mailboxd : pas de recherche de route, donc pas le 500 ; "
-        "le keepalive par défaut de la 1.30 n'y est pas essayé (aucun serveur docs sur nos VM)",
+        "Zimbra Docs (port 9980), not mailboxd: no route lookup, so not the 500; "
+        "the default keepalive of 1.30 is not tried there (no docs server on our VMs)",
 }
 
 # An optional ${...disable} variable, then the directive.
@@ -58,21 +58,21 @@ for path in sorted(glob.glob(os.path.join(sys.argv[1], "*.template"))):
             if key in KNOWN:
                 seen.add(key)
                 known += 1
-                print("connu  %s : sans zmauth, %s" % (where, KNOWN[key]))
+                print("known  %s: without zmauth, %s" % (where, KNOWN[key]))
             else:
                 unknown += 1
-                print("ÉCHEC  %s : sans zmauth et hors de la liste des blocs connus : vers mailboxd, zmauth et "
-                      "keepalive 0 ; sinon, l'ajouter à KNOWN avec sa raison" % where)
+                print("FAIL   %s: without zmauth and not in the list of known blocks: to mailboxd, zmauth and "
+                      "keepalive 0; otherwise, add it to KNOWN with its reason" % where)
             continue
         mailboxd += 1
         want = (flag + " " if flag else " ") + "keepalive 0;"
         if want.strip() in [d.strip() for d in directives]:
-            print("OK     %s : zmauth, keepalive 0" % where)
+            print("OK     %s: zmauth, keepalive 0" % where)
         else:
-            print("ÉCHEC  %s : zmauth sans « %s »" % (where, want.strip()))
+            print("FAIL   %s: zmauth without \"%s\"" % (where, want.strip()))
             failed += 1
 for template, name in sorted(set(KNOWN) - seen):
-    print("note   %s %s : bloc connu absent des gabarits" % (template, name))
-print("blocs vers mailboxd : %d, sans keepalive 0 : %d" % (mailboxd, failed))
-print("blocs sans zmauth : %d connu(s), %d inconnu(s)" % (known, unknown))
+    print("note   %s %s: known block missing from the templates" % (template, name))
+print("blocks to mailboxd: %d, without keepalive 0: %d" % (mailboxd, failed))
+print("blocks without zmauth: %d known, %d unknown" % (known, unknown))
 sys.exit(1 if failed or unknown or not mailboxd else 0)

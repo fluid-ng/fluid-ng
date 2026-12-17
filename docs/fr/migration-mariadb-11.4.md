@@ -105,7 +105,7 @@ outils/mariadb/migration-11.4.sh before          # finit par « ok before : … 
 # 4. Sans redémarrer la machine :
 installeur/fluid-ng-installer upgrade /root/fluid-ng.conf
 # 5.
-outils/mariadb/migration-11.4.sh after           # finit par « ok after : … » ; lire chaque ALERTE
+outils/mariadb/migration-11.4.sh after           # finit par « ok after : … » ; lire chaque ALERT
 # Les essais depuis ADMIN_NETWORKS, puis la décision :
 # 6.
 installeur/fluid-ng-installer reopen /root/fluid-ng.conf
@@ -152,7 +152,7 @@ Puis, dans l'ordre :
    `before` lit le `sql_mode` de la 10.1 et l'écrit dans la section `[mysqld]`, avec
    `explicit_defaults_for_timestamp = 0`, par `zminiutil` en zimbra. Sur un `my.cnf` venu de `zmmycnf`, la valeur
    lue est `NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION`, celle que `zmmycnf` écrit pour les installations neuves.
-   Une autre valeur veut dire qu'un administrateur l'a changée : `before` garde la sienne, et le dit en ALERTE.
+   Une autre valeur veut dire qu'un administrateur l'a changée : `before` garde la sienne, et le dit en ALERT.
    L'original est gardé dans `my.cnf.pre-mariadb-11.4`.
 5. **L'arrêt lent** : `SET GLOBAL innodb_fast_shutdown = 0`, relu, puis `mysqladmin shutdown`. `before` attend
    ensuite la fin du processus, sans borne, avec une ligne par minute. Un arrêt lent fusionne le tampon des
@@ -182,9 +182,9 @@ Sur la 11.4, les clients sont appelés sous leur nom MariaDB (`mariadb`, `mariad
 `mariadb-admin`, `mariadb-upgrade`) : les anciens noms marchent encore, mais la 11.4 les dit dépréciés à chaque appel.
 
 1. **L'état des tables** : `mariadb_upgrade_info` doit exister, à la version du paquet. S'il n'appartient pas à
-   zimbra, c'est une ALERTE : le prochain `mariadb-upgrade`, lancé en zimbra, ne pourrait pas le réécrire.
+   zimbra, c'est une ALERT : le prochain `mariadb-upgrade`, lancé en zimbra, ne pourrait pas le réécrire.
 2. **Le journal de MariaDB depuis la fin de `before`** :
-   - une ligne « unknown variable » ou « unknown option » est un ÉCHEC ;
+   - une ligne « unknown variable » ou « unknown option » est un FAIL ;
    - une reprise après incident aussi ;
    - les `[ERROR]` du premier démarrage sont listés. Ceux du paragraphe suivant sont attendus.
 3. **MariaDB seule** : `zmcontrol stop`, puis `mysql.server start`. Ce démarrage doit se faire sans aucun `[ERROR]`.
@@ -194,9 +194,9 @@ Sur la 11.4, les clients sont appelés sous leur nom MariaDB (`mariadb`, `mariad
    - `mysql.user` est une vue sur `mysql.global_priv` ;
    - le compte de Zimbra entre avec le mot de passe du `localconfig`.
 5. **Les relevés comparés à ceux de `before`.**
-   - **ÉCHEC** si : une base ou une table manque ou est en trop ; un compte de la base a disparu ; `sql_mode` ou
+   - **FAIL** si : une base ou une table manque ou est en trop ; un compte de la base a disparu ; `sql_mode` ou
      `lower_case_table_names` ont changé ; `explicit_defaults_for_timestamp` n'est pas 0.
-   - **ALERTE**, à lire : des nombres de lignes, des éléments par boîte ou des empreintes différents ; un compte en
+   - **ALERT**, à lire : des nombres de lignes, des éléments par boîte ou des empreintes différents ; un compte en
      plus autre que `mariadb.sys@localhost` ; un jeu de caractères, une collation ou un moteur par défaut changés ;
      une unité systemd en échec qui ne l'était pas avant (`failed-*.txt`, à lire avec `systemctl status <unité>`,
      rien sans systemd).
@@ -204,8 +204,8 @@ Sur la 11.4, les clients sont appelés sous leur nom MariaDB (`mariadb`, `mariad
      exemple, changent quelques lignes sans que la migration y soit pour rien. Avant de rouvrir, comparer les
      lignes signalées aux fichiers `*-avant.txt` et `*-apres.txt`.
 6. **Zimbra redémarré** par `zmcontrol start`, et tous ses services en marche. Puis, 30 secondes plus tard, les
-   erreurs SQL de `mailbox.log` depuis ce démarrage (ALERTE).
-7. Sans ÉCHEC, **la marque est effacée**, et `after` finit par `ok after`. Avec un ÉCHEC, on ne rouvre pas : le
+   erreurs SQL de `mailbox.log` depuis ce démarrage (ALERT).
+7. Sans FAIL, **la marque est effacée**, et `after` finit par `ok after`. Avec un FAIL, on ne rouvre pas : le
    retour est l'instantané. La marque reste, et `fluid-ng-installer reopen` refuse tant qu'elle est là.
 
 ### Ce que le journal de MariaDB montre, et qui est attendu
@@ -331,7 +331,7 @@ zm-db-conf, huit boîtes, des textes accentués. Puis il joue :
 - `after`, et le contrôle de l'installeur, qui ne demande plus de marque ;
 - `cleanup`.
 
-Chaque contrôle sort en `CONFORME` ou en `ÉCART`. Sans `<paquets 11.4>`, il s'arrête avant `upgrade`.
+Chaque contrôle sort en `PASS` ou en `DIFF`. Sans `<paquets 11.4>`, il s'arrête avant `upgrade`.
 
 ## Sources
 

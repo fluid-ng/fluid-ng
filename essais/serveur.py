@@ -9,6 +9,9 @@ Four groups: installation, fonctionnel, amavis, securite. A security test names 
 The tests create throwaway accounts in the default class of service, with random passwords given
 to zmprov by stdin and never printed, and delete them at the end, whatever happens.
 
+The server trusts its own addresses, so a forged header cannot be replayed from here: that is
+exterieur.py's job, from another machine. Given its report (--marqueurs), this suite then reads
+the server's logs to see what the forgeries became.
 
 S17 onward check what R0 relies on, the administration console open to the network. They read its
 state on the server itself: the loaded firewall table and the module routes of nginx. Where these
@@ -59,7 +62,7 @@ DS_CONFIG = OO + "/documentserver/server/Common/config/local.json"
 # has the old one alone.
 INSTALLER_DIRS = [d for d in ("/root/fluid-ng-installer", "/root/zcs-ng-installer") if os.path.isdir(d)] or ["/root/zcs-ng-installer"]
 ROUTE_DIRS = [d for d in ("/etc/fluid-ng/nginx.d", "/etc/zcs-ng/nginx.d") if os.path.isdir(d)] or ["/etc/zcs-ng/nginx.d"]
-ROUTES = " et ".join(ROUTE_DIRS)   # for the messages
+ROUTES = " and ".join(ROUTE_DIRS)   # for the messages
 
 
 def route_files(suffix=""):
@@ -67,10 +70,10 @@ def route_files(suffix=""):
     return [(d, f, os.path.join(d, f)) for d in ROUTE_DIRS if os.path.isdir(d) for f in sorted(os.listdir(d)) if f.endswith(suffix)]
 NGINX_INCLUDES = ZIMBRA + "/conf/nginx/includes"
 
-suite = Suite("fluid-ng, essais du serveur")
+suite = Suite("fluid-ng, server tests")
 
 
-# Commands never see the terminal the essays run in (screen, tmux, an SSH session with a tty), as under cron:
+# Commands never see the terminal the tests run in (screen, tmux, an SSH session with a tty), as under cron:
 # - zmprov without a command, its commands on stdin, turns on line editing, which takes the controlling terminal
 #   when there is one (stty on /dev/tty) and waits there: a session of its own leaves it none;
 # - a question (zmprov's confirm, in LDAP mode) reads stdin: without input, it reads /dev/null, not the keyboard.
@@ -97,7 +100,7 @@ def zmprov_values(args, attribute):
 
 
 def hide(text, *names):
-    """The text without these names (accounts, passwords, server, domain): what the essays print has none of them."""
+    """The text without these names (accounts, passwords, server, domain): what the tests print has none of them."""
     for name in sorted({n for n in names if n}, key=len, reverse=True):
         text = text.replace(name, "…")
     return text
@@ -109,12 +112,12 @@ class Context:
         self.host = args.hote or out.strip().splitlines()[-1]
         self.address = args.ip or resolve(self.host)
         if not self.address:
-            fatal("adresse de %s introuvable : donnez --ip" % self.host)
+            fatal("address of %s not found: give --ip" % self.host)
         self.tls = tls_context(CA if os.path.exists(CA) else None)
         self.domain = (zmprov_values("gcf zimbraDefaultDomainName", "zimbraDefaultDomainName") or [self.host])[0]
         self.server_id = (zmprov_values("gs %s zimbraId" % self.host, "zimbraId") or [""])[0]
-        # The proxy's mode, the server's or else the global one: « redirect » is what our installation sets, but an
-        # upgrade keeps the administrator's choice, and « https » does not open port 80 at all.
+        # The proxy's mode, the server's or else the global one: "redirect" is what our installation sets, but an
+        # upgrade keeps the administrator's choice, and "https" does not open port 80 at all.
         self.proxy_mode = (zmprov_values("gs %s zimbraReverseProxyMailMode" % self.host, "zimbraReverseProxyMailMode")
                            or zmprov_values("gcf zimbraReverseProxyMailMode", "zimbraReverseProxyMailMode")
                            or ["redirect"])[0]
@@ -136,11 +139,11 @@ class Context:
 
     def services_enabled(self):
         """The server's zimbraServiceEnabled, read once per run. A server always has some: an empty read is a failed
-        one, said by every essay that needs it, and read again by the next."""
+        one, said by every test that needs it, and read again by the next."""
         if self._services is None:
             services = set(zmprov_values("gs %s zimbraServiceEnabled" % self.host, "zimbraServiceEnabled"))
             if not services:
-                raise Fail("zimbraServiceEnabled du serveur illisible")
+                raise Fail("the server's zimbraServiceEnabled is unreadable")
             self._services = services
         return self._services
 
@@ -154,7 +157,7 @@ class Context:
         """The run's account of this letter, created at its first use with these (attribute, value) pairs: set at
         creation, before mailboxd has the account in its cache."""
         if not self.with_accounts:
-            raise Skip("sans comptes (--sans-comptes)")
+            raise Skip("no accounts (--sans-comptes)")
         name = "essai-%s-%s@%s" % (letter, self.run_id, self.domain)
         if name not in self.accounts:
             password = secrets.token_urlsafe(24)
@@ -165,7 +168,7 @@ class Context:
             # lines; the whole output, masked, goes into the report.
             code, out = zm("zmprov", stdin="ca %s %s displayName 'Essai %s'%s\n" % (name, password, letter.upper(), extra))
             if code != 0 or re.search(r"^ERROR", out, re.M):
-                raise Fail("création du compte d'essai refusée (zmprov par mailboxd, rc=%d) : %s"
+                raise Fail("creation of the test account refused (zmprov through mailboxd, rc=%d): %s"
                            % (code, self.masked(out, name, name.split("@")[0], password)))
             self.accounts[name] = password
             # mailboxd creates the mailbox on first use, and with it, for each of the first mailboxes, a database
@@ -180,9 +183,9 @@ class Context:
                     break
                 time.sleep(5)
             if code != 0:
-                raise Fail("boîte du compte d'essai non créée en 600 s : " + self.masked(out)[-200:])
+                raise Fail("mailbox of the test account not created in 600 s: " + self.masked(out)[-200:])
             if time.monotonic() - t0 > 20:
-                print("note : création de la boîte du compte d'essai %s en %d s (stockage lent ?)"
+                print("note: creation of the mailbox of test account %s took %d s (slow storage?)"
                       % (letter, time.monotonic() - t0))
         return name, self.accounts[name]
 
@@ -194,8 +197,8 @@ class Context:
         left = [a for a in self.accounts if zm("zmprov -l ga %s zimbraId" % a)[0] == 0]
         # By letter: with the run's number, printed at the start, they make the addresses, which are not printed.
         letters = ", ".join(a.split("-")[1] for a in left)
-        rest = ", restants : %d (lettres %s)" % (len(left), letters) if left else ""
-        print("comptes d'essai supprimés : %d%s" % (len(self.accounts) - len(left), rest))
+        rest = ", remaining: %d (letters %s)" % (len(left), letters) if left else ""
+        print("test accounts deleted: %d%s" % (len(self.accounts) - len(left), rest))
 
 
 def writable_by_zimbra(ctx, path, depth=0):
@@ -225,26 +228,26 @@ def writable_by_zimbra(ctx, path, depth=0):
 
 # -- installation ----------------------------------------------------------------------------------
 
-@suite.test("I1", "installation", "Tous les services Zimbra tournent")
+@suite.test("I1", "installation", "All Zimbra services are running")
 def services(ctx):
     _, out = zm("zmcontrol status", timeout=300)
     rows = re.findall(r"^\s*(\S[^\n]*?)\s{2,}(Running|Stopped)\s*$", out, re.M)
     if not rows:
-        raise Fail("zmcontrol status illisible : " + out[:200])
+        raise Fail("zmcontrol status unreadable: " + out[:200])
     stopped = [name for name, state in rows if state != "Running"]
     if stopped:
-        raise Fail("arrêtés : " + ", ".join(stopped))
+        raise Fail("stopped: " + ", ".join(stopped))
     return "%d services" % len(rows)
 
 
-@suite.test("I2", "installation", "Version installée")
+@suite.test("I2", "installation", "Installed version")
 def version(ctx):
     _, out = zm("zmcontrol -v")
-    return out.strip().splitlines()[-1] if out.strip() else "inconnue"
+    return out.strip().splitlines()[-1] if out.strip() else "unknown"
 
 
-@suite.test("I3", "installation", "Rien de secret ne traîne après l'installation",
-            "lecture des mots de passe d'installation par un autre utilisateur du système")
+@suite.test("I3", "installation", "Nothing secret lingers after the installation",
+            "reading of the installation passwords by another user of the system")
 def installer_leftovers(ctx):
     bad = []
     for inst in INSTALLER_DIRS:
@@ -253,31 +256,31 @@ def installer_leftovers(ctx):
         for name in os.listdir(inst):
             st = os.stat(os.path.join(inst, name))
             if name.startswith("zmconfig"):
-                bad.append("%s/%s n'a pas été effacé" % (inst, name))
+                bad.append("%s/%s was not erased" % (inst, name))
             elif st.st_uid != 0 or st.st_mode & 0o077:
-                bad.append("%s/%s en %o" % (inst, name, st.st_mode & 0o777))
+                bad.append("%s/%s in %o" % (inst, name, st.st_mode & 0o777))
     for name in os.listdir(ZIMBRA):
         if name.startswith("config."):
             st = os.stat(os.path.join(ZIMBRA, name))
             if st.st_mode & 0o077:
-                bad.append("%s/%s en %o" % (ZIMBRA, name, st.st_mode & 0o777))
+                bad.append("%s/%s in %o" % (ZIMBRA, name, st.st_mode & 0o777))
     if bad:
-        raise Fail(" ; ".join(bad))
-    return "rien de lisible au-delà de root"
+        raise Fail("; ".join(bad))
+    return "nothing readable beyond root"
 
 
-# A passage directory of the installer, as prepare-upgrade names it (date +%Y%m%d-%H%M%S).
+# A run directory of the installer, as prepare-upgrade names it (date +%Y%m%d-%H%M%S).
 PASSAGE_NAME = re.compile(r"[0-9]{8}-[0-9]{6}")
 
 
 def last_upgrade_state():
     """The state file of the last upgrade: maj/etat while one is under way; after reopen, which files it as
-    maj/<AAAAMMJJ-HHMMSS>/etat, the newest passage (by name) that has one. A passage without one is skipped: the state
+    maj/<YYYYMMDD-HHMMSS>/etat, the newest run (by name) that has one. A run without one is skipped: the state
     is written when access closes, so a prepare-upgrade refused before that left no upgrade there. None without any."""
     for inst in INSTALLER_DIRS:
         if os.path.isfile(os.path.join(inst, "maj", "etat")):
             return os.path.join(inst, "maj", "etat")
-    # The newest passage by name over the two directories (a passage of before the renaming is under the old one).
+    # The newest run by name over the two directories (a run from before the renaming is under the old one).
     passages = []
     for inst in INSTALLER_DIRS:
         maj = os.path.join(inst, "maj")
@@ -293,7 +296,7 @@ def last_upgrade_state():
 
 def last_upgrade_failed_units():
     """The units in failure before the last upgrade, as the installer surveyed them (releve-avant.failed in the
-    passage directory, DIR= in its state file, last_upgrade_state), and that directory's name; (None, None) without
+    run directory, DIR= in its state file, last_upgrade_state), and that directory's name; (None, None) without
     that survey."""
     state = last_upgrade_state()
     if state is None:
@@ -307,37 +310,37 @@ def last_upgrade_failed_units():
         return None, None
 
 
-@suite.test("I4", "installation", "Aucune unité systemd en échec, ou aucune de plus qu'avant la dernière mise à jour")
+@suite.test("I4", "installation", "No systemd unit in failure, or none more than before the last upgrade")
 def failed_units(ctx):
     if not os.path.isdir("/run/systemd/system"):
-        raise Skip("sans systemd")
+        raise Skip("no systemd")
     code, out = sh(["systemctl", "list-units", "--failed", "--plain", "--no-legend"])
     if code != 0:
-        raise Fail("systemctl list-units --failed illisible (rc=%d) : %s" % (code, ctx.masked(out[:200])))
+        raise Fail("systemctl list-units --failed unreadable (rc=%d): %s" % (code, ctx.masked(out[:200])))
     now = {line.split()[0] for line in out.splitlines() if line.strip()}
     before, passage = last_upgrade_failed_units()
     if before is None:
         if now:
-            raise Warn(ctx.masked("en échec, sans relevé d'avant une mise à jour : %s ; systemctl status <unité>"
+            raise Warn(ctx.masked("in failure, with no survey from before an upgrade: %s; systemctl status <unit>"
                                   % ", ".join(sorted(now))))
-        return "aucune"
+        return "none"
     new, old = sorted(now - before), sorted(now & before)
-    already = " (déjà en échec avant : %s)" % ", ".join(old) if old else ""
+    already = " (already in failure before: %s)" % ", ".join(old) if old else ""
     if new:
-        raise Fail(ctx.masked("en échec depuis la mise à jour %s : %s%s ; systemctl status <unité>"
+        raise Fail(ctx.masked("in failure since upgrade %s: %s%s; systemctl status <unit>"
                               % (passage, ", ".join(new), already)))
     if old:
-        raise Warn(ctx.masked("aucune de plus qu'avant la mise à jour %s, mais déjà en échec avant : %s"
+        raise Warn(ctx.masked("none more than before upgrade %s, but already in failure before: %s"
                               % (passage, ", ".join(old))))
-    return "aucune (relevé d'avant la mise à jour %s)" % passage
+    return "none (survey from before upgrade %s)" % passage
 
 
-@suite.test("I5", "installation", "Les dossiers temporaires de nginx sont à zimbra",
-            "gros envois du webmail en 500 (un nginx -t tapé en root les met à nobody)")
+@suite.test("I5", "installation", "nginx's temporary directories belong to zimbra",
+            "large webmail uploads failing with 500 (an nginx -t typed as root sets them to nobody)")
 def nginx_tmp_owner(ctx):
     base = os.path.join(ZIMBRA, "data", "tmp", "nginx")
     if not os.path.isdir(base):
-        raise Skip("pas de %s" % base)
+        raise Skip("no %s" % base)
     bad = []
     for name in ("client", "proxy", "fastcgi"):
         path = os.path.join(base, name)
@@ -349,17 +352,17 @@ def nginx_tmp_owner(ctx):
         except KeyError:
             owner = str(st.st_uid)
         if owner != "zimbra":
-            bad.append("%s à %s" % (name, owner))
+            bad.append("%s owned by %s" % (name, owner))
     if bad:
-        raise Fail("%s : les workers de nginx sont zimbra, un corps de requête plus gros que le tampon tombe en 500 ; "
-                   "chown -R zimbra:zimbra %s/{client,proxy,fastcgi}, ou configure" % (", ".join(bad), base))
-    return "client, proxy et fastcgi à zimbra"
+        raise Fail("%s: nginx's workers are zimbra, a request body larger than the buffer fails with 500; "
+                   "chown -R zimbra:zimbra %s/{client,proxy,fastcgi}, or configure" % (", ".join(bad), base))
+    return "client, proxy and fastcgi owned by zimbra"
 
 
-# -- fonctionnel -----------------------------------------------------------------------------------
+# -- functional ------------------------------------------------------------------------------------
 
 
-@suite.test("F1", "fonctionnel", "HTTPS par le proxy, certificat valide pour le nom public")
+@suite.test("F1", "fonctionnel", "HTTPS through the proxy, certificate valid for the public name")
 def https_login(ctx):
     status, _, _ = ctx.https("/")
     if status not in (200, 302):
@@ -369,61 +372,61 @@ def https_login(ctx):
 
 def port80(ctx, path):
     """Port 80 as zimbraReverseProxyMailMode wants it. Returns (status, headers, body), or None when the port is closed
-    as « https » wants; raises Fail when the port does not behave as the mode says."""
+    as "https" wants; raises Fail when the port does not behave as the mode says."""
     try:
         res = request(ctx.host, ctx.address, path, port=80, tls=False, timeout=10)
     except OSError as e:
         if ctx.proxy_mode == "https":
             return None
-        raise Fail("port 80 : %s, alors que zimbraReverseProxyMailMode=%s l'ouvre" % (e, ctx.proxy_mode))
+        raise Fail("port 80: %s, although zimbraReverseProxyMailMode=%s opens it" % (e, ctx.proxy_mode))
     if ctx.proxy_mode == "https":
         # As the installer's status: said, not counted against our installation (an ACME responder, for instance).
-        raise Skip("port 80 : HTTP %d, alors que zimbraReverseProxyMailMode=https ne l'ouvre pas : un autre service y répond"
+        raise Skip("port 80: HTTP %d, although zimbraReverseProxyMailMode=https does not open it: another service answers there"
                    % res[0])
     if ctx.proxy_mode not in ("redirect", "http", "both", "mixed"):
-        raise Fail("zimbraReverseProxyMailMode=%s inconnu" % ctx.proxy_mode)
+        raise Fail("zimbraReverseProxyMailMode=%s unknown" % ctx.proxy_mode)
     return res
 
 
-@suite.test("F2", "fonctionnel", "HTTP renvoie vers HTTPS, ou se tait en mode https")
+@suite.test("F2", "fonctionnel", "HTTP redirects to HTTPS, or stays silent in https mode")
 def http_redirect(ctx):
     res = port80(ctx, "/")
     if res is None:
-        return "port 80 fermé, comme le veut zimbraReverseProxyMailMode=https"
+        return "port 80 closed, as zimbraReverseProxyMailMode=https wants"
     status, headers, _ = res
     target = headers.get("location", "")
     if ctx.proxy_mode != "redirect":
         if status >= 500:
-            raise Fail("HTTP %d en mode %s" % (status, ctx.proxy_mode))
-        return "HTTP %d en mode %s" % (status, ctx.proxy_mode)
+            raise Fail("HTTP %d in mode %s" % (status, ctx.proxy_mode))
+        return "HTTP %d in mode %s" % (status, ctx.proxy_mode)
     if status not in (301, 302, 307, 308) or not target.startswith("https://"):
-        raise Fail("HTTP %d vers %r" % (status, target))
-    return "%d vers %s" % (status, target)
+        raise Fail("HTTP %d to %r" % (status, target))
+    return "%d to %s" % (status, target)
 
 
 def token_of(ctx, letter):
     name, password = ctx.account(letter)
     token, fault = auth_token(ctx.host, ctx.address, ctx.tls, name, password)
     if not token:
-        raise Fail("AuthRequest refusée : " + fault)
+        raise Fail("AuthRequest refused: " + fault)
     return name, token
 
 
-@suite.test("F3", "fonctionnel", "Connexion SOAP d'un compte par le proxy")
+@suite.test("F3", "fonctionnel", "SOAP login of an account through the proxy")
 def soap_auth(ctx):
     token_of(ctx, "a")
-    return "jeton reçu"
+    return "token received"
 
 
 # F12 logs into the web client as a browser does. F3 is SOAP: a class of service left on a client the server no longer
-# has, such as « modern », which the upgrade removes, only shows here. login.jsp then hands the page to that client,
+# has, such as "modern", which the upgrade removes, only shows here. login.jsp then hands the page to that client,
 # whose path answers 404.
 CLASSIC_MARKERS = ("launchZCS", "ZmZimbraMail", "appContextPath")
 MODERN_MARKERS = ("modern.jsp", "/modern/")
 LOGIN_ERROR_MARKER = "ZLoginErrorPanel"
 LOGIN_CSRF_INPUT = re.compile(r"<input\b[^>]*\bname\s*=\s*[\"']login_csrf[\"'][^>]*>", re.I)
 INPUT_VALUE = re.compile(r"\bvalue\s*=\s*[\"']([^\"']*)[\"']", re.I)
-# Sent as a browser of today: the server answers the essay as it answers users.
+# Sent as a browser of today: the server answers the test as it answers users.
 BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
 
 
@@ -440,15 +443,15 @@ def web_client_problems(status, path, html, token_set):
     modern = [m for m in MODERN_MARKERS if m in html or m in path]
     problems = []
     if status != 200:
-        problems.append("HTTP %d au lieu de 200" % status)
+        problems.append("HTTP %d instead of 200" % status)
     if modern:
-        problems.append("marqueur de l'interface moderne présent (%s)" % ", ".join(modern))
+        problems.append("marker of the modern interface present (%s)" % ", ".join(modern))
     if LOGIN_ERROR_MARKER in html:
-        problems.append("panneau d'erreur de connexion présent (%s)" % LOGIN_ERROR_MARKER)
+        problems.append("login error panel present (%s)" % LOGIN_ERROR_MARKER)
     if not classic:
-        problems.append("aucun marqueur du client Classic (%s)" % ", ".join(CLASSIC_MARKERS))
+        problems.append("no marker of the Classic client (%s)" % ", ".join(CLASSIC_MARKERS))
     if not token_set:
-        problems.append("pas de cookie ZM_AUTH_TOKEN")
+        problems.append("no ZM_AUTH_TOKEN cookie")
     return classic, problems
 
 
@@ -474,7 +477,7 @@ class PinnedHTTPS(urllib.request.HTTPSHandler):
     def _connection(self, host, timeout=30, **_):
         name, _, port = host.partition(":")
         if name.lower() != self.name:
-            raise Fail("renvoi vers un autre hôte que le serveur")
+            raise Fail("redirect to a host other than the server")
         return Connection(name, self.address, int(port or 443), self.tls, timeout)
 
 
@@ -490,8 +493,8 @@ class PinnedRedirects(urllib.request.HTTPRedirectHandler):
         if target.scheme != "https" or (target.hostname or "") != self.name:
             fp.close()
             if target.scheme != "https":
-                raise Fail("renvoi vers %s://, hors de https" % target.scheme[:10])
-            raise Fail("renvoi vers un autre hôte que le serveur")
+                raise Fail("redirect to %s://, outside https" % target.scheme[:10])
+            raise Fail("redirect to a host other than the server")
         self.count += 1
         self.paths.append(target.path or "/")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
@@ -530,34 +533,34 @@ COS_MODERN = re.compile(r"^zimbraPrefClientType:\s*modern\s*$", re.M)
 
 
 def modern_classes(code, out):
-    """From « zmprov -l gac -v »: what to say of the classes of service left on « modern », or None when there is
+    """From "zmprov -l gac -v": what to say of the classes of service left on "modern", or None when there is
     none. Only counts: the names stay here. A list that cannot be read, or a class without its zimbraId, is said too:
     never a silent 0."""
     blocks = COS_NAME.split(out)[1:]  # what comes before the first class is no class (a warning of su, of the JVM)
     if code != 0 or not blocks or re.search(r"^ERROR", out, re.M):
-        return "classes de service illisibles (zmprov gac -v)"
+        return "classes of service unreadable (zmprov gac -v)"
     unread = sum(1 for b in blocks if not COS_ID.search(b))
     if unread:
-        return "%d classe(s) de service illisible(s) sur %d (zmprov gac -v)" % (unread, len(blocks))
+        return "%d class(es) of service unreadable out of %d (zmprov gac -v)" % (unread, len(blocks))
     modern = sum(1 for b in blocks if COS_MODERN.search(b))
     if modern:
-        return "%d classe(s) de service sur modern" % modern
+        return "%d class(es) of service on modern" % modern
     return None
 
 
-@suite.test("F12", "fonctionnel", "Connexion web d'un compte par le proxy : le client Classic s'ouvre, pas l'interface "
-            "moderne")
+@suite.test("F12", "fonctionnel", "Web login of an account through the proxy: the Classic client opens, not the modern "
+            "interface")
 def web_login(ctx):
     taken = ""  # the path taken, at the head of every line F12 prints
     try:
         url, where = login_url(ctx)
         if url and url != FRONT_LOGIN_URL:
-            raise Skip("zimbraWebClientLoginURL (%s) vaut %s : ni vide, ni %s" % (where, url[:120], FRONT_LOGIN_URL))
+            raise Skip("zimbraWebClientLoginURL (%s) is %s: neither empty nor %s" % (where, url[:120], FRONT_LOGIN_URL))
         name, password = ctx.account("w")
         if url:
-            taken = "chemin du webmail (zimbraWebClientLoginURL %s, %s) : " % (url, where)
+            taken = "webmail path (zimbraWebClientLoginURL %s, %s): " % (url, where)
             return ctx.masked(taken + web_login_front(ctx, name, password))
-        taken = "chemin de Classic (zimbraWebClientLoginURL vide) : "
+        taken = "Classic path (zimbraWebClientLoginURL empty): "
         return ctx.masked(taken + web_login_seen(ctx, name, password))
     except Skip as e:
         raise Skip(ctx.masked(str(e)))
@@ -566,7 +569,7 @@ def web_login(ctx):
     except Fail as e:
         raise Fail(ctx.masked(taken + str(e)))
     except Exception as e:  # what the suite would print, a TLS error with the server's name for one, without the names
-        raise Fail(ctx.masked(taken + "%s : %s" % (type(e).__name__, getattr(e, "reason", e))))
+        raise Fail(ctx.masked(taken + "%s: %s" % (type(e).__name__, getattr(e, "reason", e))))
 
 
 # FRONT_LOGIN (installer) sets zimbraWebClientLoginURL to /ng/: the login page of Classic then hands the browser to the
@@ -589,12 +592,12 @@ def login_url(ctx):
     for args in ("gcf zimbraWebClientLoginURL", "gd %s zimbraWebClientLoginURL" % ctx.domain):
         code, out = zm("zmprov -l " + args)
         if code != 0 or re.search(r"^ERROR", out, re.M):
-            raise Fail("zimbraWebClientLoginURL illisible (zmprov -l %s)" % args.split()[0])
+            raise Fail("zimbraWebClientLoginURL unreadable (zmprov -l %s)" % args.split()[0])
         seen.append(next((line.split(":", 1)[1].strip() for line in out.splitlines()
                           if line.startswith("zimbraWebClientLoginURL:")), ""))
     glob, dom = seen
     if dom and dom != glob:  # gd also shows the global value, which the domain inherits
-        return dom, "domaine"
+        return dom, "domain"
     return glob, "global"
 
 
@@ -614,7 +617,7 @@ def front_forms(page):
 
 
 def front_login_form(page):
-    """The front's login form, as a browser reads it: (action, csrf, suite, whether « classique » is offered), or None
+    """The front's login form, as a browser reads it: (action, csrf, suite, whether "classique" is offered), or None
     when no form of the page posts to /ng/connexion with a password."""
     for path, action, inputs in front_forms(page):
         if path != FRONT_CONNEXION or not any(i.get("name") == "motdepasse" for i in inputs):
@@ -632,11 +635,11 @@ def front_says(page):
     error = FRONT_ERROR.search(page)
     if error:
         text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", error.group(1))).split())
-        said.append("le front dit « %s »" % text[:160])
-    asks = {FRONT_CONNEXION + "/code": "le code de double authentification",
-            FRONT_CONNEXION + "/activation": "l'activation de la double authentification",
-            FRONT_CONNEXION + "/mot-de-passe": "un nouveau mot de passe"}
-    said += ["le front demande %s (%s)" % (asks[path], path) for path, _, _ in front_forms(page) if path in asks]
+        said.append("the front says '%s'" % text[:160])
+    asks = {FRONT_CONNEXION + "/code": "the two-factor code",
+            FRONT_CONNEXION + "/activation": "the activation of two-factor authentication",
+            FRONT_CONNEXION + "/mot-de-passe": "a new password"}
+    said += ["the front asks for %s (%s)" % (asks[path], path) for path, _, _ in front_forms(page) if path in asks]
     return said
 
 
@@ -645,44 +648,44 @@ def web_login_front(ctx, name, password):
     after the redirects must be Classic's, as on the path of Classic."""
     client = (zmprov_values("ga %s zimbraPrefClientType" % name, "zimbraPrefClientType") or ["?"])[0]
     classes = modern_classes(*zm("zmprov -l gac -v"))
-    note = " ; " + classes if classes else ""
+    note = "; " + classes if classes else ""
     jar = http.cookiejar.CookieJar()
     opener, redirects = web_opener(ctx.host, ctx.address, ctx.tls, jar)
     home = "https://%s/" % ctx.host
     status, path, page = web_open(opener, home)
-    before = "GET / : %d renvoi(s) (%s), HTTP %d, chemin final %s" % (
-        redirects.count, " → ".join(redirects.paths) or "aucun", status, path)
+    before = "GET /: %d redirect(s) (%s), HTTP %d, final path %s" % (
+        redirects.count, " → ".join(redirects.paths) or "none", status, path)
     if status != 200 or path != FRONT_CONNEXION:
-        raise Fail("%s au lieu de %s : FRONT_LOGIN ne mène pas au formulaire du webmail%s"
+        raise Fail("%s instead of %s: FRONT_LOGIN does not lead to the webmail form%s"
                    % (before, FRONT_CONNEXION, note))
     form = front_login_form(page)
     if not form:
-        raise Fail("%s, sans formulaire vers %s avec un mot de passe%s" % (before, FRONT_CONNEXION, note))
+        raise Fail("%s, without a form to %s with a password%s" % (before, FRONT_CONNEXION, note))
     action, csrf, suite, offered = form
     if not offered:
-        raise Fail("%s : le formulaire ne propose pas le choix client=classique (FRONT_CLASSIQUE vide, ou une autre "
-                   "version du front)%s" % (before, note))
+        raise Fail("%s: the form does not offer the client=classique choice (FRONT_CLASSIQUE empty, or another "
+                   "version of the front)%s" % (before, note))
     if not csrf:
-        raise Fail("%s : le formulaire n'a pas de jeton csrf%s" % (before, note))
+        raise Fail("%s: the form has no csrf token%s" % (before, note))
     target = urllib.parse.urljoin("https://%s%s" % (ctx.host, path), action)
     parts = urllib.parse.urlsplit(target)
     if parts.scheme != "https" or (parts.hostname or "") != ctx.host.lower():
-        raise Fail("%s : l'action du formulaire sort du serveur%s" % (before, note))
+        raise Fail("%s: the form's action leaves the server%s" % (before, note))
     fields = {"csrf": csrf, "suite": suite, "compte": name, "motdepasse": password, "client": "classique"}
     redirects.count, redirects.paths = 0, []
     status, path, page = web_open(opener, target, urllib.parse.urlencode(fields).encode())
     token_set = any(c.name == "ZM_AUTH_TOKEN" and c.value for c in jar)
     classic, problems = web_client_problems(status, path, page, token_set)
     if FRONT_CLASSIC not in redirects.paths:
-        problems.append("pas de passage par %s dans les renvois" % FRONT_CLASSIC)
+        problems.append("no pass through %s in the redirects" % FRONT_CLASSIC)
     if path.startswith("/ng/"):
         problems += front_says(page)
-    seen = ("zimbraPrefClientType=%s ; %s ; POST %s avec client=classique : %d renvoi(s) (%s), HTTP %d, chemin final %s"
-            % (client, before, parts.path, redirects.count, " → ".join(redirects.paths) or "aucun", status, path))
+    seen = ("zimbraPrefClientType=%s; %s; POST %s with client=classique: %d redirect(s) (%s), HTTP %d, final path %s"
+            % (client, before, parts.path, redirects.count, " → ".join(redirects.paths) or "none", status, path))
     if problems:
-        raise Fail(seen + " : " + " ; ".join(problems) + note)
-    result = ("client Classic (%s), ZM_AUTH_TOKEN posé ; %s ; effet de bord : le choix « classique » reste écrit "
-              "dans la boîte du compte w de ce passage, propre à F12" % (", ".join(classic), seen))
+        raise Fail(seen + ": " + "; ".join(problems) + note)
+    result = ("Classic client (%s), ZM_AUTH_TOKEN set; %s; side effect: the 'classique' choice stays written "
+              "in the mailbox of this run's account w, specific to F12" % (", ".join(classic), seen))
     if classes:
         raise Warn(result + note)
     return result
@@ -691,7 +694,7 @@ def web_login_front(ctx, name, password):
 def web_login_seen(ctx, name, password):
     # The account's client, inherited from the default class of service: said, to read a failure.
     client = (zmprov_values("ga %s zimbraPrefClientType" % name, "zimbraPrefClientType") or ["?"])[0]
-    # Every class of service, read only: one left on « modern » sends its users to a 404 that this account, in the
+    # Every class of service, read only: one left on "modern" sends its users to a 404 that this account, in the
     # default class, may not see.
     classes = modern_classes(*zm("zmprov -l gac -v"))
     jar = http.cookiejar.CookieJar()
@@ -699,8 +702,8 @@ def web_login_seen(ctx, name, password):
     home = "https://%s/" % ctx.host
     status, path, form = web_open(opener, home)
     if status != 200:
-        raise Fail("formulaire de connexion : HTTP %d, chemin final %s%s"
-                   % (status, path, " ; " + classes if classes else ""))
+        raise Fail("login form: HTTP %d, final path %s%s"
+                   % (status, path, "; " + classes if classes else ""))
     csrf = login_csrf(form)
     # The login page's script sets ZM_TEST, to see that the browser keeps cookies: set here as the page would.
     jar.set_cookie(script_cookie(ctx.host, "ZM_TEST", "true"))
@@ -711,13 +714,13 @@ def web_login_seen(ctx, name, password):
     status, path, page = web_open(opener, home, urllib.parse.urlencode(fields).encode())
     token_set = any(c.name == "ZM_AUTH_TOKEN" and c.value for c in jar)
     classic, problems = web_client_problems(status, path, page, token_set)
-    seen = "zimbraPrefClientType=%s, login_csrf %s, %d renvoi(s), HTTP %d, chemin final %s" % (
-        client, "présent" if csrf else "absent", redirects.count, status, path)
+    seen = "zimbraPrefClientType=%s, login_csrf %s, %d redirect(s), HTTP %d, final path %s" % (
+        client, "present" if csrf else "absent", redirects.count, status, path)
     if problems:
-        raise Fail(seen + " : " + " ; ".join(problems + ([classes] if classes else [])))
-    result = "client Classic (%s), ZM_AUTH_TOKEN posé ; %s" % (", ".join(classic), seen)
+        raise Fail(seen + ": " + "; ".join(problems + ([classes] if classes else [])))
+    result = "Classic client (%s), ZM_AUTH_TOKEN set; %s" % (", ".join(classic), seen)
     if classes:
-        raise Warn(result + " ; " + classes)
+        raise Warn(result + "; " + classes)
     return result
 
 
@@ -730,38 +733,38 @@ def wait_for(ctx, letter, subject, seconds=90):
         if res and res.get("m"):
             return round(seconds - (end - time.monotonic()))
         time.sleep(3)
-    raise Fail("« %s » pas arrivé en %d s" % (subject, seconds))
+    raise Fail("'%s' did not arrive in %d s" % (subject, seconds))
 
 
-@suite.test("F4", "fonctionnel", "Envoi par SOAP, réception dans l'autre boîte")
+@suite.test("F4", "fonctionnel", "Send through SOAP, receipt in the other mailbox")
 def soap_send(ctx):
     _, token = token_of(ctx, "a")
     b, _ = ctx.account("b")
     subject = "essai soap %s" % ctx.run_id
     _, fault = soap(ctx.host, ctx.address, ctx.tls, "SendMsgRequest", "urn:zimbraMail",
                     {"m": {"e": [{"t": "t", "a": b}], "su": {"_content": subject},
-                           "mp": {"ct": "text/plain", "content": {"_content": "bonjour"}}}}, token)
+                           "mp": {"ct": "text/plain", "content": {"_content": "hello"}}}}, token)
     if fault:
-        raise Fail("SendMsg : " + fault)
-    return "arrivé en %d s" % wait_for(ctx, "b", subject)
+        raise Fail("SendMsg: " + fault)
+    return "arrived in %d s" % wait_for(ctx, "b", subject)
 
 
-@suite.test("F5", "fonctionnel", "Envoi par SMTP 587, STARTTLS et authentification")
+@suite.test("F5", "fonctionnel", "Send through SMTP 587, STARTTLS and authentication")
 def smtp_submission(ctx):
     a, password = ctx.account("a")
     b, _ = ctx.account("b")
     subject = "essai smtp %s" % ctx.run_id
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = a, b, subject
-    msg.set_content("bonjour")
+    msg.set_content("hello")
     with smtplib.SMTP(ctx.host, 587, timeout=30) as s:
         s.starttls(context=ctx.tls)
         s.login(a, password)
         s.send_message(msg)
-    return "arrivé en %d s" % wait_for(ctx, "b", subject)
+    return "arrived in %d s" % wait_for(ctx, "b", subject)
 
 
-@suite.test("F6", "fonctionnel", "IMAPS 993 : connexion et recherche")
+@suite.test("F6", "fonctionnel", "IMAPS 993: login and search")
 def imaps(ctx):
     b, password = ctx.account("b")
     with imaplib.IMAP4_SSL(ctx.host, 993, ssl_context=ctx.tls, timeout=30) as m:
@@ -769,10 +772,10 @@ def imaps(ctx):
         m.select("INBOX", readonly=True)
         _, found = m.search(None, "SUBJECT", '"%s"' % ctx.run_id)
     n = len(found[0].split()) if found and found[0] else 0
-    return "%d message(s) de l'essai" % n
+    return "%d message(s) of the test" % n
 
 
-@suite.test("F7", "fonctionnel", "POP3S 995 : connexion")
+@suite.test("F7", "fonctionnel", "POP3S 995: login")
 def pop3s(ctx):
     b, password = ctx.account("b")
     p = poplib.POP3_SSL(ctx.host, 995, context=ctx.tls, timeout=30)
@@ -785,13 +788,13 @@ def pop3s(ctx):
     return "%d message(s)" % count
 
 
-# --- Groupe amavis : amavisd traite chaque mail (sain / spam GTUBE / virus EICAR), verdict lu dans l'en-tête et le
-#     journal. Doit passer aussi sur amavisd 2.13.0 (référence GA.10). Il ne laisse ni compte ni mail d'essai : les
-#     comptes jetables et leurs messages sont supprimés au nettoyage (ctx), même en cas d'arrêt ; l'EICAR bloqué ne
-#     touche aucun compte d'essai, et une éventuelle copie en quarantaine côté serveur est de toute façon effacée par
-#     la restauration de l'instantané en fin d'essai.
-#     NB politique « originating » d'amavis : un mail d'une origine authentifiée/locale peut échapper au scan spam
-#     (parfois virus). AV2 en tient compte (Warn, pas Fail) pour rester vrai sur toute GA et tout réglage.
+# --- Group amavis: amavisd handles each mail (clean / GTUBE spam / EICAR virus), verdict read in the header and the
+#     log. Must also pass on amavisd 2.13.0 (reference GA.10). It leaves no test account or mail behind: the
+#     throwaway accounts and their messages are deleted at cleanup (ctx), even on an abort; the blocked EICAR
+#     touches no test account, and any copy in quarantine on the server side is erased anyway by the restore of
+#     the snapshot at the end of the test.
+#     NB amavis's "originating" policy: a mail from an authenticated/local origin may escape the spam scan
+#     (sometimes the virus scan). AV2 allows for it (Warn, not Fail) to stay true on any GA and any setting.
 GTUBE = "XJS*C4JDBQADN1.NSBN3*2IDNEN*GTUBE-STANDARD-ANTI-UBE-TEST-EMAIL*C.34X"
 EICAR = r'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
 
@@ -836,11 +839,11 @@ def _arrived(ctx, letter, subject, seconds=45):
 
 
 def french_list(items):
-    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " et " + items[-1]
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
 def amavis_or_skip(ctx, scanners):
-    """Skips the essay when the server has not enabled what it needs: amavis, and one of these scanners. A server may
+    """Skips the test when the server has not enabled what it needs: amavis, and one of these scanners. A server may
     have their packages installed and leave their service out of its zimbraServiceEnabled: that is its configuration,
     not a defect. zmconfigd fills Postfix's content_filter, which puts amavisd in the mail's path, only for the
     antivirus, antispam or archiving services."""
@@ -849,14 +852,14 @@ def amavis_or_skip(ctx, scanners):
     if not enabled & set(scanners):
         missing += scanners
     if len(missing) == 1:
-        raise Skip("service %s non activé sur ce serveur (absent de zimbraServiceEnabled)" % missing[0])
+        raise Skip("service %s not enabled on this server (absent from zimbraServiceEnabled)" % missing[0])
     if missing:
-        raise Skip("services %s non activés sur ce serveur (absents de zimbraServiceEnabled)" % french_list(missing))
+        raise Skip("services %s not enabled on this server (absent from zimbraServiceEnabled)" % french_list(missing))
 
 
 def _log_infected(recipient):
-    # Le verdict d'amavisd va dans le journal (syslog LOG_MAIL -> /var/log/zimbra.log) : une ligne « Blocked
-    # INFECTED … -> <recipient> ». On lit, on ne modifie rien.
+    # amavisd's verdict goes into the log (syslog LOG_MAIL -> /var/log/zimbra.log): a line "Blocked
+    # INFECTED … -> <recipient>". We read, we change nothing.
     try:
         out = subprocess.run(["grep", "-a", recipient, "/var/log/zimbra.log"],
                              capture_output=True, text=True, timeout=20).stdout
@@ -868,25 +871,25 @@ def _log_infected(recipient):
     return None
 
 
-@suite.test("AV1", "amavis", "Mail sain : livré, traité par amavisd (en-tête amavis présent)")
+@suite.test("AV1", "amavis", "Clean mail: delivered, handled by amavisd (amavis header present)")
 def amavis_clean(ctx):
     amavis_or_skip(ctx, ["antivirus", "antispam"])
     a, pw = ctx.account("a")
     b, _ = ctx.account("b")
     subject = "amavis sain %s" % ctx.run_id
-    _send_587(ctx, a, pw, b, subject, "message propre")
+    _send_587(ctx, a, pw, b, subject, "clean message")
     wait_for(ctx, "b", subject)
     folder, hdr = _headers(ctx, "b", subject)
     if not hdr:
-        raise Fail("mail sain introuvable après livraison")
+        raise Fail("clean mail not found after delivery")
     stamped = [h for h in ("X-Virus-Scanned", "X-Spam-Status", "X-Spam-Checker-Version", "X-Amavis-Alert")
                if h.lower() in hdr.lower()]
     if not stamped:
-        raise Fail("aucun en-tête amavis sur le mail livré : amavisd n'est pas dans le chemin")
-    return "livré dans %s, amavis a tamponné (%s)" % (folder, ", ".join(stamped))
+        raise Fail("no amavis header on the delivered mail: amavisd is not in the path")
+    return "delivered to %s, amavis stamped it (%s)" % (folder, ", ".join(stamped))
 
 
-@suite.test("AV2", "amavis", "Spam GTUBE : tagué par amavisd/SpamAssassin (contournement d'origine signalé)")
+@suite.test("AV2", "amavis", "GTUBE spam: tagged by amavisd/SpamAssassin (origin bypass reported)")
 def amavis_spam(ctx):
     amavis_or_skip(ctx, ["antispam"])
     a, pw = ctx.account("a")
@@ -894,16 +897,16 @@ def amavis_spam(ctx):
     subject = "amavis gtube %s" % ctx.run_id
     _send_587(ctx, a, pw, b, subject, "test\n%s\n" % GTUBE)
     if not _arrived(ctx, "b", subject, seconds=60):
-        return "non livré (rejeté ou jeté comme spam)"
+        return "not delivered (rejected or dropped as spam)"
     folder, hdr = _headers(ctx, "b", subject)
     hl = (hdr or "").lower()
     if "x-spam-flag: yes" in hl or "x-spam-status: yes" in hl:
-        return "tagué spam dans %s (X-Spam-Flag YES)" % folder
-    raise Warn("GTUBE livré non tagué dans %s : scan spam probablement contourné pour l'origine authentifiée/locale "
-               "(politique « originating ») — à confirmer côté VM" % folder)
+        return "tagged spam in %s (X-Spam-Flag YES)" % folder
+    raise Warn("GTUBE delivered untagged in %s: spam scan probably bypassed for the authenticated/local origin "
+               "(\"originating\" policy) — to confirm on the VM" % folder)
 
 
-@suite.test("AV3", "amavis", "Virus EICAR : intercepté par amavisd/ClamAV, non livré")
+@suite.test("AV3", "amavis", "EICAR virus: intercepted by amavisd/ClamAV, not delivered")
 def amavis_eicar(ctx):
     amavis_or_skip(ctx, ["antivirus"])
     a, pw = ctx.account("a")
@@ -916,22 +919,22 @@ def amavis_eicar(ctx):
         rejected = True
         detail = ("%s %s" % (e.smtp_code, e.smtp_error)).lower()
         if "virus" not in detail and "infected" not in detail and "eicar" not in detail:
-            raise Fail("envoi EICAR rejeté sans mention de virus : %s" % detail[:120])
+            raise Fail("EICAR send rejected without mention of a virus: %s" % detail[:120])
     if not rejected and _arrived(ctx, "b", subject, seconds=45):
-        raise Fail("le mail EICAR a été LIVRÉ : ClamAV ne l'a pas intercepté")
+        raise Fail("the EICAR mail was DELIVERED: ClamAV did not intercept it")
     hit = _log_infected(b)
     if rejected:
-        return "rejeté à l'envoi (virus)" + (" ; journal : " + hit if hit else "")
+        return "rejected at send (virus)" + ("; log: " + hit if hit else "")
     if hit:
-        return "non livré ; journal : " + hit
-    raise Warn("EICAR non livré mais détection non confirmée au journal (ClamAV actif ? à vérifier côté VM)")
+        return "not delivered; log: " + hit
+    raise Warn("EICAR not delivered but detection not confirmed in the log (ClamAV active? to check on the VM)")
 
 
 def onlyoffice_enabled(ctx):
     return "onlyoffice" in ctx.services_enabled()
 
 
-@suite.test("F8", "fonctionnel", "Document Server répond par le proxy")
+@suite.test("F8", "fonctionnel", "Document Server answers through the proxy")
 def ds_health(ctx):
     """zimbra-onlyoffice's /zdocument/ while the onlyoffice service is enabled; without it, fluid-ng-office's /ds/ when its
     route is there (after the route of zcsplus, fluid-ng-office-ds stands where zimbra-onlyoffice was)."""
@@ -941,11 +944,11 @@ def ds_health(ctx):
             raise Fail("HTTP %d, %r" % (status, body[:60]))
         return "healthcheck true"
     if not has_route("/ds/"):
-        raise Skip("service onlyoffice absent, et pas de location /ds/ dans " + ROUTES)
+        raise Skip("onlyoffice service absent, and no location /ds/ in " + ROUTES)
     status, _, body = ctx.https("/ds/healthcheck")
     if status != 200 or body.strip() != b"true":
-        raise Fail("/ds/healthcheck (fluid-ng-office) : HTTP %d, %r" % (status, body[:60]))
-    return "healthcheck true par /ds/ (fluid-ng-office)"
+        raise Fail("/ds/healthcheck (fluid-ng-office): HTTP %d, %r" % (status, body[:60]))
+    return "healthcheck true through /ds/ (fluid-ng-office)"
 
 
 # A route is the argument of a location block in the module routes, comments left out: a mention elsewhere (a longer
@@ -972,25 +975,25 @@ def has_route(path, modifiers=("", "^~")):
     return any(mod in modifiers and p == path for mod, p in route_locations())
 
 
-@suite.test("F9", "fonctionnel", "Webmail fluid-ng-front sous /ng/")
+@suite.test("F9", "fonctionnel", "fluid-ng-front webmail under /ng/")
 def front(ctx):
     if not has_route("/ng/"):
-        raise Skip("pas de location /ng/ dans " + ROUTES)
+        raise Skip("no location /ng/ in " + ROUTES)
     status, headers, _ = ctx.https("/ng/connexion")
     if status == 502:
-        raise Fail("/ng/connexion : HTTP 502, la location /ng/ est là mais son service ne répond pas")
+        raise Fail("/ng/connexion: HTTP 502, the location /ng/ is there but its service does not answer")
     if status != 200:
-        raise Fail("/ng/connexion : HTTP %d" % status)
-    return "page de connexion servie"
+        raise Fail("/ng/connexion: HTTP %d" % status)
+    return "login page served"
 
 
-@suite.test("F10", "fonctionnel", "ActiveSync fluid-ng-eas demande une authentification")
+@suite.test("F10", "fonctionnel", "fluid-ng-eas ActiveSync asks for authentication")
 def activesync(ctx):
     if not has_route("/Microsoft-Server-ActiveSync", ("=", "", "^~")):
-        raise Skip("pas de location /Microsoft-Server-ActiveSync dans " + ROUTES)
+        raise Skip("no location /Microsoft-Server-ActiveSync in " + ROUTES)
     status, _, _ = ctx.https("/Microsoft-Server-ActiveSync", method="OPTIONS")
     if status != 401:
-        raise Fail("OPTIONS sans identifiants : HTTP %d" % status)
+        raise Fail("OPTIONS without credentials: HTTP %d" % status)
     return "401"
 
 
@@ -998,59 +1001,60 @@ def activesync(ctx):
 NGINX_ERROR_PAGE = b"<center>nginx</center>"
 
 
-@suite.test("F11", "fonctionnel", "Console fluid-ng-admin sur 9071 : demande une authentification ; sur 443 et 80, "
-            "son chemin s'arrête au proxy")
+@suite.test("F11", "fonctionnel", "fluid-ng-admin console on 9071: asks for authentication; on 443 and 80, "
+            "its path stops at the proxy")
 def admin_console(ctx):
     if not has_route("/ngadmin/"):
-        raise Skip("pas de location /ngadmin/ dans " + ROUTES)
+        raise Skip("no location /ngadmin/ in " + ROUTES)
     status, headers, _ = request(ctx.host, ctx.address, "/ngadmin/", port=9071, tls=ctx.tls)
     target = headers.get("location", "")
     if status != 303 or not target.endswith("/ngadmin/connexion"):
-        raise Fail("/ngadmin/ sans session, sur 9071 : HTTP %d vers %r" % (status, target))
+        raise Fail("/ngadmin/ without a session, on 9071: HTTP %d to %r" % (status, target))
     status, headers, body = request(ctx.host, ctx.address, "/ngadmin/connexion", port=9071, tls=ctx.tls)
     if status != 200 or "ngadmin_csrf" not in headers.get("set-cookie", ""):
-        raise Fail("/ngadmin/connexion sur 9071 : HTTP %d, sans le jeton de la console" % status)
+        raise Fail("/ngadmin/connexion on 9071: HTTP %d, without the console's token" % status)
     # Its route is in the blocks of the administration port only (*.admin.conf): never on 443. There, the proxy
     # answers 404 itself (zm-nginx-conf 0008): the request, and the cookies of the console, never reach mailboxd.
     status, headers, body = ctx.https("/ngadmin/connexion")
     if "ngadmin_" in headers.get("set-cookie", ""):
-        raise Fail("la console répond aussi sur 443")
+        raise Fail("the console also answers on 443")
     if status != 404 or NGINX_ERROR_PAGE not in body:
-        raise Fail("/ngadmin/connexion sur 443 : HTTP %d, %s" % (
-            status, "réponse de mailboxd, pas du proxy (zm-nginx-conf 0008 absent)" if status == 404 else "pas un 404"))
+        raise Fail("/ngadmin/connexion on 443: HTTP %d, %s" % (
+            status, "answer of mailboxd, not of the proxy (zm-nginx-conf 0008 absent)" if status == 404 else "not a 404"))
     # Port 80: the redirect to https of PROXYMODE=redirect, the proxy's 404 in the modes that serve on 80, or closed in
-    # « https ».
+    # "https".
     res = port80(ctx, "/ngadmin/connexion")
     if res is None:
-        return "303 vers la connexion sur 9071 ; 404 du proxy sur 443 ; port 80 fermé (mode https)"
+        return "303 to the login on 9071; proxy's 404 on 443; port 80 closed (https mode)"
     status, headers, body = res
     target = headers.get("location", "")
     redirected = status in (301, 302, 307, 308) and target.startswith("https://")
     if not redirected and (status != 404 or NGINX_ERROR_PAGE not in body):
-        raise Fail("/ngadmin/connexion sur 80 : HTTP %d, ni renvoi vers https ni 404 du proxy" % status)
-    return "303 vers la connexion sur 9071 ; 404 du proxy sur 443 ; %s sur 80" % (
-        "renvoi vers https" if redirected else "404 du proxy")
+        raise Fail("/ngadmin/connexion on 80: HTTP %d, neither a redirect to https nor the proxy's 404" % status)
+    return "303 to the login on 9071; proxy's 404 on 443; %s on 80" % (
+        "redirect to https" if redirected else "proxy's 404")
 
 
-# -- securite --------------------------------------------------------------------------------------
+# -- security --------------------------------------------------------------------------------------
 
-@suite.test("S1", "securite", "Commandes que zimbra peut lancer en root : ni elles ni leurs dossiers ne lui appartiennent",
-            "zimbra remplace un binaire listé dans sudoers, puis le lance en root (classe de CVE-2022-37393)")
+@suite.test("S1", "securite", "Commands zimbra may run as root: neither they nor their directories belong to it",
+            "zimbra replaces a binary listed in sudoers, then runs it as root (CVE-2022-37393 class)")
 def sudo_commands(ctx):
     _, out = sh(["sudo", "-l", "-U", "zimbra"])
     paths = sorted({m for m in re.findall(r"(?:^|[\s,:])(/[^\s,]+)", out.split("may run the following commands", 1)[-1])
                     if not m.endswith("*")})
     if not paths:
-        raise Skip("aucune commande sudo pour zimbra")
-    bad = ["%s (par %s)" % (p, w) for p in paths for w in [writable_by_zimbra(ctx, p)] if w]
+        raise Skip("no sudo command for zimbra")
+    bad = ["%s (through %s)" % (p, w) for p in paths for w in [writable_by_zimbra(ctx, p)] if w]
     if bad:
-        raise Fail("modifiable par zimbra : " + " ; ".join(bad))
-    return "%d commandes, toutes hors de portée de zimbra" % len(paths)
+        raise Fail("modifiable by zimbra: " + "; ".join(bad))
+    return "%d commands, all out of zimbra's reach" % len(paths)
 
 
 def unit_commands():
     """(unit, user, path) of what systemd runs for Zimbra and the modules."""
-    _, out = sh("systemctl list-unit-files --no-legend --type=service,timer 'zimbra*' 'zcs-ng*' 'ds-*' 'onlyoffice*' 2>/dev/null")
+    _, out = sh("systemctl list-unit-files --no-legend --type=service,timer 'zimbra*' 'fluid-ng*' 'zcs-ng*' 'ds-*' 'onlyoffice*' "
+                "2>/dev/null")
     found = []
     for unit in [line.split()[0] for line in out.splitlines() if line.strip()]:
         _, props = sh(["systemctl", "show", "-p", "User", "-p", "ExecStart", "-p", "ExecStartPre", "-p", "ExecStartPost",
@@ -1061,8 +1065,8 @@ def unit_commands():
     return found
 
 
-@suite.test("S2", "securite", "Ce que root lance au démarrage, par cron ou logrotate, zimbra ne peut pas le modifier",
-            "zimbra modifie un script que root exécute ensuite (ZS-176 et sa suite)")
+@suite.test("S2", "securite", "What root runs at boot, through cron or logrotate, zimbra cannot modify",
+            "zimbra modifies a script that root then executes (ZS-176 and its follow-ups)")
 def root_runs(ctx):
     bad, seen = [], 0
     for unit, user, path in unit_commands():
@@ -1070,7 +1074,7 @@ def root_runs(ctx):
             seen += 1
             w = writable_by_zimbra(ctx, path)
             if w:
-                bad.append("%s lance %s (par %s)" % (unit, path, w))
+                bad.append("%s runs %s (through %s)" % (unit, path, w))
     crons = ["/etc/crontab"] + ["/etc/cron.d/" + f for f in os.listdir("/etc/cron.d")]
     for f in crons + ["/etc/logrotate.d/" + f for f in os.listdir("/etc/logrotate.d")]:
         if not os.path.isfile(f):
@@ -1085,19 +1089,19 @@ def root_runs(ctx):
                 seen += 1
                 w = writable_by_zimbra(ctx, path)
                 if w:
-                    bad.append("%s lance %s (par %s)" % (f, path, w))
+                    bad.append("%s runs %s (through %s)" % (f, path, w))
     code, out = sh("crontab -l -u root 2>/dev/null")
     for path in re.findall(r"(/opt/zimbra/\S+)", out if code == 0 else ""):
         seen += 1
         if writable_by_zimbra(ctx, path):
-            bad.append("crontab de root lance " + path)
+            bad.append("root's crontab runs " + path)
     if bad:
-        raise Fail(" ; ".join(bad))
-    return "%d lancement(s) par root examinés" % seen
+        raise Fail("; ".join(bad))
+    return "%d run(s) by root examined" % seen
 
 
-@suite.test("S14", "securite", "logrotate tourne les journaux de zimbra sous zimbra",
-            "root suit un lien posé par zimbra dans un dossier de journaux (logrotten)")
+@suite.test("S14", "securite", "logrotate rotates zimbra's logs as zimbra",
+            "root follows a link planted by zimbra in a log directory (logrotten)")
 def logrotate_user(ctx):
     bad, n = [], 0
     for f in sorted(os.listdir("/etc/logrotate.d")):
@@ -1110,14 +1114,14 @@ def logrotate_user(ctx):
                 continue
             n += 1
             if not re.search(r"^\s*su\s+\S+", block, re.M):
-                bad.append("%s : %s" % (f, " ".join(weak)))
+                bad.append("%s: %s" % (f, " ".join(weak)))
     if bad:
-        raise Fail("tournés en root dans un dossier de zimbra : " + " ; ".join(bad))
-    return "%d bloc(s) dans des dossiers de zimbra, tous avec su" % n
+        raise Fail("rotated as root in a zimbra directory: " + "; ".join(bad))
+    return "%d block(s) in zimbra directories, all with su" % n
 
 
-@suite.test("S3", "securite", "Arbre OnlyOffice à root, configuration non modifiable par zimbra",
-            "ZS-176 : élévation de zimbra à root par l'arbre de Document Server")
+@suite.test("S3", "securite", "OnlyOffice tree owned by root, configuration not modifiable by zimbra",
+            "ZS-176: elevation from zimbra to root through the Document Server tree")
 def onlyoffice_tree(ctx):
     if not os.path.isdir(OO):
         raise Skip("zimbra-onlyoffice absent")
@@ -1138,36 +1142,37 @@ def onlyoffice_tree(ctx):
                 bad.append(p + " (o+w)")
     for p in (DS_CONFIG, OO + "/bin/zmonlyofficeconfig"):
         if os.path.exists(p) and writable_by_zimbra(ctx, p):
-            bad.append(p + " modifiable par zimbra")
+            bad.append(p + " modifiable by zimbra")
     if bad:
-        raise Fail("%d entrée(s) : %s" % (len(bad), " ; ".join(bad[:5])))
-    return "arbre à root"
+        raise Fail("%d entry(ies): %s" % (len(bad), "; ".join(bad[:5])))
+    return "tree owned by root"
 
 
-@suite.test("S4", "securite", "Document Builder inaccessible par le proxy",
-            "ZS-177 : exécution de scripts Document Builder depuis l'extérieur")
+@suite.test("S4", "securite", "Document Builder not reachable through the proxy",
+            "ZS-177: execution of Document Builder scripts from outside")
 def docbuilder(ctx):
     if not onlyoffice_enabled(ctx):
-        raise Skip("service onlyoffice absent")
+        raise Skip("onlyoffice service absent")
     seen = {}
     for suffix in ("/docbuilder", "/DocBuilder", "/%64ocbuilder", "//docbuilder", "/docbuilder/", "/./docbuilder"):
         status, _, _ = ctx.https(ctx.zdocument + suffix, method="POST", body=b"{}")
         seen[suffix] = status
     open_ = {k: v for k, v in seen.items() if v < 400 or v >= 500}
     if open_:
-        raise Fail("répond : " + ", ".join("%s %d" % kv for kv in open_.items()))
-    return ", ".join(sorted({str(v) for v in seen.values()})) + " sur %d variantes" % len(seen)
+        raise Fail("answers: " + ", ".join("%s %d" % kv for kv in open_.items()))
+    return ", ".join(sorted({str(v) for v in seen.values()})) + " on %d variants" % len(seen)
 
 
-@suite.test("S5", "securite", "Clés, mots de passe et journaux de zmsetup illisibles pour les autres utilisateurs",
-            "lecture de localconfig.xml, d'une clé privée, d'un journal de zmsetup ou de sqlMigration.log "
-            "par un autre utilisateur")
+@suite.test("S5", "securite", "Keys, passwords and zmsetup logs unreadable by other users",
+            "reading of localconfig.xml, a private key, a zmsetup log or sqlMigration.log "
+            "(MariaDB passwords) by a local user")
 def secrets_mode(ctx):
     candidates = [ZIMBRA + "/conf/localconfig.xml", DS_CONFIG]
     for d in (ZIMBRA + "/conf", ZIMBRA + "/ssl/zimbra/server", ZIMBRA + "/ssl/zimbra/ca"):
         if os.path.isdir(d):
             candidates += [os.path.join(d, f) for f in os.listdir(d) if f.endswith(".key")]
-    # zmsetup's logs: in /tmp (zm-build 0006 creates them 0600), and a copy in log/. They must hold no MariaDB password.
+    # zmsetup's logs: in /tmp, 0644 until a configuration ends well (zm-build 0006 creates them 0600), and a copy
+    # in log/. They can hold the MariaDB passwords (doMysqlUpgrade's command before 0006, a failed mysql call).
     for d in ("/tmp", ZIMBRA + "/log"):
         if os.path.isdir(d):
             candidates += [os.path.join(d, f) for f in os.listdir(d) if f.startswith("zmsetup.") and f.endswith(".log")]
@@ -1177,22 +1182,23 @@ def secrets_mode(ctx):
             n += 1
             if os.stat(p).st_mode & stat.S_IROTH:
                 bad.append(p)
-    # sqlMigration.log stays 0644 (Migrate::logSql): it must carry no password option (zm-db-conf 0001).
+    # sqlMigration.log stays 0644 (Migrate::logSql). Before zm-db-conf 0001, a failed query wrote its mysql command
+    # there, zimbra's password included.
     mig = ZIMBRA + "/log/sqlMigration.log"
     if os.path.exists(mig) and os.stat(mig).st_mode & stat.S_IROTH:
         n += 1
         with open(mig, "rb") as f:
             if re.search(rb"--password=[^\s'\"]", f.read()):
-                bad.append(mig + " (porte une option de mot de passe)")
+                bad.append(mig + " (carries a --password=)")
     if bad:
-        raise Fail("lisible par tous : " + " ; ".join(bad))
-    return "%d fichiers" % n
+        raise Fail("readable by all: " + "; ".join(bad))
+    return "%d files" % n
 
 
-LOOPBACK_ONLY = {11211: "memcached", 7306: "MariaDB", 7780: "correcteur", 10024: "amavis",
-                 10025: "postfix (retour d'amavis)", 10026: "amavis", 10027: "postjournal",
-                 10028: "postfix (réinjection)", 10029: "postfix (archivage)", 10030: "postfix (signature DKIM)",
-                 10032: "amavis", 8000: "Document Server", 7084: "relais OnlyOffice", 7097: "fluid-ng-front",
+LOOPBACK_ONLY = {11211: "memcached", 7306: "MariaDB", 7780: "spell checker", 10024: "amavis",
+                 10025: "postfix (return from amavis)", 10026: "amavis", 10027: "postjournal",
+                 10028: "postfix (reinjection)", 10029: "postfix (archiving)", 10030: "postfix (DKIM signing)",
+                 10032: "amavis", 8000: "Document Server", 7084: "OnlyOffice relay", 7097: "fluid-ng-front",
                  23232: "amavis-services (ZeroMQ)", 23233: "amavis-services (SNMP)"}
 PUBLIC = {22, 25, 80, 110, 143, 443, 465, 587, 993, 995}
 
@@ -1209,8 +1215,8 @@ def firewall_drops():
     return lambda port: any(a <= port <= b for a, b in spans)
 
 
-@suite.test("S6", "securite", "Services internes à l'écoute sur la seule boucle locale, ou fermés par le pare-feu",
-            "accès direct à memcached, MariaDB ou mailboxd sans passer par le proxy")
+@suite.test("S6", "securite", "Internal services listening on the loopback only, or closed by the firewall",
+            "direct access to memcached, MariaDB or mailboxd without going through the proxy")
 def listeners(ctx):
     _, out = sh(["ss", "-Hlntp"])
     dropped = firewall_drops()
@@ -1235,16 +1241,16 @@ def listeners(ctx):
         else:
             wide.append(label)
     if inner:
-        raise Fail("hors boucle locale, sans pare-feu : " + ", ".join(sorted(set(inner))))
+        raise Fail("off the loopback, without a firewall: " + ", ".join(sorted(set(inner))))
     if wide:
-        raise Warn("à l'écoute sur toutes les adresses, sans pare-feu : " + ", ".join(sorted(set(wide), key=lambda s: int(s.split()[0]))))
+        raise Warn("listening on all addresses, without a firewall: " + ", ".join(sorted(set(wide), key=lambda s: int(s.split()[0]))))
     if closed:
-        return "%d port(s) internes hors boucle locale, tous fermés par le pare-feu (E1 le vérifie du réseau)" % len(set(closed))
-    return "rien d'interne hors boucle locale"
+        return "%d internal port(s) off the loopback, all closed by the firewall (E1 checks it from the network)" % len(set(closed))
+    return "nothing internal off the loopback"
 
 
-@suite.test("S7", "securite", "Le serveur n'appelle pas zimbra.com pour les mises à jour",
-            "fuite d'informations vers l'amont, dépendance d'un fork pur à l'amont")
+@suite.test("S7", "securite", "The server does not call zimbra.com for updates",
+            "information leak to upstream, dependence of a pure fork on upstream")
 def version_check(ctx):
     values = {}
     for attr in ("zimbraVersionCheckURL", "zimbraVersionCheckInterval", "zimbraVersionCheckSendNotifications"):
@@ -1252,51 +1258,69 @@ def version_check(ctx):
     off = re.fullmatch(r"0+[smhd]?", values["zimbraVersionCheckInterval"]) or not values["zimbraVersionCheckInterval"]
     calls_upstream = "zimbra.com" in values["zimbraVersionCheckURL"] and not off
     if calls_upstream:
-        raise Warn("vérification toutes les %s vers %s" % (values["zimbraVersionCheckInterval"], values["zimbraVersionCheckURL"]))
-    return "pas d'appel à l'amont"
+        raise Warn("check every %s against %s" % (values["zimbraVersionCheckInterval"], values["zimbraVersionCheckURL"]))
+    return "no call to upstream"
 
 
-@suite.test("S28", "securite", "Les Zimlets n'exécutent pas de JSP côté serveur",
-            "un jeton d'administrateur déploie une Zimlet dont une page JSP lance des commandes sous zimbra")
+@suite.test("S28", "securite", "Zimlets do not run JSP on the server side",
+            "an administrator token deploys a Zimlet whose JSP page runs commands as zimbra")
 def zimlet_jsp(ctx):
     # the value that counts is the server's (it inherits the global one): gs gives the effective value, as for S8
     values = zmprov_values("gs %s zimbraZimletJspEnabled" % ctx.host, "zimbraZimletJspEnabled")
     if (values or ["FALSE"])[0].upper() == "TRUE":
-        raise Fail("zimbraZimletJspEnabled est à TRUE")
-    return "zimbraZimletJspEnabled : %s" % ((values or ["FALSE (défaut)"])[0])
+        raise Fail("zimbraZimletJspEnabled is TRUE")
+    return "zimbraZimletJspEnabled: %s" % ((values or ["FALSE (default)"])[0])
 
 
-@suite.test("S8", "securite", "Pairs de confiance de mailboxd : des adresses exactes",
-            "zimbraMailTrustedIP : des adresses exactes, jamais une plage")
+@suite.test("S8", "securite", "mailboxd's trusted peers: exact addresses",
+            "X-Forwarded-For forged by a client that mailboxd would believe")
 def trusted_ip(ctx):
     values = zmprov_values("gs %s zimbraMailTrustedIP" % ctx.host, "zimbraMailTrustedIP")
     ranges = [v for v in values if "/" in v]
     if ranges:
-        raise Fail("plages : " + ", ".join(ranges))
-    return ", ".join(values) or "aucun"
+        raise Fail("ranges: " + ", ".join(ranges))
+    return ", ".join(values) or "none"
 
 
-@suite.test("S9", "securite", "Routes des modules à root, hors de portée de zimbra",
-            "zimbra ajoute une route nginx vers un service à lui")
+@suite.test("S9", "securite", "Module routes owned by root, out of zimbra's reach",
+            "zimbra adds an nginx route to a service of its own")
 def routes_owner(ctx):
     dirs = [d for d in ROUTE_DIRS if os.path.isdir(d)]
     if not dirs:
         raise Skip(ROUTES + " absent")
     bad = [p for p in dirs + [p for _d, _f, p in route_files()] if writable_by_zimbra(ctx, p)]
     if bad:
-        raise Fail(" ; ".join(bad))
-    return "%d fichier(s)" % len(route_files())
+        raise Fail("; ".join(bad))
+    return "%d file(s)" % len(route_files())
+
+
+@suite.test("S10", "securite", "nginx no longer forwards the client's X-Forwarded-*",
+            "forged X-Forwarded-For, -Proto or -Host passed on to mailboxd or Document Server")
+def nginx_forwarding(ctx):
+    if not os.path.isdir(NGINX_INCLUDES):
+        raise Skip("no proxy configuration")
+    bad, maps = [], 0
+    for f in sorted(os.listdir(NGINX_INCLUDES)):
+        text = open(os.path.join(NGINX_INCLUDES, f), encoding="utf-8", errors="replace").read()
+        if "$proxy_add_x_forwarded_for" in text:
+            bad.append(f)
+        maps += text.count("$zcsng_trusted_peer")
+    if bad:
+        raise Fail("$proxy_add_x_forwarded_for still in: " + ", ".join(bad))
+    if not maps:
+        raise Fail("no $zcsng_trusted_peer map: original templates?")
+    return "%d uses of $zcsng_trusted_peer" % maps
 
 
 # The access log of the proxy (ProxyConfGen's web.logfile).
 PROXY_ACCESS_LOG = ZIMBRA + "/log/nginx.access.log"
 
 
-@suite.test("S16", "securite", "Journal d'accès du proxy : sans la requête de /ng et /ngadmin",
-            "lecture de nginx.access.log : ce que les utilisateurs ont cherché dans le webmail ou la console")
+@suite.test("S16", "securite", "Proxy access log: without the query of /ng and /ngadmin",
+            "reading of nginx.access.log: what users searched for in the webmail or the console")
 def proxy_log_query(ctx):
     if not os.path.exists(PROXY_ACCESS_LOG):
-        raise Skip("pas de " + PROXY_ACCESS_LOG)
+        raise Skip("no " + PROXY_ACCESS_LOG)
     # The User-Agent finds the two lines; the query is random, and must not be in the first one.
     mark = "fluid-ng-essai-%s" % secrets.token_hex(6)
     query = "q=%s" % secrets.token_hex(8)
@@ -1315,36 +1339,36 @@ def proxy_log_query(ctx):
             break
         time.sleep(0.5)
     if not ng or not out:
-        raise Fail("les deux requêtes de l'essai ne sont pas dans " + PROXY_ACCESS_LOG)
+        raise Fail("the test's two requests are not in " + PROXY_ACCESS_LOG)
     if query in ng:
-        raise Fail("la requête de /ng, ou celle du Referer en /ngadmin, est au journal (zm-nginx-conf 0009 absent)")
+        raise Fail("the query of /ng, or that of the /ngadmin Referer, is in the log (zm-nginx-conf 0009 absent)")
     if "/ng/?- HTTP/" not in ng or '"https://%s/ngadmin/?-"' % ctx.host not in ng:
-        raise Fail("ni « /ng/?- » ni le Referer coupé : " + ng.strip().replace(mark, "…")[:300])
+        raise Fail("neither '/ng/?-' nor the cut Referer: " + ng.strip().replace(mark, "…")[:300])
     if "/service/home/?%s HTTP/" % query not in out:
-        raise Fail("/service/home a perdu sa requête au journal")
-    return "/ng/?- et le Referer en /ngadmin coupés ; /service/home garde sa requête"
+        raise Fail("/service/home lost its query in the log")
+    return "/ng/?- and the /ngadmin Referer cut; /service/home keeps its query"
 
 
-@suite.test("S11", "securite", "Connexion en clair refusée avant STARTTLS (IMAP 143, POP 110, SMTP 587)",
-            "mot de passe envoyé en clair sur le réseau")
+@suite.test("S11", "securite", "Cleartext login refused before STARTTLS (IMAP 143, POP 110, SMTP 587)",
+            "password sent in cleartext over the network")
 def cleartext_login(ctx):
     seen = []
     m = imaplib.IMAP4(ctx.host, 143, timeout=30)
     try:
         caps = m.capabilities
         if "LOGINDISABLED" not in caps:
-            raise Fail("IMAP 143 accepte LOGIN avant STARTTLS")
+            raise Fail("IMAP 143 accepts LOGIN before STARTTLS")
         seen.append("IMAP LOGINDISABLED")
     finally:
         m.shutdown()
     p = poplib.POP3(ctx.host, 110, timeout=30)
     try:
         try:
-            p.user("personne@" + ctx.domain)
+            p.user("nobody@" + ctx.domain)
         except poplib.error_proto as e:  # refused at USER: cleartext logins are off
             seen.append("POP " + e.args[0].decode(errors="replace")[:40])
         else:
-            raise Fail("POP 110 accepte USER en clair")
+            raise Fail("POP 110 accepts USER in cleartext")
     finally:
         try:
             p.quit()
@@ -1353,18 +1377,107 @@ def cleartext_login(ctx):
     with smtplib.SMTP(ctx.host, 587, timeout=30) as s:
         s.ehlo()
         if s.has_extn("auth"):
-            raise Fail("SMTP 587 propose AUTH avant STARTTLS")
-        seen.append("SMTP sans AUTH avant TLS")
-    return " ; ".join(seen)
+            raise Fail("SMTP 587 offers AUTH before STARTTLS")
+        seen.append("SMTP without AUTH before TLS")
+    return "; ".join(seen)
+
+
+@suite.test("S12", "securite", "Headers forged from outside are not believed",
+            "X-Forwarded-For, -Port and -Proto forged by an undeclared client (test from exterieur.py)")
+def forged_from_outside(ctx):
+    m = (ctx.markers or {}).get("xff")
+    if not m:
+        raise Skip("no report from exterieur.py (--marqueurs)")
+    time.sleep(2)
+    lines = []
+    for log in (ZIMBRA + "/log/audit.log", ZIMBRA + "/log/mailbox.log"):
+        if os.path.exists(log):
+            lines += [l for l in open(log, encoding="utf-8", errors="replace") if m["account"] in l]
+    if not lines:
+        raise Fail("no trace of %s in the logs" % m["account"])
+    text = "".join(lines)
+    if m["forged"] in text or "gopher" in text:
+        raise Fail("forged value in the logs: " + re.sub(r"\s+", " ", lines[-1])[:200])
+    if m.get("source") and m["source"] not in text:
+        raise Warn("tester's address %s absent: %s" % (m["source"], re.sub(r"\s+", " ", lines[-1])[:160]))
+    oip = re.findall(r"oip=([^;]*);", text)
+    return "oip=%s" % (oip[-1] if oip else "?")
+
+
+@suite.test("S15", "securite", "XOIP or ID X-ORIGINATING-IP sent by a client: the audit keeps its real address",
+            "the proxy announces XOIP to clients; does a client that sends it itself, before or after its login, "
+            "choose the address that mailboxd writes in its logs?")
+def forged_xoip(ctx):
+    c, password = ctx.account("c")
+    base = int(ctx.run_id, 16) % 50
+    # TEST-NET-2 addresses, one per attempt, so that the logs say which one went through.
+    forged = {"pop3-before": "198.51.100.%d" % (base + 10), "pop3-after": "198.51.100.%d" % (base + 70),
+              "imap-before": "198.51.100.%d" % (base + 130), "imap-after": "198.51.100.%d" % (base + 190)}
+    answers = {}
+    p = poplib.POP3_SSL(ctx.host, 995, context=ctx.tls, timeout=30)
+    try:
+        for when in ("before", "after"):
+            if when == "after":
+                p.user(c)
+                p.pass_(password)
+            try:
+                answers["pop3-" + when] = p._shortcmd("XOIP " + forged["pop3-" + when]).decode(errors="replace")[:60]
+            except poplib.error_proto as exc:
+                answers["pop3-" + when] = "refused: " + str(exc)[:60]
+        p.stat()
+    finally:
+        try:
+            p.quit()
+        except Exception:
+            pass
+    # imaplib only lets a command it does not know run in the state of its first use.
+    imaplib.Commands["ID"] = ("NONAUTH", "AUTH", "SELECTED")
+    with imaplib.IMAP4_SSL(ctx.host, 993, ssl_context=ctx.tls, timeout=30) as m:
+        for when in ("before", "after"):
+            if when == "after":
+                m.login(c, password)
+            typ, data = m.xatom("ID", '("X-ORIGINATING-IP" "%s")' % forged["imap-" + when])
+            answers["imap-" + when] = typ
+        m.select("INBOX", readonly=True)
+        m.noop()
+    time.sleep(3)
+    text = ""
+    for log in (ZIMBRA + "/log/audit.log", ZIMBRA + "/log/mailbox.log", ZIMBRA + "/log/nginx.log"):
+        if os.path.exists(log):
+            text += "".join(l for l in open(log, encoding="utf-8", errors="replace")
+                            if c in l or any(f in l for f in forged.values()))
+    if not any(c in l for l in text.splitlines()):
+        raise Fail("no trace of %s in the logs" % c)
+    # mailboxd takes one XOIP per session, the proxy's, and logs the next ones as refused: a forged
+    # address in a refusal is fine, a forged address as oip= or ip= is the failure.
+    leaked = [k for k, f in forged.items() if re.search(r"\b(?:o?ip)=%s[;\]]" % re.escape(f), text)]
+    if leaked:
+        line = next(l for l in text.splitlines() if forged[leaked[0]] in l)
+        raise Fail("forged address taken by mailboxd (%s): %s" % (", ".join(leaked), re.sub(r"\s+", " ", line)[:220]))
+    refused = len(re.findall(r"allowed only once per session", text))
+    oip = re.findall(r"oip=([^;\]]*)", text)
+    return "%d attempt(s) refused by mailboxd; oip seen: %s; answers %s" % (
+        refused, ", ".join(sorted(set(oip))) or "none", ", ".join("%s=%s" % kv for kv in answers.items()))
+
+
+@suite.test("S13", "securite", "Forged X-Forwarded-Host: Document Server keeps the real name",
+            "a client chooses the host of the addresses that Document Server returns (test from exterieur.py)")
+def forged_host_outside(ctx):
+    m = (ctx.markers or {}).get("xfh")
+    if not m:
+        raise Skip("no X-Forwarded-Host test in the report of exterieur.py")
+    if m.get("host") != ctx.host:
+        raise Fail("fileUrl rendered on %r" % m.get("host"))
+    return "fileUrl on " + m["host"]
 
 
 # -- securite: R0, the administration console open to the network ----------------------------------------------------
 #
 # Under R0, the console's port 9071 is open to the world, Classic is kept to ADMIN_NETWORKS by nginx (unless the
 # installation chose to open it as well), and mailboxd's 7071 never is: the second factor of the administrators is what
-# stands. S17 onward check the protections R0 relies on, as non-regression essays. They replay no attack: the only
+# stands. S17 onward check the protections R0 relies on, as non-regression tests. They replay no attack: the only
 # deliberate wrong attempts are the few of S21 and S27, on accounts of their own. Their accounts are delegated
-# administrators without any grant, created by the essay and deleted at the end whatever happens; passwords and TOTP
+# administrators without any grant, created by the test and deleted at the end whatever happens; passwords and TOTP
 # secrets are never printed, and every result goes through ctx.masked. They change nothing else on the server.
 
 # The firewall under its new names (fluid-ng, from the renaming) or the old ones (a server the installer of before the renaming
@@ -1388,7 +1501,7 @@ ADMIN_ATTRS = ("zimbraIsSystemAccount", "zimbraFeatureTwoFactorAuthAvailable", "
 DELEGATED = (("zimbraIsDelegatedAdminAccount", "TRUE"),)
 ADMIN_2FA = DELEGATED + (("zimbraFeatureTwoFactorAuthAvailable", "TRUE"), ("zimbraFeatureTwoFactorAuthRequired", "TRUE"),
                          ("zimbraTwoFactorAuthMethodAllowed", "app"))
-R0_MODES = {"non": "fermé", "ngadmin": "ouvert à /ngadmin seul", "tout": "ouvert à toute la console"}
+R0_MODES = {"non": "closed", "ngadmin": "open to /ngadmin only", "tout": "open to the whole console"}
 
 
 def r0_test(ident, title, attack):
@@ -1401,7 +1514,7 @@ def r0_test(ident, title, attack):
             except (Skip, Warn, Fail) as e:
                 raise type(e)(ctx.masked(str(e), ctx.address)) from None
             except Exception as e:  # a test that breaks is a failure, said without a name either
-                raise Fail(ctx.masked("erreur de l'essai : %s: %s" % (type(e).__name__, e), ctx.address)) from None
+                raise Fail(ctx.masked("test error: %s: %s" % (type(e).__name__, e), ctx.address)) from None
         run.__name__, run.__doc__ = f.__name__, f.__doc__
         suite.test(ident, "securite", title, attack)(run)
         return f
@@ -1449,12 +1562,12 @@ def soap_at(ctx, port, path, request_name, namespace, payload, token=None):
     except ValueError:
         doc = None
     if not isinstance(doc, dict):
-        return status, None, "HTTP %d %s" % (status, "du proxy" if NGINX_ERROR_PAGE in raw else "sans réponse SOAP")
+        return status, None, "HTTP %d %s" % (status, "from the proxy" if NGINX_ERROR_PAGE in raw else "without a SOAP answer")
     body = doc.get("Body") or {}
     if "Fault" in body:
         error = (body["Fault"].get("Detail") or {}).get("Error") or {}
         error = error[0] if isinstance(error, list) and error else error
-        return status, None, (error.get("Code") if isinstance(error, dict) else None) or "faute SOAP"
+        return status, None, (error.get("Code") if isinstance(error, dict) else None) or "SOAP fault"
     return status, body.get(request_name.replace("Request", "Response")) or {}, None
 
 
@@ -1491,17 +1604,17 @@ def admin_session(ctx, port, name, password, totp):
     Returns (full token, None) or (None, why)."""
     _, res, fault = admin_auth(ctx, port, name, password)
     if fault:
-        return None, "mot de passe : " + fault
+        return None, "password: " + fault
     token = json_first(res, "authToken")
     if not second_factor_asked(res):
         if token:
             end_session(ctx, port, token)
-        return None, "aucun second facteur demandé"
+        return None, "no second factor asked"
     _, res, fault = admin_auth(ctx, port, name, code=totp.fresh(), token=token)
     if fault:
-        return None, "code : " + fault
+        return None, "code: " + fault
     token = json_first(res, "authToken")
-    return (token, None) if token else (None, "code : pas de jeton")
+    return (token, None) if token else (None, "code: no token")
 
 
 # -- TOTP, as essais/deux-facteurs.py computes it (RFC 6238); the secret stays in memory and in ctx.secrets.
@@ -1567,24 +1680,24 @@ def totp_of(ctx, name, secret):
     digest = TOTP_HASHES.get(values.get("zimbraTwoFactorAuthHashAlgorithm", "SHA1").upper())
     encoding = values.get("zimbraTwoFactorAuthSecretEncoding", "BASE32").upper()
     if not digest or encoding != "BASE32":
-        raise Warn("codes en %s, secret en %s : l'essai ne calcule que SHA1, SHA256 ou SHA512 en BASE32" % (
+        raise Warn("codes in %s, secret in %s: the test only computes SHA1, SHA256 or SHA512 in BASE32" % (
             values.get("zimbraTwoFactorAuthHashAlgorithm"), encoding))
     digits = values.get("zimbraTwoFactorCodeLength", "6")
     return Totp(secret, digest, int(digits) if digits.isdigit() else 6,
                 seconds_of(values.get("zimbraTwoFactorTimeWindowLength"), 30))
 
 
-def enrol(ctx, name, password):
+def enroll(ctx, name, password):
     """Enrolls the account in the app method on 443, as its user would from the web client, in deux-facteurs.py's two
     steps. Returns its codes."""
     method = {"_content": "app"}
     _, res, fault = soap_at(ctx, 443, "/service/soap", "EnableTwoFactorAuthRequest", "urn:zimbraAccount",
                             {"name": {"_content": name}, "password": {"_content": password}, "method": method})
     if fault:
-        raise Fail("enrôlement d'un compte d'essai, 1re étape : " + fault)
+        raise Fail("enrollment of a test account, 1st step: " + fault)
     secret, provisional = json_first(res, "secret"), json_first(res, "authToken")
     if not secret:
-        raise Fail("enrôlement d'un compte d'essai, 1re étape : pas de secret")
+        raise Fail("enrollment of a test account, 1st step: no secret")
     ctx.secrets.append(secret)
     totp = totp_of(ctx, name, secret)
     payload = {"name": {"_content": name}, "twoFactorCode": {"_content": totp.fresh()}, "method": method}
@@ -1592,7 +1705,7 @@ def enrol(ctx, name, password):
         payload["authToken"] = {"_content": provisional, "verifyAccount": "1"}
     _, _, fault = soap_at(ctx, 443, "/service/soap", "EnableTwoFactorAuthRequest", "urn:zimbraAccount", payload)
     if fault:
-        raise Fail("enrôlement d'un compte d'essai, 2e étape : " + fault)
+        raise Fail("enrollment of a test account, 2nd step: " + fault)
     return totp
 
 
@@ -1600,19 +1713,19 @@ def enrolled_admin(ctx, letter, attrs=()):
     """A delegated administrator under the second factor, enrolled: (name, password, codes)."""
     name, password = ctx.account(letter, ADMIN_2FA + tuple(attrs))
     if name not in ctx.totp:
-        ctx.totp[name] = enrol(ctx, name, password)
+        ctx.totp[name] = enroll(ctx, name, password)
     return name, password, ctx.totp[name]
 
 
 def tfa_state(ctx):
-    """fluid-ng-2fa as the installer reads it: « attendue » when mailboxd has it loaded, « absente » when it is not
-    installed or not active, else the code of its status (a partial state)."""
+    """fluid-ng-2fa as the installer reads it: "attendue" (expected) when mailboxd has it loaded, "absente" (absent) when
+    it is not installed or not active, else the code of its status (a partial state)."""
     if ctx._tfa is None:
         if not os.access(TFA_CONFIG, os.X_OK):
             ctx._tfa = "absente"
         else:
             code, _ = sh([TFA_CONFIG, "status"], timeout=300)
-            ctx._tfa = {0: "attendue", 3: "absente"}.get(code, "partielle (status rend %d)" % code)
+            ctx._tfa = {0: "attendue", 3: "absente"}.get(code, "partielle (status returns %d)" % code)
     return ctx._tfa
 
 
@@ -1620,29 +1733,29 @@ def tfa_needed(ctx):
     """Why this server needs the extension loaded, or None."""
     why = []
     if has_route("/ngadmin/"):
-        why.append("la console est installée")
+        why.append("the console is installed")
     if r0_open(ctx):
-        why.append("R0 est ouvert")
-    return " et ".join(why) or None
+        why.append("R0 is open")
+    return " and ".join(why) or None
 
 
 def tfa_said(state):
-    return "fluid-ng-2fa " + ("chargé" if state == "attendue" else "absent" if state == "absente" else
-                            "dans un état partiel, " + state.split(" ", 1)[1].strip("()"))
+    return "fluid-ng-2fa " + ("loaded" if state == "attendue" else "absent" if state == "absente" else
+                            "in a partial state, " + state.split(" ", 1)[1].strip("()"))
 
 
 def need_two_factor(ctx):
-    """For the essays that enroll an account: SAUTÉ without the extension when nothing needs it, ÉCHEC when something
+    """For the tests that enroll an account: a Skip without the extension when nothing needs it, a Fail when something
     does."""
     state = tfa_state(ctx)
     if state == "attendue":
         return
     why = tfa_needed(ctx)
     if why:
-        raise Fail("%s alors que %s : rien ne demande le second facteur" % (tfa_said(state), why))
+        raise Fail("%s while %s: nothing asks for the second factor" % (tfa_said(state), why))
     if state == "absente":
-        raise Skip("fluid-ng-2fa absent, ni console ni R0 ouvert")
-    raise Warn(tfa_said(state) + " : aucun compte ne peut s'enrôler")
+        raise Skip("fluid-ng-2fa absent, neither console nor open R0")
+    raise Warn(tfa_said(state) + ": no account can enroll")
 
 
 # -- R0's state, read on the server: nginx's module routes and the firewall's loaded table.
@@ -1671,7 +1784,7 @@ ADDRESS_LIKE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?:/\d+)?|\b[0-9a-f]{0,4}(?
 
 
 def nft_split(text, blocks):
-    """The items of an nft text at its top level: (head, body) for a block « head { body } » when blocks is true, else
+    """The items of an nft text at its top level: (head, body) for a block "head { body }" when blocks is true, else
     (statement, None), a statement ending at a newline or a ; outside braces and quotes."""
     items, depth, buf, head, quoted = [], 0, [], None, False
     for ch in text:
@@ -1688,7 +1801,7 @@ def nft_split(text, blocks):
         elif ch == "}":
             depth -= 1
             if depth < 0:
-                raise ValueError("accolade fermante sans ouvrante")
+                raise ValueError("closing brace without an opening one")
             if depth == 0 and blocks:
                 items.append((head, "".join(buf)))
                 buf, head = [], None
@@ -1700,7 +1813,7 @@ def nft_split(text, blocks):
             continue
         buf.append(ch)
     if depth or quoted:
-        raise ValueError("accolade ou guillemet non fermé")
+        raise ValueError("unclosed brace or quote")
     if "".join(buf).strip():
         items.append(("".join(buf).strip(), None))
     return items
@@ -1750,7 +1863,7 @@ def nft_states(token):
 
 def nft_rule(statement):
     """A rule as nft means it: (sorted matches, verdict). Each match is (key, canonical value); counters and comments
-    are left out; what this reading does not know is kept as (« autre », its words)."""
+    are left out; what this reading does not know is kept as ("autre", its words)."""
     tokens, matches, other, verdict, i = NFT_TOKEN.findall(statement), [], [], None, 0
     while i < len(tokens):
         t, nxt = tokens[i], tokens[i + 1] if i + 1 < len(tokens) else None
@@ -1873,7 +1986,7 @@ def nft_describe(rule):
     words = []
     for key, value in matches:
         if key.endswith("addr"):
-            words.append("%s {%d réseau%s}" % (key, len(value), "x" if len(value) > 1 else ""))
+            words.append("%s {%d network%s}" % (key, len(value), "s" if len(value) > 1 else ""))
         elif key.endswith("dport"):
             words.append("%s %s" % (key, nft_spans(value) if len(value) == 1 else "{ %s }" % nft_spans(value)))
         elif key == "ct state":
@@ -1882,7 +1995,7 @@ def nft_describe(rule):
             words.append('iif "%s"' % value)
         else:
             words.append(ADDRESS_LIKE.sub("…", value))
-    return " ".join(words + [verdict or "(sans verdict)"])
+    return " ".join(words + [verdict or "(no verdict)"])
 
 
 def tcp_drops(chain):
@@ -1894,8 +2007,8 @@ def tcp_drops(chain):
 
 
 def console(ctx):
-    """R0's state, read once: the firewall's table (« complète », « passerelle » under FIREWALL=externe with the MCP
-    gateway, « aucune », « illisible »), whether it opens 9071 to the world, whether nginx keeps Classic to
+    """R0's state, read once: the firewall's table ("complète" (complete), "passerelle" (gateway) under FIREWALL=externe
+    with the MCP gateway, "aucune" (none), "illisible" (unreadable)), whether it opens 9071 to the world, whether nginx keeps Classic to
     ADMIN_NETWORKS (H5) and bounds the rate on 9071 (H4), and the mode they make, else the declared one."""
     if ctx._console is None:
         admin_conf = "\n".join(nginx_texts(".admin.conf").values())
@@ -1916,7 +2029,7 @@ def console(ctx):
             st["table"] = "aucune" if "No such file or directory" in out else "illisible"
             st["error"] = out.strip()[:120]
         elif not chains or "input" not in chains:
-            st["table"], st["error"] = "illisible", "pas de chaîne input lisible (%s)" % out.strip()[:80]
+            st["table"], st["error"] = "illisible", "no readable input chain (%s)" % out.strip()[:80]
         else:
             st["chain"] = chain = chains["input"]
             marked = False
@@ -1930,7 +2043,7 @@ def console(ctx):
             st["mode"] = ("ngadmin" if st["reserved"] else "tout") if st["open"] else "non"
             st["source"] = "table"
             if ctx.declared and ctx.declared != st["mode"]:
-                st["mismatch"] = "déclaré %s (--console-ouverte %s)" % (R0_MODES[ctx.declared], ctx.declared)
+                st["mismatch"] = "declared %s (--console-ouverte %s)" % (R0_MODES[ctx.declared], ctx.declared)
         elif ctx.declared:
             st["mode"], st["source"] = ctx.declared, "déclaré"
         ctx._console = st
@@ -1944,9 +2057,9 @@ def r0_open(ctx):
 def r0_said(ctx):
     st = console(ctx)
     if st["mode"] is None:
-        return "état de R0 inconnu : ni table de l'installeur qui le dise, ni --console-ouverte"
-    said = "R0 %s, %s" % (R0_MODES[st["mode"]], "lu dans la table du pare-feu" if st["source"] == "table"
-                          else "déclaré par --console-ouverte")
+        return "R0 state unknown: neither an installer table to tell it, nor --console-ouverte"
+    said = "R0 %s, %s" % (R0_MODES[st["mode"]], "read in the firewall table" if st["source"] == "table"
+                          else "declared by --console-ouverte")
     return said + (" (%s)" % st["mismatch"] if st["mismatch"] else "")
 
 
@@ -1959,12 +2072,12 @@ def admin_accounts(ctx):
         code, out = zm("zmprov -l sa " + shlex.quote(ADMIN_FILTER))
         names = [line.strip().lower() for line in out.splitlines() if re.fullmatch(r"[^\s@#:]+@[^\s@]+", line.strip())]
         if code != 0 or "ERROR" in out or not names:
-            raise Fail("liste des comptes d'administration illisible (zmprov -l sa)")
+            raise Fail("list of administration accounts unreadable (zmprov -l sa)")
         names = [n for n in names if n not in ctx.accounts]
         code, out = zm("zmprov -l sa " + shlex.quote(
             "(&%s(zimbraTwoFactorAuthEnabled=TRUE)(zimbraTwoFactorAuthSecret=*))" % ADMIN_FILTER))
         if code != 0 or "ERROR" in out:
-            raise Fail("enrôlement des administrateurs illisible (zmprov -l sa)")
+            raise Fail("enrollment of administrators unreadable (zmprov -l sa)")
         enrolled = {line.strip().lower() for line in out.splitlines() if "@" in line}
         code, out = zm("zmprov -l", stdin="".join("ga %s %s\n" % (n, " ".join(ADMIN_ATTRS)) for n in names))
         blocks, current = {}, None
@@ -1978,7 +2091,7 @@ def admin_accounts(ctx):
             if sep and current is not None:
                 current.setdefault(k.strip(), v.strip())
         if code != 0 or "ERROR" in out or set(blocks) != set(names):
-            raise Fail("attributs des comptes d'administration illisibles : %d lu(s) sur %d" % (
+            raise Fail("attributes of administration accounts unreadable: %d read out of %d" % (
                 len(set(blocks) & set(names)), len(names)))
         ctx._admins = [dict(blocks[n], name=n, enrolled=n in enrolled) for n in names]
     return ctx._admins
@@ -1996,18 +2109,18 @@ def h2_evidence(ctx, h3_seen):
     them shows nothing, and S17 then only warns."""
     st = console(ctx)
     if st["open"]:
-        return "R0 ouvert dans la table du pare-feu"
+        return "R0 open in the firewall table"
     if ctx.declared:
-        return "--console-ouverte donné"
+        return "--console-ouverte given"
     if st["limited"] or st["reserved"]:
-        return "règles de R0 dans les routes de nginx"
+        return "R0 rules in nginx's routes"
     if h3_seen:
-        return "verrouillage H3 posé sur des administrateurs"
+        return "H3 lockout set on administrators"
     return None
 
 
-@r0_test("S17", "Comptes d'administration sous double authentification",
-         "session d'administration au seul mot de passe, par un compte que la double authentification ne couvre pas")
+@r0_test("S17", "Administration accounts under two-factor authentication",
+         "administration session with the password alone, by an account that two-factor authentication does not cover")
 def admins_two_factor(ctx):
     admins = admin_accounts(ctx)
     exporters = {"%s@%s" % (n, ctx.domain.lower()) for n in (EXPORTER, EXPORTER_OLD)}
@@ -2023,36 +2136,36 @@ def admins_two_factor(ctx):
     evidence, opened = h2_evidence(ctx, h3), r0_open(ctx)
     fails, warns = [], []
     if flags:
-        said = "%d administrateur(s) sur %d sans zimbraFeatureTwoFactorAuthAvailable et Required à TRUE" % (
+        said = "%d administrator(s) out of %d without zimbraFeatureTwoFactorAuthAvailable and Required at TRUE" % (
             len(flags), len(people))
         if evidence:
-            fails.append(said + " (l'installeur les pose, H2 : %s)" % evidence)
+            fails.append(said + " (the installer sets them, H2: %s)" % evidence)
         else:
-            warns.append(said + " (rien ne montre que l'installeur les pose)")
+            warns.append(said + " (nothing shows that the installer sets them)")
     if to_enrol:
-        warns.append("%d administrateur(s) pas encore enrôlé(s)%s (enrôlé : un secret TOTP et "
-                     "zimbraTwoFactorAuthEnabled à TRUE)" % (len(to_enrol), ", à enrôler avant tout (Q-C)"
-                                                              if opened else ""))
+        warns.append("%d administrator(s) not yet enrolled%s (enrolled: a TOTP secret and "
+                     "zimbraTwoFactorAuthEnabled at TRUE)" % (len(to_enrol), ", to enroll before anything else (Q-C)"
+                                                               if opened else ""))
     if unknown_system:
-        said = "%d compte(s) système avec un drapeau d'administration, autre(s) que l'exporteur : la double " \
-               "authentification ne couvre pas un compte système" % len(unknown_system)
+        said = "%d system account(s) with an administration flag, other than the exporter: two-factor " \
+               "authentication does not cover a system account" % len(unknown_system)
         (fails if opened else warns).append(said)
     if by_password:
-        warns.append("%d administrateur(s) verrouillable(s) au mot de passe (zimbraPasswordLockoutMaxFailures > 0) : "
-                     "Q-B ne verrouille que sur le second facteur" % len(by_password))
+        warns.append("%d administrator(s) lockable by password (zimbraPasswordLockoutMaxFailures > 0): "
+                     "Q-B locks only on the second factor" % len(by_password))
     if no_h3:
-        warns.append("%d administrateur(s) sans le verrouillage H3 que portent %d autre(s)" % (len(no_h3), len(h3)))
-    detail = " ; ".join(fails + warns + [r0_said(ctx)])
+        warns.append("%d administrator(s) without the H3 lockout that %d other(s) carry" % (len(no_h3), len(h3)))
+    detail = "; ".join(fails + warns + [r0_said(ctx)])
     if fails:
         raise Fail(detail)
     if warns:
         raise Warn(detail)
-    return "%d administrateur(s), tous sous double authentification et enrôlés%s ; %d compte(s) système connu(s) ; %s" % (
-        len(people), ", verrouillage H3" if h3 else "", len(admins) - len(people), r0_said(ctx))
+    return "%d administrator(s), all under two-factor authentication and enrolled%s; %d known system account(s); %s" % (
+        len(people), ", H3 lockout" if h3 else "", len(admins) - len(people), r0_said(ctx))
 
 
-@r0_test("S18", "Classic par 9071 et 7071 : le mot de passe seul n'ouvre pas de session à un administrateur enrôlé",
-         "session d'administration de Classic avec le seul mot de passe d'un administrateur")
+@r0_test("S18", "Classic through 9071 and 7071: the password alone does not open a session for an enrolled administrator",
+         "Classic administration session with an administrator's password alone")
 def classic_password_only(ctx):
     need_two_factor(ctx)
     name, password, totp = enrolled_admin(ctx, "r0a")
@@ -2061,36 +2174,36 @@ def classic_password_only(ctx):
         try:
             status, res, fault = admin_auth(ctx, port, name, password)
         except ConnectionRefusedError:
-            said.append("%d sans écoute" % port)
+            said.append("%d not listening" % port)
             continue
         if fault:
-            if port == 9071 and fault == "HTTP 403 du proxy":
-                said.append("9071 : Classic réservé, 403 du proxy")
+            if port == 9071 and fault == "HTTP 403 from the proxy":
+                said.append("9071: Classic reserved, 403 from the proxy")
             else:
-                said.append("%d : mot de passe juste refusé (%s)" % (port, fault))
+                said.append("%d: right password refused (%s)" % (port, fault))
                 refused = True
             continue
         token = json_first(res, "authToken")
         if not second_factor_asked(res):
             if token:
                 end_session(ctx, port, token)
-            raise Fail("%d : le mot de passe seul ouvre une session d'administration" % port)
+            raise Fail("%d: the password alone opens an administration session" % port)
         fault = admin_call(ctx, port, token)
         if fault is None:
             end_session(ctx, port, token)
-            raise Fail("%d : le jeton provisoire passe une requête d'administration (GetVersionInfoRequest)" % port)
-        said.append("%d : second facteur demandé, jeton provisoire refusé (%s)" % (port, fault))
+            raise Fail("%d: the provisional token passes an administration request (GetVersionInfoRequest)" % port)
+        said.append("%d: second factor asked, provisional token refused (%s)" % (port, fault))
         provisional_on = provisional_on or port
     if provisional_on is None:
-        raise (Fail if refused else Warn)("aucun port n'a pu être essayé jusqu'au second facteur : " + " ; ".join(said))
+        raise (Fail if refused else Warn)("no port could be tried up to the second factor: " + "; ".join(said))
     token, why = admin_session(ctx, provisional_on, name, password, totp)
     fault = admin_call(ctx, provisional_on, token) if token else why
     if token:
         end_session(ctx, provisional_on, token)
     if fault:
-        raise Fail("témoin sur %d : le mot de passe et un code juste n'ouvrent pas de session (%s), l'essai ne prouve "
-                   "rien" % (provisional_on, fault))
-    return " ; ".join(said) + " ; témoin sur %d : session avec le code, puis fermée" % provisional_on
+        raise Fail("control on %d: the password and a right code do not open a session (%s), the test proves "
+                   "nothing" % (provisional_on, fault))
+    return "; ".join(said) + "; control on %d: session with the code, then closed" % provisional_on
 
 
 def console_page(ctx, path, form=None, cookies=None):
@@ -2117,44 +2230,44 @@ def console_page(ctx, path, form=None, cookies=None):
         conn.close()
 
 
-# The console's own words (fluid-ng-admin, internal/console/server.go): no second factor, and enrolment first.
-CONSOLE_REFUSALS = (("r0b", DELEGATED + (("zimbraFeatureTwoFactorAuthAvailable", "FALSE"),), "sans second facteur",
+# The console's own words (fluid-ng-admin, internal/console/server.go): no second factor, and enrollment first.
+CONSOLE_REFUSALS = (("r0b", DELEGATED + (("zimbraFeatureTwoFactorAuthAvailable", "FALSE"),), "without second factor",
                      "et ce compte ne l'a pas"),
-                    ("r0c", ADMIN_2FA, "non enrôlé", "doit d'abord activer sa double authentification"))
+                    ("r0c", ADMIN_2FA, "not enrolled", "doit d'abord activer sa double authentification"))
 
 
-@r0_test("S19", "/ngadmin refuse l'administrateur sans second facteur et celui qui n'est pas enrôlé",
-         "session de la console par le mot de passe seul d'un administrateur")
+@r0_test("S19", "/ngadmin refuses the administrator without a second factor and the one who is not enrolled",
+         "console session with an administrator's password alone")
 def console_refusals(ctx):
     if not has_route("/ngadmin/"):
-        raise Skip("pas de location /ngadmin/ dans " + ROUTES)
+        raise Skip("no location /ngadmin/ in " + ROUTES)
     said = []
     for letter, attrs, label, marker in CONSOLE_REFUSALS:
         name, password = ctx.account(letter, attrs)
         status, _, jar, _ = console_page(ctx, "/ngadmin/connexion")
         csrf = jar.get("ngadmin_csrf")
         if status != 200 or not csrf:
-            raise Fail("/ngadmin/connexion sur 9071 : HTTP %d%s" % (status, "" if csrf else ", sans jeton CSRF"))
+            raise Fail("/ngadmin/connexion on 9071: HTTP %d%s" % (status, "" if csrf else ", without CSRF token"))
         status, _, set_cookies, page = console_page(ctx, "/ngadmin/connexion", {"compte": name, "motdepasse": password,
                                                                                 "csrf": csrf}, jar)
         jar.update(set_cookies)
         if "ngadmin_session" in set_cookies:
-            raise Fail("%s : la console a ouvert une session (HTTP %d)" % (label, status))
+            raise Fail("%s: the console opened a session (HTTP %d)" % (label, status))
         if status == 429:
-            raise Warn("%s : limiteur de la console (429), refus non vérifié" % label)
+            raise Warn("%s: console rate limiter (429), refusal not verified" % label)
         if status != 403 or marker not in page:
-            raise Fail("%s : HTTP %d%s, au lieu du refus attendu" % (
-                label, status, " sans son motif" if status == 403 else ", page du second facteur" if 'name="code"' in page
+            raise Fail("%s: HTTP %d%s, instead of the expected refusal" % (
+                label, status, " without its reason" if status == 403 else ", second factor page" if 'name="code"' in page
                 else ""))
         status, target, _, _ = console_page(ctx, "/ngadmin/", cookies=jar)
         if status != 303 or not target.endswith("/ngadmin/connexion"):
-            raise Fail("%s : après le refus, /ngadmin/ rend HTTP %d vers %r" % (label, status, target))
-        said.append("%s : 403 et son motif, puis /ngadmin/ renvoie vers la connexion" % label)
-    return " ; ".join(said)
+            raise Fail("%s: after the refusal, /ngadmin/ returns HTTP %d to %r" % (label, status, target))
+        said.append("%s: 403 and its reason, then /ngadmin/ redirects to the login" % label)
+    return "; ".join(said)
 
 
-@r0_test("S20", "Pas de session d'administration par le 443",
-         "session d'administration ouverte par le port du webmail, hors de 9071 et de ses règles")
+@r0_test("S20", "No administration session through 443",
+         "administration session opened through the webmail port, outside 9071 and its rules")
 def admin_on_443(ctx):
     need_two_factor(ctx)
     name, password, totp = enrolled_admin(ctx, "r0a")
@@ -2164,9 +2277,9 @@ def admin_on_443(ctx):
         token = json_first(res, "authToken") if res else None
         if token:
             end_session(ctx, 443, token, path)
-            raise Fail("%s sur 443 : jeton d'administration rendu au mot de passe et au code (HTTP %d)" % (path, status))
-        said.append("%s : %s" % (path, fault or "HTTP %d sans jeton" % status))
-    return "aucun jeton ; " + " ; ".join(said)
+            raise Fail("%s on 443: administration token given for the password and the code (HTTP %d)" % (path, status))
+        said.append("%s: %s" % (path, fault or "HTTP %d without a token" % status))
+    return "no token; " + "; ".join(said)
 
 
 def account_status(ctx, name, waited=None):
@@ -2174,19 +2287,19 @@ def account_status(ctx, name, waited=None):
     for _ in range(5):
         values = zmprov_values("ga %s zimbraAccountStatus" % name, "zimbraAccountStatus")
         if not values:
-            raise Fail("zimbraAccountStatus d'un compte d'essai illisible")
+            raise Fail("zimbraAccountStatus of a test account unreadable")
         if waited is None or values[0] == waited:
             break
         time.sleep(1)
     return values[0]
 
 
-@r0_test("S21", "Le second facteur verrouille l'administrateur, le mot de passe non",
-         "devinette du second facteur d'un administrateur ; verrouillage de l'administrateur par ses mots de passe faux")
+@r0_test("S21", "The second factor locks the administrator, the password does not",
+         "guessing of an administrator's second factor; locking of the administrator by wrong passwords")
 def admin_lockout(ctx):
     h3 = [a for a in admin_accounts(ctx) if not true(a, "zimbraIsSystemAccount") and lockout_h3(a)]
     if not h3:
-        raise Skip("verrouillage des administrateurs sur le second facteur non configuré (H3 absent)")
+        raise Skip("administrator lockout on the second factor not configured (H3 absent)")
     need_two_factor(ctx)
     # The administrators' policy, the threshold lowered to 3 on the test accounts: the few deliberate failures below.
     policy = (("zimbraPasswordLockoutEnabled", "TRUE"), ("zimbraPasswordLockoutMaxFailures", "0"),
@@ -2200,13 +2313,13 @@ def admin_lockout(ctx):
         _, res, fault = admin_auth(ctx, 7071, name, secrets.token_urlsafe(18))
         if not fault:
             end_session(ctx, 7071, json_first(res, "authToken"))
-            raise Fail("mot de passe faux accepté")
+            raise Fail("wrong password accepted")
     status = account_status(ctx, name)
     if status != "active":
-        raise Fail("4 mots de passe faux : statut %s, alors que seul le second facteur doit verrouiller" % status)
+        raise Fail("4 wrong passwords: status %s, although only the second factor must lock" % status)
     _, res, fault = admin_auth(ctx, 7071, name, password)
     if fault and fault != "account.TWO_FACTOR_SETUP_REQUIRED":  # a class of service may require the second factor
-        raise Fail("après 4 mots de passe faux, le juste est refusé (%s)" % fault)
+        raise Fail("after 4 wrong passwords, the right one is refused (%s)" % fault)
     if res and json_first(res, "authToken") and not second_factor_asked(res):
         end_session(ctx, 7071, json_first(res, "authToken"))
     name, password, totp = enrolled_admin(ctx, "r0d", policy)
@@ -2217,31 +2330,31 @@ def admin_lockout(ctx):
             break
         if not second_factor_asked(res):
             end_session(ctx, 7071, json_first(res, "authToken"))
-            raise Fail("mot de passe seul : aucun second facteur demandé")
+            raise Fail("password alone: no second factor asked")
         _, res, fault = admin_auth(ctx, 7071, name, code=totp.wrong(), token=json_first(res, "authToken"))
         if not fault:
             end_session(ctx, 7071, json_first(res, "authToken"))
-            raise Fail("code faux accepté")
+            raise Fail("wrong code accepted")
         wrong += 1
     status = account_status(ctx, name, "lockout")
     if status != "lockout":
-        raise Fail("%d code(s) faux : statut %s, pas lockout" % (wrong, status))
+        raise Fail("%d wrong code(s): status %s, not lockout" % (wrong, status))
     token, locked = admin_session(ctx, 7071, name, password, totp)
     if token:
         end_session(ctx, 7071, token)
-        raise Fail("compte verrouillé, et pourtant une session au mot de passe et au code juste")
+        raise Fail("account locked, and yet a session with the password and the right code")
     # As the documentation says to (H3): zmprov ma, through mailboxd, whose cache sees it at once.
     code, out = zm("zmprov", stdin="ma %s zimbraAccountStatus active\n" % name)
     if code != 0 or "ERROR" in out:
-        raise Fail("déverrouillage par zmprov ma refusé : " + ctx.masked(out)[:160])
+        raise Fail("unlock by zmprov ma refused: " + ctx.masked(out)[:160])
     token, why = admin_session(ctx, 7071, name, password, totp)
     fault = admin_call(ctx, 7071, token) if token else why
     if token:
         end_session(ctx, 7071, token)
     if fault:
-        raise Fail("après déverrouillage (zmprov ma … zimbraAccountStatus active), pas de session : " + fault)
-    return "4 mots de passe faux : toujours active ; %d codes faux : lockout, puis le code juste refusé (%s) ; " \
-           "déverrouillé par zmprov ma : session rouverte" % (wrong, locked)
+        raise Fail("after the unlock (zmprov ma … zimbraAccountStatus active), no session: " + fault)
+    return "4 wrong passwords: still active; %d wrong codes: lockout, then the right code refused (%s); " \
+           "unlocked by zmprov ma: session reopened" % (wrong, locked)
 
 
 def code_failures(name):
@@ -2249,7 +2362,7 @@ def code_failures(name):
     _, out = zm("zmprov -l ga %s zimbraAccountStatus zimbraTwoFactorAuthLockoutFailureTime" % name)
     status = [line.partition(": ")[2].strip() for line in out.splitlines() if line.startswith("zimbraAccountStatus:")]
     if not status:
-        raise Fail("zimbraAccountStatus d'un compte d'essai illisible")
+        raise Fail("zimbraAccountStatus of a test account unreadable")
     return status[0], sum(line.startswith("zimbraTwoFactorAuthLockoutFailureTime:") for line in out.splitlines())
 
 
@@ -2257,12 +2370,12 @@ def admin_password_step(ctx, name, password, done):
     """The provisional token the right password gives on 7071; done says what came before, for the failure."""
     _, res, fault = admin_auth(ctx, 7071, name, password)
     if fault or not second_factor_asked(res):
-        raise Fail("mot de passe juste après %s : %s" % (done, fault or "aucun second facteur demandé"))
+        raise Fail("right password after %s: %s" % (done, fault or "no second factor asked"))
     return json_first(res, "authToken")
 
 
-@r0_test("S27", "Codes faux d'un administrateur : comptés jusqu'au seuil, effacés par un code juste ou par zmprov ma",
-         "devinette du second facteur d'un administrateur")
+@r0_test("S27", "Wrong codes of an administrator: counted up to the threshold, cleared by a right code or by zmprov ma",
+         "guessing of an administrator's second factor")
 def admin_code_count(ctx):
     need_two_factor(ctx)
     # Accounts of its own, the code threshold lowered to 3 and the password one at 0; 7071 directly.
@@ -2272,44 +2385,44 @@ def admin_code_count(ctx):
     name, password, totp = enrolled_admin(ctx, "r0f", policy)
     faults, counts = [], []
     for _ in range(3):
-        token = admin_password_step(ctx, name, password, "%d code(s) faux" % len(faults))
+        token = admin_password_step(ctx, name, password, "%d wrong code(s)" % len(faults))
         counts.append(code_failures(name)[1])
         _, res, fault = admin_auth(ctx, 7071, name, code=totp.wrong(), token=token)
         if not fault:
             end_session(ctx, 7071, json_first(res, "authToken"))
-            raise Fail("code faux accepté")
+            raise Fail("wrong code accepted")
         faults.append(fault)
     if faults[:2] != ["account.TWO_FACTOR_AUTH_FAILED"] * 2:
-        raise Fail("codes faux sous le seuil : %s, et non account.TWO_FACTOR_AUTH_FAILED" % ", ".join(faults[:2]))
+        raise Fail("wrong codes under the threshold: %s, and not account.TWO_FACTOR_AUTH_FAILED" % ", ".join(faults[:2]))
     status, _ = code_failures(name)
     if counts != [0, 1, 2] or status != "lockout":
-        raise Fail("3 codes faux, le mot de passe juste avant chacun : statut %s ; codes faux lus avant chacun : %s, "
-                   "attendus 0, 1, 2" % (status, ", ".join(map(str, counts))))
+        raise Fail("3 wrong codes, the right password before each: status %s; wrong codes read before each: %s, "
+                   "expected 0, 1, 2" % (status, ", ".join(map(str, counts))))
     code, out = zm("zmprov", stdin="ma %s zimbraAccountStatus active\n" % name)
     if code != 0 or "ERROR" in out:
-        raise Fail("déverrouillage par zmprov ma refusé : " + ctx.masked(out)[:160])
+        raise Fail("unlock by zmprov ma refused: " + ctx.masked(out)[:160])
     status, count = code_failures(name)
     if status != "active" or count:
-        raise Fail("après zmprov ma … zimbraAccountStatus active : statut %s, %d code(s) faux comptés"
+        raise Fail("after zmprov ma … zimbraAccountStatus active: status %s, %d wrong code(s) counted"
                    % (status, count))
     # One provisional token: two wrong codes, the right one, two wrong codes: still active, two counted.
     name, password, totp = enrolled_admin(ctx, "r0g", policy)
-    token = admin_password_step(ctx, name, password, "l'enrôlement")
+    token = admin_password_step(ctx, name, password, "the enrollment")
     for _ in range(2):
         admin_auth(ctx, 7071, name, code=totp.wrong(), token=token)
     _, res, fault = admin_auth(ctx, 7071, name, code=totp.fresh(), token=token)
     if fault:
-        raise Fail("code juste refusé après 2 faux (%s)" % fault)
+        raise Fail("right code refused after 2 wrong ones (%s)" % fault)
     end_session(ctx, 7071, json_first(res, "authToken"))
     after_right = code_failures(name)[1]
     for _ in range(2):
         admin_auth(ctx, 7071, name, code=totp.wrong(), token=token)
     status, count = code_failures(name)
     if status != "active" or count != 2:
-        raise Fail("2 faux, le code juste, 2 faux sur un même jeton : statut %s, %d code(s) faux comptés "
-                   "(%d après le juste), attendus active et 2" % (status, count, after_right))
-    return "3 codes faux, le mot de passe juste avant chacun : 0, 1, 2 comptés avant chacun, puis lockout ; " \
-           "zmprov ma : active, aucun compté ; 2 faux, le juste, 2 faux sur un même jeton : active, 2 comptés"
+        raise Fail("2 wrong, the right code, 2 wrong on the same token: status %s, %d wrong code(s) counted "
+                   "(%d after the right one), expected active and 2" % (status, count, after_right))
+    return "3 wrong codes, the right password before each: 0, 1, 2 counted before each, then lockout; " \
+           "zmprov ma: active, none counted; 2 wrong, the right one, 2 wrong on the same token: active, 2 counted"
 
 
 LIMIT_REQ_ZONE = re.compile(r"(?:^|[;{}\s])limit_req_zone\s+([^;]*);")
@@ -2323,29 +2436,29 @@ def rate_bound(ctx):
     every = "\n".join(nginx_texts("").values())
     m = LIMIT_REQ.search(admin)
     if not m:
-        raise Skip("pas de limit_req dans %s/*.admin.conf (H4 absent)" % ROUTES)
+        raise Skip("no limit_req in %s/*.admin.conf (H4 absent)" % ROUTES)
     zone, options = m.group(1), m.group(2)
     burst = re.search(r"\bburst=(\d+)", options)
     for z in LIMIT_REQ_ZONE.findall(every):
         if re.search(r"\bzone=%s:" % re.escape(zone), z):
             rate = re.search(r"\brate=(\d+)r/([sm])", z)
             if not rate:
-                raise Fail("limit_req_zone %s sans débit lisible" % zone)
+                raise Fail("limit_req_zone %s without a readable rate" % zone)
             per_second = int(rate.group(1)) / (60 if rate.group(2) == "m" else 1)
             status = LIMIT_REQ_STATUS.search(admin) or LIMIT_REQ_STATUS.search(every)
             return (zone, per_second, int(burst.group(1)) if burst else 0, "nodelay" in options.split(),
                     int(status.group(1)) if status else 503, z.split()[0])
-    raise Fail("limit_req zone=%s sans limit_req_zone dans %s : nginx refuserait cette configuration" % (zone, ROUTES))
+    raise Fail("limit_req zone=%s without limit_req_zone in %s: nginx would refuse this configuration" % (zone, ROUTES))
 
 
-@r0_test("S22", "Débit borné sur 9071", "inondation de la console et de Classic par 9071 ouvert au monde")
+@r0_test("S22", "Rate bounded on 9071", "flooding of the console and of Classic through 9071 open to the world")
 def admin_rate(ctx):
     zone, per_second, burst, nodelay, refused, key = rate_bound(ctx)
     if not nodelay:
-        raise Warn("limit_req zone=%s sans nodelay : la rafale est retardée, pas refusée, l'essai ne la mesure pas" % zone)
+        raise Warn("limit_req zone=%s without nodelay: the burst is delayed, not refused, the test does not measure it" % zone)
     if not has_route("/ngadmin/"):
-        raise Skip("pas de location /ngadmin/ : rien de léger à demander sous la limite")
-    # A page the console serves, not « / »: its return runs before limit_req (rewrite phase), it is never counted.
+        raise Skip("no location /ngadmin/: nothing light to ask under the limit")
+    # A page the console serves, not "/": its return runs before limit_req (rewrite phase), it is never counted.
     path, seen, sent, conn, broken = "/ngadmin/connexion", {}, 0, None, 0
     t0 = time.monotonic()
     try:
@@ -2377,18 +2490,18 @@ def admin_rate(ctx):
     counted = ", ".join("%d × %d" % (n, s) for s, n in sorted(seen.items()))
     exempt = re.search(r"\b(?:geo|map)\s+[^{;]*%s\s*\{" % re.escape(key), "\n".join(nginx_texts("").values()))
     if refused not in seen:
-        said = "%d requêtes en %.1f s sans un %d (%s), pour %s r/s et une rafale de %d" % (
+        said = "%d requests in %.1f s without a %d (%s), for %s r/s and a burst of %d" % (
             sent, elapsed, refused, counted, per_second, burst)
         if exempt:
-            raise Warn(said + " ; la clé %s vient d'un geo ou d'un map : l'adresse du serveur en est peut-être exemptée, "
-                       "exterieur.py le dira" % key)
+            raise Warn(said + "; the key %s comes from a geo or a map: the server's address may be exempt from it, "
+                       "exterieur.py will tell" % key)
         raise Fail(said)
     time.sleep(1 / per_second + 0.5)
     status, _, _ = request(ctx.host, ctx.address, path, port=9071, tls=ctx.tls, headers={"User-Agent": BROWSER_UA})
     if status == refused:
-        raise Fail("%d après %d requêtes, puis encore %d après %.1f s : la limite ne se relâche pas" % (
+        raise Fail("%d after %d requests, then %d again after %.1f s: the limit does not relax" % (
             refused, sent, refused, 1 / per_second + 0.5))
-    return "%d requêtes en %.1f s (%s) : %d à la %de, pour %s r/s et une rafale de %d ; HTTP %d après %.1f s" % (
+    return "%d requests in %.1f s (%s): %d at request no. %d, for %s r/s and a burst of %d; HTTP %d after %.1f s" % (
         sent, elapsed, counted, refused, sent, per_second, burst, status, 1 / per_second + 0.5)
 
 
@@ -2398,37 +2511,37 @@ CLOSED_TCP = ((389, 389), (636, 636), (3306, 3306), (3310, 3310), (7000, 8999), 
               (11211, 11211), (23232, 23233))
 
 
-@r0_test("S23", "Le pare-feu suit R0 : 9071 au monde si déclaré, 7071 jamais",
-         "accès du monde à 7071 ou à un port interne, par une règle qui ouvre trop large")
+@r0_test("S23", "The firewall follows R0: 9071 open to the world if declared, 7071 never",
+         "access from the world to 7071 or to an internal port, through a rule that opens too wide")
 def firewall_r0(ctx):
     st = console(ctx)
     if st["table"] == "aucune" and not st["file"]:
-        raise Skip("pas de table de l'installeur (FIREWALL=non, ou externe sans passerelle)")
+        raise Skip("no installer table (FIREWALL=non, or external without a gateway)")
     if st["table"] in ("aucune", "illisible"):
-        raise Fail("table inet %s %s : %s" % (NFT_TABLE, "non chargée alors que %s existe" % FIREWALL_RULES
-                                                  if st["table"] == "aucune" else "illisible", st["error"]))
+        raise Fail("table inet %s %s: %s" % (NFT_TABLE, "not loaded although %s exists" % FIREWALL_RULES
+                                                 if st["table"] == "aucune" else "unreadable", st["error"]))
     chain = st["chain"]
     if st["table"] == "passerelle":
         if world_open(chain, 7073):
-            raise Fail("FIREWALL=externe avec la passerelle MCP : 7073 n'est pas fermé au monde")
-        return "FIREWALL=externe avec la passerelle MCP : 7073 fermé ici ; 7071, 9071 et le reste relèvent du pare-feu " \
-               "en amont (exterieur.py E1, depuis le réseau)"
+            raise Fail("FIREWALL=externe with the MCP gateway: 7073 is not closed to the world")
+        return "FIREWALL=externe with the MCP gateway: 7073 closed here; 7071, 9071 and the rest are up to the upstream " \
+               "firewall (exterieur.py E1, from the network)"
     opened = [p for a, b in CLOSED_TCP for p in range(a, b + 1) if world_open(chain, p)]
     if opened:
-        raise Fail("ouverts au monde par la table : %d port(s) interne(s)%s, dont %s" % (
-            len(opened), ", 7071 compris" if 7071 in opened else "", ", ".join(str(p) for p in opened[:5])))
+        raise Fail("open to the world through the table: %d internal port(s)%s, including %s" % (
+            len(opened), ", 7071 among them" if 7071 in opened else "", ", ".join(str(p) for p in opened[:5])))
     if st["open"]:
         if ctx.declared == "non":
-            raise Fail("9071 ouvert au monde alors que R0 est déclaré fermé (--console-ouverte non)")
+            raise Fail("9071 open to the world although R0 is declared closed (--console-ouverte non)")
         if ctx.declared == "ngadmin" and not st["reserved"]:
-            raise Fail("9071 ouvert au monde, /ngadmin seul déclaré, mais rien ne réserve Classic à ADMIN_NETWORKS "
-                       "(pas de return 403 dans %s/*.admin.conf)" % ROUTES)
-        raise Warn("R0 en vigueur : 9071 ouvert au monde (%s) ; 7071 et les ports internes fermés ; S17, S25 et S26 "
-                   "sont stricts" % R0_MODES[st["mode"]])
+            raise Fail("9071 open to the world, /ngadmin only declared, but nothing reserves Classic to ADMIN_NETWORKS "
+                       "(no return 403 in %s/*.admin.conf)" % ROUTES)
+        raise Warn("R0 in force: 9071 open to the world (%s); 7071 and the internal ports closed; S17, S25 and S26 "
+                   "are strict" % R0_MODES[st["mode"]])
     if ctx.declared in ("ngadmin", "tout"):
-        raise Warn("R0 déclaré %s (--console-ouverte %s), mais la table ferme 9071 au monde" % (
+        raise Warn("R0 declared %s (--console-ouverte %s), but the table closes 9071 to the world" % (
             R0_MODES[ctx.declared], ctx.declared))
-    return "7071, 9071 et les ports internes fermés au monde (R0 fermé)"
+    return "7071, 9071 and the internal ports closed to the world (R0 closed)"
 
 
 def nft_spec_said(spec):
@@ -2456,17 +2569,17 @@ def nft_compare(expected, loaded):
     """What the loaded table does differently from the written rules, in named messages; nothing when they are the same.
     Rules are compared as nft means them, in their order."""
     if not loaded:
-        return ["pas de table inet %s lisible" % NFT_TABLE]
+        return ["no readable table inet %s" % NFT_TABLE]
     diffs = []
     for name, want in expected.items():
         have = loaded.get(name)
         if have is None:
-            diffs.append("chaîne %s absente" % name)
+            diffs.append("chain %s absent" % name)
             continue
         if have["spec"] != want["spec"]:
-            diffs.append("chaîne %s : %s au lieu de %s" % (name, nft_spec_said(have["spec"]), nft_spec_said(want["spec"])))
+            diffs.append("chain %s: %s instead of %s" % (name, nft_spec_said(have["spec"]), nft_spec_said(want["spec"])))
         if not have["rules"] and want["rules"]:
-            diffs.append("chaîne %s vide" % name)
+            diffs.append("chain %s empty" % name)
             continue
         if have["rules"] == want["rules"]:
             continue
@@ -2478,32 +2591,32 @@ def nft_compare(expected, loaded):
                 missing.append(rule)
         want_drops, have_drops = tcp_drops(want), tcp_drops(have)
         if want_drops and not have_drops:
-            diffs.append("aucune règle ne jette les ports internes")
+            diffs.append("no rule drops the internal ports")
         elif spans_minus(want_drops, have_drops):
-            diffs.append("la règle qui jette ne couvre plus : " + nft_spans(spans_minus(want_drops, have_drops)))
+            diffs.append("the dropping rule no longer covers: " + nft_spans(spans_minus(want_drops, have_drops)))
         if want_drops != have_drops:
             extra = [r for r in extra if not (r[1] == "drop" and any(k.endswith("dport") for k, _ in r[0]))]
             missing = [r for r in missing if not (r[1] == "drop" and any(k.endswith("dport") for k, _ in r[0]))]
-        diffs += ["règle en trop : " + nft_describe(r) for r in extra]
-        diffs += ["règle manquante : " + nft_describe(r) for r in missing]
+        diffs += ["extra rule: " + nft_describe(r) for r in extra]
+        diffs += ["missing rule: " + nft_describe(r) for r in missing]
         if not extra and not missing and want_drops == have_drops:
-            diffs.append("chaîne %s : les mêmes règles, dans un autre ordre" % name)
-    diffs += ["chaîne en trop : %s" % name for name in loaded if name not in expected]
+            diffs.append("chain %s: the same rules, in another order" % name)
+    diffs += ["extra chain: %s" % name for name in loaded if name not in expected]
     return diffs
 
 
-@r0_test("S24", "La table chargée est celle que l'installeur a écrite",
-         "règle ajoutée ou retirée à la main, ou table perdue, que rien ne signale")
+@r0_test("S24", "The loaded table is the one the installer wrote",
+         "rule added or removed by hand, or table lost, that nothing signals")
 def firewall_loaded(ctx):
     if not os.path.exists(FIREWALL_RULES):
-        raise Skip("pas de %s (FIREWALL=non, ou externe sans passerelle)" % FIREWALL_RULES)
+        raise Skip("no %s (FIREWALL=non, or external without a gateway)" % FIREWALL_RULES)
     try:
         with open(FIREWALL_RULES, encoding="utf-8") as f:
             expected = nft_parse(f.read())
     except (OSError, ValueError) as e:
-        raise Fail("%s illisible : %s" % (FIREWALL_RULES, e))
+        raise Fail("%s unreadable: %s" % (FIREWALL_RULES, e))
     if not expected:
-        raise Fail("pas de table inet %s dans %s" % (NFT_TABLE, FIREWALL_RULES))
+        raise Fail("no table inet %s in %s" % (NFT_TABLE, FIREWALL_RULES))
     # Read again for a few seconds: one reading on 22.04 once missed a rule that was there (the installer's status).
     first, reads = None, 0
     for reads in range(1, 6):
@@ -2512,24 +2625,24 @@ def firewall_loaded(ctx):
         except FileNotFoundError:
             code, out = 1, "nft absent"
         try:
-            diffs = nft_compare(expected, nft_parse(out)) if code == 0 else ["table non chargée : " + out.strip()[:100]]
+            diffs = nft_compare(expected, nft_parse(out)) if code == 0 else ["table not loaded: " + out.strip()[:100]]
         except ValueError as e:
-            diffs = ["table illisible : %s" % e]
+            diffs = ["table unreadable: %s" % e]
         if not diffs:
             break
         first = first or diffs
         time.sleep(1)
     code, out = sh(["systemctl", "is-enabled", FIREWALL_UNIT], timeout=60)
-    unit = out.strip().splitlines()[-1] if out.strip() else "illisible"
-    problems = ["la table chargée diffère des règles écrites (cinq lectures, la première : %s)" % " ; ".join(first[:6])
+    unit = out.strip().splitlines()[-1] if out.strip() else "unreadable"
+    problems = ["the loaded table differs from the written rules (five reads, the first: %s)" % "; ".join(first[:6])
                 ] if diffs else []
     if unit != "enabled":
-        problems.append("unité %s : %s, la table ne serait pas rechargée au démarrage" % (FIREWALL_UNIT, unit))
+        problems.append("unit %s: %s, the table would not be reloaded at boot" % (FIREWALL_UNIT, unit))
     if problems:
-        raise Fail(" ; ".join(problems))
+        raise Fail("; ".join(problems))
     rules = sum(len(c["rules"]) for c in expected.values())
-    return "%d règle(s), les mêmes que dans %s%s ; unité activée" % (
-        rules, FIREWALL_RULES, "" if reads == 1 else " (à la lecture %d)" % reads)
+    return "%d rule(s), the same as in %s%s; unit enabled" % (
+        rules, FIREWALL_RULES, "" if reads == 1 else " (at read %d)" % reads)
 
 
 # The values never reach Python: awk counts them in zimbra's shell, and only the counts come back.
@@ -2537,53 +2650,53 @@ PREAUTH_COUNT = ("zmprov -l gad -v 2>&1 | awk '/^# name /{d++} /^zimbraPreAuthKe
                  "END{printf \"domaines=%d cles=%d erreurs=%d\\n\", d, k, e}'; exit ${PIPESTATUS[0]}")
 
 
-@r0_test("S25", "Pas de clé de préauth de domaine quand R0 est ouvert",
-         "jeton d'administration par la préauthentification, sans second facteur, par 9071 ouvert au monde")
+@r0_test("S25", "No domain preauth key when R0 is open",
+         "administration token through preauthentication, without a second factor, through 9071 open to the world")
 def preauth_keys(ctx):
-    """As strict as the installer's status (console_open_status): under « tout », /service/preauth is reached on 9071
-    from the whole network, and a key is a failure. Under « ngadmin », nginx answers it 403 outside ADMIN_NETWORKS (H5,
+    """As strict as the installer's status (console_open_status): under "tout", /service/preauth is reached on 9071
+    from the whole network, and a key is a failure. Under "ngadmin", nginx answers it 403 outside ADMIN_NETWORKS (H5,
     which E8 of exterieur.py checks from outside): a warning that says so, while that reserve is in nginx's routes, and
     a failure when it is not. R0's state unknown (no table of the installer, no --console-ouverte): a warning."""
     code, out = zm(PREAUTH_COUNT)
     m = re.search(r"domaines=(\d+) cles=(\d+) erreurs=(\d+)", out)
     if code != 0 or not m or int(m.group(3)) or not int(m.group(1)):
-        raise Fail("domaines illisibles (zmprov -l gad -v)")
+        raise Fail("domains unreadable (zmprov -l gad -v)")
     domains, keys = int(m.group(1)), int(m.group(2))
     st = console(ctx)
-    said = "%d domaine(s) sur %d avec une clé de préauth" % (keys, domains)
+    said = "%d domain(s) out of %d with a preauth key" % (keys, domains)
     if st["mode"] == "non":
-        raise Skip("R0 fermé : " + said)
+        raise Skip("R0 closed: " + said)
     if not keys:
-        return "aucune clé de préauth sur %d domaine(s) ; %s" % (domains, r0_said(ctx))
-    said += " : elle donne un jeton d'administrateur sans le second facteur"
+        return "no preauth key on %d domain(s); %s" % (domains, r0_said(ctx))
+    said += ": it gives an administrator token without the second factor"
     if st["mode"] == "tout":
-        raise Fail(said + ", par 9071 ouvert à tout le réseau ; " + r0_said(ctx))
+        raise Fail(said + ", through 9071 open to the whole network; " + r0_said(ctx))
     if st["mode"] == "ngadmin" and st["reserved"]:
-        raise Warn(said + ". Hors d'ADMIN_NETWORKS, 9071 renvoie /service/preauth en 403 (H5, qu'E8 d'exterieur.py "
-                   "vérifie) : elle ne passe que depuis ADMIN_NETWORKS, tant que cette réserve tient ; " + r0_said(ctx))
+        raise Warn(said + ". Outside ADMIN_NETWORKS, 9071 returns /service/preauth as 403 (H5, which E8 of exterieur.py "
+                   "checks): it passes only from ADMIN_NETWORKS, as long as that reserve holds; " + r0_said(ctx))
     if st["mode"] == "ngadmin":
-        raise Fail(said + ", et les routes de nginx ne réservent pas Classic à ADMIN_NETWORKS (H5) : 9071 mène à "
-                   "/service/preauth depuis tout le réseau ; " + r0_said(ctx))
+        raise Fail(said + ", and nginx's routes do not reserve Classic to ADMIN_NETWORKS (H5): 9071 leads to "
+                   "/service/preauth from the whole network; " + r0_said(ctx))
     if st["mode"] is None:
-        raise Warn(said + " ; " + r0_said(ctx))
-    raise Fail(said + " ; état de R0 inattendu : %s" % st["mode"])
+        raise Warn(said + "; " + r0_said(ctx))
+    raise Fail(said + "; unexpected R0 state: %s" % st["mode"])
 
 
-@r0_test("S26", "L'extension de double authentification est chargée",
-         "Classic et la console au seul mot de passe, l'extension absente ou à moitié installée")
+@r0_test("S26", "The two-factor authentication extension is loaded",
+         "Classic and the console with the password alone, the extension absent or half installed")
 def two_factor_loaded(ctx):
     state, why = tfa_state(ctx), tfa_needed(ctx)
     if state == "attendue":
-        return "fluid-ng-2fa chargé par mailboxd" + (" (%s)" % why if why else "")
+        return "fluid-ng-2fa loaded by mailboxd" + (" (%s)" % why if why else "")
     if why:
-        raise Fail("%s alors que %s : rien ne demande le second facteur" % (tfa_said(state), why))
+        raise Fail("%s while %s: nothing asks for the second factor" % (tfa_said(state), why))
     if state == "absente":
-        raise Skip("fluid-ng-2fa absent, ni console ni R0 ouvert")
+        raise Skip("fluid-ng-2fa absent, neither console nor open R0")
     evidence = h2_evidence(ctx, None)
     if evidence:
-        raise Fail("%s, alors que l'installeur impose le second facteur aux administrateurs (%s)" % (
+        raise Fail("%s, while the installer imposes the second factor on administrators (%s)" % (
             tfa_said(state), evidence))
-    raise Warn(tfa_said(state) + " : à réparer avant une mise à jour")
+    raise Warn(tfa_said(state) + ": to repair before an upgrade")
 
 
 def ds_request(ctx, path):
@@ -2603,30 +2716,30 @@ def ds_request(ctx, path):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump({"path": ctx.zdocument + "/ConvertService.ashx", "body": body}, f)
-    print("requête signée écrite dans %s (valable 10 min)" % path)
+    print("signed request written to %s (valid 10 min)" % path)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--hote", help="nom public du serveur (zmhostname par défaut)")
-    ap.add_argument("--ip", help="adresse à joindre (celle du nom par défaut)")
-    ap.add_argument("--groupes", help="groupes ou identifiants à lancer, séparés par des virgules")
-    ap.add_argument("--rapport", help="rapport JSON")
-    ap.add_argument("--marqueurs", help="rapport d'exterieur.py")
-    ap.add_argument("--sans-comptes", action="store_true", help="ne crée aucun compte d'essai")
+    ap.add_argument("--hote", help="public name of the server (zmhostname by default)")
+    ap.add_argument("--ip", help="address to reach (the name's by default)")
+    ap.add_argument("--groupes", help="groups or identifiers to run, separated by commas")
+    ap.add_argument("--rapport", help="JSON report")
+    ap.add_argument("--marqueurs", help="report of exterieur.py, to read what the forgeries became")
+    ap.add_argument("--sans-comptes", action="store_true", help="creates no test account")
     ap.add_argument("--console-ouverte", type=console_mode, metavar="non|ngadmin|tout",
-                    help="R0 tel que le fichier de réponses le choisit (OPEN_CONSOLE), quand la table du pare-feu ne le dit "
-                         "pas ; donné, il dit aussi que l'installeur connaît R0, et impose donc la double authentification "
-                         "aux administrateurs")
-    ap.add_argument("--requete-ds", metavar="FICHIER", help="écrit seulement une requête ConvertService signée pour exterieur.py")
+                    help="R0 as the answers file chooses it (OPEN_CONSOLE), when the firewall table does not say "
+                         "so; given, it also says that the installer knows R0, and so imposes two-factor "
+                         "authentication on administrators")
+    ap.add_argument("--requete-ds", metavar="FILE", help="only writes a signed ConvertService request for exterieur.py")
     args = ap.parse_args()
     if os.geteuid() != 0:
-        fatal("à lancer en root, sur le serveur")
+        fatal("to be run as root, on the server")
     ctx = Context(args)
     if args.requete_ds:
         ds_request(ctx, args.requete_ds)
         return 0
-    print("serveur %s (%s), domaine %s, essai %s\n" % (ctx.host, ctx.address, ctx.domain, ctx.run_id))
+    print("server %s (%s), domain %s, test %s\n" % (ctx.host, ctx.address, ctx.domain, ctx.run_id))
     try:
         suite.run(ctx, set(args.groupes.split(",")) if args.groupes else None)
     finally:

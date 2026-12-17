@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Essays of SHA256SUMS and of interrupted publications in depot.py, on this machine: no container, no dpkg
-(faux-deb.py), gpg with throwaway keys, in a new temporary tree under <travail>.
-    python3 -I outils/depot/essais/sommes.py <travail> [<depot.py>]
-P1: what an interrupted publication leaves (instantanes/.<passe>.tmp, a pool file still named .tmp) is never listed
+"""Tests of SHA256SUMS and of interrupted publications in depot.py, on this machine: no container, no dpkg
+(faux-deb.py), gpg with throwaway keys, in a new temporary tree under <work>.
+    python3 -I outils/depot/essais/sommes.py <work> [<depot.py>]
+P1: what an interrupted publication leaves (instantanes/.<pass>.tmp, a pool file still named .tmp) is never listed
     in SHA256SUMS; publier refuses while it remains, writes nothing, and prints the commands that move it out of the
     served tree; once they have run, publier goes on.
 P2: SHA256SUMS and its signature are written and signed under .tmp names, then renamed, the list first and the
@@ -10,7 +10,7 @@ P2: SHA256SUMS and its signature are written and signed under .tmp names, then r
 P3: SHA256SUMS is signed before dists/ is switched: dists/ never names a snapshot the list does not hold, even after
     a publication cut in sums(); verifier names the files the list misses; the cut publication, played again, is
     published again.
-<depot.py>: the one under test, outils/depot/depot.py by default (an older one shows what these essays catch).
+<depot.py>: the one under test, outils/depot/depot.py by default (an older one shows what these tests catch).
 GNUPG_SOCKETS: a short directory for the gpg-agent sockets (default: a new one under /tmp).
 """
 
@@ -32,7 +32,7 @@ failed = []
 
 
 def check(label, ok, detail=""):
-    print(("ok    " if ok else "ÉCHEC ") + label, flush=True)
+    print(("ok    " if ok else "FAIL  ") + label, flush=True)
     if not ok:
         failed.append(label)
         for line in str(detail).strip().splitlines()[-14:]:
@@ -68,7 +68,7 @@ def fingerprint(home, kind):
         seen = seen or f[0] == kind
         if seen and f[0] == "fpr":
             return f[9]
-    raise SystemExit("pas de clé %s dans %s" % (kind, home))
+    raise SystemExit("no %s key in %s" % (kind, home))
 
 
 def read(path):
@@ -100,10 +100,10 @@ def main():
     spec.loader.exec_module(depot)
     t = tempfile.mkdtemp(prefix="sommes.", dir=work)
     sockets = os.environ.get("GNUPG_SOCKETS") or tempfile.mkdtemp(prefix="fluidng-gpg.", dir="/tmp")
-    print("depot.py essayé : %s\ntravail : %s" % (path, t), flush=True)
+    print("depot.py under test: %s\nwork: %s" % (path, t), flush=True)
 
     complete, signer = gpg_home(t, sockets, "complete"), gpg_home(t, sockets, "signe")
-    run_gpg(complete, "--quick-gen-key", "fluid-ng essai jetable <essai@localhost>", "ed25519", "cert", "7d")
+    run_gpg(complete, "--quick-gen-key", "fluid-ng throwaway test <essai@localhost>", "ed25519", "cert", "7d")
     primary = fingerprint(complete, "pub")
     run_gpg(complete, "--quick-add-key", primary, "ed25519", "sign", "7d")
     sub = fingerprint(complete, "sub")
@@ -185,29 +185,29 @@ def main():
         before = state()
         rc, out = publier(d)
         rel = os.path.relpath(leftover, repo)
-        check("%s : publier refuse (code 1), nomme le reste" % label,
-              rc == 1 and "reste d'une publication interrompue" in out and rel in out, out)
-        check("%s : rien n'est écrit pendant le refus" % label, state() == before,
-              "\n".join(sorted(set(state()) ^ set(before))) or "mêmes chemins, tailles ou dates changées")
+        check("%s: publier refuses (code 1), names the leftover" % label,
+              rc == 1 and "leftover of an interrupted publication" in out and rel in out, out)
+        check("%s: nothing is written during the refusal" % label, state() == before,
+              "\n".join(sorted(set(state()) ^ set(before))) or "same paths, sizes or dates changed")
         rc, out_e = publier(d, "--essai")
-        check("%s : --essai refuse aussi, et dit qu'il ne prend pas le verrou" % label,
-              rc == 1 and "ou en cours" in out_e, out_e)
+        check("%s: --essai refuses too, and says it does not take the lock" % label,
+              rc == 1 and "or in progress" in out_e, out_e)
         cmds = [l.strip() for l in out.splitlines() if l.startswith("  mkdir -p ")]
-        check("%s : une commande mkdir + mv, vers <dépôt>.quarantaine/, hors de l'arborescence servie" % label,
+        check("%s: one mkdir + mv command, to <repository>.quarantaine/, outside the served tree" % label,
               len(cmds) == 1 and " mv " in cmds[0] and " rm " not in cmds[0]
               and (quarantine + "/") in cmds[0] and not quarantine.startswith(repo + os.sep), out)
         for c in cmds:
             subprocess.run(["/bin/sh", "-c", c], check=True)
         moved = [os.path.join(b, n) for b, ds, fs in os.walk(quarantine) for n in ds + fs
                  if n == os.path.basename(leftover)]
-        check("%s : après la commande, le reste est en quarantaine et n'est plus servi" % label,
-              not os.path.lexists(leftover) and len(moved) == 1, "quarantaine : %s" % moved)
+        check("%s: after the command, the leftover is in quarantine and no longer served" % label,
+              not os.path.lexists(leftover) and len(moved) == 1, "quarantine: %s" % moved)
         rc, out = publier(d)
-        check("%s : publier reprend ensuite (code 0)" % label, rc == 0, out)
+        check("%s: publier goes on afterwards (code 0)" % label, rc == 0, out)
 
     # Pass 1: the old pair that P2 must keep whole while gpg signs the next one.
     rc, out = publier(debs("alpha"))
-    check("première publication (code 0)", rc == 0, out)
+    check("first publication (code 0)", rc == 0, out)
     old = (read(sums), read(asc))
 
     # P2, white box: what gpg writes, what is on disk while it runs, and the order of the renames.
@@ -216,12 +216,12 @@ def main():
     def gpg_factory(orig):
         def gpg(home, *args):
             if "--detach-sign" in args and os.path.basename(args[-1]).startswith("SHA256SUMS"):
-                events.append(("sortie", os.path.basename(args[args.index("--output") + 1]),
-                               "signé", os.path.basename(args[-1])))
+                events.append(("output", os.path.basename(args[args.index("--output") + 1]),
+                               "signed", os.path.basename(args[-1])))
                 during = (read(sums), read(asc))
                 r = orig(home, *args)
-                events.append(("paire d'avant entière avant gpg", during == old,
-                               "après gpg", (read(sums), read(asc)) == old))
+                events.append(("old pair whole before gpg", during == old,
+                               "after gpg", (read(sums), read(asc)) == old))
                 return r
             return orig(home, *args)
         return gpg
@@ -238,56 +238,56 @@ def main():
 
     with patched(depot, "gpg", gpg_factory), patched(os, "replace", replace_factory):
         rc, out = publier(debs("beta"))
-    check("P2 : publication sous observation (code 0)", rc == 0, out)
-    check("P2 : gpg signe SHA256SUMS.tmp vers SHA256SUMS.asc.tmp, jamais SHA256SUMS.asc en place",
-          events[:1] == [("sortie", "SHA256SUMS.asc.tmp", "signé", "SHA256SUMS.tmp")], events)
-    check("P2 : pendant que gpg tourne, SHA256SUMS et SHA256SUMS.asc sont la paire d'avant, entière",
+    check("P2: publication under observation (code 0)", rc == 0, out)
+    check("P2: gpg signs SHA256SUMS.tmp into SHA256SUMS.asc.tmp, never SHA256SUMS.asc in place",
+          events[:1] == [("output", "SHA256SUMS.asc.tmp", "signed", "SHA256SUMS.tmp")], events)
+    check("P2: while gpg runs, SHA256SUMS and SHA256SUMS.asc are the old pair, whole",
           len(events) == 2 and events[1][1] and events[1][3], events)
-    check("P2 : renommages dans l'ordre SHA256SUMS puis SHA256SUMS.asc, signature entière à chacun",
+    check("P2: renames in order, SHA256SUMS then SHA256SUMS.asc, a whole signature at each",
           [r[0] for r in renames] == ["SHA256SUMS", "SHA256SUMS.asc"] and all(r[1] for r in renames), renames)
     ok, why = pair_ok()
-    check("P2 : la nouvelle paire est valide (gpgv, la sous-clé)", ok, why)
+    check("P2: the new pair is valid (gpgv, the subkey)", ok, why)
     left = [n for n in os.listdir(repo) if n.startswith("SHA256SUMS") and n.endswith(".tmp")]
-    check("P2 : aucun SHA256SUMS*.tmp ne reste", not left, left)
+    check("P2: no SHA256SUMS*.tmp remains", not left, left)
 
     # P2, black box: a reader polls SHA256SUMS.asc during three publications; each read must be a whole signature.
-    seen = {"entière": 0, "partielle": 0, "absente": 0}
+    seen = {"whole": 0, "partial": 0, "missing": 0}
     stop = threading.Event()
 
     def poll():
         while not stop.is_set():
             s = read(asc)
-            seen["absente" if s is None else "entière" if s.startswith(BEGIN) and s.endswith(END) else "partielle"] += 1
+            seen["missing" if s is None else "whole" if s.startswith(BEGIN) and s.endswith(END) else "partial"] += 1
 
     th = threading.Thread(target=poll)
     th.start()
     try:
         for name in ("gamma", "delta", "epsilon"):
             rc, out = publier(debs(name))
-            check("P2 : publication %s pendant la lecture continue (code 0)" % name, rc == 0, out)
+            check("P2: publication %s during the continuous read (code 0)" % name, rc == 0, out)
     finally:
         stop.set()
         th.join()
-    check("P2 : lecteur continu, %d lectures de SHA256SUMS.asc : %d partielle(s), %d absente(s)"
-          % (sum(seen.values()), seen["partielle"], seen["absente"]), seen["partielle"] == seen["absente"] == 0, seen)
+    check("P2: continuous reader, %d reads of SHA256SUMS.asc: %d partial, %d missing"
+          % (sum(seen.values()), seen["partial"], seen["missing"]), seen["partial"] == seen["missing"] == 0, seen)
 
     # One publication per second at most: every pass has its own snapshot.
     snaps = [n for n in os.listdir(os.path.join(repo, "instantanes")) if not n.startswith(".")]
-    check("%d publications d'affilée, %d instantanés distincts" % (passes[0], len(snaps)), len(snaps) == passes[0])
+    check("%d publications in a row, %d distinct snapshots" % (passes[0], len(snaps)), len(snaps) == passes[0])
 
     # P1, pool: a copy cut before its rename leaves pool/…/<deb>.tmp.
     interrupted(debs("zeta"), depot.shutil, "copyfile")
     pool_left = [os.path.join(b, f) for b, ds, fs in os.walk(os.path.join(repo, "pool")) for f in fs
                  if f.endswith(".tmp")]
-    check("P1 : une copie coupée laisse un .tmp dans le pool", len(pool_left) == 1, pool_left)
+    check("P1: a cut copy leaves a .tmp in the pool", len(pool_left) == 1, pool_left)
     if len(pool_left) == 1:
         refused_then_moved("P1 pool", pool_left[0], os.path.join(t, "debs-zeta"))
 
-    # P1, snapshot: a publication cut at its signature leaves instantanes/.<passe>.tmp.
+    # P1, snapshot: a publication cut at its signature leaves instantanes/.<pass>.tmp.
     interrupted(debs("eta"), depot, "sign")
     snap_left = [os.path.join(repo, "instantanes", n) for n in os.listdir(os.path.join(repo, "instantanes"))
                  if n.startswith(".")]
-    check("P1 : une publication coupée à la signature laisse instantanes/.<passe>.tmp",
+    check("P1: a publication cut at its signature leaves instantanes/.<pass>.tmp",
           len(snap_left) == 1 and snap_left[0].endswith(".tmp")
           and os.path.isfile(os.path.join(snap_left[0], "dists", "jammy", "Release")), snap_left)
     kr = depot.Keyring(pub)
@@ -295,10 +295,10 @@ def main():
         depot.sums(repo, signer, sub, kr)
     finally:
         kr.close()
-    check("P1 (a) : sums() avec ce reste en place ne liste aucun chemin dont un élément commence par « . »",
+    check("P1 (a): sums() with this leftover in place lists no path with an element that starts with \".\"",
           not dotted(), "\n".join(dotted()[:5]))
     if len(snap_left) == 1:
-        refused_then_moved("P1 instantané", snap_left[0], os.path.join(t, "debs-eta"))
+        refused_then_moved("P1 snapshot", snap_left[0], os.path.join(t, "debs-eta"))
     # P3, the list before the switch: dists/ never names a snapshot that SHA256SUMS does not hold, during a
     # publication or after one cut in sums(); verifier names what the list misses; the cut publication played again
     # is published again.
@@ -307,7 +307,7 @@ def main():
 
     def served():
         """What SHA256SUMS must hold, walked here and not by depot.py: files of pool/ and instantanes/ but links,
-        .tmp files and anything under a name in « . »."""
+        .tmp files and anything under a name in "."."""
         out = set()
         for top in ("pool", "instantanes"):
             for b, ds, fs in os.walk(os.path.join(repo, top)):
@@ -332,28 +332,28 @@ def main():
 
     with patched(os, "replace", switch_factory):
         rc, out = publier(debs("iota"))
-    check("P3 : publication sous observation (code 0)", rc == 0, out)
-    check("P3 : à la bascule de dists/jammy, l'instantané qu'il nomme est déjà dans SHA256SUMS",
+    check("P3: publication under observation (code 0)", rc == 0, out)
+    check("P3: when dists/jammy switches, the snapshot it names is already in SHA256SUMS",
           len(at_switch) == 1 and at_switch[0][1], at_switch)
     interrupted(debs("kappa"), depot, "sums")
-    check("P3 : après une coupure dans sums(), dists/jammy nomme un instantané listé",
+    check("P3: after a cut in sums(), dists/jammy names a listed snapshot",
           current_release() in names(), current_release())
     rc, out = depot_main("verifier", repo, "--cle-publique", pub)
-    check("P3 : verifier signale les fichiers non listés (code 1)", rc == 1 and "non listé dans SHA256SUMS" in out, out)
+    check("P3: verifier reports the unlisted files (code 1)", rc == 1 and "not listed in SHA256SUMS" in out, out)
     rc, out = publier(os.path.join(t, "debs-kappa"))
-    check("P3 : la publication coupée, rejouée, est publiée de nouveau (code 0)",
-          rc == 0 and "à publier    fluid-ng-kappa" in out and "publié : jammy" in out, out)
+    check("P3: the cut publication, played again, is published again (code 0)",
+          rc == 0 and "to publish         fluid-ng-kappa" in out and "published: jammy" in out, out)
     missing = sorted(served() - names())
-    check("P3 : plus rien de servi hors de SHA256SUMS, dists/jammy compris", not missing
+    check("P3: nothing served outside SHA256SUMS any more, dists/jammy included", not missing
           and current_release() in names(), "\n".join(missing[:5]))
-    check("P1 : SHA256SUMS final sans chemin en « . »", not dotted(), "\n".join(dotted()[:5]))
+    check("P1: final SHA256SUMS with no path in \".\"", not dotted(), "\n".join(dotted()[:5]))
     rc, out = depot_main("verifier", repo, "--cle-publique", pub)
-    check("verifier sur le dépôt final (code 0)", rc == 0, out)
+    check("verifier on the final repository (code 0)", rc == 0, out)
     print(out.strip().splitlines()[-1] if out.strip() else "", flush=True)
 
     for h in (complete, signer):
         subprocess.run(["gpgconf", "--homedir", h, "--kill", "all"], capture_output=True)
-    print("ESSAIS SOMMES : %s" % ("conformes" if not failed else "%d en échec" % len(failed)), flush=True)
+    print("SOMMES TESTS: %s" % ("PASS" if not failed else "%d FAIL" % len(failed)), flush=True)
     return 1 if failed else 0
 
 

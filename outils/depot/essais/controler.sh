@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the whole-chain rule of assembler.py (--chaine, --recettes), of its revision rule, and of
+# Tests of the whole-chain rule of assembler.py (--chaine, --recettes), of its revision rule, and of
 # controler.py, on this machine: no container, no dpkg (faux-deb.py), gpg with throwaway keys.
 #   outils/depot/essais/controler.sh <travail>
 # PYTHON: the interpreter (python3 by default). GNUPG_SOCKETS: a short directory for the gpg-agent sockets.
@@ -13,11 +13,16 @@ N=$(cat "$Z/sources/revision-zcsng")
 T=$(mktemp -d "$W/essai.XXXX"); K=$T/cles; mkdir -p "$K"
 S=${GNUPG_SOCKETS:-$(mktemp -d /tmp/fluidng-gpg.XXXX)}
 echec=0
-attendu() { # attendu <libellé> <code> <motif> -- commande…
+alter() { # alter <file> <offset>: the byte at <offset> replaced by another value, never by the one it holds
+  local b s0; b=$(dd if="$1" bs=1 skip="$2" count=1 2>/dev/null | od -An -tu1 | tr -d ' '); s0=$(sha256sum < "$1")
+  printf "\\$(printf '%03o' $(( (b + 1) % 256 )))" | dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
+  [ "$(sha256sum < "$1")" != "$s0" ] || { echo "FAIL  $1 not altered at byte $2"; echec=1; }
+}
+attendu() { # attendu <label> <code> <pattern> -- command…
   local label=$1 want=$2 pattern=$3; shift 4
   local out rc; out=$("$@" 2>&1); rc=$?
   if [ "$rc" = "$want" ] && grep -qE -- "$pattern" <<<"$out"; then echo "ok    $label"; else
-    echo "ÉCHEC $label (code $rc, attendu $want, motif « $pattern »)"; sed 's/^/        /' <<<"$out" | tail -14; echec=1; fi
+    echo "FAIL $label (code $rc, expected $want, pattern '$pattern')"; sed 's/^/        /' <<<"$out" | tail -14; echec=1; fi
   echo "$out" >> "$T/sorties.log"
 }
 home() { # home <name>: a GnuPG home with redirected sockets (a socket path has a length limit)
@@ -29,14 +34,14 @@ home() { # home <name>: a GnuPG home with redirected sockets (a socket path has 
 }
 G=(--batch --passphrase '' --pinentry-mode loopback)
 CG=$(home complete); SIG=$(home signe); AM=$(home amont); AU=$(home autre)
-gpg --homedir "$CG" "${G[@]}" --quick-gen-key 'fluid-ng essai jetable <essai@localhost>' ed25519 cert 7d 2>/dev/null
+gpg --homedir "$CG" "${G[@]}" --quick-gen-key 'fluid-ng test throwaway <essai@localhost>' ed25519 cert 7d 2>/dev/null
 P=$(gpg --homedir "$CG" --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
 gpg --homedir "$CG" "${G[@]}" --quick-add-key "$P" ed25519 sign 7d 2>/dev/null
 SUB=$(gpg --homedir "$CG" --with-colons --list-keys 2>/dev/null | awk -F: '/^sub/{s=1} s&&/^fpr/{print $10; exit}')
 gpg --homedir "$CG" --armor --export "$P" > "$K/pub.asc" 2>/dev/null
 gpg --homedir "$CG" "${G[@]}" --export-secret-subkeys "$SUB!" 2>/dev/null | gpg --homedir "$SIG" "${G[@]}" --import 2>/dev/null
 for h in "$AM" "$AU"; do
-  gpg --homedir "$h" "${G[@]}" --quick-gen-key "amont jetable <amont@localhost>" ed25519 sign 7d 2>/dev/null
+  gpg --homedir "$h" "${G[@]}" --quick-gen-key "throwaway upstream <amont@localhost>" ed25519 sign 7d 2>/dev/null
 done
 gpg --homedir "$AM" --armor --export > "$K/amont.asc" 2>/dev/null
 
@@ -44,7 +49,7 @@ gpg --homedir "$AM" --armor --export > "$K/amont.asc" 2>/dev/null
 # gamma after a platform section as in the real build-order (the first such header ended the list until f3f5d1e);
 # beta failed, then was built again (--seulement). Each line says what its build read (chaine.recipe_state).
 R=$T/recettes; mkdir -p "$R/packages" "$R/zimbra-package-stub/bin"
-printf '# ordre factice\nthirdparty/alpha\n\nthirdparty/beta\n RHEL6 only:\n  thirdparty/rhel\nthirdparty/gamma\n' > "$R/packages/build-order"
+printf '# fake order\nthirdparty/alpha\n\nthirdparty/beta\n RHEL6 only:\n  thirdparty/rhel\nthirdparty/gamma\n' > "$R/packages/build-order"
 printf 'PKG_ROOT = ../..\n' > "$R/packages/package.def"
 printf 'ALPHA_VERSION = 1.0\nBETA_VERSION = 2.0\nGAMMA_VERSION = 3.0\n' > "$R/packages/versions.def"
 for x in alpha:ALPHA beta:BETA gamma:GAMMA rhel:RHEL; do
@@ -102,11 +107,11 @@ M=$T/modules; mkdir -p "$M"
 "$PY" -I "$F" "$M/fluid-ng-exclu_1.0-zcsng1_amd64.deb" fluid-ng-exclu 1.0-zcsng1
 variante() { rm -rf "$T/v"; cp -R "$P1" "$T/v"; }
 
-attendu "assembler.py : EXCLUDED vide, fluid-ng-2fa n'est plus écarté par règle" 0 "^EXCLUDED \{\}$" -- \
+attendu "assembler.py: EXCLUDED empty, fluid-ng-2fa is no longer set aside by rule" 0 "^EXCLUDED \{\}$" -- \
   "$PY" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import assembler; print("EXCLUDED", assembler.EXCLUDED)' "$Z/outils/depot"
-attendu "passe entière : 4 retenus, -dbg et fluid-ng-exclu (--exclure) exclus" 0 "jammy : 4 paquet\(s\) prêts .* 0 refusé\(s\), 2 exclu\(s\), 0 dépendance" -- \
+attendu "whole pass: 4 kept, -dbg and fluid-ng-exclu (--exclure) excluded" 0 "jammy: 4 package\(s\) ready .* 0 refused, 2 excluded, 0 unmet" -- \
   "$PY" -I "$A" "$T/jammy" jammy --chaine "$P1" --recettes "$R" "${I[@]}" --paquet "$M" --exiger-dependances --exclure fluid-ng-exclu
-attendu "assemblage.json : la passe, 3 recettes, beta reconstruite prise" 0 "^3 thirdparty/alpha,thirdparty/beta,thirdparty/gamma zimbra-beta_2.0" -- \
+attendu "assemblage.json: the pass, 3 recipes, rebuilt beta taken" 0 "^3 thirdparty/alpha,thirdparty/beta,thirdparty/gamma zimbra-beta_2.0" -- \
   "$PY" -I -c 'import json, sys
 r = json.load(open(sys.argv[1]))
 c = [e for e in r["entrees"] if e["type"] == "chaine"][0]
@@ -114,48 +119,48 @@ assert r["revision_zcsng"] == int(sys.argv[2]) and len(c["build_order_sha256"]) 
 print(c["nombre_de_recettes"], ",".join(sorted(c["par_recette"])), c["par_recette"]["thirdparty/beta"][0])' "$T/jammy/assemblage.json" "$N"
 cp -R "$R" "$T/r2"; printf 'thirdparty/alpha\nthirdparty/beta\n RHEL6 only:\n  thirdparty/rhel\nthirdparty/gamma\nthirdparty/delta\n' > "$T/r2/packages/build-order"
 gitc "$T/r2/packages" commit -q -am delta; info "$T/r2" "$T/r2.info"
-attendu "recette après la section RHEL6, jamais construite : refus, rien d'écrit" 1 "RECETTE +thirdparty/delta : jamais construite" -- \
+attendu "recipe after the RHEL6 section, never built: refusal, nothing written" 1 "RECIPE +thirdparty/delta: never built" -- \
   "$PY" -I "$A" "$T/jamais" jammy --chaine "$P1" --recettes "$T/r2" --info "$T/r2.info"
-[ ! -e "$T/jamais" ] && echo "ok    sortie absente après le refus" || { echo "ÉCHEC sortie présente après le refus"; echec=1; }
+[ ! -e "$T/jamais" ] && echo "ok    output absent after the refusal" || { echo "FAIL output present after the refusal"; echec=1; }
 mkdir -p "$T/r3/packages"; printf 'thirdparty/alpha\n  thirdparty/beta\nthirdparty/gamma\n' > "$T/r3/packages/build-order"
-attendu "build-order : ligne indentée hors section, refusée par chaine.order" 1 "build-order refusé par chaine.order : .*indentée hors d'une section" -- \
+attendu "build-order: indented line outside a section, refused by chaine.order" 1 "build-order refused by chaine.order: .*indented line outside a section" -- \
   "$PY" -I "$A" "$T/indente" jammy --chaine "$P1" --recettes "$T/r3" "${I[@]}"
-[ ! -e "$T/indente" ] && echo "ok    sortie absente après le refus" || { echo "ÉCHEC sortie présente après le refus"; echec=1; }
+[ ! -e "$T/indente" ] && echo "ok    output absent after the refusal" || { echo "FAIL output present after the refusal"; echec=1; }
 sans() { # sans <recette> <sortie> <passe> <recettes>: assembler.py with NO_PACKAGE["jammy"] = {<recette>: …}
   "$PY" -I -c 'import sys
 sys.path.insert(0, sys.argv[1]); import assembler
-assembler.NO_PACKAGE["jammy"] = {sys.argv[2]: "essai : ne construit rien pour jammy"}
+assembler.NO_PACKAGE["jammy"] = {sys.argv[2]: "test: builds nothing for jammy"}
 sys.argv = ["assembler.py", sys.argv[3], "jammy", "--chaine", sys.argv[4], "--recettes", sys.argv[5], "--info", sys.argv[6]]
 sys.exit(assembler.main())' "$Z/outils/depot" "$@" "$T/info.jsonl"
 }
 variante; rm "$T/v/sorties/thirdparty_gamma/"*.deb; ligne "$T/v" thirdparty/gamma 0
-attendu "NO_PACKAGE : recette listée, sans paquet : acceptée" 0 "jammy : 2 paquet\(s\) prêts" -- sans thirdparty/gamma "$T/sans" "$T/v" "$R"
-attendu "NO_PACKAGE : gardée dans assemblage.json" 0 "^\[\] essai : ne construit rien pour jammy" -- "$PY" -I -c 'import json, sys
+attendu "NO_PACKAGE: recipe listed, without a package: accepted" 0 "jammy: 2 package\(s\) ready" -- sans thirdparty/gamma "$T/sans" "$T/v" "$R"
+attendu "NO_PACKAGE: kept in assemblage.json" 0 "^\[\] test: builds nothing for jammy" -- "$PY" -I -c 'import json, sys
 c = [e for e in json.load(open(sys.argv[1]))["entrees"] if e["type"] == "chaine"][0]
 print(c["par_recette"]["thirdparty/gamma"], c["sans_paquet"]["thirdparty/gamma"])' "$T/sans/assemblage.json"
-attendu "NO_PACKAGE : recette listée qui a des paquets : refus" 1 "thirdparty/gamma : listée sans paquet pour jammy \(NO_PACKAGE\), mais en a 1" -- \
+attendu "NO_PACKAGE: recipe listed that has packages: refusal" 1 "thirdparty/gamma: listed with no package for jammy \(NO_PACKAGE\), but has 1" -- \
   sans thirdparty/gamma "$T/sans-faux" "$P1" "$R"
-attendu "NO_PACKAGE : recette listée hors de build-order : refus" 1 "thirdparty/omega : dans NO_PACKAGE pour jammy, absente de build-order" -- \
+attendu "NO_PACKAGE: recipe listed outside build-order: refusal" 1 "thirdparty/omega: in NO_PACKAGE for jammy, missing from build-order" -- \
   sans thirdparty/omega "$T/sans-hors" "$P1" "$R"
 variante; ligne "$T/v" thirdparty/gamma 2
-attendu "dernière construction en échec : refus" 1 "RECETTE +thirdparty/gamma : dernière construction en échec \(code 2\)" -- \
+attendu "last build failed: refusal" 1 "RECIPE +thirdparty/gamma: last build failed \(code 2\)" -- \
   "$PY" -I "$A" "$T/echec" jammy --chaine "$T/v" --recettes "$R" "${I[@]}" --tolerer-refus
 variante; deb "$T/v" thirdparty/alpha zimbra-alpha-doc "1.0-$V"
-attendu "sorties/ autres que chaine.jsonl : refus" 1 "thirdparty_alpha : 3 .deb sur le disque, 2 dans chaine.jsonl" -- \
+attendu "sorties/ other than chaine.jsonl: refusal" 1 "thirdparty_alpha: 3 .deb on disk, 2 in chaine.jsonl" -- \
   "$PY" -I "$A" "$T/sorties" jammy --chaine "$T/v" --recettes "$R" "${I[@]}"
 variante; deb "$T/v" thirdparty/zeta zimbra-zeta "1.0-$V"; ligne "$T/v" thirdparty/zeta 0 "zimbra-zeta_1.0-${V}_amd64.deb"
-attendu "recette hors de build-order : refus" 1 "thirdparty/zeta : dans chaine.jsonl, absente de build-order" -- \
+attendu "recipe outside build-order: refusal" 1 "thirdparty/zeta: in chaine.jsonl, missing from build-order" -- \
   "$PY" -I "$A" "$T/hors" jammy --chaine "$T/v" --recettes "$R" "${I[@]}"
 variante; SUITE=noble ligne "$T/v" thirdparty/beta 0 "zimbra-beta_2.0-${V}_amd64.deb"
-attendu "ligne d'une autre série : refus" 1 "construite pour noble, pas pour jammy" -- \
+attendu "line of another series: refusal" 1 "built for noble, not for jammy" -- \
   "$PY" -I "$A" "$T/serie" jammy --chaine "$T/v" --recettes "$R" "${I[@]}"
 # RETIRED: a pass built before a recipe left build-order keeps its line and its sorties/. thirdparty/httpd is of the
 # real list (recipes 0058).
 variante; deb "$T/v" thirdparty/httpd zimbra-httpd "2.4.62-$V"; ligne "$T/v" thirdparty/httpd 0 "zimbra-httpd_2.4.62-${V}_amd64.deb"
-attendu "RETIRED : recette retirée de build-order, encore dans la passe : laissée de côté, et dite" 0 \
-  "RETIRÉE +thirdparty/httpd : 1 paquet\(s\) de sa dernière construction laissé\(s\) de côté \(recettes 0058" -- \
+attendu "RETIRED: recipe removed from build-order, still in the pass: set aside, and said" 0 \
+  "RETIRED +thirdparty/httpd: 1 package\(s\) of its last build left out \(recipes 0058" -- \
   "$PY" -I "$A" "$T/retiree" jammy --chaine "$T/v" --recettes "$R" "${I[@]}"
-attendu "RETIRED : aucun de ses paquets dans l'assemblage, notée dans assemblage.json" 0 "^thirdparty/httpd 0 zimbra-httpd_2.4.62-" -- \
+attendu "RETIRED: none of its packages in the assembly, noted in assemblage.json" 0 "^thirdparty/httpd 0 zimbra-httpd_2.4.62-" -- \
   "$PY" -I -c 'import json, os, sys
 d = sys.argv[1]
 kept = [f for _, _, fs in os.walk(d) for f in fs if f.endswith(".deb")]
@@ -167,43 +172,43 @@ for r, w in c["retirees"].items():
 retire() { # retire <recette> <sortie>: assembler.py with RETIRED = {<recette>: …}
   "$PY" -I -c 'import sys
 sys.path.insert(0, sys.argv[1]); import assembler
-assembler.RETIRED = {sys.argv[2]: "essai"}
+assembler.RETIRED = {sys.argv[2]: "test"}
 sys.argv = ["assembler.py", sys.argv[3], "jammy", "--chaine", sys.argv[4], "--recettes", sys.argv[5], "--info", sys.argv[6]]
 sys.exit(assembler.main())' "$Z/outils/depot" "$1" "$2" "$P1" "$R" "$T/info.jsonl"
 }
-attendu "RETIRED : recette que build-order nomme toujours : refus" 1 \
-  "RECETTE +thirdparty/gamma : dans RETIRED, mais build-order la nomme toujours" -- retire thirdparty/gamma "$T/retiree-faux"
-[ ! -e "$T/retiree-faux" ] && echo "ok    sortie absente après le refus" || { echo "ÉCHEC sortie présente après le refus"; echec=1; }
+attendu "RETIRED: recipe that build-order still names: refusal" 1 \
+  "RECIPE +thirdparty/gamma: in RETIRED, but build-order still names it" -- retire thirdparty/gamma "$T/retiree-faux"
+[ ! -e "$T/retiree-faux" ] && echo "ok    output absent after the refusal" || { echo "FAIL output present after the refusal"; echec=1; }
 variante; rm "$T/v/sorties/thirdparty_gamma/"*.deb; deb "$T/v" thirdparty/gamma zimbra-gamma "3.0-1zimbra8.7b1.22.04+zcsng$((N + 1))"
 ligne "$T/v" thirdparty/gamma 0 "zimbra-gamma_3.0-1zimbra8.7b1.22.04+zcsng$((N + 1))_amd64.deb"
-attendu "paquet de la chaîne sans le +zcsng$N de la construction : refusé" 1 "REFUSÉ .*zimbra-gamma.*sans le \+zcsng$N de cette construction" -- \
+attendu "chain package without the build's +zcsng$N: refused" 1 "REFUSED .*zimbra-gamma.*without the \+zcsng$N of this build" -- \
   "$PY" -I "$A" "$T/revision" jammy --chaine "$T/v" --recettes "$R" "${I[@]}"
 mkdir -p "$T/m2"; "$PY" -I "$F" "$T/m2/fluid-ng-plus_1.0+zcsng1_all.deb" fluid-ng-plus 1.0+zcsng1 --architecture all
-attendu "paquet de paquets/ sans -zcsng<m> : refusé" 1 "REFUSÉ .*fluid-ng-plus.*sans révision -zcsng<m>" -- \
+attendu "paquets/ package without -zcsng<m>: refused" 1 "REFUSED .*fluid-ng-plus.*without revision -zcsng<m>" -- \
   "$PY" -I "$A" "$T/module" jammy --paquet "$T/m2"
-attendu "--chaine sans --recettes : refus d'usage" 2 "vont ensemble" -- "$PY" -I "$A" "$T/usage" jammy --chaine "$P1"
-attendu "--chaine sans --info : refus d'usage" 2 "vont ensemble" -- "$PY" -I "$A" "$T/usage" jammy --chaine "$P1" --recettes "$R"
+attendu "--chaine without --recettes: usage refusal" 2 "go together" -- "$PY" -I "$A" "$T/usage" jammy --chaine "$P1"
+attendu "--chaine without --info: usage refusal" 2 "go together" -- "$PY" -I "$A" "$T/usage" jammy --chaine "$P1" --recettes "$R"
 
 # --- Each kept line against the final tree (info.jsonl).
 rf() { rm -rf "$T/rf" "$T/a"; cp -R "$R" "$T/rf"; }   # recipes that change after the pass, then their info
 fin() { gitc "$T/rf/packages" commit -q -am "$1"; info "$T/rf" "$T/rf.info"; }
 contre() { rm -rf "$T/a"; "$PY" -I "$A" "$T/a" jammy --chaine "${PASSE:-$P1}" --recettes "$T/rf" --info "$T/rf.info" "$@"; }
-rf; printf '\n# changée après la passe\n' >> "$T/rf/packages/thirdparty/gamma/Makefile"; fin gamma
-attendu "recette changée après sa construction : refus" 1 "thirdparty/gamma : recette changée depuis sa construction" -- contre
+rf; printf '\n# changed after the pass\n' >> "$T/rf/packages/thirdparty/gamma/Makefile"; fin gamma
+attendu "recipe changed after its build: refusal" 1 "thirdparty/gamma: recipe changed since its build" -- contre
 rf; printf 'PKG_ROOT = ../..\nX = 2\n' > "$T/rf/packages/package.def"; fin package.def
-attendu "package.def changé : refus" 1 "thirdparty/alpha : packages/package.def changé depuis sa construction" -- contre
+attendu "package.def changed: refusal" 1 "thirdparty/alpha: packages/package.def changed since its build" -- contre
 rf; printf 'ALPHA_VERSION = 1.0\nBETA_VERSION = 2.0\nGAMMA_VERSION = 3.0\nAUTRE = 9\n' > "$T/rf/packages/versions.def"; fin autre
-attendu "versions.def changé, zname et pvers identiques : accepté, signalé" 0 "versions.def +thirdparty/gamma : changé depuis sa construction, zname et pvers identiques" -- contre
+attendu "versions.def changed, zname and pvers identical: accepted, reported" 0 "versions.def +thirdparty/gamma: changed since its build, zname and pvers identical" -- contre
 rf; printf 'ALPHA_VERSION = 1.1\nBETA_VERSION = 2.0\nGAMMA_VERSION = 3.0\n' > "$T/rf/packages/versions.def"; fin alpha
-attendu "pvers changé dans l'arbre final : refus" 1 "thirdparty/alpha : pvers '1.0' à la construction, '1.1' dans l'arbre final" -- contre
+attendu "pvers changed in the final tree: refusal" 1 "thirdparty/alpha: pvers '1.0' at build time, '1.1' in the final tree" -- contre
 rf; info "$T/rf" "$T/rf.info"; printf '\n' >> "$T/rf/packages/thirdparty/beta/Makefile"; gitc "$T/rf/packages" commit -q -am beta
-attendu "info.jsonl d'un autre arbre : refus" 1 "décrit l'arbre .*relancer chaine.py --info-seulement" -- contre
-rf; info "$T/rf" "$T/rf.info"; printf '\n# pas commitée\n' >> "$T/rf/packages/thirdparty/gamma/Makefile"
+attendu "info.jsonl of another tree: refusal" 1 "describes tree .*run chaine.py --info-seulement again" -- contre
+rf; info "$T/rf" "$T/rf.info"; printf '\n# not committed\n' >> "$T/rf/packages/thirdparty/gamma/Makefile"
 variante; RECETTES=$T/rf ligne "$T/v" thirdparty/gamma 0 "zimbra-gamma_3.0-${V}_amd64.deb"
-attendu "construite depuis une recette pas commitée : refus" 1 "thirdparty/gamma : construite depuis une recette modifiée, pas commitée" -- \
+attendu "built from a recipe not committed: refusal" 1 "thirdparty/gamma: built from a modified recipe, not committed" -- \
   "$PY" -I "$A" "$T/sale" jammy --chaine "$T/v" --recettes "$R" "${I[@]}"
 info "$T/rf" "$T/rf.info"
-attendu "recettes d'aujourd'hui pas commitées : refus" 1 "thirdparty/gamma : modifiée, pas commitée, dans les recettes d'aujourd'hui" -- contre
+attendu "today's recipes not committed: refusal" 1 "thirdparty/gamma: modified, not committed, in today's recipes" -- contre
 # Lines written before chaine.py recorded the tree: --sans-arbre <raison> and the old trees.
 rm -rf "$T/v0"; cp -R "$P1" "$T/v0"; "$PY" -I -c 'import json, sys
 lines = [json.loads(l) for l in open(sys.argv[1])]
@@ -214,24 +219,24 @@ with open(sys.argv[1], "w") as f:
         f.write(json.dumps(l) + "\n")' "$T/v0/chaine.jsonl"
 rf; printf 'ALPHA_VERSION = 1.0\nBETA_VERSION = 2.0\nGAMMA_VERSION = 3.0\nAUTRE = 9\n' > "$T/rf/packages/versions.def"; fin autre
 PASSE=$T/v0
-attendu "lignes sans arbre, sans --sans-arbre : refus" 1 "thirdparty/alpha : ligne sans arbre .*--sans-arbre <raison>" -- contre
-attendu "--sans-arbre sans --arbre-ancien : refus" 1 "demande au moins un --arbre-ancien" -- contre --sans-arbre "première publication"
-attendu "--arbre-ancien inconnu : refus" 1 "--arbre-ancien 0123456789abcdef0123456789abcdef01234567 : pas un arbre" -- \
-  contre --sans-arbre "première publication" --arbre-ancien 0123456789abcdef0123456789abcdef01234567
-attendu "--sans-arbre et --arbre-ancien : accepté, listé" 0 "SANS ARBRE +3 recette\(s\) acceptées sans arbre : première publication" -- \
-  contre --sans-arbre "première publication" --arbre-ancien "$OLD_TREE"
-attendu "assemblage.json : la raison, les recettes, le git diff --stat de l'ancien arbre" 0 "^première publication thirdparty/alpha,thirdparty/beta,thirdparty/gamma .*versions.def +\| 1 \+" -- \
+attendu "lines without a tree, without --sans-arbre: refusal" 1 "thirdparty/alpha: line without tree .*--sans-arbre <reason>" -- contre
+attendu "--sans-arbre without --arbre-ancien: refusal" 1 "needs at least one --arbre-ancien" -- contre --sans-arbre "first publication"
+attendu "--arbre-ancien unknown: refusal" 1 "--arbre-ancien 0123456789abcdef0123456789abcdef01234567: not a tree" -- \
+  contre --sans-arbre "first publication" --arbre-ancien 0123456789abcdef0123456789abcdef01234567
+attendu "--sans-arbre and --arbre-ancien: accepted, listed" 0 "NO TREE +3 recipe\(s\) accepted without tree: first publication" -- \
+  contre --sans-arbre "first publication" --arbre-ancien "$OLD_TREE"
+attendu "assemblage.json: the reason, the recipes, the git diff --stat of the old tree" 0 "^first publication thirdparty/alpha,thirdparty/beta,thirdparty/gamma .*versions.def +\| 1 \+" -- \
   "$PY" -I -c 'import json, sys
 c = [e for e in json.load(open(sys.argv[1]))["entrees"] if e["type"] == "chaine"][0]["arbres"]
 sa = c["sans_arbre"]
 print(sa["raison"], ",".join(sa["recettes"]), " ".join(sa["git_diff_stat"][sys.argv[2]].split()))' "$T/a/assemblage.json" "$OLD_TREE"
 unset PASSE
-attendu "--sans-arbre quand toutes les lignes ont leur arbre : refus" 1 "l'option est de trop" -- \
-  contre --sans-arbre "première publication" --arbre-ancien "$OLD_TREE"
-attendu "--arbre-ancien sans --sans-arbre : refus d'usage" 2 "va avec --sans-arbre" -- contre --arbre-ancien "$OLD_TREE"
+attendu "--sans-arbre when every line has its tree: refusal" 1 "the option is not needed" -- \
+  contre --sans-arbre "first publication" --arbre-ancien "$OLD_TREE"
+attendu "--arbre-ancien without --sans-arbre: usage refusal" 2 "goes with --sans-arbre" -- contre --arbre-ancien "$OLD_TREE"
 
 # --- Published with the throwaway subkey; a fake upstream mirror, signed by the "upstream" key.
-attendu "publication jammy" 0 "4 paquet\(s\) ajouté" -- \
+attendu "jammy publication" 0 "4 package\(s\) added" -- \
   "$PY" -I "$D" publier "$T/depot" jammy "$T/jammy" --gnupghome "$SIG" --cle "$SUB" --cle-publique "$K/pub.asc" --primaire "$P"
 amont() { # amont <dir> <gnupg home> <package=version>...: <dir>/1010/dists/jammy, and 87 without jammy
   local dir=$1 h=$2; shift 2
@@ -250,53 +255,53 @@ open(top + "/Release", "w").write("Origin: Zimbra\nSuite: jammy\nComponents: mai
 }
 amont "$T/amont" "$AM" "zimbra-alpha=1.0-1zimbra8.7b1.22.04" "zimbra-beta=2.0-1zimbra8.7b1.22.04" "zimbra-autre=5.0"
 CTL=("$PY" -I "$C" "$T/depot" --cle-publique "$K/pub.asc" --cle-amont "$K/amont.asc")
-attendu "controler : tout passe" 0 "6 contrôle\(s\), 0 en échec : le dépôt peut être servi" -- "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont"
-attendu "controler : C5 lit l'amont (1010, 87 sans jammy)" 0 "3 paquets de l'amont lus \(1010\), 2 des nôtres portent un nom de l'amont" -- \
+attendu "controler: everything passes" 0 "6 check\(s\), 0 failed : the repository can be served" -- "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont"
+attendu "controler: C5 reads upstream (1010, 87 without jammy)" 0 "3 upstream packages read \(1010\), 2 of ours carry an upstream name" -- \
   "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont"
-attendu "controler : C6 dit fluid-ng-exclu offert et écarté (--exclure)" 0 "offerts et écartés à l'assemblage : jammy fluid-ng-exclu 1\.0-zcsng1" -- \
+attendu "controler: C6 says fluid-ng-exclu offered and set aside (--exclure)" 0 "offered and set aside at assembly : jammy fluid-ng-exclu 1\.0-zcsng1" -- \
   "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont"
 AMF=$(gpg --homedir "$AM" --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
-attendu "apt.py --index-seuls : les index signés de l'amont, aucun fichier du pool" 0 "passe .* : 0 nouveaux fichiers" -- \
+attendu "apt.py --index-seuls: the signed indexes of upstream, no pool file" 0 "pass .*: 0 new files" -- \
   "$PY" -I "$Z/outils/miroir/apt.py" "$T/amont-copie" --base "file://$T/amont/" --depots 1010 --suites jammy --index-seuls \
   --cle "$K/amont.asc" --empreinte "$AMF"
 [ -f "$T/amont-copie/1010/dists/jammy/InRelease" ] && [ ! -e "$T/amont-copie/1010/pool" ] \
-  && echo "ok    copie : InRelease et index, pas de pool" || { echo "ÉCHEC copie de l'amont"; echec=1; }
-attendu "controler sur la copie d'apt.py --index-seuls : tout passe" 0 "6 contrôle\(s\), 0 en échec" -- \
+  && echo "ok    copy: InRelease and indexes, no pool" || { echo "FAIL copy of upstream"; echec=1; }
+attendu "controler on the copy of apt.py --index-seuls: everything passes" 0 "6 check\(s\), 0 failed" -- \
   "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont-copie"
-attendu "apt.py --index-seuls, amont signé par une autre clé : refus" 1 "ÉCHEC InRelease" -- \
+attendu "apt.py --index-seuls, upstream signed by another key: refusal" 1 "FAIL InRelease" -- \
   "$PY" -I "$Z/outils/miroir/apt.py" "$T/amont-copie-autre" --base "file://$T/amont/" --depots 1010 --suites jammy --index-seuls \
   --cle "$K/pub.asc" --empreinte "$P"
-attendu "C2 : Valid-Until attendu, absent" 1 "jammy : pas de Valid-Until, 7 jours attendus" -- \
+attendu "C2: Valid-Until expected, absent" 1 "jammy : no Valid-Until, 7 days expected" -- \
   "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont" --valide-jours 7
 "$PY" -I "$D" publier "$T/depot-vu" jammy "$T/jammy" --gnupghome "$SIG" --cle "$SUB" --cle-publique "$K/pub.asc" --primaire "$P" --valide-jours 7 > /dev/null
-attendu "C2 : Valid-Until de 7 jours, attendu" 0 "OK +C2 +Valid-Until selon la règle \(7 jours\)" -- \
+attendu "C2: Valid-Until of 7 days, expected" 0 "OK +C2 +Valid-Until by the rule \(7 days\)" -- \
   "$PY" -I "$C" "$T/depot-vu" --cle-publique "$K/pub.asc" --cle-amont "$K/amont.asc" --assemblage "$T/jammy" --amont "$T/amont" --valide-jours 7
-attendu "C2 : Valid-Until présent, la règle n'en veut pas" 1 "jammy : Valid-Until .*, alors que la règle est de n'en pas mettre" -- \
+attendu "C2: Valid-Until present, the rule wants none" 1 "jammy : Valid-Until .*, while the rule is to set none" -- \
   "$PY" -I "$C" "$T/depot-vu" --cle-publique "$K/pub.asc" --cle-amont "$K/amont.asc" --assemblage "$T/jammy" --amont "$T/amont"
 amont "$T/amont-meme" "$AM" "zimbra-alpha=1.0-$V"
-attendu "C5 : nom et version de l'amont publiés" 1 "zimbra-alpha 1\.0-${V//[.+]/.}, nom et version de l'amont \(1010\)" -- \
+attendu "C5: upstream name and version published" 1 "zimbra-alpha 1\.0-${V//[.+]/.}, name and version of upstream \(1010\)" -- \
   "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont-meme"
 mkdir -p "$T/amont-vide/1010/dists/focal"
-attendu "C5 : aucun index de l'amont pour la suite" 1 "aucun index de l'amont lu" -- "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont-vide"
+attendu "C5: no upstream index for the suite" 1 "no upstream index read" -- "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont-vide"
 amont "$T/amont-autre" "$AU" "zimbra-autre=5.0"
-attendu "C5 : amont signé par une autre clé" 1 "signature refusée" -- "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont-autre"
+attendu "C5: upstream signed by another key" 1 "signature refused" -- "${CTL[@]}" --assemblage "$T/jammy" --amont "$T/amont-autre"
 "$PY" -I "$A" "$T/moins" jammy --chaine "$P1" --recettes "$R" "${I[@]}" > /dev/null
-attendu "C3 : index autre que l'assemblage" 1 "fluid-ng-essai 1.0-zcsng3 all publié, absent de l'assemblage" -- \
+attendu "C3: index other than the assembly" 1 "fluid-ng-essai 1.0-zcsng3 all published, absent from the assembly" -- \
   "${CTL[@]}" --assemblage "$T/moins" --amont "$T/amont"
 "$PY" -I "$A" "$T/sans-chaine" jammy --pool "$P1/sorties" --paquet "$M" > /dev/null
-attendu "C3 : assemblage sans --chaine" 1 "assemblage sans --chaine, pas une publication entière" -- \
+attendu "C3: assembly without --chaine" 1 "assembly without --chaine, not a whole publication" -- \
   "${CTL[@]}" --assemblage "$T/sans-chaine" --amont "$T/amont"
 mkdir -p "$T/autre-rev"; "$PY" -I -c 'import json, sys
 r = json.load(open(sys.argv[1])); r["revision_zcsng"] += 1; json.dump(r, open(sys.argv[2], "w"))' \
   "$T/jammy/assemblage.json" "$T/autre-rev/assemblage.json"
-attendu "C4 : assemblé avec une autre révision" 1 "jammy : assemblé avec \+zcsng$((N + 1)), sources/revision-zcsng dit $N" -- \
+attendu "C4: assembled with another revision" 1 "jammy : assembled with \+zcsng$((N + 1)), sources/revision-zcsng says $N" -- \
   "${CTL[@]}" --assemblage "$T/autre-rev" --amont "$T/amont"
 cp -RP "$T/depot" "$T/depot-exclu"; mkdir -p "$T/depot-exclu/pool/jammy/f/fluid-ng-exclu"
 cp "$M/fluid-ng-exclu_1.0-zcsng1_amd64.deb" "$T/depot-exclu/pool/jammy/f/fluid-ng-exclu/"
-attendu "C6 : fluid-ng-exclu, écarté par --exclure, déposé dans le pool" 1 "pool/jammy/f/fluid-ng-exclu/fluid-ng-exclu_1.0-zcsng1_amd64.deb dans le pool" -- \
+attendu "C6: fluid-ng-exclu, set aside by --exclure, put in the pool" 1 "pool/jammy/f/fluid-ng-exclu/fluid-ng-exclu_1.0-zcsng1_amd64.deb in the pool" -- \
   "$PY" -I "$C" "$T/depot-exclu" --cle-publique "$K/pub.asc" --cle-amont "$K/amont.asc" --assemblage "$T/jammy" --amont "$T/amont"
-cp -RP "$T/depot" "$T/depot-altere"; printf 'X' | dd of="$(ls "$T/depot-altere/pool/jammy/z/zimbra-beta/"*.deb)" bs=1 seek=100 conv=notrunc 2>/dev/null
-attendu "C1 : un octet changé dans le pool" 1 "ÉCHEC +C1 " -- \
+cp -RP "$T/depot" "$T/depot-altere"; alter "$(ls "$T/depot-altere/pool/jammy/z/zimbra-beta/"*.deb)" 100
+attendu "C1: one byte changed in the pool" 1 "FAIL +C1 " -- \
   "$PY" -I "$C" "$T/depot-altere" --cle-publique "$K/pub.asc" --cle-amont "$K/amont.asc" --assemblage "$T/jammy" --amont "$T/amont"
-[ "$echec" = 0 ] && echo "RÉSULTAT : conforme ($T, $("$PY" --version))" || echo "RÉSULTAT : en échec ($T)"
+[ "$echec" = 0 ] && echo "RESULT: pass ($T, $("$PY" --version))" || echo "RESULT: fail ($T)"
 exit "$echec"

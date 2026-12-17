@@ -394,13 +394,13 @@ def components(paquets, table):
         perl = r.startswith("perl-")
         if r.startswith("aspell-") and r != "aspell-zimbra":
             info.setdefault("exposition", "donnees")
-            info.setdefault("role", "dictionnaire aspell")
+            info.setdefault("role", "aspell dictionary")
         elif r == "aspell-zimbra":
             info.setdefault("exposition", "donnees")
-            info.setdefault("role", "dictionnaire aspell de Zimbra")
+            info.setdefault("role", "Zimbra's aspell dictionary")
         elif perl:
             info.setdefault("exposition", "entree" if r in table.get("perl_contenu", []) else "local")
-            info.setdefault("role", "module Perl")
+            info.setdefault("role", "Perl module")
             if r in table.get("perl_cpe", {}):
                 info["cpe"] = table["perl_cpe"][r]
         info.setdefault("exposition", "local")
@@ -452,7 +452,7 @@ def osv_queries(c, net):
     """OSV queries of a component, and the release list and tag pattern used to estimate fixes."""
     s = c.get("osv") or {}
     if c["exposition"] == "donnees" or not c["version"]:
-        return [], [], None, "non interrogé"
+        return [], [], None, "not queried"
     if "ecosysteme" in s:
         return [{"package": {"name": s["nom"], "ecosystem": s["ecosysteme"]}, "version": c["version"]}], [], None, \
             f"OSV {s['ecosysteme']}/{s['nom']}"
@@ -465,9 +465,9 @@ def osv_queries(c, net):
         tag = tag_for(s["tag"], c["version"])
         releases = sorted({v for t in tags if (v := tag_version(rx, t)) and not PRERELEASE.search(t)}, key=vkey)
         if tag not in tags:
-            return [], releases, rx, f"tag {tag} introuvable"
+            return [], releases, rx, f"tag {tag} not found"
         return [{"commit": tags[tag]}], releases, rx, f"OSV commit {tag}"
-    return [], [], None, "non couvert par OSV"
+    return [], [], None, "not covered by OSV"
 
 
 def run_osv(queries, net):
@@ -608,11 +608,11 @@ def summarise(c, vulns):
 def markdown(comps):
     evaluated = sum(1 for c in comps if c["evaluee"])
     skipped = sorted(c["recette"] for c in comps if not c["evaluee"])
-    lines = [f"**{evaluated} recettes évaluées sur {len(comps)}.** Une recette « non évaluée » n'a été cherchée dans "
-             f"aucune base (ni OSV, ni NVD par CPE, ni CPANSA) : aucun chiffre ne dit qu'elle est saine. "
-             f"Non évaluées ({len(skipped)}) : {', '.join(skipped)}.", "",
-             "| Recette | Version | Exposition | Crit. | Haute | Moy. | Faible | ? | CVE graves (les plus hautes) "
-             "| Corrige les graves (estimé) | Dépendants à la construction | Source |",
+    lines = [f"**{evaluated} recipes evaluated out of {len(comps)}.** A \"not evaluated\" recipe was looked up in "
+             f"no database (neither OSV, nor NVD by CPE, nor CPANSA): no figure says it is safe. "
+             f"Not evaluated ({len(skipped)}): {', '.join(skipped)}.", "",
+             "| Recipe | Version | Exposure | Crit. | High | Med. | Low | ? | Severe CVEs (highest first) "
+             "| Fixes the severe ones (estimate) | Build dependents | Source |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for c in sorted(comps, key=lambda c: (ORDER.index(c["exposition"]), -c["resume"]["max"], c["recette"])):
         if c["recette"].startswith("aspell-") or c["exposition"] == "donnees":
@@ -620,17 +620,17 @@ def markdown(comps):
         s = c["resume"]
         top = ", ".join(f"{v['id']} ({v['score']})" for v in s["graves"][:4])
         if any(v.get("par_tags") for v in s["graves"]):
-            fixnote = " (en partie par les tags)"
+            fixnote = " (partly from the tags)"
         else:
             fixnote = ""
         if len(s["graves"]) > 4:
             top += f", +{len(s['graves']) - 4}"
         fix = (s["fix_graves"] or "") + (fixnote if s["fix_graves"] else "")
         if s["graves_sans_fix"]:
-            fix += f" ({s['graves_sans_fix']} sans version)"
+            fix += f" ({s['graves_sans_fix']} without version)"
         n = s["compte"]
         counts = (f"{n['critique']} | {n['haute']} | {n['moyenne']} | {n['faible']} | {n['?']}" if c["evaluee"]
-                  else "non évalué | — | — | — | —")
+                  else "not evaluated | — | — | — | —")
         lines.append(f"| {c['recette']} | {c['version']} | {c['exposition']} | {counts} | {top} | {fix} | "
                      f"{', '.join(c['dependants'][:6])}{' …' if len(c['dependants']) > 6 else ''} | {c['interrogation']} |")
     return "\n".join(lines) + "\n"
@@ -663,7 +663,7 @@ def main():
     comps = components(args.paquets, table)
 
     head = subprocess.run(["git", "-C", args.paquets, "rev-parse", "HEAD"], capture_output=True, text=True)
-    seed = head.stdout.strip() or "inconnu"
+    seed = head.stdout.strip() or "unknown"
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     when = datetime.datetime.fromtimestamp(int(epoch), datetime.timezone.utc) if epoch else \
         datetime.datetime.now(datetime.timezone.utc)
@@ -687,7 +687,7 @@ def main():
 
     # Fetch the records in parallel (cached), then group them.
     every = sorted({i for _, ids, _, _, _, _ in per for i in ids})
-    log(f"{len(comps)} composants, {len(flat)} requêtes OSV, {len(every)} fiches")
+    log(f"{len(comps)} components, {len(flat)} OSV queries, {len(every)} records")
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         list(pool.map(net.vuln, every))
 
@@ -698,12 +698,12 @@ def main():
         c["evaluee"] = asked
         if not vulns and args.nvd and c.get("cpe") and c["exposition"] != "donnees" and c["version"]:
             vulns = analyse_nvd(c, net)
-            c["interrogation"] = how + " ; NVD par CPE"
+            c["interrogation"] = how + "; NVD by CPE"
             c["evaluee"] = True
         if cpansa and c["recette"].startswith("perl-"):
             vulns += analyse_cpansa(c, cpansa, net, args.nvd)
             listed = c["nom"] in cpansa["dists"]
-            c["interrogation"] = how + (" ; CPANSA" if listed else " ; CPANSA, aucun avis pour ce module")
+            c["interrogation"] = how + ("; CPANSA" if listed else "; CPANSA, no advisory for this module")
             c["evaluee"] = True
         if args.nvd:
             # OSV records made from the CVE list carry the CNA's score only: CVSS 4 alone, or nothing. NVD

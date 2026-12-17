@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the GA 131's two installer changes, on fakes, as the other essays read the installer's functions from
+# Tests of the GA 131's two installer changes, on fakes, as the other tests read the installer's functions from
 # the script itself (all before its dispatch), with its paths moved into a work directory:
 #  1. cron.service suspended for the window of an installation or an upgrade (timers_suspend, timers_restore,
 #     timers_kept, status): stopped, kept from starting by a drop-in, given back as it was; left alone under cron's own

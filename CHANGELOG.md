@@ -9,6 +9,35 @@ version runs.
 Some fixes take over **upstream security fixes**; their details will be published later. Nothing here
 describes a flaw.
 
+## GA 151 — build `50f2522`, 2026-12-21
+
+A GA of the services and of the installer: the Zimbra archive stays at **2444**, the one from GA 149 and GA 150.
+
+- **Services.** `fluid-ng-front` **0.10.0 → 0.10.1** (webmail), `fluid-ng-admin` **0.14.0 → 0.14.1** (console), `fluid-ng-eas` **0.2.4 → 0.2.5** (ActiveSync)
+  and `fluid-ng-gateway` **0.5.1 → 0.5.2** (gateway), revision `fluidng1`, Go 1.27.5, built from the public commit `a92f0c4a` of the modules;
+  each keeps its empty transition package `zcs-ng-<module>`, with an exact `Pre-Depends`, at the new version. The gateway names its
+  command `fluid-ng-gateway` in its binary and sends the two header names of the new scheme (`Fluid-Ng-…` and the former `Zcs-Ng-Token-Expires`, with the same value);
+  the webmail's tab names follow the new name; the ActiveSync binary is the same as before, its package carries the translated texts.
+- **Installer.** The marks that keep a TLS setting from being redone are now `fluidng_kex_<name>_done`; a server set up before has `zcsng_kex_<name>_done`: they are read,
+  moved under the new name, and removed. The console's nginx files name their zones `fluidng_admin`, `fluidng_admin_conn`, `fluidng_admin_net` and `fluidng_classic_block`,
+  keyed on `$fluidng_client_addr` when the proxy defines it. An `ARCHIVE` that names a `.tgz` finds `install.sh` whatever the name of its folder. When
+  `full-upgrade` has nothing to update (same archive), it now says if files written by the installer of before the renaming are still under their old names, or
+  carry its header, and gives the command (`configure`) that writes them again; `status` stays red until then.
+- **Texts.** The installer, its tests, the tools and the documentation are in English; the French version of the documentation is kept under `docs/fr/`.
+- **Moved to the next GA of a new archive.** `fluid-ng-convert` (new extension class `com.fluid_ng.convert`), `fluid-ng-spell`, `fluid-ng-2fa`, `fluid-ng-migrer`, `fluid-ng-office`,
+  `fluid-ng-office-ds`, `zimbra-onlyoffice` (revision `zcsng5`) and the keyring `zcs-ng-archive-keyring` stay at those of GA 150, byte for byte: under the same
+  Zimbra archive, the services route only upgrades the four services above. The fixes of Zimbra's sources that rename `sources.list.d/zcs-ng.sources`,
+  `preferences.d/zcs-ng` and `keyrings/zcs-ng-apt.asc`, the version file `/opt/zimbra/.zcsng-version` and the build names (images, remote, host name) wait for
+  that archive too; until then the old names are still read. With that archive come: `zimbra-onlyoffice` in revision `zcsng6`, the keyring under its new name `fluid-ng-archive-keyring`, and the new bytes of the other six.
+
+## GA 150a — 2026-12-20
+
+The installer comes with the archive: the Zimbra archive **2444** of GA 149 and GA 150, repacked with the installer `fluid-ng-installer`, its example of
+answers and its tests on top of the folder; a manifest (`MANIFEST.sha256`) lets the installer check every file, and refuse any other. No package changes.
+The archives are `fluid-ng-ga150a-ubuntu22-amd64.tgz` and `fluid-ng-ga150a-ubuntu24-amd64.tgz`, listed with their sums in the signed `SHA256SUMS` of our repository.
+`fluid-ng-installer init` asks three questions and writes the answers file (`/root/fluid-ng.conf`). The project's documentation is in English, with its French
+version under `docs/fr/`, and everything carries the name Fluid-NG.
+
 ## GA 150 — build `57946e4`, 2026-12-17
 
 A modules-only GA: the Zimbra archive stays at **2444**, the one from GA 149.

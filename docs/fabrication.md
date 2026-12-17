@@ -16,7 +16,7 @@ and built by its own tool (`yap`), for its own repository. We do the same:
 - **Upstream is an import.** We synchronise our mirrors as long as upstream publishes, and each synchronisation is
   reviewed like an external contribution. A build never fetches anything from Zimbra.
 - **The source of truth is our branch.** The series under `sources/<repository>/<version>/` describe our difference from
-  an upstream tag. The day we stop following, the `zcsng/<version>` branch of our mirrors carries on alone.
+  an upstream tag. The day we stop following, the `fluid-ng/<version>` branch of our mirrors carries on alone.
 - **A build proves it.** The build container runs without a network, with our mirrors mounted read-only. If an input
   is missing, the build fails instead of fetching it elsewhere.
 
@@ -26,7 +26,7 @@ Surveyed on 2026-11-07 in our `zm-build` and in Zimbra's apt repository.
 
 | Input | Where, today | Used for | To stop depending on it |
 |---|---|---|---|
-| Sources of the fifty or so `zm-*` repositories | `github.com/Zimbra` (`instructions/FOSS_remote_list.pl`) | the build | git mirrors of our own, `zcsng/<version>` branches |
+| Sources of the fifty or so `zm-*` repositories | `github.com/Zimbra` (`instructions/FOSS_remote_list.pl`) | the build | git mirrors of our own, `fluid-ng/<version>` branches |
 | Bootstrap jars, then the Ivy cache | `files.zimbra.com/repository` (`build.pl` l. 320-325), Maven Central | the Java build | frozen cache of a successful build, served to the container without a network |
 | Third-party packages: OpenSSL, OpenJDK, nginx, OpenLDAP, Postfix, MariaDB… | `repo.zimbra.com/apt/{87,1000,1010,onlyoffice-1010}` (`utilfunc.sh` l. 2105) | the installation | mirror of the `.deb` files and their sources, an apt repository of our own; zm-build patch 0005 ("Apt repository") |
 | Key of the apt repository | `keyserver.ubuntu.com`, key `9BE6ED79` | `install.sh` | our key, delivered in the archive (patch 0005) |
@@ -532,7 +532,7 @@ write. Test A15 of `essais/archive.py` carries one marker per patch.
   server, owners, modes and ACLs of webapps stay the same, with or without `-extended`, except jetty_base, given back
   to root:root 755 at every pass (test machine: 26 434 entries, 53 932 ACL lines; about 7 s, like 0030). Tree
   `f949bad7e13c2b1ce8644bf17a18d2d0df0f4aae`.
-- zm-core-utils 0032 (CVE-2026-50056): `zmfixperms` gives back to zimbra the jetty trace logs,
+- zm-core-utils 0032 (CVE-2026-50056): `zmfixperms` makes zimbra the owner of the jetty trace logs,
   `log/trace_log.yyyy_mm_dd`, which a mailboxd started as root created as root, one per start day: jetty opens them
   while reading its configuration, before leaving root. Since zm-launcher 0001, mailboxd runs under zimbra from its
   start, and an upgrade made on the day of a start of the old one stopped it ("Cannot write log file"). zmfixperms runs
@@ -552,14 +552,15 @@ write. Test A15 of `essais/archive.py` carries one marker per patch.
   not a link, through `chown -h` and without a shell, like 0029 in the init script. Tree
   `ea99db0d67a8ac9ca661ed320202788ef9ee8780`.
 - zm-launcher 0001 (CVE-2026-50056), new series, base `10.1.0` (`1f1a700e`), the only 10.1 tag of the repository, the one
-  that build.pl took; `construire-zcs.sh` takes our branch (`--git-overrides zm-launcher.remote=zcsng`,
-  `zm-launcher.branch=zcsng/10.1.21`). `zmmailboxdmgr`, run by sudo, leaves root before starting mailboxd: the manager
+  that build.pl took; `construire-zcs.sh` takes our branch (`--git-overrides zm-launcher.remote=fluid-ng`,
+  `zm-launcher.branch=fluid-ng/10.1.21`). `zmmailboxdmgr`, run by sudo, leaves root before starting mailboxd: the manager
   and the JVM run under zimbra, with the sole capability `CAP_NET_BIND_SERVICE` (ambient set), for the ports below
   1024. Under root, it does only three things beforehand: refuse a second manager; raise the open files limit to at
-  least 65 536, which neither the manager nor the JVM could do afterwards; give back to zimbra a closed list of files of
-  `log/` (pid files, `zmmailboxd.out`, `gc.log`) that an earlier launcher created as root, opened without following a
-  link and changed through their descriptor only if they are regular, with a single link and owned by root. Jetty's
-  setuid module stays. The options of `mailboxd_java_options` go through a whitelist, those that Zimbra and Fluid-NG set
+  least 65 536, which neither the manager nor the JVM could do afterwards; make zimbra the owner of a closed list of
+  files of `log/` (pid files, `zmmailboxd.out`, `gc.log`) that an earlier launcher created as root, opened without
+  following a link and changed through their descriptor only if they are regular, with a single link and owned by
+  root. Jetty's setuid module stays. The options of `mailboxd_java_options` go through a whitelist, those that
+  Zimbra and Fluid-NG set
   (default value, installer, upgrade, zmiptool, spnego, `zmmailboxdctl`, the countermeasure for CVE-2026-114938); an
   option outside the list is skipped, with `JVM option: <option>: not in the allowed list, left out` in syslog, and the
   blacklist still stops the start. An option added by hand by an admin (one more `-D`, a Java agent) therefore no
@@ -675,7 +676,7 @@ effect: zmconfigd sets `smtp_dns_support_level` in `main.cf` (`zimbraMtaSmtpDnsS
 and a non-empty `smtp_dns_support_level` takes precedence over `disable_dns_lookups` (`src/smtp/smtp.c`). The behaviour
 therefore stays exactly the same.
 - Base `10.1.0` (`5cc85502`), the tag that build.pl takes for this repository; tree `80453612be6ba0f0e8ee20719368b1588351ab1e`.
-- `construire-zcs.sh` takes the `zcsng/10.1.21` branch through `--git-overrides`, like the other patched repositories.
+- `construire-zcs.sh` takes the `fluid-ng/10.1.21` branch through `--git-overrides`, like the other patched repositories.
 
 Countermeasure for CVE-2026-114938 (GA 107): a memory corruption in HotSpot's accelerated base64 decoder, which plays
 only on a processor with AVX-512 VBMI. mailboxd and the Java tools start with `-XX:-UseBASE64Intrinsics`.
@@ -757,7 +758,7 @@ subkey, and the public key is republished.
 **Test subkey.** A second signing subkey, `4BEB F761 F986 9708 A4AD  BD39 13F5 FC8F 0FA4 9B92` (expires 2027-11-11,
 without a passphrase), signs the test repositories, and only those. By decision of the maintainer, it is not in
 `outils/depot/zcs-ng-apt.asc`: a production server trusts only DB99…, and refuses anything that it signs. The public
-key that carries it, with the primary key and DB99…, is `outils/depot/essais/zcs-ng-apt-essai.asc`. Only the test
+key that carries it, with the primary key and DB99…, is `outils/depot/essais/fluid-ng-apt-essai.asc`. Only the test
 machines receive it; it enters no archive.
 
 **Cloning over HTTP/1.1.** Over HTTP/2, the "dumb" clone of a repository of a certain size freezes: observed on
@@ -775,7 +776,7 @@ Cloning many repositories at once can look like a robot to a site's protection: 
 copy that of a machine that has it), which we give to `construire-archives.sh`:
 
 ```sh
-ZCSNG_MIROIR_GIT=/srv/travail/miroir-git bash outils/conteneur/construire-archives.sh <arbre fluid-ng> <travail> <n°> noble jammy
+ZCSNG_MIROIR_GIT=/srv/travail/miroir-git bash outils/conteneur/construire-archives.sh <fluid-ng checkout> <work dir> <build no> noble jammy
 ```
 
 The preparation of the sources then clones from `$ZCSNG_MIROIR_GIT/Zimbra`. The directory is mounted read-only in the
@@ -792,15 +793,15 @@ GA included.
 default, set on the measurement of the test below: the two containers together had a `memory.peak` of 10.0 GiB at
 most, and the machine never went above 8.3 GiB used. The preparations and the images stay one after the other, before
 the containers. `ZCSNG_SERIES=parallele` or `sequentiel` forces the mode, which the output announces at the top
-("séries : …"). The two builds share nothing of what they write: each series has its own workspace (sources, caches,
-`BUILDS`), its container `zcsng-build-<series>`, its log, its output `<series>.sortie`, copied in the requested order,
+("series: …"). The two builds share nothing of what they write: each series has its own workspace (sources, caches,
+`BUILDS`), its container `fluid-ng-build-<series>`, its log, its output `<series>.sortie`, copied in the requested order,
 and its `<series>.fin`. A lock per series and per user refuses a second build of the same series (code 2), which
 `--replace` would have killed without saying anything. INT, TERM and HUP stop the current step and the containers, by
 name, then write the `.fin` files.
 
-**An image that is already there.** By default, each series builds its image (`podman build -t zcsng-build-<series>`),
+**An image that is already there.** By default, each series builds its image (`podman build -t fluid-ng-build-<series>`),
 as before. `ZCSNG_IMAGE_ATTENDUE_NOBLE` and `ZCSNG_IMAGE_ATTENDUE_JAMMY` give the ID of an image (12 to 64 hexadecimal
-digits, `sha256:` allowed): the series then builds no image. The one that carries the tag `zcsng-build-<series>` must
+digits, `sha256:` allowed): the series then builds no image. The one that carries the tag `fluid-ng-build-<series>` must
 already have this ID, and its container runs on this ID, not on the tag. The check is made for all the series before
 the first preparation: an image that is absent or of another ID stops everything, code 2, without building anything.
 This is the case of an image copied from another machine by `podman save` and `podman load`: it keeps its ID, but not
@@ -808,9 +809,9 @@ the cache of its build. Rebuilt, it would come out of a new `apt-get`, hence ano
 
 `outils/conteneur/essais/series-paralleles.sh` plays these cases with a fake podman. `essais/paralleles-repro.sh`
 builds the same tree twice at the same number on the machine, in series then together. It does so on the images copied
-from the witness machine, whose two IDs it requires, records the memory and compares the archives of each series with
+from the control machine, whose two IDs it requires, records the memory and compares the archives of each series with
 `essais/comparer-archives.py`:
-- the 16 epoch packages identical to the bit;
+- the 16 epoch packages bit-for-bit identical;
 - the other `.deb` files without any difference in content, or in times only: each differing file is a zip (recognised
   by its bytes, `.nar` included), with the same members in the same order and the same contents, of which only the times
   change; in a `.nar`, the `history.xml` changes only by its `lastModified` attributes, times in hexadecimal digits.
@@ -826,7 +827,7 @@ The fingerprint of the `.tgz` archive is not a criterion: `tar` keeps the build 
 - **the name of the machine.** By default, `build.pl` takes `Net::Domain::hostfqdn`. It writes it in `zimbrastore.jar`
   (`BuildInfoGenerated`) and in five files of `zimbra-ldap`: `zimbra.ldif`, `zimbra.schema`,
   `zimbra_defaultcos.ldif`, `zimbra_defaultexternalcos.ldif` and `zimbra_globalconfig.ldif`. `construire-zcs.sh` gives it
-  `--build-hostname=build.zcs-ng.invalid`, a name from the reserved `.invalid` domain (RFC 2606), which resolves
+  `--build-hostname=build.fluid-ng.invalid`, a name from the reserved `.invalid` domain (RFC 2606), which resolves
   nowhere;
 - **a `SOURCE_DATE_EPOCH` in the future.** It is the most recent commit date of the prepared sources, hence the
   `Date:` line of a patch (`git am --committer-date-is-author-date`). dpkg brings back to `SOURCE_DATE_EPOCH` only the
@@ -966,7 +967,7 @@ Compared separately, the normalised archives are the same with jammy's library (
   - `comparer-archives.py` without any difference;
   - the same cache-buster lists;
   - the packages on each side passed through `essais/machines-debs.py`. No name of either machine must remain, in any
-    file, the members of the zips included on two levels. `build.zcs-ng.invalid` must be in the six places and nowhere
+    file, the members of the zips included on two levels. `build.fluid-ng.invalid` must be in the six places and nowhere
     else. The sorted assembly must be in the zm-ajax and zm-admin-ajax jars of the web client and of the console.
 
   The references of the mirror and the content of the caches are recorded without a criterion. In case of a
@@ -1003,7 +1004,7 @@ During an upgrade, the file and the jars are not replaced at the same moment. Zi
 An old jar read with the new file keeps its label; a new jar without the file says `10.1.21`. The start at the end of
 the upgrade rereads the file.
 
-Test: `essais/etiquette-ga/etiquette-ga.sh <src> <debs> [<sorties>]`, in a disposable container of the image (62
+Test: `essais/etiquette-ga/etiquette-ga.sh <src> <debs> [<keep>]`, in a disposable container of the image (62
 points, noble and jammy). It takes the four repositories that `preparer-sources.sh` leaves, and compares the series with
 the previous commit:
 - the real ant targets (`generate-buildinfo`, `zimbra-jar` of `build-common.xml` and of `ant-global.xml`, `settings` of
@@ -1196,7 +1197,7 @@ container. Each place that sets it refuses any other value.
 | Place | What it does |
 |---|---|
 | `outils/conteneur/construire-archives.sh`, `construire-zcs.sh` | reads `n`, passes it to the container; `construire-zcs.sh` refuses to build without it |
-| `sources/zm-pkg-tool/10.1.21/0001` (new series, base `10.1.0`, the last tag of the repository, the one build.pl used) | `pkg-build.pl` adds it to the Debian revision (`@@PKG_SUFFIX@@` in `changelog.in`) and to the versioned dependencies to which it adds the system label (`_SanitizePkgList`, `=` as well as `>=`): they designate a package of the same build; nothing for RPM. `construire-zcs.sh` takes our branch (`--git-overrides zm-pkg-tool.remote=zcsng`, `zm-pkg-tool.branch=zcsng/10.1.21`) |
+| `sources/zm-pkg-tool/10.1.21/0001` (new series, base `10.1.0`, the last tag of the repository, the one build.pl used) | `pkg-build.pl` adds it to the Debian revision (`@@PKG_SUFFIX@@` in `changelog.in`) and to the versioned dependencies to which it adds the system label (`_SanitizePkgList`, `=` as well as `>=`): they designate a package of the same build; nothing for RPM. `construire-zcs.sh` takes our branch (`--git-overrides zm-pkg-tool.remote=fluid-ng`, `zm-pkg-tool.branch=fluid-ng/10.1.21`) |
 | `sources/zm-build/10.1.21/0004` | `utils.sh` checks the value; the 11 `zimbra-*.sh` scripts add it to `@@VERSION@@` |
 | `sources/packages/10.1.21/0007` | `package.def` adds it to `PKG_APPEND` and `PKG_OS_TAG`, after the stub is included; the value is read by the shell from the environment, never pasted into a command |
 | `outils/paquets/construire-tiers.sh`, `dans-conteneur.sh` | reads `n`, passes it to the container; `dans-conteneur.sh` refuses to build without it |
@@ -1263,7 +1264,7 @@ The publication rules:
   published. New content requires a new version, so `n` goes up ("Versions").
 - **Each package is checked before anything is written.** Its name must be `zimbra-*` or `fluid-ng-*`, which the pin
   covers. Its version must carry our revision (`+zcsng<n>` or `-fluidng<n>`), with no epoch. It must not
-  carry the mark of the other series (`UBUNTU24`, `u24`, `24.04` in `jammy`, and
+  carry the marker of the other series (`UBUNTU24`, `u24`, `24.04` in `jammy`, and
   the reverse), and its architecture must be `amd64` or `all`. The fields that only the index sets
   (`Filename`, `Size`, `SHA256`…) are removed from the `control`.
 - **We build only on what a client would accept.** The current index is read again after its signature has been
@@ -1274,7 +1275,7 @@ The publication rules:
 - **The public key and the subkey are the ones we give** (`--cle-publique`, `--cle`), ours by
   default. Before any reading, the public key must have a single primary key, ours. The subkey must
   be one of its signing subkeys, neither expired nor revoked. After signing, `gpgv` must name that
-  subkey. A test repository is thus published with the test subkey and `zcs-ng-apt-essai.asc`, and with nothing
+  subkey. A test repository is thus published with the test subkey and `fluid-ng-apt-essai.asc`, and with nothing
   else.
 - **Snapshots.** Each publication is a snapshot of the whole repository. A client is set on a
   past state by `URIs: https://apt.eyona.com/instantanes/<pass>`. The indexes of the previous
@@ -1431,7 +1432,7 @@ Its rules:
     `build-order`, it is refused until the list is corrected. The list is empty today.
   - `RETIRED`: the recipes deliberately removed from `build-order`, for which a pass built earlier keeps the lines
     and the `sorties/`. These lines are set aside, nothing from them is published, and `assemblage.json` notes them
-    (`retirees`: the reason, the code and the packages left out), like the `RETIRÉE` line of the output. A listed
+    (`retirees`: the reason, the code and the packages left out), like the `RETIRED` line of the output. A listed
     recipe that `build-order` still names is refused. The list holds the six recipes that series 0058 removes:
     `thirdparty/apr`, `apr-util`, `httpd`, `php`, `zimbra/apache-base` and `zimbra/apache-components`. Pass c47,
     made at tree 46e9ed73, built them. The three that 0114 removes are added: `thirdparty/unbound`,
@@ -1454,13 +1455,13 @@ Its rules:
   `+zcsng<n>` of `sources/revision-zcsng`. A package of `paquets/` (`--paquet`) carries its own revision,
   `-zcsng<m>` or `-fluidng<m>`. Otherwise it is refused.
 - **The same checks as `depot.py publier`.** Name `zimbra-*` or `fluid-ng-*`, revision `+zcsng<n>` or
-  `-fluidng<n>` without an epoch, `amd64` or `all`, no mark of the other series. What would be refused at
+  `-fluidng<n>` without an epoch, `amd64` or `all`, no marker of the other series. What would be refused at
   publication is refused here, and listed. The exit code is then 1, except with `--tolerer-refus`.
 - **One package per (name, version, architecture).** The same bytes coming from two origins are kept only
   once. Different bytes stop everything, and nothing is written.
 - **Against what is already published** (`--publie <repository>`, repeatable). A package whose name, version and
   architecture are already in the repository's pool (`pool/<suite>/…`, never replaced) with other bytes stops everything,
-  nothing is written. The `DÉJÀ PUBLIÉ` line names the package and gives the two SHA-256 values: new content requires a
+  nothing is written. The `ALREADY PUBLISHED` line names the package and gives the two SHA-256 values: new content requires a
   new version. The same bytes are a republication: the package is kept, reported ("already published … same
   bytes") and listed in `assemblage.json` (`deja_publies_identiques`), and `depot.py publier` will skip it.
   `depot.py publier` already refuses this case, but only at publication. On 2026-11-09, a test GA built
@@ -1666,7 +1667,7 @@ sudo python3 -I essais/apt.py [--mode fluid-ng|miroir-zimbra] [--sans-update]
 ```
 
 On the installed server, with no dependency other than the standard library (Python 3.10 and later). The mode is read
-from the source. The script writes one `OK` or `ÉCHEC` line per point, and returns 0 only if everything passes:
+from the source. The script writes one `OK` or `FAIL` line per point, and returns 0 only if everything passes:
 
 1. `zcs-ng.sources`: owned by root, 0644, a single stanza, the right series, over https, `Signed-By` on our
    keyring;
@@ -1692,8 +1693,8 @@ In `outils/depot/essais/apt.sh` (step 12, jammy), the script passes its 9 points
 | What is changed | What the script says |
 |---|---|
 | a higher version of one of ours, without a suffix, offered by another origin | nothing: the pin keeps it away |
-| the same, with the pin removed | `ÉCHEC` in 4, 7 and 8 |
-| Zimbra's key placed in `trusted.gpg.d`, and a `repo.zimbra.com` source | `ÉCHEC` in 3 |
+| the same, with the pin removed | `FAIL` in 4, 7 and 8 |
+| Zimbra's key placed in `trusted.gpg.d`, and a `repo.zimbra.com` source | `FAIL` in 3 |
 
 ### The key on the servers: `zcs-ng-archive-keyring`
 
@@ -1759,7 +1760,7 @@ Each step has an input, an output and a test. Nothing moves on to the next step 
 | 2. Build | `outils/conteneur/construire-archives.sh` | 22.04 and 24.04 archives, checksums, SBOM | build without network; two builds of the same commit give the same bytes |
 | 3. Archive | `essais/archive.py` (to be written) | report | content, owners, routes, no Zimbra address in the repository configuration |
 | 4. Disposable VM | `outils/vm/` | VM installed by `fluid-ng-installer` | `essais/serveur.py`, `essais/exterieur.py`, then `serveur.py --marqueurs` |
-| 5. Report | pipeline | JSON reports, summary, artefacts | a single `ÉCHEC` stops the chain |
+| 5. Report | pipeline | JSON reports, summary, artefacts | a single `FAIL` stops the chain |
 | 6. Publication | `outils/depot/depot.py`, by hand | `testing` channel | human signature, outside CI ([maintenance.md](maintenance.md)); `depot.py verifier` before copying to the public server |
 
 The pipeline is a script that chains these steps on the build machine. GitLab's CI file will only call
@@ -1778,7 +1779,7 @@ a freshly installed server, and on any neighbouring machine.
     `ZM_AUTH_TOKEN` cookie, without a marker of the modern interface or an error panel. A class of service left on
     `modern`, which the update removes, would otherwise lead to `/modern/`, which answers 404; F3, in SOAP, does not see it.
     Redirects are followed only over https, on the server's name. The test account is only in the default
-    class: F12 therefore also reads all the classes, read-only (`zmprov -l gac -v`). It gives an ALERTE when
+    class: F12 therefore also reads all the classes, read-only (`zmprov -l gac -v`). It gives an ALERT when
     some are on `modern`, with their count and never their name, or when a class, or their list, cannot be
     read;
   - **amavis**: a clean mail, a GTUBE and an EICAR, processed by amavisd (AV1 to AV3). Each is skipped when the
@@ -1827,20 +1828,20 @@ protections that R0 relies on: two-factor authentication of the administrators, 
   on purpose:
   - with `fluid-ng-2fa`, R0 or not, a `configure` run while they exist writes these settings to them: S19, S21 and S27
     break;
-  - under R0, they also make `status` fail for the duration of their run; outside R0, `status` reports it as an ALERTE.
-- **S17 and H2**: an administrator without `zimbraFeatureTwoFactorAuthAvailable` and `Required` at TRUE is an ÉCHEC when
-  the server shows that its installer sets them, an ALERTE otherwise. What shows it: R0 open in the table,
+  - under R0, they also make `status` fail for the duration of their run; outside R0, `status` reports it as an ALERT.
+- **S17 and H2**: an administrator without `zimbraFeatureTwoFactorAuthAvailable` and `Required` at TRUE is a FAIL when
+  the server shows that its installer sets them, an ALERT otherwise. What shows it: R0 open in the table,
   `--console-ouverte`, R0's rules in nginx, the H3 lock on administrators. An administrator not yet
-  enrolled remains an ALERTE, even under R0 (decision Q-C). Enrolled means, as for the installer
+  enrolled remains an ALERT, even under R0 (decision Q-C). Enrolled means, as for the installer
   (`TFA_ENROLLED`): a TOTP secret present and `zimbraTwoFactorAuthEnabled` at TRUE.
 - **No attack tool**: the only deliberately wrong attempts are those of S21 (4 passwords and 3 codes) and of S27
   (7 codes), on their own accounts, through 7071 directly. Nothing else is changed on the server; S21 and S27
   unlock their own account through `zmprov ma`.
 - **S22** counts the GETs of `/ngadmin/connexion`, not of `/`: the `return` of `/` comes before `limit_req`, which
   never counts it.
-- **S25** is as strict as the installer's `status`. A domain preauth key is an ÉCHEC under `tout`. Under
-  `ngadmin`, it is an ALERTE that states its reason: outside `ADMIN_NETWORKS`, 9071 returns `/service/preauth` as 403 (H5,
-  which E8 checks from outside). It becomes an ÉCHEC again if nginx's routes do not carry that reservation.
+- **S25** is as strict as the installer's `status`. A domain preauth key is a FAIL under `tout`. Under
+  `ngadmin`, it is an ALERT that states its reason: outside `ADMIN_NETWORKS`, 9071 returns `/service/preauth` as 403 (H5,
+  which E8 checks from outside). It becomes a FAIL again if nginx's routes do not carry that reservation.
 
 The commands that `serveur.py`, `tiers.py` and `apt.py` run do not see the terminal where the test runs (screen,
 tmux, `ssh -t`). They have their own session and, with no input given, read `/dev/null`, as under cron:

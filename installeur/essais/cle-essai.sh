@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of APT_KEY, the test key of fluid-ng-installer (essays only): the answer's checks, then the key put wherever
+# Tests of APT_KEY, the test key of fluid-ng-installer (tests only): the answer's checks, then the key put wherever
 # one is written: in the extracted archive for install.sh (extract_archive, at installation and upgrade), for
 # zcsngConfigureApt (apt_repository), on the office machine (office_apt). Then the upgrade of the trap: the new
 # archive's install.sh would put back the key it carries; with APT_KEY, it finds the test key. Then, without APT_KEY,
@@ -14,7 +14,7 @@
 set -u
 R=$(cd "$(dirname "$0")/../.." && pwd)
 INST=$R/installeur/fluid-ng-installer
-PROD=$R/outils/depot/zcs-ng-apt.asc; ESSAI=$R/outils/depot/essais/zcs-ng-apt-essai.asc
+PROD=$R/outils/depot/zcs-ng-apt.asc; ESSAI=$R/outils/depot/essais/fluid-ng-apt-essai.asc
 OURS=32FDEA8E693E0A523394D8607E786603F8B66473
 SUB_PROD=DB994BDDFB9B10D7E85E5864124735B446ABC52D; SUB_ESSAI=4BEBF761F9869708A4ADBD3913F5FC8F0FA49B92
 [ "$(id -u)" = 0 ] || { echo "ÉCHEC must be run as root, in a throwaway container (APT_KEY must belong to root)"; exit 1; }

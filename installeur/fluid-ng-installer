@@ -113,9 +113,10 @@ NGINX_D_NEW=/etc/fluid-ng/nginx.d
 # once the proxy has moved (a directory read before would be the old one: the webmail's route, the console's bounds).
 nginx_generation() {
     if dpkg-query -W -f='${Provides}\n' zimbra-proxy 2> /dev/null | grep -q 'fluid-ng-nginx-d'; then
-        NGINX_D=$NGINX_D_NEW; NGINX_PREFIX=fluid-ng
+        NGINX_D=$NGINX_D_NEW; NGINX_PREFIX=fluid-ng; CLIENT_ADDR=fluidng_client_addr
     else
-        NGINX_D=$NGINX_D_OLD; NGINX_PREFIX=zcs-ng
+        # A proxy of before (no capability): it defines $zcsng_client_addr only, which the files written here then use.
+        NGINX_D=$NGINX_D_OLD; NGINX_PREFIX=zcs-ng; CLIENT_ADDR=zcsng_client_addr
     fi
     TRUSTED_CONF=$NGINX_D/$NGINX_PREFIX-installer.trusted-proxies
     CONSOLE_LIMIT_GLOBAL=$NGINX_D/$NGINX_PREFIX-console.global.conf
@@ -642,7 +643,7 @@ apt_settings() {
 # of the renaming reads FLUIDNG_APT, this installer passes both.
 apt_mode_for_archive() { case $APT_REPOSITORY in fluid-ng) echo zcs-ng ;; zimbra-mirror) echo miroir-zimbra ;; *) echo "$APT_REPOSITORY" ;; esac; }
 
-# APT_KEY (essays only, never in production): another copy of our repository's key, carrying more subkeys of our
+# APT_KEY (tests only, never in production): another copy of our repository's key, carrying more subkeys of our
 # primary key, such as the test subkey that signs the test repositories (docs/fabrication.md, 'Test subkey').
 # It takes the place of the key the archive and this installer carry wherever one is written: in the extracted
 # archive, for install.sh (extract_archive); for zcsngConfigureApt (apt_repository); on the office machine
@@ -1751,7 +1752,7 @@ ga_list_from_archive() {
         if ! tar xzf "$ARCHIVE" -C "$w" --wildcards '*/packages/*.deb' 2>/dev/null; then
             rm -rf "$w"; say "ALERT GA pin: $ARCHIVE unreadable, no pin set"; return 1
         fi
-        d=$(find "$w" -mindepth 1 -maxdepth 1 -type d -name 'zcs-*' | head -n 1); d=${d:-$w}
+        d=$(find "$w" -mindepth 1 -maxdepth 1 -type d | head -n 1); d=${d:-$w}
     fi
     # The archive of the installed GA is the one whose zimbra-core is installed. Another GA can share packages at the
     # same version (those dated by a commit that did not change), and would give a list of them alone.
@@ -1975,7 +1976,8 @@ extract_archive() {
     fi
     say "$1: extracting $(basename "$ARCHIVE")"
     tar xzf "$ARCHIVE" -C "$WORK" || { rm -rf "$WORK"; fail "cannot extract the archive"; }
-    ARCHIVE_DIR=$(find "$WORK" -mindepth 1 -maxdepth 1 -type d -name 'zcs-*' | head -1)
+    # The single folder at the top, whatever its name (zcs-10.1.21_GA_..., or fluid-ng-ga150a-... since the GA 150a): WORK is new and empty.
+    ARCHIVE_DIR=$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -1)
     [ -n "$ARCHIVE_DIR" ] && [ -x "$ARCHIVE_DIR/install.sh" ] || { rm -rf "$WORK"; fail "install.sh is missing from the archive"; }
     # install.sh writes the key it finds next to it (zcsngConfigureApt): with APT_KEY, the extracted copy carries that
     # one. The archive itself, checked by its SHA-256, is not touched.
@@ -2414,7 +2416,7 @@ set_attr() {
 #   (the GA 131 and 132 also excluded aNULL: the GA 133 takes that value back, under the mark mta_exclude_2);
 # - Postfix's tls_eecdh_auto_curves and tls_ffdhe_auto_groups are set empty in main.cf when main.cf does not set them
 #   (OpenSSL's own lists then offer the hybrid group), at every configure, and Postfix is reloaded when one was set.
-# An attribute is changed once, under its mark (a key of zimbra's local configuration, zcsng_kex_<name>_done, which goes
+# An attribute is changed once, under its mark (a key of zimbra's local configuration, fluidng_kex_<name>_done, which goes
 # with this Zimbra): without the mark, the attribute is set only if it still has Zimbra's value of the GA 128; the mark
 # is then laid whatever its value was. A value the administrator changed is never touched, and a mark already there
 # means the attribute is not looked at again. The profile of the cipher lists is the profile 1 of the TLS settings. A list
@@ -2430,10 +2432,22 @@ KEX_MTA_EXCLUDE_NEW='ARIA, CAMELLIA'
 # still offer on port 25): a server that has it takes the new value, under its own mark (mta_exclude_2).
 KEX_MTA_EXCLUDE_131='aNULL, ARIA, CAMELLIA'
 KEX_MTA_AUTO_KEYS="tls_eecdh_auto_curves tls_ffdhe_auto_groups"
-kex_mark_get() { as_zimbra "zmlocalconfig -m nokey zcsng_kex_$1_done" 2>/dev/null | tr -d '\r\n'; }
+# The key is fluidng_kex_<name>_done since the GA 151; a server set up before has zcsng_kex_<name>_done. The old one is
+# read when the new one is absent, and then moved (written under the new name, removed under the old one), so that the
+# mark is never lost and never doubled. The old name goes with the second GA after the one that lays the new one.
+kex_mark_get() {
+    local v
+    v=$(as_zimbra "zmlocalconfig -m nokey fluidng_kex_$1_done" 2>/dev/null | tr -d '\r\n')
+    if [ -z "$v" ]; then
+        v=$(as_zimbra "zmlocalconfig -m nokey zcsng_kex_$1_done" 2>/dev/null | tr -d '\r\n')
+        [ -z "$v" ] || { kex_mark_set "$1" "its attribute"; }
+    fi
+    printf '%s' "$v"
+}
 kex_mark_set() {
-    as_zimbra "zmlocalconfig -e zcsng_kex_$1_done=1" >/dev/null 2>&1 \
-        || say "ALERT TLS: the marker zcsng_kex_$1_done cannot be set; the next configure will look at $2 again"
+    as_zimbra "zmlocalconfig -e fluidng_kex_$1_done=1" >/dev/null 2>&1 \
+        || say "ALERT TLS: the marker fluidng_kex_$1_done cannot be set; the next configure will look at $2 again"
+    as_zimbra "zmlocalconfig -u zcsng_kex_$1_done" >/dev/null 2>&1 || true
 }
 # kex_attr <name> <attribute> <value of before> <new value>: 0 when it changed the attribute.
 kex_attr() {
@@ -4445,7 +4459,7 @@ side_units_start() {
 }
 # prepare->upgrade's window for confirming Zimbra is still down: PREPARE_DOWN_TRIES samples PREPARE_DOWN_NAP seconds
 # apart, so (PREPARE_DOWN_TRIES-1) * PREPARE_DOWN_NAP = 60 s end to end (no sleep follows the last sample), long enough
-# to outlast the handful of seconds of java a zimbra crontab job spawns even with Zimbra stopped. The essays may
+# to outlast the handful of seconds of java a zimbra crontab job spawns even with Zimbra stopped. The tests may
 # shorten it through the environment (PREPARE_DOWN_TRIES / PREPARE_DOWN_NAP); in production these stay fixed.
 # Shortening is safe: a smaller window can only make the check refuse a transient job it would have tolerated, never
 # let a truly restarted Zimbra through (a running daemon set never clears).
@@ -4752,7 +4766,7 @@ console_open_status() {
 }
 
 # The two files of the console's bounds, as configure writes them (CONSOLE_LIMIT_GLOBAL, CONSOLE_LIMIT_ADMIN). The key is
-# $zcsng_client_addr, the address the proxy believes (the peer, or the last of a declared load balancer's
+# $fluidng_client_addr ($zcsng_client_addr for a proxy of before), the address the proxy believes (the peer, or the last of a declared load balancer's
 # X-Forwarded-For), never the peer alone: behind a load balancer, every client would share its address.
 # With OPEN_CONSOLE=ngadmin, the same files keep the rest of 9071, Zimbra's administration console, to ADMIN_NETWORKS
 # and the loopback (docs/installeur.md, 'Console open to the network'): a geo on that address, a map of it with the
@@ -4763,15 +4777,15 @@ classic_reserved() { [ "${OPEN_CONSOLE:-no}" = ngadmin ]; }
 console_limit_global() {
     local p
     echo "# Written by fluid-ng-installer: the console's port ($CONSOLE_TCP) bounded per client address. Do not edit: rerun the installer."
-    echo "limit_req_zone \$zcsng_client_addr zone=zcsng_admin:10m rate=${CONSOLE_RATE}r/s;"
-    echo "limit_conn_zone \$zcsng_client_addr zone=zcsng_admin_conn:10m;"
+    echo "limit_req_zone \$$CLIENT_ADDR zone=fluidng_admin:10m rate=${CONSOLE_RATE}r/s;"
+    echo "limit_conn_zone \$$CLIENT_ADDR zone=fluidng_admin_conn:10m;"
     classic_reserved || return 0
     echo "# OPEN_CONSOLE=ngadmin: Zimbra's administration console to ADMIN_NETWORKS and the loopback only."
-    echo "geo \$zcsng_client_addr \$zcsng_admin_net {"
+    echo "geo \$$CLIENT_ADDR \$fluidng_admin_net {"
     echo "    default 0;"
     for p in 127.0.0.0/8 ::1 $ADMIN_NETWORKS; do echo "    $p 1;"; done
     echo "}"
-    echo "map \"\$zcsng_admin_net:\$uri\" \$zcsng_classic_block {"
+    echo "map \"\$fluidng_admin_net:\$uri\" \$fluidng_classic_block {"
     echo "    default 1;"
     echo "    \"~^1:\" 0;"
     echo "    \"~^0:/ngadmin(/|\$)\" 0;"
@@ -4780,13 +4794,13 @@ console_limit_global() {
 }
 console_limit_admin() {
     echo "# Written by fluid-ng-installer: the bounds of fluid-ng-console.global.conf, in the administration port's server blocks. Do not edit: rerun the installer."
-    echo "limit_req zone=zcsng_admin burst=$CONSOLE_BURST nodelay;"
+    echo "limit_req zone=fluidng_admin burst=$CONSOLE_BURST nodelay;"
     echo "limit_req_status 429;"
-    echo "limit_conn zcsng_admin_conn $CONSOLE_CONN;"
+    echo "limit_conn fluidng_admin_conn $CONSOLE_CONN;"
     echo "limit_conn_status 429;"
     classic_reserved || return 0
     echo "# OPEN_CONSOLE=ngadmin: outside ADMIN_NETWORKS, /ngadmin/ and the root alone."
-    echo "if (\$zcsng_classic_block) {"
+    echo "if (\$fluidng_classic_block) {"
     echo "    return 403;"
     echo "}"
 }
@@ -6059,7 +6073,7 @@ repo_up_after_simulation() {
 # by FLUIDNG_MIGRER_FENETRE, which is not scrubbed as the route's variable is. Codes of the migrator: 1 a refusal, its message
 # says what to do, shown as it is; 2 a stop, played again after the correction (or retour global).
 # The package puts the migrator in /usr/lib/fluid-ng, which is not in any PATH: the installer runs it by that path (the packages'
-# own scripts do the same). MIGRER_BIN is set apart by the essays alone.
+# own scripts do the same). MIGRER_BIN is set apart by the tests alone.
 MIGRER_BIN=${MIGRER_BIN:-/usr/lib/fluid-ng/fluid-ng-migrer}
 migrer_offered() { apt-cache policy fluid-ng-migrer 2> /dev/null | grep -q 'Candidate: [^(]'; }
 migrer_have() { [ -x "$MIGRER_BIN" ]; }
@@ -7707,7 +7721,7 @@ tfa_after_upgrade() {
 # Guard: safe state before install.sh. guard_text is the guard written for the GA 126 (8c8b7015), translated into
 # English: its code lines are those of that guard, only the texts said between double quotes changed, and its
 # comments say what it checks (sha256 of the text d50ac4cd884fd6f4..., of its code lines 84aa5bf2a6d807e8...,
-# both checked by the essays). Its code is never edited here. It runs as root right before install.sh, in the upgrade
+# both checked by the tests). Its code is never edited here. It runs as root right before install.sh, in the upgrade
 # only, Zimbra stopped, its input closed. Exit 0: install.sh may run. Otherwise the upgrade stops at this step
 # (failed-install, install.sh not run, Zimbra still skipped at boot). Its lines are said and logged, indented.
 guard_text() {
@@ -8927,6 +8941,20 @@ sv_decide() {
     fi
 }
 
+# The files that configure lays under the new names, still under the names of before on a server set up by the installer
+# of before the renaming (full-upgrade has nothing to update when the GA is the same: it does not lay them). Says what is
+# left and the command; says nothing when the new files are there, or when none of the old ones is.
+renaming_pending() {
+    local left="" f
+    [ ! -e "$FIREWALL_RULES_OLD" ] || [ -e "$FIREWALL_RULES" ] || left="$left $FIREWALL_RULES_OLD"
+    [ ! -e "$NGINX_D_OLD/zcs-ng-console.global.conf" ] || [ -e "$NGINX_D_NEW/fluid-ng-console.global.conf" ] || left="$left $NGINX_D_OLD/zcs-ng-console.global.conf"
+    # Under the new names already (the installer of the GA 150 laid them), but with the header of before the renaming:
+    # status compares the whole text and says « written for others » until configure writes them again.
+    for f in "$FIREWALL_RULES" "$CONSOLE_LIMIT_GLOBAL" "$CONSOLE_LIMIT_ADMIN" "$TRUSTED_CONF"; do
+        [ ! -f "$f" ] || ! grep -q '^# Written by zcs-ng-installer' "$f" || left="$left $f"
+    done
+    [ -z "$left" ] || say "ALERT renaming: files written by the installer of before the renaming (old names, or the old header) are not rewritten by this installer ($(echo $left | sed 's/ /, /g')): run '$(self_cmd configure)', it writes them again and retires the old ones; status stays red until then"
+}
 # Step 0 of full-upgrade on a new window: the choice of the route, said; 0 when it is the route services.
 sv_step0() {
     local rc l
@@ -8941,7 +8969,7 @@ sv_step0() {
                say "$l"; printf '%s\n' "$l" > "$FU_DIR/pas-0-services.log"
            fi ;;
         2) fail "services route refused: $SV_WHY; ${SV_TODO:-read it}. Nothing has been changed$([ -z "$SV_CLOSED" ] || echo ", apart from the closure of the trace, said above")" ;;
-        3) say "nothing to update: $SV_WHY"; exit 0 ;;
+        3) say "nothing to update: $SV_WHY"; renaming_pending; exit 0 ;;
     esac
     return $rc
 }
@@ -9161,7 +9189,7 @@ sv_unit() {
 
 # init: the answers file of a first installation, from three questions (the name of the server, its mail domain, the
 # firewall) and, as an option, the networks that may reach the consoles. Everything else keeps its default. The questions
-# are read from the standard input (a terminal, or a pipe for the essays) and written to the standard error.
+# are read from the standard input (a terminal, or a pipe for the tests) and written to the standard error.
 # init_answers [<file>]: the file is /root/fluid-ng.conf by default, and is never overwritten. A server set up before the
 # renaming has /root/zcs-ng.conf (its former name): the commands read it when it is alone, and say so once.
 DEFAULT_ANSWERS=/root/fluid-ng.conf

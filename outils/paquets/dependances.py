@@ -39,7 +39,7 @@ def run(image, recettes, recipes):
     bilan = [l["bilan"] for l in lines if "bilan" in l]
     lines = [l for l in lines if "recette" in l]
     if r.returncode or len(lines) != len(recipes) or not bilan:
-        sys.exit("conteneur : code %d, %d recettes sur %d\n%s" % (r.returncode, len(lines), len(recipes), r.stderr[-2000:]))
+        sys.exit("container: code %d, %d recipes of %d\n%s" % (r.returncode, len(lines), len(recipes), r.stderr[-2000:]))
     return lines, bilan[0]
 
 
@@ -48,16 +48,16 @@ def report(image, recettes, recipes, rapport=None):
     met or a recipe could not be read, else 0. chaine.py calls it before any build."""
     lines, bilan = run(image, recettes, recipes)
     unread = [l["recette"] for l in lines if not l["paquets"]]
-    print("%s : %d recettes (chaine.order), %d paquets, %d dépendance(s) zimbra-* non satisfaite(s)"
+    print("%s: %d recipes (chaine.order), %d packages, %d unmet zimbra-* dependency(ies)"
           % (image, len(recipes), bilan["paquets"], len(bilan["non_satisfaites"])))
     for u in bilan["non_satisfaites"]:
-        print("  NON SATISFAITE  " + u)
+        print("  UNMET           " + u)
     for r in unread:
-        print("  ILLISIBLE       %s : aucun paquet lu" % r)
+        print("  UNREADABLE      %s: no package read" % r)
     for l in lines:
         for n in l.get("notes", []):
             print("  note %-37s %s" % (l["recette"], n))
-    print("hors des recettes (l'archive, ou un nom virtuel), sans effet : %s" % ("; ".join(bilan["hors_recettes"]) or "aucun"))
+    print("outside the recipes (the archive, or a virtual name), no effect: %s" % ("; ".join(bilan["hors_recettes"]) or "none"))
     if rapport:
         with open(rapport, "w", encoding="utf-8") as f:
             json.dump({"image": image, "recettes": recettes, "lignes": lines, "bilan": bilan}, f, indent=1,
@@ -69,7 +69,7 @@ def report(image, recettes, recipes, rapport=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--image", required=True)
-    ap.add_argument("--recettes", required=True, help="le répertoire --recettes de chaine.py")
+    ap.add_argument("--recettes", required=True, help="the --recettes directory of chaine.py")
     ap.add_argument("--rapport")
     args = ap.parse_args()
     recettes = os.path.abspath(args.recettes)

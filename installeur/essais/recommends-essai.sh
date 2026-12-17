@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the Recommends of our modules in fluid-ng-installer (docs/installeur.md, 'Recommends of the modules'):
+# Tests of the Recommends of our modules in fluid-ng-installer (docs/installeur.md, 'Recommends of the modules'):
 # recommends_remove, the removal that upgrade makes of what GA 110 and 111 left (the list of the series, installed,
 # held by a Recommends only, installed with one of our zcs-ng-* packages according to apt's history, then the guard of
 # apt-get -s remove), and install_sh_apt_config, the APT_CONFIG that install.sh runs under. The installer's functions

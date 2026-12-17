@@ -233,8 +233,8 @@ rebuild.
 # clones without trees, all branches and tags
 sh outils/cloner.sh zm-mailbox           # then the other repositories
 # fixes of a release, by identifier or security keyword
-python3 -I outils/chercher_commits.py <clones> 10.1.21 <identifiants> 2026-03-01
+python3 -I outils/chercher_commits.py <clones> 10.1.21 <identifiers> 2026-03-01
 # develop commits present in binaries
-python3 -I outils/commits_dans_binaires.py <clone zm-mailbox> 10.1.20 origin/develop 2026-04-01 2026-11-04 \
-    <arbre zm-mailbox au tag 10.1.20> <zimbra-attrs.xml> zimbracommon.jar zimbrastore.jar zimbraclient.jar zimbrasoap.jar
+python3 -I outils/commits_dans_binaires.py <zm-mailbox clone> 10.1.20 origin/develop 2026-04-01 2026-11-04 \
+    <zm-mailbox tree at tag 10.1.20> <zimbra-attrs.xml> zimbracommon.jar zimbrastore.jar zimbraclient.jar zimbrasoap.jar
 ```

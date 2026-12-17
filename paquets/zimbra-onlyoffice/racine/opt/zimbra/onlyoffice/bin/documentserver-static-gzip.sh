@@ -1,7 +1,7 @@
 #!/bin/bash
-# zcs-ng : usr/bin/documentserver-static-gzip d'ONLYOFFICE Document Server 10.0.0-169
-# (SHA-256 dans amont.json), adapté comme zcsplus : chemins /opt/zimbra, sans nginx système.
-# Outil manuel : ni zcsplus ni zcs-ng ne l'appellent à l'installation.
+# fluid-ng: usr/bin/documentserver-static-gzip from ONLYOFFICE Document Server 10.0.0-169
+# (SHA-256 in amont.json), adapted as zcsplus did: /opt/zimbra paths, no system nginx.
+# Manual tool: neither zcsplus nor fluid-ng calls it at installation.
 
 DIR="/opt/zimbra/onlyoffice/documentserver"
 

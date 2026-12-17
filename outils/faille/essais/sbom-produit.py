@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Essays of outils/faille/sbom-produit.py, on made-up packages, standard library only:
+"""Tests of outils/faille/sbom-produit.py, on made-up packages, standard library only:
 
     python3 -I outils/faille/essais/sbom-produit.py <empty work directory>
 
 A series of recipes (one tiers recipe), three .deb per suite (the tiers one; a package of the Zimbra archive with
 jars of every kind; one of our modules with a Go binary and its own SBOM), Zimbra ivy.xml, a tree naming an image
-by digest. Each point prints OK or ÉCHEC; the exit code is 0 only if all pass.
+by digest; then an empty transition package, one that ships a jar, one that ships a Go binary, a family the
+table does not define, and a module rebuilt from the upstream .deb the first module's SBOM declares (linked to it;
+another upstream sum, or a tree of another version, refused). Each point prints OK or FAIL; the exit code is 0 only
+if all pass.
 """
 
 import gzip
@@ -22,12 +25,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.join(os.path.dirname(HERE), "sbom-produit.py")
 EPOCH = 1794096000
 DIGEST = "ab" * 32
+AMONT = "c8" * 32
 results = []
 
 
 def check(n, title, ok, detail=""):
     results.append(ok)
-    print("%s %s %s%s" % (n, "OK" if ok else "ÉCHEC", title, (" : " + str(detail)) if detail and not ok else ""))
+    print("%s %s %s%s" % (n, "OK" if ok else "FAIL", title, (": " + str(detail)) if detail and not ok else ""))
 
 
 def tar_gz(files):
@@ -46,7 +50,7 @@ def ar_member(name, data):
 
 
 def deb(path, name, version, files):
-    control = "Package: %s\nVersion: %s\nArchitecture: amd64\nMaintainer: essai\nDescription: essai\n" % (name, version)
+    control = "Package: %s\nVersion: %s\nArchitecture: amd64\nMaintainer: test\nDescription: test\n" % (name, version)
     blob = b"!<arch>\n" + ar_member("debian-binary", b"2.0\n") + \
         ar_member("control.tar.gz", tar_gz([("./control", control.encode())])) + ar_member("data.tar.gz", tar_gz(files))
     with open(path, "wb") as f:
@@ -118,7 +122,7 @@ def run(args, cwd):
 def main():
     work = sys.argv[1]
     if os.listdir(work):
-        sys.exit("le répertoire de travail doit être vide")
+        sys.exit("the work directory must be empty")
     # Recipes: foo, built as zimbra-foo.
     rec = os.path.join(work, "recettes")
     os.makedirs(os.path.join(rec, "thirdparty", "foo"))
@@ -129,13 +133,13 @@ def main():
     table = {"_doc": [], "recettes": {
         "foo": {"exposition": "sortie", "cpe": "cpe:2.3:a:example:foo:{v}:*:*:*:*:*:*:*"},
         "bar": {"exposition": "local"},
-        "partie": {"exposition": "local", "hors_ga": "retirée par un patch"}},
+        "partie": {"exposition": "local", "hors_ga": "removed by a patch"}},
         "perl_contenu": [], "perl_cpe": {},
         "paquets": {"zimbra-core": {"famille": "zimbra", "exposition": "entree"},
                     "fluid-ng-essai": {"famille": "module", "exposition": "entree"}},
         "zimbra": {"nom": "zimbra-collaboration", "version_de": "zimbra-core", "exposition": "entree",
                    "cpe": "cpe:2.3:a:zimbra:collaboration:{v}:*:*:*:*:*:*:*"},
-        "jars": {"vieux-2.0.jar": {"groupe": "org.example", "artefact": "vieux", "note": "corrigé"}},
+        "jars": {"vieux-2.0.jar": {"groupe": "org.example", "artefact": "vieux", "note": "patched"}},
         "jars_zimbra": "^zimbra",
         "tiers_modules": {"https://github.com/bigskysoftware/htmx": {"purl": "pkg:npm/htmx.org@{v}", "nom": "htmx.org"},
                           "https://example.test/lib": {"purl": "pkg:npm/lib@{v}", "nom": "lib"}}}
@@ -155,7 +159,7 @@ def main():
         subprocess.run(["git", "-C", tree, "add", "outils/x.sh", "paquets/fluid-ng-essai/source.json"], check=True)
         return tree
     source = {"version": "0.1.0", "revision": "zcsng1",
-              "veille": {"tiers": ["https://github.com/bigskysoftware/htmx (2.0.11, voir THIRD_PARTY.md)",
+              "veille": {"tiers": ["https://github.com/bigskysoftware/htmx (2.0.11, see THIRD_PARTY.md)",
                                    "https://example.test/lib (1.0)"]}}
     tree = arbre("arbre", source)
     tree_version = arbre("arbre-version", dict(source, version="9.9.9"))
@@ -176,7 +180,8 @@ def main():
                                {"name": "golang.org/x/net", "purl": "pkg:golang/golang.org/x/net@v0.61.0"},
                                {"name": "htmx.org", "version": "2.0.11", "purl": "pkg:npm/htmx.org@2.0.11"},
                                {"name": "onlyoffice-documentserver", "version": "10.0.0-169",
-                                "purl": "pkg:deb/onlyoffice/onlyoffice-documentserver@10.0.0-169?arch=amd64"},
+                                "purl": "pkg:deb/onlyoffice/onlyoffice-documentserver@10.0.0-169?arch=amd64",
+                                "hashes": [{"alg": "SHA-256", "content": AMONT}]},
                                {"name": "jdk", "scope": "excluded", "purl": "pkg:oci/jdk@sha256%3A" + "cd" * 32}]}
     for suite in ("jammy", "noble"):
         d = os.path.join(work, suite)
@@ -195,7 +200,7 @@ def main():
             "--serie", "noble=" + os.path.join(work, "noble"), "--ivy", ivy, "--arbre", tree, "--composants", comp]
     out = os.path.join(work, "sortie")
     r = run(base + ["--sortie", out], work)
-    check("S1", "l'outil passe, et écrit ses quatre fichiers", r.returncode == 0 and all(
+    check("S1", "the tool passes, and writes its four files", r.returncode == 0 and all(
         os.path.isfile(os.path.join(out, f)) for f in ("composants.cdx.json", "produit.json", "SHA256SUMS", "controle.json")),
         r.stderr[-400:])
     if r.returncode:
@@ -205,80 +210,80 @@ def main():
     ctl = json.load(open(os.path.join(out, "controle.json")))
     by = {c["purl"]: c for c in prod["composants"]}
     props = {c["purl"]: {p["name"]: p["value"] for p in c["properties"]} for c in bom["components"]}
-    check("S2", "les deux fichiers décrivent les mêmes purl, chacun avec sa classe dans le CycloneDX",
+    check("S2", "both files describe the same purls, each with its class in the CycloneDX",
           set(by) == set(props) and all("veille-cve:exposition" in p for p in props.values()) and
           bom["specVersion"] == "1.6" and prod["schema"] == 1 and prod["type"] == "produit" and prod["version"] == "106")
     foo = by.get("pkg:generic/foo@1.2.3?download_url=https%3A%2F%2Fexample.test%2Ffoo-1.2.3.tar.gz", {})
-    check("S3", "la recette livrée, avec sa classe, son CPE, son paquet et les deux séries",
+    check("S3", "the shipped recipe, with its class, its CPE, its package and both suites",
           foo.get("exposition") == "sortie" and foo.get("cpe") == "cpe:2.3:a:example:foo:1.2.3:*:*:*:*:*:*:*" and
           foo.get("paquets") == ["zimbra-foo"] and foo.get("series") == ["jammy", "noble"], foo)
     want = {"pkg:maven/org.a/a@1.0": "pom.properties", "pkg:maven/org.b/b@2.0": "pom.properties, embarqué",
-            "pkg:maven/org.ivy/lib@3.1": "ivy.xml de Zimbra", "pkg:maven/org.example/vieux@2.0": "table jars : corrigé",
+            "pkg:maven/org.ivy/lib@3.1": "ivy.xml de Zimbra", "pkg:maven/org.example/vieux@2.0": "table jars : patched",
             "pkg:maven/org.inner/inner@4.0": "pom.properties", "pkg:generic/mystere@0.1": "non identifié",
             "pkg:maven/org.x/x@1": "pom.properties, le premier de plusieurs", "pkg:maven/org.y/y@2": "pom.properties, embarqué"}
     got = {p: props.get(p, {}).get("zcsng:identification") for p in want}
-    check("S4", "chaque jar par la bonne voie : pom.properties, embarqué, ivy.xml, table, dans un .war, non identifié, "
-          "ombré sans pom à son nom",
+    check("S4", "each jar by the right path: pom.properties, embedded, ivy.xml, table, in a .war, unidentified, "
+          "shaded without a pom of its name",
           got == want, got)
-    check("S5", "un jar prend la classe du paquet qui le livre", all(by[p]["exposition"] == "entree" for p in want))
-    check("S6", "le jar de Zimbra est compté avec Zimbra, pas en composant ; le non identifié est compté",
+    check("S5", "a jar takes the class of the package that ships it", all(by[p]["exposition"] == "entree" for p in want))
+    check("S6", "Zimbra's jar is counted with Zimbra, not as a component; the unidentified one is counted",
           ctl["jars_zimbra"] == 1 and not any("zimbrastore" in p for p in by) and
           list(ctl["jars_non_identifies"]) == ["mystere-0.1.jar"], (ctl["jars_zimbra"], ctl["jars_non_identifies"]))
-    check("S7", "les modules Go du binaire, avec la classe du module",
+    check("S7", "the binary's Go modules, with the module's class",
           by.get("pkg:golang/stdlib@go1.27.4", {}).get("exposition") == "entree" and
           "pkg:golang/golang.org/x/net@v0.62.0" in by and "pkg:golang/golang.org/x/net@v0.61.0" not in by)
     verdict = ctl["sbom_des_paquets"].get("fluid-ng-essai (jammy)", "")
-    check("S8", "l'écart entre le binaire et le SBOM du paquet est dit", verdict.startswith("écart") and "v0.61.0" in verdict,
+    check("S8", "the difference between the binary and the package's SBOM is reported", verdict.startswith("écart") and "v0.61.0" in verdict,
           verdict)
-    check("S9", "ce que le SBOM du paquet déclare en plus : js, OnlyOffice opaque, l'image exclue en construction",
+    check("S9", "what the package's SBOM declares on top: js, opaque OnlyOffice, the image excluded at build",
           by.get("pkg:npm/htmx.org@2.0.11", {}).get("famille") == "js" and
           by.get("pkg:oci/jdk@sha256%3A" + "cd" * 32, {}).get("exposition") == "construction" and
           prod["limites"] == [{"purl": "pkg:deb/onlyoffice/onlyoffice-documentserver@10.0.0-169?arch=amd64",
                                "limite": "composant opaque : dépendances internes non inventoriées"}])
     z = by.get("pkg:generic/zimbra-collaboration@10.1.21", {})
-    check("S10", "Zimbra, à la version de zimbra-core, avec son CPE",
+    check("S10", "Zimbra, at the version of zimbra-core, with its CPE",
           z.get("cpe") == "cpe:2.3:a:zimbra:collaboration:10.1.21:*:*:*:*:*:*:*" and z.get("paquets") == ["zimbra-core"], z)
     im = [c for c in prod["composants"] if c["famille"] == "image"]
-    check("S11", "l'image nommée par son empreinte dans l'arbre, en construction",
+    check("S11", "the image named by its digest in the tree, at build",
           len(im) == 2 and any(DIGEST in c["purl"] and c["exposition"] == "construction" for c in im), im)
     cj = ctl["composants_json"]
-    check("S12", "les recettes de composants.json absentes : de la série, ou non livrées avec leur raison",
+    check("S12", "the recipes of composants.json missing: from the suite, or not shipped, with their reason",
           cj["absentes_de_la_serie"] == ["bar", "partie"] and
-          {d["recette"]: d["raison"] for d in cj["non_livrees"]} == {"bar": "AUCUNE : à expliquer", "partie": "retirée par un patch"},
+          {d["recette"]: d["raison"] for d in cj["non_livrees"]} == {"bar": "AUCUNE : à expliquer", "partie": "removed by a patch"},
           cj)
-    check("S13", "les exclus dits en tête des deux fichiers",
+    check("S13", "the exclusions stated at the top of both files",
           prod["exclus"][0]["quoi"].startswith("les paquets Ubuntu") and
           any(p["name"] == "zcsng:exclus" for p in bom["metadata"]["properties"]))
     sums = open(os.path.join(out, "SHA256SUMS")).read()
-    check("S14", "SHA256SUMS dit les deux fichiers", all(
+    check("S14", "SHA256SUMS lists both files", all(
         "%s  %s" % (hashlib.sha256(open(os.path.join(out, f), "rb").read()).hexdigest(), f) in sums
         for f in ("composants.cdx.json", "produit.json")))
     out2 = os.path.join(work, "sortie-bis")
     run(base + ["--sortie", out2], work)
-    check("S15", "deux passes donnent les mêmes octets", all(
+    check("S15", "two passes give the same bytes", all(
         open(os.path.join(out, f), "rb").read() == open(os.path.join(out2, f), "rb").read()
         for f in ("composants.cdx.json", "produit.json", "SHA256SUMS", "controle.json")))
     pub = os.path.join(work, "produits")
     r1 = run(base + ["--sortie", out2, "--publier", pub], work)
     r2 = run(base + ["--sortie", out2, "--publier", pub], work)
     dest = os.path.join(pub, "zcs-ng", "106")
-    check("S16", "la publication, deux fois : produits/zcs-ng/106/ et ses trois fichiers, rien d'autre",
+    check("S16", "publication, twice: produits/zcs-ng/106/ and its three files, nothing else",
           r1.returncode == 0 and r2.returncode == 0 and sorted(os.listdir(dest)) == ["SHA256SUMS", "composants.cdx.json", "produit.json"]
           and os.listdir(os.path.join(pub, "zcs-ng")) == ["106"])
     deb(os.path.join(work, "jammy", "zimbra-inconnu_1.0_amd64.deb"), "zimbra-inconnu", "1.0", [("x", b"x")])
     out3 = os.path.join(work, "sortie-refus")
     r = run(base + ["--sortie", out3], work)
-    check("S17", "un paquet inconnu arrête tout, et rien n'est écrit",
+    check("S17", "an unknown package stops everything, and nothing is written",
           r.returncode == 2 and "zimbra-inconnu" in r.stderr and not os.path.exists(out3), r.stderr[-300:])
     extra = ctl.get("tiers_de_source_json_absents_du_sbom_du_paquet")
-    check("S18", "un tiers de source.json que le SBOM du paquet tait est pris de source.json, et dit pour sa seule "
-          "série (jammy le déclare) ; celui qu'il déclare ne l'est pas deux fois",
+    check("S18", "a third party of source.json that the package's SBOM leaves out is taken from source.json, and reported "
+          "for its suite only (jammy declares it); the one it declares is not taken twice",
           by.get("pkg:npm/lib@1.0", {}).get("exposition") == "entree" and
           extra == ["fluid-ng-essai (noble) : pkg:npm/lib@1.0"], extra)
     go_files = ctl["binaires_go"].get("fluid-ng-essai", [])
-    check("S19", "le binaire Go lu à sa vraie section, après trois faux magiques : hors frontière, mal encadré, "
-          "à une version qui n'est pas de Go ; un binaire qui finit avant ses drapeaux, dans un modinfo ou dans un "
-          "varint n'en donne aucune",
+    check("S19", "the Go binary read at its real section, after three fake magics: off the boundary, badly framed, "
+          "at a version that is not Go's; a binary that ends before its flags, in a modinfo or in a "
+          "varint gives none",
           not any(v in by for v in ("pkg:golang/stdlib@go0.0.0", "pkg:golang/stdlib@go9.9.9", "pkg:golang/stdlib@zz9.9.9",
                                     "pkg:golang/example.org/faux@v9.9.9", "pkg:golang/stdlib@go8.8.8",
                                     "pkg:golang/example.org/tronc@v8.8.8")) and
@@ -287,10 +292,91 @@ def main():
     for n, t_, mot in (("S20", tree_version, "9.9.9-zcsng1"), ("S21", tree_inconnu, "example.test/autre")):
         o = os.path.join(work, "sortie-" + n)
         r = run([a if a != tree else t_ for a in base] + ["--sortie", o], work)
-        check(n, {"S20": "un source.json d'une autre version que le paquet livré arrête tout",
-                  "S21": "un tiers de source.json que tiers_modules ne connaît pas arrête tout"}[n],
+        check(n, {"S20": "a source.json of another version than the shipped package stops everything",
+                  "S21": "a third party of source.json that tiers_modules does not know stops everything"}[n],
               r.returncode == 2 and mot in r.stderr and not os.path.exists(o), r.stderr[-300:])
-    print("%d OK, %d ÉCHEC" % (results.count(True), results.count(False)))
+    # An empty transition package: the former name of a module, carrying only its command's forwarder and its doc.
+    table2 = dict(table, paquets=dict(table["paquets"], **{"ancien-essai": {"famille": "transition", "exposition": "local"}}))
+    comp2 = os.path.join(work, "composants-transition.json")
+    json.dump(table2, open(comp2, "w"))
+    base2 = [a if a != comp else comp2 for a in base]
+    vide = [("usr/sbin/ancien-essai-config", b'#!/bin/sh\nexec fluid-ng-essai-config "$@"\n'),
+            ("usr/share/doc/ancien-essai/copyright", b"x")]
+    for suite in ("jammy", "noble"):
+        deb(os.path.join(work, suite, "ancien-essai_0.1.0-zcsng1_all.deb"), "ancien-essai", "0.1.0-zcsng1", vide)
+    o = os.path.join(work, "sortie-S22")
+    r = run(base2 + ["--sortie", o], work)
+    ok = r.returncode == 0
+    if ok:
+        p22 = [c for c in json.load(open(os.path.join(o, "produit.json")))["composants"] if c["nom"] == "ancien-essai"]
+        c22 = json.load(open(os.path.join(o, "controle.json")))
+        ok = (len(p22) == 2 and {(c["famille"], c["exposition"]) for c in p22} == {("paquet", "local")} and
+              c22.get("paquets_de_transition") == ["ancien-essai (jammy)", "ancien-essai (noble)"] and
+              c22.get("paquets_inconnus") == [] and not any(k.startswith("ancien-essai") for k in c22["sbom_des_paquets"]))
+    check("S22", "an empty transition package: in the SBOM as a package, at its class, listed apart in "
+          "controle.json, neither unknown nor read as a module", ok, r.stderr[-300:])
+    deb(os.path.join(work, "jammy", "ancien-essai_0.1.0-zcsng1_all.deb"), "ancien-essai", "0.1.0-zcsng1",
+        vide + [("usr/share/java/a-1.0.jar", jar([pom("org.a", "a", "1.0")]))])
+    o = os.path.join(work, "sortie-S23")
+    r = run(base2 + ["--sortie", o], work)
+    check("S23", "a transition package that ships a jar stops everything, and nothing is written",
+          r.returncode == 2 and "ships code" in r.stderr and "a-1.0.jar" in r.stderr and not os.path.exists(o),
+          r.stderr[-300:])
+    deb(os.path.join(work, "jammy", "ancien-essai_0.1.0-zcsng1_all.deb"), "ancien-essai", "0.1.0-zcsng1",
+        vide + [("usr/sbin/ancien-essai", go_binary("go1.27.4", [("golang.org/x/net", "v0.62.0")]))])
+    o = os.path.join(work, "sortie-S25")
+    r = run(base2 + ["--sortie", o], work)
+    check("S25", "a transition package that ships a Go binary stops everything, and nothing is written",
+          r.returncode == 2 and "ships code" in r.stderr and "usr/sbin/ancien-essai" in r.stderr and not os.path.exists(o),
+          r.stderr[-300:])
+    for suite in ("jammy", "noble"):
+        os.unlink(os.path.join(work, suite, "ancien-essai_0.1.0-zcsng1_all.deb"))
+    table3 = dict(table, paquets=dict(table["paquets"], **{"zimbra-core": {"famille": "zimbr", "exposition": "entree"}}))
+    comp3 = os.path.join(work, "composants-famille.json")
+    json.dump(table3, open(comp3, "w"))
+    o = os.path.join(work, "sortie-S24")
+    r = run([a if a != comp else comp3 for a in base] + ["--sortie", o], work)
+    check("S24", "a family the table does not define stops everything, and nothing is written",
+          r.returncode == 2 and "family 'zimbr'" in r.stderr and not os.path.exists(o), r.stderr[-300:])
+    # A module rebuilt from an upstream .deb, with no SBOM of its own: paquets/<module>/amont.json in the tree.
+    table4 = dict(table, paquets=dict(table["paquets"], **{"zimbra-oo-essai": {"famille": "module", "exposition": "entree"}}))
+    comp4 = os.path.join(work, "composants-amont.json")
+    json.dump(table4, open(comp4, "w"))
+    upstream = {"paquet_amont": "onlyoffice-documentserver", "version_amont": "10.0.0-169", "sha256": AMONT,
+                "revision": "zcsng6"}
+    def arbre_amont(name, a):
+        t_ = arbre(name, source)
+        os.makedirs(os.path.join(t_, "paquets", "zimbra-oo-essai"))
+        json.dump(a, open(os.path.join(t_, "paquets", "zimbra-oo-essai", "amont.json"), "w"))
+        return t_
+    for suite in ("jammy", "noble"):
+        deb(os.path.join(work, suite, "zimbra-oo-essai_10.0.0.169-zcsng6_amd64.deb"), "zimbra-oo-essai",
+            "10.0.0.169-zcsng6", [("opt/zimbra/onlyoffice/documentserver/x", b"x")])
+    def with_amont(name, a):
+        swap = {comp: comp4, tree: arbre_amont(name, a)}
+        return [swap.get(x, x) for x in base]
+    base4 = with_amont("arbre-amont", upstream)
+    o = os.path.join(work, "sortie-S26")
+    r = run(base4 + ["--sortie", o], work)
+    ok = r.returncode == 0
+    if ok:
+        p26 = {c["purl"]: c for c in json.load(open(os.path.join(o, "produit.json")))["composants"]}
+        ds = p26.get("pkg:deb/onlyoffice/onlyoffice-documentserver@10.0.0-169?arch=amd64", {})
+        c26 = json.load(open(os.path.join(o, "controle.json")))
+        ok = (ds.get("paquets") == ["fluid-ng-essai", "zimbra-oo-essai"] and ds.get("series") == ["jammy", "noble"] and
+              ds.get("sha256") == [AMONT] and c26.get("modules_lies_par_amont_json") == [
+                  "zimbra-oo-essai (%s) : %s" % (s_, ds["purl"]) for s_ in ("jammy", "noble")])
+    check("S26", "a module rebuilt from the upstream .deb another package's SBOM declares is linked to that component, "
+          "in both suites, and said in controle.json", ok, r.stderr[-300:] if r.returncode else "")
+    for n, a, mot in (("S27", dict(upstream, sha256="ef" * 32), "declared by no package SBOM"),
+                      ("S28", dict(upstream, revision="zcsng7"), "10.0.0.169-zcsng7")):
+        o = os.path.join(work, "sortie-" + n)
+        r = run(with_amont("arbre-" + n, a) + ["--sortie", o], work)
+        check(n, {"S27": "an upstream sum no package SBOM declares stops everything, and nothing is written",
+                  "S28": "an amont.json of another version than the shipped package stops everything"}[n],
+              r.returncode == 2 and mot in r.stderr and "zimbra-oo-essai" in r.stderr and not os.path.exists(o),
+              r.stderr[-300:])
+    print("%d OK, %d FAIL" % (results.count(True), results.count(False)))
     return 0 if all(results) else 1
 
 

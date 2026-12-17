@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays 1 and 2 of fluid-ng-installer full-upgrade (docs/installeur.md, 'A single command: full-upgrade'), on fakes.
+# Tests 1 and 2 of fluid-ng-installer full-upgrade (docs/installeur.md, 'A single command: full-upgrade'), on fakes.
 # 1: each row of the design's two tables (what the command runs; the stop and the resumption), with the exact sentence
 # expected, the three cases of step 2 (k1) and the stopped command's last message said again (k2) among them. 2: nothing
 # changed until 0c has « oui ». The installer's functions are read from the script itself (all before its dispatch),
@@ -259,7 +259,7 @@ if [ "$(id -u)" != 0 ]; then
     check "U2 hors root : une phrase, rien d'autre" bash -c "[ $RC = 1 ] && [ \"\$(cat '$T/out')\" = 'full-upgrade runs as root: sudo $INST full-upgrade --lu <answers file>' ]"
 fi
 
-# --- essay 2, and the refusals of steps 0, 0b and 0c: nothing changed but the launch's directory ----------------------
+# --- test 2, and the refusals of steps 0, 0b and 0c: nothing changed but the launch's directory ----------------------
 # The world as a list of files and their sums, the launches' directories, the fakes' call log and clock aside.
 world() {
     (cd "$T" && find etat-installeur w zimbra archive.tgz \( -path etat-installeur/full-upgrade -o -path w/appels \

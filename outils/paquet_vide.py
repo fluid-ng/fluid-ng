@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Construit le paquet vide de transition d'un module : zcs-ng-<module>, qui dépend du paquet neuf.
+"""Builds a module's empty transition package: zcs-ng-<module>, which depends on the new package.
 
-Usage : python3 -I outils/paquet_vide.py <répertoire du module : paquets/fluid-ng-<module>> <répertoire_sortie>
+Usage: python3 -I outils/paquet_vide.py <module directory: paquets/fluid-ng-<module>> <output_directory>
 
-Le renommage en Fluid-NG donne à chaque module un nom de paquet neuf. L'ancien nom monte d'une version, vide :
-sa version amont est celle du paquet neuf, au-dessus de toute version en service, et sa révision zcsng1 ; il a
-un Pre-Depends exact sur le paquet neuf, donc dpkg configure le neuf avant de dépaqueter le vide, et aucun script
-de maintenance, donc son retrait futur ne fait rien (les anciens prerm et postrm, eux, coupent le module et, pour
-les modules à état, l'effacent : un Breaks ou un Conflicts ferait retirer l'ancien paquet). Il ne porte que le
-renvoi /usr/sbin/zcs-ng-<module>-config vers la commande neuve, et sa doc.
+The Fluid-NG renaming gives each module a new package name. The old name goes up one version, empty:
+its upstream version is the new package's, above any version in service, and its revision zcsng1; it has
+an exact Pre-Depends on the new package, so dpkg configures the new one before unpacking the empty one, and no
+maintainer script, so its later removal does nothing (the old prerm and postrm stop the module and, for
+modules with state, erase it: a Breaks or a Conflicts would have the old package removed). It ships only the
+redirect /usr/sbin/zcs-ng-<module>-config to the new command, and its doc.
 
-Entrée : <répertoire du module>/source.json (paquet, version, revision, mainteneur, depot). Sortie : le .deb, sans
-architecture (all), reproductible : deux constructions donnent les mêmes octets. Date des fichiers :
-le champ date_vide du même fichier (obligatoire), lue dans le .deb vide publié ; SOURCE_DATE_EPOCH, si elle est posée,
-doit lui être égale, sinon refus. Ni git ni heure courante : le paquet vide n'a pas d'historique propre.
+Input: <module directory>/source.json (paquet, version, revision, mainteneur, depot). Output: the .deb, with no
+architecture (all), reproducible: two builds give the same bytes. File dates:
+the date_vide field of the same file (required), read from the published empty .deb; SOURCE_DATE_EPOCH, if set,
+must equal it, else refused. Neither git nor the current time: the empty package has no history of its own.
 """
 import hashlib
 import io
@@ -36,9 +36,9 @@ REVISION_VIDE = "zcsng1"
 def lire_source(module):
     fichier = module / "source.json"
     if not fichier.exists():
-        fichier = module / "paquet.json"  # le module écrit par nous (office) : pas de dépôt amont
+        fichier = module / "paquet.json"  # the module we wrote (office): no upstream repository
     if not fichier.exists():
-        # le Document Server : l'amont d'OnlyOffice, un chiffre de plus, comme le calcule son construire.py
+        # the Document Server: OnlyOffice's upstream, one more digit, as its construire.py computes it
         amont = json.loads((module / "amont.json").read_text(encoding="utf-8"))
         source = {"paquet": module.name, "version": amont["version_amont"].replace("-", ".") + "." + amont["rang"],
                   "revision": amont["revision"], "mainteneur": amont["mainteneur"], "date_vide": amont.get("date_vide")}
@@ -46,7 +46,7 @@ def lire_source(module):
         source = json.loads(fichier.read_text(encoding="utf-8"))
     nouveau = source["paquet"]
     if not nouveau.startswith("fluid-ng-"):
-        raise SystemExit(f"{module}/source.json : paquet « {nouveau} », « fluid-ng-<module> » attendu")
+        raise SystemExit(f"{module}/source.json: package \"{nouveau}\", \"fluid-ng-<module>\" expected")
     nom = nouveau.removeprefix("fluid-ng-")
     return {
         "ancien": f"zcs-ng-{nom}",
@@ -89,7 +89,7 @@ def copyright_texte(s):
 
 
 class Archive:
-    """data.tar en écriture : parents émis avant leur contenu, racine comprise, md5sums tenu à jour."""
+    """data.tar being written: parents emitted before their content, root included, md5sums kept up to date."""
 
     def __init__(self, tar, mtime):
         self.tar, self.mtime = tar, mtime
@@ -136,10 +136,10 @@ def construire(module, sortie):
     sortie.mkdir(parents=True, exist_ok=True)
     mtime = s["date_vide"]
     if not isinstance(mtime, int) or isinstance(mtime, bool) or mtime <= 0:
-        raise SystemExit(f"{module} : date_vide manque (entier, date du .deb vide publié)")
+        raise SystemExit(f"{module}: date_vide missing (integer, date of the published empty .deb)")
     valeur = os.environ.get("SOURCE_DATE_EPOCH")
     if valeur and valeur != str(mtime):
-        raise SystemExit(f"SOURCE_DATE_EPOCH {valeur} diffère de date_vide {mtime} ({module})")
+        raise SystemExit(f"SOURCE_DATE_EPOCH {valeur} differs from date_vide {mtime} ({module})")
     with tempfile.TemporaryDirectory(dir=sortie) as tmp:
         tmp = Path(tmp)
         data_zst, control_xz = tmp / "data.tar.zst", tmp / "control.tar.xz"

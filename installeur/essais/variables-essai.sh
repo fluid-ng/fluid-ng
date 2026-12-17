@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the old names of the installer's variables (D.1, step S2 of the renaming): env_old_names of fluid-ng-installer, the
+# Tests of the old names of the installer's variables (D.1, step S2 of the renaming): env_old_names of fluid-ng-installer, the
 # functions read from the script itself (all before its dispatch). What is checked, for each pair NEW:OLD of ENV_OLD_NAMES:
 #  - the old name alone is read as the new one, said once, and unset;
 #  - the new name alone is left as it is, nothing said;

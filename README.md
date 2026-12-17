@@ -67,9 +67,6 @@ users (section 13).
 The patches in `sources/` change Zimbra's code, published under the GNU General Public License, version 2 only: they
 stay under **GPL-2.0-only**, like the code they change. Third-party packages keep the licence of their upstream.
 
-## Source of the Zimbra packages, on request for three years
+## Source on request
 
-The complete corresponding source of the Zimbra packages in this repository, including two patches not yet published (`zm-mailbox` 0086
-and 0087), is given, in machine-readable form, to anyone who asks, for at least three years from the date of these packages and for no
-more than the cost of providing it: write to security@fluid-ng.com. The source of those two patches is also published in this repository
-from 29 December 2026.
+**Source of our packages, on request for three years.** The complete corresponding source of every package in our apt repository, Zimbra's packages and Fluid-NG's modules alike, including what is not yet in our public repositories, is given, in machine-readable form, to anyone who asks, for at least three years from the date of the package concerned, and for as long as we offer spare parts or support for it, and for no more than the cost of providing it: write to security@fluid-ng.com. This offer is the same on the site, in the README of the project's repository and in `SOURCE-OFFER.txt` at the root of the apt repository.

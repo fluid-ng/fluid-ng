@@ -1,0 +1,25 @@
+fluid-ng-archive-keyring
+========================
+
+This package places the public key of the Fluid-NG apt repository:
+
+    /usr/share/keyrings/fluid-ng-archive-keyring.gpg
+
+An apt source names it with Signed-By, and apt trusts it only for that source:
+
+    Types: deb
+    URIs: https://apt.eyona.com
+    Suites: jammy            (or noble)
+    Components: main
+    Architectures: amd64
+    Signed-By: /usr/share/keyrings/fluid-ng-archive-keyring.gpg
+
+The package places nothing in /etc/apt/trusted.gpg.d: a key placed there would be trusted for all the
+server's sources.
+
+Why a package: the subkey that signs the repository has an expiry date. When it is extended
+or replaced, the public key changes. A copy placed once and for all at install time
+would become stale, and apt would then refuse the repository (EXPKEYSIG). The package, on the other hand, updates
+with the rest: the republished key arrives through apt, signed by the subkey that is still valid.
+
+See docs/fabrication.md of Fluid-NG, "Apt repository".

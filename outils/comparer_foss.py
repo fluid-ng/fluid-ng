@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Rapproche chaque fichier texte d'un paquet zcsplus de son équivalent FOSS.
+"""Match each text file of a zcsplus package with its FOSS counterpart.
 
-Usage : python3 -I comparer_foss.py <répertoire du paquet> <répertoire des sources FOSS> [<répertoire des diffs>]
+Usage: python3 -I comparer_foss.py <package directory> <FOSS sources directory> [<diffs directory>]
 
-Pour chaque fichier texte, cherche dans les sources les fichiers de même nom
-(ou d'un alias connu) et garde celui dont le diff est le plus court. Écrit un
-tableau sur la sortie standard et, si demandé, un diff unifié par fichier.
+For each text file, looks in the sources for files of the same name (or of a
+known alias) and keeps the one with the shortest diff. Writes a table on
+standard output and, if asked, one unified diff per file.
 """
 import difflib
 import os
@@ -56,11 +56,11 @@ def main():
             if meilleur is None or plus + moins < meilleur[1] + meilleur[2]:
                 meilleur = (c, plus, moins, d)
         if meilleur is None:
-            print(f'{nom}\t-\tABSENT des sources FOSS\t{len(ours)} lignes')
+            print(f'{nom}\t-\tMISSING from the FOSS sources\t{len(ours)} lines')
             continue
         c, plus, moins, d = meilleur
-        etat = 'IDENTIQUE' if plus + moins == 0 else f'+{plus} -{moins}'
-        print(f'{nom}\t{os.path.relpath(c, foss)}\t{etat}\t{len(ours)} lignes')
+        etat = 'IDENTICAL' if plus + moins == 0 else f'+{plus} -{moins}'
+        print(f'{nom}\t{os.path.relpath(c, foss)}\t{etat}\t{len(ours)} lines')
         if sortie and d:
             with open(os.path.join(sortie, nom + '.diff'), 'w', encoding='utf-8') as f:
                 f.writelines(d)

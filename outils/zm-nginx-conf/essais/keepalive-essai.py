@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Essay of keepalive.py itself: the templates of the series pass, and each altered copy fails as it should.
+"""Test of keepalive.py itself: the templates of the series pass, and each altered copy fails as it should.
 
 Usage: keepalive-essai.py <conf/nginx of a zm-nginx-conf tree with the series>
 
@@ -38,7 +38,7 @@ def edit(d, name, old, new, count):
     path = os.path.join(d, name)
     t = open(path, encoding="utf-8").read()
     if t.count(old) != count:
-        raise SystemExit("%s : « %s » %d fois au lieu de %d" % (name, old.strip(), t.count(old), count))
+        raise SystemExit("%s: \"%s\" %d times instead of %d" % (name, old.strip(), t.count(old), count))
     open(path, "w", encoding="utf-8").write(t.replace(old, new, 1))
 
 
@@ -51,7 +51,7 @@ def check(label, alter, code, *patterns):
     global ok, ko
     rc, out = run(alter)
     good = rc == code and all(re.search(p, out, re.M) for p in patterns)
-    print("%s %s (code %d)" % ("CONFORME " if good else "ÉCART    ", label, rc))
+    print("%s %s (code %d)" % ("PASS     " if good else "DIFF     ", label, rc))
     if good:
         ok += 1
     else:
@@ -59,25 +59,25 @@ def check(label, alter, code, *patterns):
         print("  " + out.strip().replace("\n", "\n  "))
 
 
-check("la série : 12 blocs vers mailboxd avec keepalive 0, un bloc connu sans zmauth",
+check("the series: 12 blocks to mailboxd with keepalive 0, one known block without zmauth",
       lambda d: None, 0,
-      r"^blocs vers mailboxd : 12, sans keepalive 0 : 0$", r"^blocs sans zmauth : 1 connu\(s\), 0 inconnu\(s\)$",
-      r"^connu  nginx\.conf\.docs\.upstream\.template:\d+ docs-\$\{server_id\} : ")
-check("un bloc inconnu sans zmauth : ÉCHEC",
+      r"^blocks to mailboxd: 12, without keepalive 0: 0$", r"^blocks without zmauth: 1 known, 0 unknown$",
+      r"^known  nginx\.conf\.docs\.upstream\.template:\d+ docs-\$\{server_id\}: ")
+check("an unknown block without zmauth: fails",
       unknown_block, 1,
-      r"^ÉCHEC  nginx\.conf\.essai\.template:1 essai_inconnu : sans zmauth et hors de la liste",
-      r"^blocs sans zmauth : 1 connu\(s\), 1 inconnu\(s\)$")
-check("un bloc vers mailboxd sans keepalive 0 (login) : ÉCHEC",
+      r"^FAIL   nginx\.conf\.essai\.template:1 essai_inconnu: without zmauth and not in the list",
+      r"^blocks without zmauth: 1 known, 1 unknown$")
+check("a block to mailboxd without keepalive 0 (login): fails",
       lambda d: edit(d, WEB, LOGIN, "", 2), 1,
-      r"^ÉCHEC  nginx\.conf\.web\.template:\d+ \$\{web\.login\.upstream\.disable\} \$\{web\.login\.upstream\.name\} : ",
-      r"^blocs vers mailboxd : 12, sans keepalive 0 : 1$")
-check("un keepalive 0 sans la variable de son bloc (login) : ÉCHEC",
+      r"^FAIL   nginx\.conf\.web\.template:\d+ \$\{web\.login\.upstream\.disable\} \$\{web\.login\.upstream\.name\}: ",
+      r"^blocks to mailboxd: 12, without keepalive 0: 1$")
+check("a keepalive 0 without its block's variable (login): fails",
       lambda d: edit(d, WEB, LOGIN, "        keepalive 0;\n", 2), 1,
-      r"^ÉCHEC  nginx\.conf\.web\.template:\d+ \$\{web\.login\.upstream\.disable\} \$\{web\.login\.upstream\.name\} : ",
-      r"^blocs vers mailboxd : 12, sans keepalive 0 : 1$")
-check("le bloc connu absent des gabarits : dit, sans échec",
+      r"^FAIL   nginx\.conf\.web\.template:\d+ \$\{web\.login\.upstream\.disable\} \$\{web\.login\.upstream\.name\}: ",
+      r"^blocks to mailboxd: 12, without keepalive 0: 1$")
+check("the known block missing from the templates: reported, no failure",
       lambda d: os.remove(os.path.join(d, "nginx.conf.docs.upstream.template")), 0,
-      r"^note   nginx\.conf\.docs\.upstream\.template docs-\$\{server_id\} : bloc connu absent",
-      r"^blocs sans zmauth : 0 connu\(s\), 0 inconnu\(s\)$")
-print("%d CONFORME, %d ÉCART" % (ok, ko))
+      r"^note   nginx\.conf\.docs\.upstream\.template docs-\$\{server_id\}: known block missing",
+      r"^blocks without zmauth: 0 known, 0 unknown$")
+print("%d PASS, %d DIFF" % (ok, ko))
 sys.exit(1 if ko else 0)

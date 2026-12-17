@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the modules' names (D.1, step S6 of the renaming): module_generation, norm_modules, module_names_refresh of
+# Tests of the modules' names (D.1, step S6 of the renaming): module_generation, norm_modules, module_names_refresh of
 # fluid-ng-installer, the text read from the script itself (all before its dispatch), with fakes of dpkg-query and apt-cache.
 # What is checked:
 #  - the generation is the packages': one fluid-ng-<module> installed, or offered by the repository the server has, is the

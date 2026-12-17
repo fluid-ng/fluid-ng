@@ -267,7 +267,7 @@ there):
   any;
 - `liens_orphelins`, if there are any;
 - `bornes_insuffisantes`, if there are any, with the Depends clause, the accepted version and what it lacks;
-- the display adds "N lien(s) non déclaré(s)", "N lien(s) orphelin(s)" and "N borne(s) insuffisante(s)";
+- the display adds "N undeclared link(s)", "N orphan link(s)" and "N insufficient bound(s)";
 - `--references <directory>...` gives the old versions of the producers;
 - an error in the check goes into `liens_erreur` and stops nothing;
 - the cache is `liens-cache.json`, in the working directory.

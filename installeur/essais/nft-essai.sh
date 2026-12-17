@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the nftables tables' new names (D.1, step S4 of the renaming): firewall_rules, office_firewall_rules and the
+# Tests of the nftables tables' new names (D.1, step S4 of the renaming): firewall_rules, office_firewall_rules and the
 # retirement of the old unit, file and table of fluid-ng-installer, the functions read from the script itself (all before its
 # dispatch). What is checked:
 #  - the tables are fluid_ng and fluid_ng_maintenance (inet), the units fluid-ng-pare-feu and fluid-ng-maintenance;

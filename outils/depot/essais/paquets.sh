@@ -1,5 +1,5 @@
 #!/bin/bash
-# Dummy packages for the repository essays, built in a build image with its dpkg-deb (zstd on Ubuntu), into /w/out:
+# Dummy packages for the repository tests, built in a build image with its dpkg-deb (zstd on Ubuntu), into /w/out:
 #   <suite>/bon/       what may be published
 #   <suite>/v2/        a second revision (+zcsng2)
 #   <suite>/autre/     the same version as bon/ with other bytes: must be refused
@@ -10,7 +10,7 @@ deb() { # deb <dir> <name> <version> <arch> <content>
   local d; d=$(mktemp -d)
   mkdir -p "$d/DEBIAN" "$d/opt/zimbra/essai"
   echo "$5" > "$d/opt/zimbra/essai/$2"
-  printf 'Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: essai <essai@localhost>\nDescription: paquet factice\n essai du dépôt fluid-ng\n' \
+  printf 'Package: %s\nVersion: %s\nArchitecture: %s\nMaintainer: essai <essai@localhost>\nDescription: dummy package\n fluid-ng repository test\n' \
     "$2" "$3" "$4" > "$d/DEBIAN/control"
   mkdir -p "$O/$1"
   dpkg-deb --root-owner-group -b "$d" "$O/$1/${2}_${3}_$4.deb" > /dev/null

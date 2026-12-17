@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the drop-ins' new names (D.1, step S3b of the renaming): timer_dropins_migrate and the names of the drop-ins in
+# Tests of the drop-ins' new names (D.1, step S3b of the renaming): timer_dropins_migrate and the names of the drop-ins in
 # fluid-ng-installer, the functions read from the script itself (all before its dispatch), on temporary directories. What is checked:
 #  - the new names: fluid-ng-installer.conf (the suspensions of the apt timers, cron and zimbra during an upgrade's window)
 #    and fluid-ng-egress.conf (the Document Server's sorties);

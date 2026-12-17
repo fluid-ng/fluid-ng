@@ -3,16 +3,19 @@
 
     sudo python3 -I essais/apt.py [--mode fluid-ng|miroir-zimbra] [--sans-update]
 
-On the installed server, as root. The mode is read from the source that zcsngConfigureApt wrote, unless
---mode says which one is expected. One line OK or ÉCHEC per point, exit code 0 only if all pass:
-  1  the source: zcs-ng.sources, root, 0644, one stanza, this release, https, Signed-By on our keyring;
+On the installed server, as root. The mode is read from the source that fluidngConfigureApt wrote, unless
+--mode says which one is expected. One line OK or FAIL per point, exit code 0 only if all pass:
+  1  the source: fluid-ng.sources, or zcs-ng.sources on a server set up before, never both; root, 0644, one stanza,
+     this release, https, Signed-By on our keyring;
   2  its key: the expected primary key, and nothing else, in a keyring that only root can change;
   3  nothing of Zimbra: no source of theirs, their key in no global keyring (trusted.gpg, trusted.gpg.d);
-  4  the pin: priority 1001 on our host with our repository, none in mirror mode;
+  4  the pin (preferences.d/fluid-ng, or preferences.d/zcs-ng before, never both): priority 1001 on our host with
+     our repository, none in mirror mode;
   5  apt-get update: no warning about our source, no signature message at all;
   6  apt uses our source, and no zimbra.com address;
-  7  the zimbra-* and zcs-ng-* packages: ours (+zcsng/-zcsng) at 1001, or 1002 for those of the installed GA, and
-     in our repository (fluid-ng mode); in mirror mode, Zimbra's mirror offers nothing above ours;
+  7  the zimbra-*, fluid-ng-* and zcs-ng-* packages: ours (+zcsng/-zcsng, +fluidng/-fluidng) at 1001, or 1002 for
+     those of the installed GA, and in our repository (fluid-ng mode); in mirror mode, Zimbra's mirror offers nothing
+     above ours;
   8  apt-get -s dist-upgrade: nothing of ours replaced by a package from elsewhere, nothing removed, nothing of ours
      taken down (a zimbra-* installed above our repository, which the pin at 1001 would take down);
   9  the packages of the installed GA (fluid-ng-installer's list): each installed at its version, its candidate, at
@@ -31,9 +34,15 @@ import subprocess
 import sys
 
 APT = "/etc/apt"
-SOURCE = APT + "/sources.list.d/zcs-ng.sources"
-PIN = APT + "/preferences.d/zcs-ng"
-# The packages of the installed GA, kept at their version by fluid-ng-installer (docs/installeur.md, 'GA packages'): its list, and the pin at 1002, in a file that comes before preferences.d/zcs-ng (apt takes the first entry that matches).
+# The source, the pin and the key of our repository under their new names (fluidngConfigureApt of the GA 151, which
+# removes the old ones in the same move) or the old ones (a server set up before, not yet gone through it): the new
+# first. Never both: apt refuses two Signed-By for one address ("Conflicting values set for option Signed-By").
+SOURCE_NAMES = (APT + "/sources.list.d/fluid-ng.sources", APT + "/sources.list.d/zcs-ng.sources")
+PIN_NAMES = (APT + "/preferences.d/fluid-ng", APT + "/preferences.d/zcs-ng")
+KEY_NAMES = (APT + "/keyrings/fluid-ng-apt.asc", APT + "/keyrings/zcs-ng-apt.asc")
+SOURCE = next((f for f in SOURCE_NAMES if os.path.lexists(f)), SOURCE_NAMES[0])
+PIN = next((f for f in PIN_NAMES if os.path.lexists(f)), PIN_NAMES[0])
+# The packages of the installed GA, kept at their version by fluid-ng-installer (docs/installeur.md, 'GA packages'): its list, and the pin at 1002, in a file that comes before the pin of the repository (apt takes the first entry that matches).
 # Under the new names (00-fluid-ng-ga, /root/fluid-ng-installer) or the old ones (a server the installer of before the
 # renaming set up, not yet gone through the new one): the new first.
 GA_PIN_NAMES = (APT + "/preferences.d/00-fluid-ng-ga", APT + "/preferences.d/00-zcs-ng-ga")
@@ -42,15 +51,17 @@ GA_PIN = next((f for f in GA_PIN_NAMES if os.path.exists(f)), GA_PIN_NAMES[0])
 GA_LIST = next((f for f in GA_LIST_NAMES if os.path.exists(f)), GA_LIST_NAMES[0])
 ZIMBRA_FILES = [APT + "/sources.list.d/" + f for f in ("zimbra.list", "zimbra.sources", "zimbra-onlyoffice.list",
                                                        "zimbra-onlyoffice.sources")] + [APT + "/trusted.gpg.d/zimbra.gpg"]
-# docs/fabrication.md, 'The mirrors' : our primary key ; Zimbra's, pinned in outils/miroir/apt.py.
+# docs/fabrication.md, 'The mirrors': our primary key; Zimbra's, pinned in outils/miroir/apt.py.
 OURS = "32FDEA8E693E0A523394D8607E786603F8B66473"
 ZIMBRA = "254F9170B966D193D6BAD300D5CEF8BF9BE6ED79"
 MODES = {
     "fluid-ng": {"component": "main", "primary": OURS,
-               "keyrings": (APT + "/keyrings/zcs-ng-apt.asc", "/usr/share/keyrings/zcs-ng-archive-keyring.gpg")},
+               "keyrings": KEY_NAMES + ("/usr/share/keyrings/fluid-ng-archive-keyring.gpg",)},
     "miroir-zimbra": {"component": "zimbra", "primary": ZIMBRA, "keyrings": (APT + "/keyrings/zimbra-apt.asc",)},
 }
 OURS_VERSION = re.compile(r"[+-](zcsng|fluidng)[0-9]+$")
+# The packages apt.py speaks for: Zimbra's rebuilt ones, the modules, the empty transition packages.
+NAMES = ("zimbra-", "fluid-ng-", "zcs-ng-")
 SIGNATURE_WORDS = re.compile(r"NO_PUBKEY|BADSIG|EXPKEYSIG|EXPSIG|REVKEYSIG|not signed|signatures couldn't be verified|"
                              r"[Ss]ignature verification|invalid signature|Release file .* is not valid")
 
@@ -59,7 +70,7 @@ results = []
 
 def note(name, ok, detail):
     results.append(ok)
-    print("%-6s %s — %s" % ("OK" if ok else "ÉCHEC", name, detail), flush=True)
+    print("%-6s %s — %s" % ("OK" if ok else "FAIL", name, detail), flush=True)
 
 
 def info(text):
@@ -96,7 +107,7 @@ def packets(data):
     while i < len(data):
         b = data[i]
         if not b & 0x80:
-            raise ValueError("pas un paquet OpenPGP")
+            raise ValueError("not an OpenPGP packet")
         if b & 0x40:
             tag, first = b & 0x3F, data[i + 1]
             if first < 192:
@@ -106,7 +117,7 @@ def packets(data):
             elif first == 255:
                 length, i = int.from_bytes(data[i + 2:i + 6], "big"), i + 6
             else:
-                raise ValueError("longueur partielle")
+                raise ValueError("partial length")
         else:
             tag, kind = (b >> 2) & 0x0F, b & 3
             if kind == 3:
@@ -154,7 +165,15 @@ def stanza(path):
     return fields, count
 
 
+def both(names):
+    """The pair (new name, old name) when both are there, else None."""
+    return names if all(os.path.lexists(f) for f in names) else None
+
+
 def check_source(mode, codename, allow_http):
+    if both(SOURCE_NAMES):
+        note("1 source", False, "%s and %s: two sources for one repository" % SOURCE_NAMES)
+        return None, None
     if not os.path.isfile(SOURCE):
         note("1 source", False, "%s absent" % SOURCE)
         return None, None
@@ -164,18 +183,18 @@ def check_source(mode, codename, allow_http):
     want = MODES[mode]
     problems = []
     if st.st_uid != 0 or stat.S_IMODE(st.st_mode) != 0o644:
-        problems.append("propriétaire ou droits (%d, %o)" % (st.st_uid, stat.S_IMODE(st.st_mode)))
+        problems.append("owner or mode (%d, %o)" % (st.st_uid, stat.S_IMODE(st.st_mode)))
     if count != 1:
-        problems.append("%d paragraphes" % count)
+        problems.append("%d stanzas" % count)
     for k, v in (("Types", "deb"), ("Suites", codename), ("Components", want["component"]), ("Architectures", "amd64")):
         if fields.get(k) != v:
-            problems.append("%s: %s, attendu %s" % (k, fields.get(k), v))
+            problems.append("%s: %s, expected %s" % (k, fields.get(k), v))
     if mode == "fluid-ng" and len(uris) != 1:
-        problems.append("%d adresses" % len(uris))
+        problems.append("%d addresses" % len(uris))
     if mode == "miroir-zimbra" and [u.rsplit("/", 1)[-1] for u in uris] != ["87", "1000", "1010"]:
-        problems.append("adresses %s, attendu …/87 …/1000 …/1010" % uris)
+        problems.append("addresses %s, expected …/87 …/1000 …/1010" % uris)
     if not all(u.startswith("https://") or (allow_http and u.startswith("http://")) for u in uris):
-        problems.append("adresse hors https")
+        problems.append("address outside https")
     if fields.get("Signed-By") not in want["keyrings"]:
         problems.append("Signed-By: %s" % fields.get("Signed-By"))
     note("1 source", not problems, "; ".join(problems) or "%s, %s %s/%s" % (mode, " ".join(uris), codename, want["component"]))
@@ -183,17 +202,20 @@ def check_source(mode, codename, allow_http):
 
 
 def check_key(mode, keyring, expected):
+    if mode == "fluid-ng" and both(KEY_NAMES):
+        note("2 key", False, "%s and %s: the old key left beside the new one" % KEY_NAMES)
+        return
     if not keyring or not os.path.isfile(keyring):
-        note("2 clé", False, "trousseau %s absent" % keyring)
+        note("2 key", False, "keyring %s missing" % keyring)
         return
     try:
         found = primary_keys(keyring)
     except (ValueError, IndexError) as e:
-        note("2 clé", False, "%s illisible : %s" % (keyring, e))
+        note("2 key", False, "%s unreadable: %s" % (keyring, e))
         return
     safe = root_only(keyring) and stat.S_IMODE(os.stat(keyring).st_mode) & 0o444 == 0o444
-    note("2 clé", found == [expected] and safe,
-         "%s : %s ; à root seul : %s" % (keyring, ", ".join(found) or "aucune clé", "oui" if safe else "NON"))
+    note("2 key", found == [expected] and safe,
+         "%s: %s; root only: %s" % (keyring, ", ".join(found) or "no key", "yes" if safe else "NO"))
 
 
 def check_no_zimbra():
@@ -215,19 +237,22 @@ def check_no_zimbra():
                     holding.append(f)
             except (ValueError, IndexError):
                 unread.append(os.path.basename(f))
-    note("3 plus rien de Zimbra", not left and not naming and not holding,
-         "fichiers de Zimbra : %s ; sources qui nomment zimbra.com : %s ; clé de Zimbra crue partout : %s%s" % (
-             ", ".join(left) or "aucun", ", ".join(naming) or "aucune", ", ".join(holding) or "non",
-             " (illisibles : %s)" % ", ".join(unread) if unread else ""))
+    note("3 nothing of Zimbra", not left and not naming and not holding,
+         "Zimbra's files: %s; sources that name zimbra.com: %s; Zimbra's key trusted everywhere: %s%s" % (
+             ", ".join(left) or "none", ", ".join(naming) or "none", ", ".join(holding) or "no",
+             " (unreadable: %s)" % ", ".join(unread) if unread else ""))
 
 
 def check_pin(mode, uris):
     if mode == "miroir-zimbra":
-        note("4 pin", not os.path.lexists(PIN), "absent, comme attendu en miroir-zimbra" if not os.path.lexists(PIN)
-             else "%s présent : il donnerait la priorité au miroir de Zimbra" % PIN)
+        note("4 pin", not os.path.lexists(PIN), "absent, as expected in miroir-zimbra" if not os.path.lexists(PIN)
+             else "%s present: it would give priority to Zimbra's mirror" % PIN)
+        return
+    if both(PIN_NAMES):
+        note("4 pin", False, "%s and %s: two pins for one repository" % PIN_NAMES)
         return
     if not os.path.isfile(PIN):
-        note("4 pin", False, "%s absent" % PIN)
+        note("4 pin", False, "%s missing" % PIN)
         return
     host = re.sub(r"^https?://([^/:]+).*$", r"\1", uris[0]) if uris else "?"
     fields = {}
@@ -248,9 +273,9 @@ def check_update(uris):
     signature = [l for l in out.splitlines() if SIGNATURE_WORDS.search(l)]
     others = [l for l in out.splitlines() if re.match(r"^(W|E):", l) and l not in ours and l not in signature]
     note("5 apt-get update", rc == 0 and not ours and not signature,
-         "code %d ; sur notre source : %s ; signatures : %s" % (rc, "; ".join(ours)[:200] or "rien", "; ".join(signature)[:200] or "rien"))
+         "code %d; on our source: %s; signatures: %s" % (rc, "; ".join(ours)[:200] or "nothing", "; ".join(signature)[:200] or "nothing"))
     for l in others[:5]:
-        info("autre avertissement : " + l[:160])
+        info("other warning: " + l[:160])
 
 
 def check_in_use(mode, uris, codename):
@@ -260,9 +285,9 @@ def check_in_use(mode, uris, codename):
     missing = [u for u in want if " %s %s/%s " % (u.rstrip("/"), codename, component) not in out]
     zimbra = sorted(set(re.findall(r"https?://[^ ]*zimbra\.com[^ ]*", out)))
     release = mode != "fluid-ng" or "o=zcs-ng," in out
-    note("6 source en service", not missing and not zimbra and release,
-         "absente : %s ; adresses zimbra.com : %s ; Origin zcs-ng : %s" % (
-             ", ".join(missing) or "aucune", ", ".join(zimbra) or "aucune", "oui" if release else "NON"))
+    note("6 source in use", not missing and not zimbra and release,
+         "missing: %s; zimbra.com addresses: %s; Origin zcs-ng: %s" % (
+             ", ".join(missing) or "none", ", ".join(zimbra) or "none", "yes" if release else "NO"))
 
 
 def installed_packages():
@@ -299,7 +324,7 @@ def policy(packages):
 def check_packages(mode, uris):
     pkgs = installed_packages()
     if not pkgs:
-        note("7 paquets", False, "aucun paquet zimbra-*, fluid-ng-* ni zcs-ng-* installé")
+        note("7 packages", False, "no zimbra-*, fluid-ng-* or zcs-ng-* package installed")
         return
     table = policy(pkgs)
     ours = {p for p, v in pkgs.items() if OURS_VERSION.search(v)}
@@ -315,13 +340,13 @@ def check_packages(mode, uris):
             return prio in wanted and any(o.split()[0].rstrip("/") in [u.rstrip("/") for u in uris] for o in origins)
         absent = [p for p in sorted(ours) if not from_us(p, pkgs[p])]
         # Every name, none left out: the list is what an administrator acts on (Zimbra 8.7's leftovers on an old server).
-        note("7 paquets", not theirs and not absent and not taken,
-             "%d à nous ; hors de notre dépôt ou sans 1001 : %s ; d'ailleurs : %s ; candidat d'ailleurs : %s" % (
-                 len(ours), ", ".join(absent) or "aucun", ", ".join(theirs) or "aucun", ", ".join(taken) or "aucun"))
+        note("7 packages", not theirs and not absent and not taken,
+             "%d ours; outside our repository or without 1001: %s; from elsewhere: %s; candidate from elsewhere: %s" % (
+                 len(ours), ", ".join(absent) or "none", ", ".join(theirs) or "none", ", ".join(taken) or "none"))
     else:
-        note("7 paquets", not taken,
-             "%d à nous, %d de Zimbra (tiers) ; un des nôtres dont le candidat vient du miroir de Zimbra : %s" % (
-                 len(ours), len(theirs), ", ".join("%s %s" % (p, table[p]["candidate"]) for p in taken) or "aucun"))
+        note("7 packages", not taken,
+             "%d ours, %d from Zimbra (third-party); one of ours whose candidate comes from Zimbra's mirror: %s" % (
+                 len(ours), len(theirs), ", ".join("%s %s" % (p, table[p]["candidate"]) for p in taken) or "none"))
 
 
 def ga_list():
@@ -335,18 +360,18 @@ def ga_list():
 def check_ga():
     held = ga_list()
     if not any(os.path.exists(d) for d in ("/root/fluid-ng-installer", "/root/zcs-ng-installer")):
-        note("9 paquets de la GA", True, "pas posé par fluid-ng-installer : rien à tenir")
+        note("9 GA packages", True, "not set up by fluid-ng-installer: nothing to hold")
         return
     if not held and not any(p.startswith("zimbra-") for p in installed_packages()):
         # The office machine (ROLE=office): the installer's directory, but no Zimbra, hence no GA and no list. The
         # test is on dpkg, not on /opt/zimbra, which can outlive a removal.
-        note("9 paquets de la GA", True, "aucun paquet zimbra-* installé (la machine office) : pas de GA, rien à tenir")
+        note("9 GA packages", True, "no zimbra-* package installed (the office machine): no GA, nothing to hold")
         return
     if not held:
-        note("9 paquets de la GA", False, "%s absent : « fluid-ng-installer configure » le prend dans ARCHIVE" % GA_LIST)
+        note("9 GA packages", False, '%s missing: "fluid-ng-installer configure" takes it from ARCHIVE' % GA_LIST)
         return
     if not os.path.isfile(GA_PIN):
-        note("9 paquets de la GA", False, "%s absent : « fluid-ng-installer configure » le pose" % GA_PIN)
+        note("9 GA packages", False, '%s missing: "fluid-ng-installer configure" writes it' % GA_PIN)
         return
     pkgs = installed_packages()
     table = policy(held)
@@ -355,9 +380,9 @@ def check_ga():
         row = table.get(p, {})
         prio = row.get("versions", {}).get(v, (None, []))[0]
         if pkgs.get(p) != v or row.get("candidate") != v or prio != 1002:
-            off.append("%s (installé %s, candidat %s, priorité %s)" % (p, pkgs.get(p, "absent"), row.get("candidate"), prio))
-    note("9 paquets de la GA", not off, "%d tenus à leur version installée, en 1002 ; en défaut : %s" % (
-        len(held) - len(off), "; ".join(off[:5]) or "aucun"))
+            off.append("%s (installed %s, candidate %s, priority %s)" % (p, pkgs.get(p, "none"), row.get("candidate"), prio))
+    note("9 GA packages", not off, "%d held at their installed version, at 1002; at fault: %s" % (
+        len(held) - len(off), "; ".join(off[:5]) or "none"))
 
 
 def check_dist_upgrade():
@@ -371,44 +396,44 @@ def check_dist_upgrade():
             block = True
             continue
         if block and line.startswith("  "):
-            lowered += [n for n in line.split() if n.startswith(("zimbra-", "zcs-ng-"))]
+            lowered += [n for n in line.split() if n.startswith(NAMES)]
             continue
         block = False
     for line in out.splitlines():
         m = re.match(r"^Inst (\S+) (?:\[(\S+)\] )?\((\S+) ", line)
         if m:
             name, new = m.group(1), m.group(3)
-            if name.startswith(("zimbra-", "zcs-ng-")):
+            if name.startswith(NAMES):
                 if OURS_VERSION.search(pkgs.get(name, "") or "") and not OURS_VERSION.search(new):
                     replaced.append("%s %s → %s" % (name, pkgs[name], new))
             else:
                 others += 1
         m = re.match(r"^Remv (\S+)", line)
-        if m and m.group(1).startswith(("zimbra-", "zcs-ng-")):
+        if m and m.group(1).startswith(NAMES):
             removed.append(m.group(1))
     note("8 apt-get -s dist-upgrade", rc == 0 and not replaced and not removed and not lowered,
-         "code %d ; des nôtres remplacés par d'ailleurs : %s ; retirés : %s ; descendus : %s ; autres mises à jour "
-         "proposées : %d" % (rc, "; ".join(replaced[:5]) or "aucun", ", ".join(removed[:5]) or "aucun",
-                             ", ".join(lowered) or "aucun", others))
+         "code %d; ours replaced from elsewhere: %s; removed: %s; downgraded: %s; other upgrades "
+         "offered: %d" % (rc, "; ".join(replaced[:5]) or "none", ", ".join(removed[:5]) or "none",
+                          ", ".join(lowered) or "none", others))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--mode", choices=sorted(MODES), help="mode attendu (par défaut : lu dans la source)")
-    ap.add_argument("--sans-update", action="store_true", help="ne pas lancer apt-get update")
-    # For the essays only (outils/depot/essais): a throwaway key.
+    ap.add_argument("--mode", choices=sorted(MODES), help="expected mode (default: read from the source)")
+    ap.add_argument("--sans-update", action="store_true", help="do not run apt-get update")
+    # For the tests only (outils/depot/essais): a throwaway key.
     ap.add_argument("--empreinte", help=argparse.SUPPRESS)
     ap.add_argument("--accepter-http", action="store_true",
-                    help="dépôt d'essai interne servi en http (apt vérifie toujours les signatures)")
+                    help="internal test repository served over http (apt still checks the signatures)")
     args = ap.parse_args()
     if os.geteuid() != 0:
-        raise SystemExit("à lancer en root (sudo)")
+        raise SystemExit("run as root (sudo)")
     codename = dict(l.strip().split("=", 1) for l in open("/etc/os-release") if "=" in l).get("VERSION_CODENAME", "").strip('"')
     mode = args.mode
     if not mode and os.path.isfile(SOURCE):
         mode = "fluid-ng" if stanza(SOURCE)[0].get("Components") == "main" else "miroir-zimbra"
     mode = mode or "fluid-ng"
-    print("dépôt apt de fluid-ng, mode %s%s, %s" % (mode, "" if args.mode else " (lu dans la source)", codename))
+    print("fluid-ng apt repository, mode %s%s, %s" % (mode, "" if args.mode else " (read from the source)", codename))
     uris, keyring = check_source(mode, codename, args.accepter_http)
     uris = uris or []
     check_key(mode, keyring, (args.empreinte or MODES[mode]["primary"]).replace(" ", "").upper())
@@ -420,7 +445,7 @@ def main():
     check_packages(mode, uris)
     check_dist_upgrade()
     check_ga()
-    print("\ndépôt apt : %d OK, %d ÉCHEC" % (results.count(True), results.count(False)))
+    print("\napt repository: %d OK, %d FAIL" % (results.count(True), results.count(False)))
     return 0 if all(results) else 1
 
 

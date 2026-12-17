@@ -10,7 +10,7 @@ zimbra-apt.asc, fingerprint below); each index must match the SHA-256 of the InR
 of its index.
 A sync only adds:
 - a file that exists here is never replaced; if upstream now gives other bytes for the same path, ours stays,
-  theirs goes to <dest>/rejete/<stamp>/ (ALERTE: a published file never changes in a sane repository);
+  theirs goes to <dest>/rejete/<stamp>/ (ALERT: a published file never changes in a sane repository);
 - the signed indexes of every run are kept in <dest>/<depot>/instantanes/<stamp>/, so any past state can be
   served again.
 --index-seuls keeps the signed indexes only (InRelease, Packages, Sources) and fetches no file of the pool: what
@@ -54,7 +54,7 @@ def download(url, target, sha256, size):
             f.write(block)
     if n != size or h.hexdigest() != sha256:
         os.unlink(part)
-        raise ValueError("%s : %d octets, sha256 %s, attendu %d, %s" % (url, n, h.hexdigest(), size, sha256))
+        raise ValueError("%s : %d bytes, sha256 %s, expected %d, %s" % (url, n, h.hexdigest(), size, sha256))
     os.replace(part, target)
 
 
@@ -79,7 +79,7 @@ def verify(inrelease, workdir):
     """The signed text of an InRelease, once gpgv says it is signed by the pinned key."""
     head, sep, tail = inrelease.partition(b"-----END PGP SIGNATURE-----")
     if not inrelease.startswith(b"-----BEGIN PGP SIGNED MESSAGE-----") or not sep or tail.strip():
-        raise ValueError("InRelease : du texte hors du bloc signé")
+        raise ValueError("InRelease : text outside the signed block")
     keyring = os.path.join(workdir, "cle.gpg")
     if not os.path.exists(keyring):
         with open(keyring, "wb") as f:
@@ -94,7 +94,7 @@ def verify(inrelease, workdir):
     valid = [l.split() for l in status.splitlines() if l.startswith("[GNUPG:] VALIDSIG ")]
     # VALIDSIG <signing key fpr> ... <primary key fpr>: the primary is the last field
     if r.returncode or len(valid) != 1 or valid[0][-1] != FINGERPRINT:
-        raise ValueError("signature refusée : %s" % status.strip()[-300:])
+        raise ValueError("signature refused: %s" % status.strip()[-300:])
     return r.stdout.decode()
 
 
@@ -131,16 +131,16 @@ def index(base, rel, hashes, name):
             h, size = hashes[rel + name + suffix]
             data = fetch(base + name + suffix)
             if len(data) != size or hashlib.sha256(data).hexdigest() != h:
-                raise ValueError("%s%s ne correspond pas au Release" % (name, suffix))
+                raise ValueError("%s%s does not match the Release" % (name, suffix))
             return (gzip.decompress(data) if suffix else data).decode(), name + suffix, data
-    raise ValueError("%s absent du Release" % name)
+    raise ValueError("%s missing from the Release" % name)
 
 
 def safe(path):
     """A pool path from an index, refused if it could leave the mirror."""
     norm = os.path.normpath(path)
     if norm != path or not norm.startswith("pool/") or ".." in norm.split("/") or "\\" in norm:
-        raise ValueError("chemin refusé dans un index : %r" % path)
+        raise ValueError("path refused in an index: %r" % path)
     return norm
 
 
@@ -163,15 +163,15 @@ def main():
     ap.add_argument("--base", default=BASE)
     ap.add_argument("--depots", default="87,1000,1010,onlyoffice-1010")
     ap.add_argument("--suites", default="jammy,noble")
-    ap.add_argument("--sans-binaires", action="store_true", help="seulement les paquets sources")
-    ap.add_argument("--index-seuls", action="store_true", help="les index signés, aucun fichier du pool")
-    ap.add_argument("--cle", help=argparse.SUPPRESS)  # essays only: another key than Zimbra's, and its
+    ap.add_argument("--sans-binaires", action="store_true", help="source packages only")
+    ap.add_argument("--index-seuls", action="store_true", help="the signed indexes, no pool file")
+    ap.add_argument("--cle", help=argparse.SUPPRESS)  # tests only: another key than Zimbra's, and its
     ap.add_argument("--empreinte", help=argparse.SUPPRESS)  # primary fingerprint
     ap.add_argument("--fils", type=int, default=4)
     args = ap.parse_args()
     if args.cle or args.empreinte:
         if not (args.cle and args.empreinte):
-            ap.error("--cle et --empreinte vont ensemble")
+            ap.error("--cle and --empreinte go together")
         global KEY, FINGERPRINT
         KEY, FINGERPRINT = os.path.abspath(args.cle), args.empreinte.replace(" ", "").upper()
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -187,7 +187,7 @@ def main():
                     inrelease = fetch(url + "InRelease")
                     text = verify(inrelease, work)
                 except Exception as exc:
-                    events.append({"depot": depot, "suite": suite, "evenement": "ÉCHEC InRelease", "erreur": str(exc)[:400]})
+                    events.append({"depot": depot, "suite": suite, "evenement": "FAIL InRelease", "erreur": str(exc)[:400]})
                     continue
                 hashes = release_hashes(text)
                 comps = [l.split(":", 1)[1].split() for l in text.splitlines() if l.startswith("Components:")][0]
@@ -205,11 +205,11 @@ def main():
                         sources += s + "\n\n"
                         saved[comp + "/source/" + name] = raw
                     except Exception as exc:
-                        events.append({"depot": depot, "suite": suite, "evenement": "ÉCHEC index", "erreur": str(exc)[:400]})
+                        events.append({"depot": depot, "suite": suite, "evenement": "FAIL index", "erreur": str(exc)[:400]})
                 try:
                     listed = files_of(packages, sources)
                 except Exception as exc:
-                    events.append({"depot": depot, "suite": suite, "evenement": "ÉCHEC index", "erreur": str(exc)[:400]})
+                    events.append({"depot": depot, "suite": suite, "evenement": "FAIL index", "erreur": str(exc)[:400]})
                     continue
                 # The signed indexes, kept for this run, then served as the current state of the mirror.
                 for top in (snap, os.path.join(args.dest, depot, "dists", suite)):
@@ -221,7 +221,7 @@ def main():
                 for path, (h, size) in listed.items():
                     if not args.index_seuls:
                         todo[(depot, path)] = (h, size)
-                events.append({"depot": depot, "suite": suite, "evenement": "index vérifiés", "fichiers": len(listed)})
+                events.append({"depot": depot, "suite": suite, "evenement": "indexes verified", "fichiers": len(listed)})
 
         def one(item):
             (depot, path), (h, size) = item
@@ -232,14 +232,14 @@ def main():
                 quarantine = os.path.join(args.dest, "rejete", stamp, depot, path)
                 os.makedirs(os.path.dirname(quarantine), exist_ok=True)
                 download(args.base + depot + "/" + path, quarantine, h, size)
-                return {"depot": depot, "fichier": path, "evenement": "ALERTE notre copie diffère de l'index signé de l'amont, la sienne gardée à part",
+                return {"depot": depot, "fichier": path, "evenement": "ALERT our copy differs from the signed index of upstream, theirs kept aside",
                         "garde": quarantine, "sha256": h}
             os.makedirs(os.path.dirname(target), exist_ok=True)
             download(args.base + depot + "/" + path, target, h, size)
-            return {"depot": depot, "fichier": path, "evenement": "nouveau", "sha256": h, "taille": size}
+            return {"depot": depot, "fichier": path, "evenement": "new", "sha256": h, "taille": size}
 
         total = sum(s for _, s in todo.values())
-        print("%d fichiers listés, %.1f Go" % (len(todo), total / 1e9), flush=True)
+        print("%d files listed, %.1f GB" % (len(todo), total / 1e9), flush=True)
         done = 0
         with concurrent.futures.ThreadPoolExecutor(args.fils) as pool:
             futures = {pool.submit(one, item): item for item in todo.items()}
@@ -248,10 +248,10 @@ def main():
                 try:
                     e = fut.result()
                 except Exception as exc:
-                    e = {"depot": depot, "fichier": path, "evenement": "ÉCHEC", "erreur": str(exc)[:400]}
+                    e = {"depot": depot, "fichier": path, "evenement": "FAIL", "erreur": str(exc)[:400]}
                 if e:
                     events.append(e)
-                    if e["evenement"] != "nouveau":
+                    if e["evenement"] != "new":
                         print("%s %s : %s" % (depot, path, e["evenement"]), flush=True)
                 done += 1
                 if done % 100 == 0:
@@ -261,9 +261,9 @@ def main():
     with open(os.path.join(args.dest, "journal.jsonl"), "a") as f:
         for e in events:
             f.write(json.dumps(dict(e, passe=stamp), ensure_ascii=False) + "\n")
-    bad = [e for e in events if any(w in e["evenement"] for w in ("ALERTE", "ÉCHEC"))]
-    new = [e for e in events if e["evenement"] == "nouveau"]
-    print("\npasse %s : %d nouveaux fichiers (%.1f Go), %d alerte(s) ou échec(s)" % (
+    bad = [e for e in events if any(w in e["evenement"] for w in ("ALERT", "FAIL"))]
+    new = [e for e in events if e["evenement"] == "new"]
+    print("\npass %s: %d new files (%.1f GB), %d alert(s) or failure(s)" % (
         stamp, len(new), sum(e["taille"] for e in new) / 1e9, len(bad)))
     for e in bad:
         print("  %s %s %s %s" % (e["depot"], e.get("suite", ""), e.get("fichier", ""), e["evenement"]))

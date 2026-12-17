@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the systemd units in failure, read before and after an upgrade: survey_failed and failed_check of
+# Tests of the systemd units in failure, read before and after an upgrade: survey_failed and failed_check of
 # fluid-ng-installer (the line of upgrade's checks), and the units part of compare_readings in
 # outils/mariadb/mdb-commun.sh (the MariaDB migration), on stub lists. The installer's functions are read from the
 # script itself (all before its dispatch); mdb-commun.sh is sourced; systemctl is a fake. Played by mise-a-jour.sh in

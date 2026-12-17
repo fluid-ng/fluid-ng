@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A fake mailboxd for the proxy essay: answers 404 to everything, with its own mark in the body, and logs each
+"""A fake mailboxd for the proxy test: answers 404 to everything, with its own marker in the body, and logs each
 request it receives (method, path, whether a cookie of the console came with it).
 
 Usage: faux-mailboxd.py <port> <log file>

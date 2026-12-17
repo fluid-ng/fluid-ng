@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the copy of zcsplus's documents in fluid-ng-installer (docs/migration-zcsplus.md, 'The zcsplus documents'): briefcase_scan, briefcase_plan (prepare-upgrade), briefcase_copy and briefcase_clear (upgrade: the copy,
+# Tests of the copy of zcsplus's documents in fluid-ng-installer (docs/migration-zcsplus.md, 'The zcsplus documents'): briefcase_scan, briefcase_plan (prepare-upgrade), briefcase_copy and briefcase_clear (upgrade: the copy,
 # then the erasing of what the volume holds the same), on zcsplus's route and off it, on small trees of a work
 # directory, with the real rsync. The installer's functions are read from the script itself (all before its dispatch);
 # $ZIMBRA, the owner, zmlocalconfig and the state's ZCSPLUS are moved into the work directory. Then mutants of the

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Dit, commit par commit, si un correctif publié sur une branche est dans des binaires compilés.
+"""Tells, commit by commit, whether a fix published on a branch is in compiled binaries.
 
-Usage : python3 -I commits_dans_binaires.py <clone> <base> <branche> <depuis> <jusqu'à>
-            <arbre de la base> <attrs.xml binaire> <jar>...
+Usage: python3 -I commits_dans_binaires.py <clone> <base> <branch> <since> <until>
+            <base tree> <binary attrs.xml> <jar>...
 
-Candidats : commits de <branche> absents de <base>, sans les fusions, datés de <depuis> à <jusqu'à>.
-Empreintes d'un commit, prises dans ses lignes ajoutées :
-  - les classes Java qu'il crée (fichier .java nouveau) → la classe est-elle dans un jar ?
-  - les chaînes littérales d'au moins 10 caractères absentes de l'arbre de la base → dans un jar ?
-  - les attributs LDAP qu'il ajoute à attrs.xml → dans le attrs.xml livré ?
-Verdict : « présent » si au moins une empreinte est trouvée et aucune n'est absente, « absent » si
-aucune n'est trouvée, « partiel » sinon, « ? » si le commit n'a pas d'empreinte exploitable.
+Candidates: commits of <branch> missing from <base>, without merges, dated from <since> to <until>.
+Fingerprints of a commit, taken from its added lines:
+  - the Java classes it creates (new .java file) → is the class in a jar?
+  - string literals of at least 10 characters missing from the base tree → in a jar?
+  - the LDAP attributes it adds to attrs.xml → in the shipped attrs.xml?
+Verdict: "present" if at least one fingerprint is found and none is missing, "absent" if
+none is found, "partial" otherwise, "?" if the commit has no usable fingerprint.
 """
 import os
 import re
@@ -30,7 +30,7 @@ IDENT = re.compile(r'\b[A-Za-z_][A-Za-z0-9_]{5,}\b')
 
 
 def charger_jars(chemins):
-    """Classes livrées, tous leurs octets, et les octets regroupés par classe de premier niveau."""
+    """Shipped classes, all their bytes, and the bytes grouped by top-level class."""
     classes, octets, par_classe = set(), [], {}
     for c in chemins:
         with zipfile.ZipFile(c) as z:
@@ -45,8 +45,8 @@ def charger_jars(chemins):
 
 
 def identifiants_ajoutes(arbre, fichier, ajouts):
-    """Noms (méthodes, champs, classes référencées) ajoutés à un fichier Java et absents de sa
-    version de base : ils passent dans le pool de constantes de la classe compilée."""
+    """Names (methods, fields, referenced classes) added to a Java file and missing from its
+    base version: they go into the constant pool of the compiled class."""
     chemin = os.path.join(arbre, fichier)
     if not os.path.exists(chemin):
         return set()
@@ -73,15 +73,15 @@ def main():
     connu = texte_base(arbre)
     liste = git(clone, 'log', '--no-merges', f'--since={depuis}', f'--until={jusqua}',
                 '--format=%H\t%ad\t%s', '--date=short', f'{base}..{branche}').strip().split('\n')
-    print('verdict\tcommit\tdate\tempreintes\tnoms\tsujet')
+    print('verdict\tcommit\tdate\tfingerprints\tnames\tsubject')
     for ligne in liste:
         if not ligne:
             continue
         h, date, sujet = ligne.split('\t', 2)
         diff = git(clone, 'show', '--format=', '--unified=0', h)
         fichier, nouveau = None, False
-        emp = []  # (nature, valeur, trouvée)
-        ajouts = {}  # fichier Java existant dans la base → lignes ajoutées
+        emp = []  # (kind, value, found)
+        ajouts = {}  # Java file existing in the base → added lines
         for l in diff.split('\n'):
             if l.startswith('diff --git'):
                 fichier, nouveau = l.split(' b/')[-1], False
@@ -98,16 +98,16 @@ def main():
                 elif fichier.endswith('.java') and 'test' not in fichier.lower():
                     for s in LITTERAL.findall(l):
                         if s not in connu and '\\' not in s:
-                            emp.append(('chaîne', s, s.encode() in octets))
+                            emp.append(('string', s, s.encode() in octets))
                     if not nouveau and '/src/java/' in fichier:
                         ajouts.setdefault(fichier, []).append(l[1:])
         vues = {}
         for nature, valeur, trouvee in emp:
             vues[(nature, valeur)] = trouvee
         n, t = sum(vues.values()), len(vues)
-        verdict = '?' if t == 0 else ('présent' if n == t else ('absent' if n == 0 else 'partiel'))
-        # Empreinte plus faible : les noms ajoutés à une classe existante, cherchés dans cette
-        # classe seulement. Un nom de variable locale peut manquer (compilation sans -g:vars).
+        verdict = '?' if t == 0 else ('present' if n == t else ('absent' if n == 0 else 'partial'))
+        # Weaker fingerprint: the names added to an existing class, searched in that class
+        # only. A local variable name may be missing (compiled without -g:vars).
         ni = ti = 0
         for f, lignes in ajouts.items():
             cls = f.split('/src/java/', 1)[1][:-5].replace('/', '.')
@@ -117,7 +117,7 @@ def main():
                 ni += i.encode() in b
         if verdict == '?' and ti:
             r = ni / ti
-            verdict = 'présent~' if r >= 0.6 else ('absent~' if r <= 0.2 else 'partiel~')
+            verdict = 'present~' if r >= 0.6 else ('absent~' if r <= 0.2 else 'partial~')
         print(f'{verdict}\t{h[:10]}\t{date}\t{n}/{t}\t{ni}/{ti}\t{sujet[:100]}')
 
 

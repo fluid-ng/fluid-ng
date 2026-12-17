@@ -130,7 +130,7 @@ the workstation, under Rosetta. It takes 3 minutes.
 - **The image**: `Containerfile.tiers` on the pinned jammy base (`ubuntu@sha256:0a988793…`) and the Ubuntu snapshot
   of 20261101T000000Z, reduced to what the recipe needs (`debhelper dpkg-dev gzip m4 perl libpcre2-dev libpcre3-dev
   libz-dev zlib1g-dev rsync sed zip`, plus `python3`). The chain image already has `libpcre2-dev` and `libz-dev`:
-  nothing to change for the GA chain. `zcsng-build:jammy-amd64` is not suitable, it lacks both.
+  nothing to change for the GA chain. `fluid-ng-build:jammy-amd64` is not suitable, it lacks both.
 - **The `zimbra-*` dependencies**: first Zimbra's packages, `zimbra-cyrus-sasl-dev` 2.1.28 and
   `zimbra-openssl-dev` 3.5.1, through a local test repository.
 - **The result**, on jammy: exit code 0, `zimbra-nginx_1.30.6-1zimbra8.8b8.22.04+zcsng1_amd64.deb` (6d584a18…), and
@@ -150,7 +150,7 @@ the workstation, under Rosetta. It takes 3 minutes.
 ### On the workstation, without a VM
 
 Three tests in a container without network, on the built package and the GA's `zimbra-*-lib` libraries. On jammy, on
-`zcsng-build:jammy-amd64`. On noble, on the recipe's image, plus `curl` from the snapshot (`IMAGE=`): the bench and
+`fluid-ng-build:jammy-amd64`. On noble, on the recipe's image, plus `curl` from the snapshot (`IMAGE=`): the bench and
 HTTP/2 give the same numbers there. Before its login page section, the bench also gave 32 of 32 to the jammy package
 rebuilt against our `zimbra-openssl-lib` 3.5.9.
 

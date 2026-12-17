@@ -1,25 +1,25 @@
 #!/bin/bash
-# Essai d'un fluid-ng-2fa construit, dans un conteneur Ubuntu amd64 jetable, sans Zimbra : installation
-# par dpkg, puis les chemins de fluid-ng-2fa-config sous leurs vrais utilisateurs. zmmailboxdctl et
-# curl sont remplacés par des doublures qui gardent trace de leurs appels : la doublure de mailboxd
-# « charge » l'extension si, à son démarrage, le lien mène à un jar lisible par zimbra ; celle de
-# curl répond comme mailboxd à la sonde. python3 vient de l'archive Ubuntu (réseau) : status lit le jar
-# du cœur avec.
+# Test of a built fluid-ng-2fa, in a disposable amd64 Ubuntu container, without Zimbra: install
+# by dpkg, then the paths of fluid-ng-2fa-config under their real users. zmmailboxdctl and
+# curl are replaced by stand-ins that keep a trace of their calls: the mailboxd stand-in
+# "loads" the extension if, at its start, the link leads to a jar readable by zimbra; the
+# curl one answers like mailboxd to the probe. python3 comes from the Ubuntu archive (network): status reads the
+# core's jar with it.
 #
-# Usage (poste, conteneur Apple « container ») :
+# Usage (workstation, Apple "container"):
 #   container run --rm --user 0:0 --arch amd64 --rosetta --memory 2g \
-#     --volume "$PWD/paquets/fluid-ng-2fa:/home/essai" --volume "<répertoire du .deb>:/home/deb" \
-#     <image Ubuntu> /home/essai/essai-conteneur.sh /home/deb/fluid-ng-2fa_<version>_all.deb
+#     --volume "$PWD/paquets/fluid-ng-2fa:/home/essai" --volume "<directory of the .deb>:/home/deb" \
+#     <Ubuntu image> /home/essai/essai-conteneur.sh /home/deb/fluid-ng-2fa_<version>_all.deb
 set -u
-DEB=${1:?usage : essai-conteneur.sh <fluid-ng-2fa.deb>}
+DEB=${1:?usage: essai-conteneur.sh <fluid-ng-2fa.deb>}
 echec=0
-ok() { echo "ok : $*"; }
-ko() { echo "ÉCHEC : $*"; echec=1; }
-attendu() { # attendu <description> <code attendu> <commande…>
+ok() { echo "ok: $*"; }
+ko() { echo "FAIL: $*"; echec=1; }
+attendu() { # attendu <description> <expected code> <command…>
   local d=$1 c=$2; shift 2
   "$@" >/tmp/sortie.log 2>&1
   local r=$?
-  if [ "$r" -eq "$c" ]; then ok "$d (code $r)"; else ko "$d : code $r, attendu $c : $(tail -n 3 /tmp/sortie.log | tr '\n' ' ')"; fi
+  if [ "$r" -eq "$c" ]; then ok "$d (code $r)"; else ko "$d: code $r, expected $c: $(tail -n 3 /tmp/sortie.log | tr '\n' ' ')"; fi
 }
 appels() { [ -f "$T/zmmailboxdctl" ] && grep -c " restart" "$T/zmmailboxdctl" || echo 0; }
 
@@ -30,9 +30,9 @@ DIR=$EXT/fluid-ng-2fa
 LINK=$DIR/zetatwofactorauth.jar
 T=/tmp/doublures
 mkdir -p "$T"
-chmod 1777 "$T" # les doublures écrivent sous zimbra et sous nobody
+chmod 1777 "$T" # the stand-ins write as zimbra and as nobody
 
-# --- doublures : un Zimbra installé proprement, arborescence à root comme le laissent ses paquets
+# --- stand-ins: a cleanly installed Zimbra, tree owned by root as its packages leave it
 useradd -r -U -d /opt/zimbra -s /bin/bash zimbra
 install -d -o root -g root -m 0755 /opt/zimbra /opt/zimbra/lib "$EXT" "$EXT/twofactorauth" /opt/zimbra/bin
 cat > /opt/zimbra/bin/zmmailboxdctl <<'EOF'
@@ -43,8 +43,8 @@ case "$1" in
   status) [ -e $T/mailboxd-tourne ] && exit 0; exit 1 ;;
   restart|start)
     [ ! -e $T/mailboxd-bloque ] || sleep 300
-    # Ce que ferait ExtensionUtil au démarrage : un sous-répertoire par extension, chaque fichier
-    # lisible (lien suivi) entre dans son chargeur.
+    # What ExtensionUtil would do at start: one subdirectory per extension, each readable
+    # file (link followed) enters its loader.
     rm -f $T/chargee
     if [ -r /opt/zimbra/lib/ext/fluid-ng-2fa/zetatwofactorauth.jar ] && [ ! -e $T/extension-cassee ]; then
       touch $T/chargee
@@ -56,7 +56,7 @@ esac
 exit 1
 EOF
 chmod 755 /opt/zimbra/bin/zmmailboxdctl
-# La sonde : AUTH_REQUIRED si une extension a enregistré la requête, UNKNOWN_DOCUMENT sinon.
+# The probe: AUTH_REQUIRED if an extension registered the request, UNKNOWN_DOCUMENT if not.
 cat > /usr/bin/curl <<'EOF'
 #!/bin/bash
 T=/tmp/doublures
@@ -80,71 +80,71 @@ done
 # --- python3, for the core's check in status: installed before the package, since apt refuses to work next to a
 # package installed with --force-depends
 apt-get update -qq >/tmp/apt.log 2>&1 && apt-get install -y -qq --no-install-recommends python3 >>/tmp/apt.log 2>&1 \
-  && ok "python3 installé : $(python3 -V 2>&1)" || ko "apt-get install python3 : $(tail -n 3 /tmp/apt.log)"
+  && ok "python3 installed: $(python3 -V 2>&1)" || ko "apt-get install python3: $(tail -n 3 /tmp/apt.log)"
 
-# --- installation : le paquet n'active rien, et rien n'est à portée de zimbra
-# --- le migrateur : un paquet à part (Pre-Depends). Doublure qui note ses appels dans /var/tmp/migrer.log et répond
-# à « suite » par le code de /var/tmp/migrer-suite (1 : première installation, 0 : module déplacé, 3 : refus).
+# --- install: the package enables nothing, and nothing is within zimbra's reach
+# --- the migrator: a separate package (Pre-Depends). Stand-in that logs its calls in /var/tmp/migrer.log and answers
+# "suite" with the code in /var/tmp/migrer-suite (1: first install, 0: module moved, 3: refusal).
 faux_migrer() {
   local d
   d=$(mktemp -d)
   mkdir -p "$d/DEBIAN" "$d/usr/lib/fluid-ng"
-  printf 'Package: fluid-ng-migrer\nVersion: 0.1.0\nArchitecture: all\nMaintainer: essai <essai@exemple.invalid>\nDescription: doublure pour l essai\n' >"$d/DEBIAN/control"
+  printf 'Package: fluid-ng-migrer\nVersion: 0.1.0\nArchitecture: all\nMaintainer: essai <essai@exemple.invalid>\nDescription: stand-in for the test\n' >"$d/DEBIAN/control"
   printf '#!/bin/sh\necho "$*" >>/var/tmp/migrer.log\n[ "$1" != suite ] || exit "$(cat /var/tmp/migrer-suite 2>/dev/null || echo 1)"\nexit 0\n' >"$d/usr/lib/fluid-ng/fluid-ng-migrer"
   chmod 0755 "$d/usr/lib/fluid-ng/fluid-ng-migrer"
-  dpkg-deb --build "$d" /tmp/fluid-ng-migrer.deb >/dev/null && dpkg -i /tmp/fluid-ng-migrer.deb >/dev/null 2>&1 || ko "doublure du migrateur"
+  dpkg-deb --build "$d" /tmp/fluid-ng-migrer.deb >/dev/null && dpkg -i /tmp/fluid-ng-migrer.deb >/dev/null 2>&1 || ko "migrator stand-in"
   rm -rf "$d"
   : >/var/tmp/migrer.log
   echo 1 >/var/tmp/migrer-suite
 }
 faux_migrer
 
-dpkg --force-depends -i "$DEB" >/tmp/dpkg.log 2>&1 || ko "dpkg -i (voir /tmp/dpkg.log) : $(tail -n 3 /tmp/dpkg.log)"
-echo "dpkg : $(dpkg-query -W -f='${Status} ${Version}' fluid-ng-2fa)"
-[ ! -e "$DIR" ] && [ "$(appels)" -eq 0 ] && ok "postinst n'active rien" || ko "postinst a posé le lien ou relancé mailboxd"
-# --- migrateur : le preinst passe les éléments d'avant, le postinst appelle apres puis suite
+dpkg --force-depends -i "$DEB" >/tmp/dpkg.log 2>&1 || ko "dpkg -i (see /tmp/dpkg.log): $(tail -n 3 /tmp/dpkg.log)"
+echo "dpkg: $(dpkg-query -W -f='${Status} ${Version}' fluid-ng-2fa)"
+[ ! -e "$DIR" ] && [ "$(appels)" -eq 0 ] && ok "postinst enables nothing" || ko "postinst placed the link or restarted mailboxd"
+# --- migrator: preinst passes the former items, postinst calls apres then suite
 [ "$(grep '^avant ' /var/tmp/migrer.log | sort -u)" = 'avant fluid-ng-2fa --chemin /etc/zcs-ng-2fa --chemin /var/lib/zcs-ng-2fa --extension /opt/zimbra/lib/ext/zcs-ng-2fa --renommer /etc/zcs-ng-2fa/zcs-ng-2fa.conf' ] \
-  && ok "preinst : avant fluid-ng-2fa, avec les éléments d'avant" || ko "preinst : $(grep '^avant ' /var/tmp/migrer.log | sort -u)"
+  && ok "preinst: avant fluid-ng-2fa, with the former items" || ko "preinst: $(grep '^avant ' /var/tmp/migrer.log | sort -u)"
 grep -qx 'apres fluid-ng-2fa' /var/tmp/migrer.log && grep -qx 'suite fluid-ng-2fa' /var/tmp/migrer.log \
-  && ok "postinst : apres, puis suite" || ko "postinst : appels $(tr '\n' '|' </var/tmp/migrer.log)"
-[ "$(stat -c '%U:%G %a' "$JAR")" = "root:root 644" ] && ok "jar à root, 644" || ko "jar : $(stat -c '%U:%G %a' "$JAR")"
-su -s /bin/bash zimbra -c "echo x >> $JAR" 2>/dev/null && ko "zimbra peut écrire le jar"
-su -s /bin/bash zimbra -c "touch /usr/lib/fluid-ng-2fa/essai" 2>/dev/null && ko "zimbra peut écrire dans l'arbre du jar"
-su -s /bin/bash zimbra -c "test -r $JAR" && ok "jar lisible par zimbra" || ko "jar illisible par zimbra"
-attendu "status avant install" 3 "$CONFIG" status
+  && ok "postinst: apres, then suite" || ko "postinst: calls $(tr '\n' '|' </var/tmp/migrer.log)"
+[ "$(stat -c '%U:%G %a' "$JAR")" = "root:root 644" ] && ok "jar owned by root, 644" || ko "jar: $(stat -c '%U:%G %a' "$JAR")"
+su -s /bin/bash zimbra -c "echo x >> $JAR" 2>/dev/null && ko "zimbra can write the jar"
+su -s /bin/bash zimbra -c "touch /usr/lib/fluid-ng-2fa/essai" 2>/dev/null && ko "zimbra can write in the jar's tree"
+su -s /bin/bash zimbra -c "test -r $JAR" && ok "jar readable by zimbra" || ko "jar unreadable by zimbra"
+attendu "status before install" 3 "$CONFIG" status
 attendu "usage" 2 "$CONFIG" autre
-attendu "option inconnue" 2 "$CONFIG" install --pirate
-attendu "port refusé" 2 "$CONFIG" install --port-admin '7071;id'
+attendu "unknown option" 2 "$CONFIG" install --pirate
+attendu "port refused" 2 "$CONFIG" install --port-admin '7071;id'
 
-# --- prérequis absents : échec propre, rien de laissé
+# --- prerequisites missing: clean failure, nothing left behind
 mv /opt/zimbra/bin/zmmailboxdctl /opt/zimbra/bin/zmmailboxdctl.garde
-attendu "install sans zmmailboxdctl" 3 "$CONFIG" install
+attendu "install without zmmailboxdctl" 3 "$CONFIG" install
 mv /opt/zimbra/bin/zmmailboxdctl.garde /opt/zimbra/bin/zmmailboxdctl
-[ ! -e "$DIR" ] && ok "pas de lien laissé" || ko "lien laissé"
+[ ! -e "$DIR" ] && ok "no link left" || ko "link left"
 
-# --- une autre extension de double authentification : refus, puis écartée sur demande
-echo "jar de la NE" > "$EXT/twofactorauth/zimbratwofactorauth.jar"
-attendu "install à côté de l'extension NE" 4 "$CONFIG" install
-[ -f "$EXT/twofactorauth/zimbratwofactorauth.jar" ] && [ ! -e "$DIR" ] && ok "refus : rien touché" || ko "refus : état modifié"
-grep -q 'zimbratwofactorauth.jar' /tmp/sortie.log && ok "refus : l'extension est nommée" || ko "refus : extension non nommée"
-attendu "status, autre extension présente" 1 "$CONFIG" status
+# --- another two-factor extension: refused, then set aside on request
+echo "NE jar" > "$EXT/twofactorauth/zimbratwofactorauth.jar"
+attendu "install next to the NE extension" 4 "$CONFIG" install
+[ -f "$EXT/twofactorauth/zimbratwofactorauth.jar" ] && [ ! -e "$DIR" ] && ok "refusal: nothing touched" || ko "refusal: state modified"
+grep -q 'zimbratwofactorauth.jar' /tmp/sortie.log && ok "refusal: the extension is named" || ko "refusal: extension not named"
+attendu "status, other extension present" 1 "$CONFIG" status
 attendu "install --ecarter-autre" 0 "$CONFIG" install --ecarter-autre
-[ ! -e "$EXT/twofactorauth/zimbratwofactorauth.jar" ] && ok "extension NE écartée" || ko "extension NE encore là"
+[ ! -e "$EXT/twofactorauth/zimbratwofactorauth.jar" ] && ok "NE extension set aside" || ko "NE extension still there"
 ecarte=$(find /var/lib/fluid-ng-2fa/ecartes -type f -name '*zimbratwofactorauth.jar' | head -n 1)
-[ -n "$ecarte" ] && [ "$(cat "$ecarte")" = "jar de la NE" ] && ok "extension NE gardée : $ecarte" || ko "extension NE perdue"
-[ "$(stat -c '%U %a' /var/lib/fluid-ng-2fa/ecartes)" = "root 700" ] && ok "écartées : root, 700" || ko "écartées : $(stat -c '%U %a' /var/lib/fluid-ng-2fa/ecartes)"
+[ -n "$ecarte" ] && [ "$(cat "$ecarte")" = "NE jar" ] && ok "NE extension kept: $ecarte" || ko "NE extension lost"
+[ "$(stat -c '%U %a' /var/lib/fluid-ng-2fa/ecartes)" = "root 700" ] && ok "ecartes: root, 700" || ko "ecartes: $(stat -c '%U %a' /var/lib/fluid-ng-2fa/ecartes)"
 
-# --- installation : lien, relance par zimbra, sonde sous nobody
-[ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$JAR" ] && ok "lien vers le jar du paquet" || ko "lien : $(ls -l "$LINK" 2>&1)"
-[ "$(stat -c '%U:%G %a' "$DIR")" = "root:root 755" ] && ok "répertoire du lien à root, 755" || ko "répertoire : $(stat -c '%U:%G %a' "$DIR")"
-[ "$(appels)" -eq 1 ] && ok "mailboxd relancé une fois" || ko "relances : $(appels)"
-grep -qv '^zimbra ' "$T/zmmailboxdctl" && ko "zmmailboxdctl appelé hors de zimbra" || ok "zmmailboxdctl toujours sous zimbra"
-if [ ! -s "$T/curl" ]; then ko "sonde jamais lancée"
-elif grep -qv '^nobody ' "$T/curl"; then ko "sonde hors de nobody : $(grep -v '^nobody ' "$T/curl" | head -n 1)"
-else ok "sonde sous nobody"; fi
-grep -q 'https://127.0.0.1:7071/service/admin/soap' "$T/curl" && ok "sonde sur le port d'administration" || ko "sonde : $(tail -n 1 "$T/curl")"
-attendu "status actif" 0 "$CONFIG" status
-grep -qx 'chargee=oui' /tmp/sortie.log && ok "status : extension chargée" || ko "status : $(tr '\n' ' ' < /tmp/sortie.log)"
+# --- install: link, restart by zimbra, probe as nobody
+[ -L "$LINK" ] && [ "$(readlink "$LINK")" = "$JAR" ] && ok "link to the package's jar" || ko "link: $(ls -l "$LINK" 2>&1)"
+[ "$(stat -c '%U:%G %a' "$DIR")" = "root:root 755" ] && ok "link directory owned by root, 755" || ko "directory: $(stat -c '%U:%G %a' "$DIR")"
+[ "$(appels)" -eq 1 ] && ok "mailboxd restarted once" || ko "restarts: $(appels)"
+grep -qv '^zimbra ' "$T/zmmailboxdctl" && ko "zmmailboxdctl called outside zimbra" || ok "zmmailboxdctl always as zimbra"
+if [ ! -s "$T/curl" ]; then ko "probe never run"
+elif grep -qv '^nobody ' "$T/curl"; then ko "probe outside nobody: $(grep -v '^nobody ' "$T/curl" | head -n 1)"
+else ok "probe as nobody"; fi
+grep -q 'https://127.0.0.1:7071/service/admin/soap' "$T/curl" && ok "probe on the admin port" || ko "probe: $(tail -n 1 "$T/curl")"
+attendu "status active" 0 "$CONFIG" status
+grep -qx 'chargee=oui' /tmp/sortie.log && ok "status: extension loaded" || ko "status: $(tr '\n' ' ' < /tmp/sortie.log)"
 
 # --- the core: status reads LdapLockoutPolicy in zimbrastore.jar, under nobody. Without python3, without the jar,
 # or with a jar nobody cannot read: coeur=inconnue, and the code stays. A class without the method: status fails.
@@ -155,181 +155,181 @@ fake_core() { # fake_core <content of LdapLockoutPolicy.class>
 with zipfile.ZipFile(sys.argv[1], "w") as z:
     z.writestr("com/zimbra/cs/account/ldap/LdapLockoutPolicy.class", sys.argv[2])' "$CORE" "$1" && chmod 644 "$CORE"
 }
-coeur inconnue && ok "sans jar du cœur : coeur=inconnue, code gardé" \
-  || ko "sans jar du cœur : $(tr '\n' ' ' < /tmp/sortie.log)"
+coeur inconnue && ok "without the core's jar: coeur=inconnue, code kept" \
+  || ko "without the core's jar: $(tr '\n' ' ' < /tmp/sortie.log)"
 install -d -o root -g root -m 0755 /opt/zimbra/lib/jars
 fake_core "failedSecondFactorLogin"
-attendu "status, cœur sans la méthode" 1 "$CONFIG" status
-coeur non && grep -q 'zimbra-common-core-jar' /tmp/sortie.log && ok "cœur sans la méthode : coeur=non, et dit" \
-  || ko "cœur sans la méthode : $(tr '\n' ' ' < /tmp/sortie.log)"
+attendu "status, core without the method" 1 "$CONFIG" status
+coeur non && grep -q 'zimbra-common-core-jar' /tmp/sortie.log && ok "core without the method: coeur=non, and says so" \
+  || ko "core without the method: $(tr '\n' ' ' < /tmp/sortie.log)"
 mv /usr/bin/python3 /usr/bin/python3.garde
-attendu "status, sans python3" 0 "$CONFIG" status
+attendu "status, without python3" 0 "$CONFIG" status
 mv /usr/bin/python3.garde /usr/bin/python3
-coeur inconnue && ok "sans python3 : coeur=inconnue" || ko "sans python3 : $(tr '\n' ' ' < /tmp/sortie.log)"
+coeur inconnue && ok "without python3: coeur=inconnue" || ko "without python3: $(tr '\n' ' ' < /tmp/sortie.log)"
 chmod 600 "$CORE"
-attendu "status, jar du cœur illisible par nobody" 0 "$CONFIG" status
-coeur inconnue && ok "le jar du cœur se lit sous nobody" \
-  || ko "jar du cœur à root 600 : $(tr '\n' ' ' < /tmp/sortie.log)"
+attendu "status, core's jar unreadable by nobody" 0 "$CONFIG" status
+coeur inconnue && ok "the core's jar is read as nobody" \
+  || ko "core's jar owned by root 600: $(tr '\n' ' ' < /tmp/sortie.log)"
 fake_core "failedSecondFactorLogin successfulSecondFactorLogin"
-attendu "status, cœur avec la méthode" 0 "$CONFIG" status
-coeur oui && ok "cœur avec la méthode : coeur=oui" || ko "cœur avec la méthode : $(tr '\n' ' ' < /tmp/sortie.log)"
+attendu "status, core with the method" 0 "$CONFIG" status
+coeur oui && ok "core with the method: coeur=oui" || ko "core with the method: $(tr '\n' ' ' < /tmp/sortie.log)"
 
-# --- rejouable, et un fichier de trop dans le répertoire est retiré (il entrerait dans le chargeur)
+# --- replayable, and an extra file in the directory is removed (it would enter the loader)
 echo intrus > "$DIR/intrus.jar"
-attendu "install rejoué" 0 "$CONFIG" install
-[ ! -e "$DIR/intrus.jar" ] && ok "fichier de trop retiré" || ko "fichier de trop laissé"
+attendu "install replayed" 0 "$CONFIG" install
+[ ! -e "$DIR/intrus.jar" ] && ok "extra file removed" || ko "extra file left"
 attendu "--port-admin" 0 "$CONFIG" install --port-admin 7072 --sans-redemarrage
-grep -q '^PORT_ADMIN=7072$' /etc/fluid-ng-2fa/fluid-ng-2fa.conf && ok "port gardé" || ko "port : $(cat /etc/fluid-ng-2fa/fluid-ng-2fa.conf)"
+grep -q '^PORT_ADMIN=7072$' /etc/fluid-ng-2fa/fluid-ng-2fa.conf && ok "port kept" || ko "port: $(cat /etc/fluid-ng-2fa/fluid-ng-2fa.conf)"
 "$CONFIG" status >/dev/null 2>&1
-grep -q '127.0.0.1:7072' "$T/curl" && ok "sonde sur le port configuré" || ko "port non suivi"
+grep -q '127.0.0.1:7072' "$T/curl" && ok "probe on the configured port" || ko "port not followed"
 "$CONFIG" install --port-admin 7071 --sans-redemarrage >/dev/null 2>&1
 
-# --- --sans-redemarrage, et mailboxd arrêté : le lien est posé, rien n'est relancé
+# --- --sans-redemarrage, and mailboxd stopped: the link is placed, nothing is restarted
 avant=$(appels)
-# Le répertoire neuf posé plus haut part : le bloc suivant part d'une machine sans extension neuve.
+# The new directory placed above goes: the next block starts from a machine without the new extension.
 "$CONFIG" remove --sans-redemarrage >/dev/null 2>&1
-[ ! -e "$DIR" ] || ko "remove : l'extension neuve reste"
-# --- renommage : l'extension d'avant (zcs-ng-2fa), dont les liens visent déjà le jar de ce paquet, porte le module.
-# Jamais une seconde extension à côté : mailboxd la chargerait deux fois. Le migrateur la renomme, pas ce -config.
+[ ! -e "$DIR" ] || ko "remove: the new extension stays"
+# --- rename: the former extension (zcs-ng-2fa), whose links already aim at this package's jar, carries the module.
+# Never a second extension next to it: mailboxd would load it twice. The migrator renames it, not this -config.
 FORMER=$EXT/zcs-ng-2fa
 install -d -o root -g root -m 0755 "$FORMER"
 ln -s /usr/lib/zcs-ng-2fa/zetatwofactorauth.jar "$FORMER/zetatwofactorauth.jar"
-attendu "install, l'extension d'avant vise l'ancien jar : refus" 1 "$CONFIG" install --sans-redemarrage
-[ ! -e "$DIR" ] && ok "refus : aucune extension neuve posée" || ko "refus : extension neuve posée"
+attendu "install, the former extension aims at the old jar: refusal" 1 "$CONFIG" install --sans-redemarrage
+[ ! -e "$DIR" ] && ok "refusal: no new extension placed" || ko "refusal: new extension placed"
 ln -sfn "$JAR" "$FORMER/zetatwofactorauth.jar"
 touch "$FORMER/autre.jar"
-attendu "install, l'ancien répertoire tient autre chose que le lien : refus" 1 "$CONFIG" install --sans-redemarrage
+attendu "install, the old directory holds something besides the link: refusal" 1 "$CONFIG" install --sans-redemarrage
 rm -f "$FORMER/autre.jar"
-attendu "install, l'extension d'avant vise le jar neuf" 0 "$CONFIG" install --sans-redemarrage
-[ ! -e "$DIR" ] && ok "install : pas de seconde extension à côté de l'ancienne" || ko "install : deux extensions"
+attendu "install, the former extension aims at the new jar" 0 "$CONFIG" install --sans-redemarrage
+[ ! -e "$DIR" ] && ok "install: no second extension next to the former one" || ko "install: two extensions"
 "$CONFIG" status >/tmp/sortie.log 2>&1
-grep -qx "lien=oui" /tmp/sortie.log && grep -qx "extension_ancienne=oui" /tmp/sortie.log && ok "status : le lien d'avant fait foi, et il est dit" || ko "status : $(tr '\n' ' ' </tmp/sortie.log)"
-attendu "remove, l'extension d'avant part aussi" 0 "$CONFIG" remove --sans-redemarrage
-[ ! -e "$FORMER" ] && [ ! -L "$FORMER" ] && ok "remove : l'extension d'avant est ôtée" || ko "remove : $FORMER reste"
+grep -qx "lien=oui" /tmp/sortie.log && grep -qx "extension_ancienne=oui" /tmp/sortie.log && ok "status: the former link is authoritative, and says so" || ko "status: $(tr '\n' ' ' </tmp/sortie.log)"
+attendu "remove, the former extension goes too" 0 "$CONFIG" remove --sans-redemarrage
+[ ! -e "$FORMER" ] && [ ! -L "$FORMER" ] && ok "remove: the former extension is removed" || ko "remove: $FORMER stays"
 attendu "install --sans-redemarrage" 0 "$CONFIG" install --sans-redemarrage
-[ "$(appels)" -eq "$avant" ] && ok "--sans-redemarrage ne relance pas" || ko "--sans-redemarrage a relancé"
+[ "$(appels)" -eq "$avant" ] && ok "--sans-redemarrage does not restart" || ko "--sans-redemarrage restarted"
 rm -f "$T/mailboxd-tourne" "$T/chargee"
-attendu "install, mailboxd arrêté" 0 "$CONFIG" install
-[ "$(appels)" -eq "$avant" ] && ok "mailboxd arrêté : pas de relance" || ko "mailboxd arrêté : relancé"
-attendu "status, mailboxd arrêté" 1 "$CONFIG" status
+attendu "install, mailboxd stopped" 0 "$CONFIG" install
+[ "$(appels)" -eq "$avant" ] && ok "mailboxd stopped: no restart" || ko "mailboxd stopped: restarted"
+attendu "status, mailboxd stopped" 1 "$CONFIG" status
 su -s /bin/bash zimbra -c '/opt/zimbra/bin/zmmailboxdctl start' >/dev/null
 
-# --- zmfixperms : les fichiers de lib/ext reviennent à root 444 (un lien n'en est pas un), et
-# -extended rend /opt/zimbra/lib à zimbra, liens compris, sans les suivre
+# --- zmfixperms: the lib/ext files go back to root 444 (a link is not one), and
+# -extended makes zimbra the owner of /opt/zimbra/lib, links included, without following them
 find "$EXT" -type f -exec chown root:root {} \;
 find "$EXT" -type f -exec chmod 444 {} \;
-[ "$(stat -c '%U:%G %a' "$JAR")" = "root:root 644" ] && ok "zmfixperms : jar inchangé" || ko "zmfixperms : jar touché"
+[ "$(stat -c '%U:%G %a' "$JAR")" = "root:root 644" ] && ok "zmfixperms: jar unchanged" || ko "zmfixperms: jar touched"
 chown -R zimbra:zimbra /opt/zimbra/lib
-[ "$(stat -c '%U:%G %a' "$JAR")" = "root:root 644" ] && ok "zmfixperms -extended : jar inchangé, hors de /opt" || ko "zmfixperms -extended : jar $(stat -c '%U:%G %a' "$JAR")"
-attendu "status après zmfixperms -extended" 0 "$CONFIG" status
+[ "$(stat -c '%U:%G %a' "$JAR")" = "root:root 644" ] && ok "zmfixperms -extended: jar unchanged, outside /opt" || ko "zmfixperms -extended: jar $(stat -c '%U:%G %a' "$JAR")"
+attendu "status after zmfixperms -extended" 0 "$CONFIG" status
 
-# --- la chaîne est à zimbra : root n'y écrit plus, c'est zimbra qui pose le lien. Un piège : zimbra
-# a remplacé le répertoire par un lien vers un répertoire de root.
+# --- the chain is zimbra's: root no longer writes there, zimbra places the link. A trap: zimbra
+# replaced the directory with a link to a root directory.
 install -d -o root -g root -m 0755 /root/piege
 rm -rf "$DIR"; ln -s /root/piege "$DIR"; chown -h zimbra:zimbra "$DIR"
-attendu "install, chaîne à zimbra, répertoire piégé" 0 "$CONFIG" install
-[ -z "$(ls -A /root/piege)" ] && ok "piège : rien écrit dans /root/piege" || ko "piège : root a écrit dans /root/piege : $(ls -A /root/piege)"
-[ -d "$DIR" ] && [ ! -L "$DIR" ] && [ "$(stat -c '%U' "$DIR")" = zimbra ] && ok "chaîne à zimbra : répertoire posé par zimbra" || ko "chaîne à zimbra : $(ls -ld "$DIR")"
-[ "$(readlink "$LINK")" = "$JAR" ] && ok "chaîne à zimbra : lien correct" || ko "chaîne à zimbra : lien $(readlink "$LINK")"
-attendu "status, chaîne à zimbra" 0 "$CONFIG" status
+attendu "install, chain owned by zimbra, trapped directory" 0 "$CONFIG" install
+[ -z "$(ls -A /root/piege)" ] && ok "trap: nothing written in /root/piege" || ko "trap: root wrote in /root/piege: $(ls -A /root/piege)"
+[ -d "$DIR" ] && [ ! -L "$DIR" ] && [ "$(stat -c '%U' "$DIR")" = zimbra ] && ok "chain owned by zimbra: directory placed by zimbra" || ko "chain owned by zimbra: $(ls -ld "$DIR")"
+[ "$(readlink "$LINK")" = "$JAR" ] && ok "chain owned by zimbra: correct link" || ko "chain owned by zimbra: link $(readlink "$LINK")"
+attendu "status, chain owned by zimbra" 0 "$CONFIG" status
 
-# --- la chaîne revient à root (réinstallation) : un répertoire laissé par zimbra est refait par root
+# --- the chain goes back to root (reinstall): a directory left by zimbra is redone by root
 chown root:root /opt/zimbra/lib "$EXT"
-attendu "install, chaîne revenue à root" 0 "$CONFIG" install
-[ "$(stat -c '%U:%G %a' "$DIR")" = "root:root 755" ] && ok "répertoire refait par root" || ko "répertoire : $(stat -c '%U:%G %a' "$DIR")"
+attendu "install, chain back to root" 0 "$CONFIG" install
+[ "$(stat -c '%U:%G %a' "$DIR")" = "root:root 755" ] && ok "directory redone by root" || ko "directory: $(stat -c '%U:%G %a' "$DIR")"
 
-# --- rien ne change : install rejoué ne relance pas mailboxd (l'installeur le rejoue à chaque configure)
+# --- nothing changes: install replayed does not restart mailboxd (the installer replays it on every configure)
 CH=/var/lib/fluid-ng-2fa/chargee
-attendu "install, première relance de la série" 0 "$CONFIG" install
+attendu "install, first restart of the series" 0 "$CONFIG" install
 avant=$(appels)
-attendu "install rejoué, rien ne change" 0 "$CONFIG" install
-[ "$(appels)" -eq "$avant" ] && grep -q 'déjà actif' /tmp/sortie.log && ok "rien ne change : mailboxd non relancé, et dit" \
-  || ko "rien ne change : relances $(( $(appels) - avant )), « $(tail -n 1 /tmp/sortie.log) »"
+attendu "install replayed, nothing changes" 0 "$CONFIG" install
+[ "$(appels)" -eq "$avant" ] && grep -q 'already active' /tmp/sortie.log && ok "nothing changes: mailboxd not restarted, and says so" \
+  || ko "nothing changes: restarts $(( $(appels) - avant )), \"$(tail -n 1 /tmp/sortie.log)\""
 [ "$(stat -c '%U %a' "$CH" 2>/dev/null)" = "root 600" ] && [ "$(cat "$CH")" = "$(sha256sum "$JAR" | cut -d' ' -f1)" ] \
-  && ok "empreinte du jar chargé rangée, root 600" || ko "empreinte rangée : $(ls -l "$CH" 2>&1)"
+  && ok "loaded jar fingerprint stored, root 600" || ko "fingerprint stored: $(ls -l "$CH" 2>&1)"
 # Another jar than the one loaded (a package upgrade): restarted, and the new one recorded.
 echo 0000 > "$CH"
 avant=$(appels)
-attendu "install, un autre jar que celui chargé" 0 "$CONFIG" install
+attendu "install, another jar than the loaded one" 0 "$CONFIG" install
 [ "$(appels)" -eq $((avant + 1)) ] && [ "$(cat "$CH")" = "$(sha256sum "$JAR" | cut -d' ' -f1)" ] \
-  && ok "autre jar : mailboxd relancé, empreinte mise à jour" || ko "autre jar : relances $(( $(appels) - avant )), empreinte $(cat "$CH")"
+  && ok "other jar: mailboxd restarted, fingerprint updated" || ko "other jar: restarts $(( $(appels) - avant )), fingerprint $(cat "$CH")"
 # No record (a module installed before zcsng2): restarted once, then recorded.
 rm -f "$CH"
 avant=$(appels)
-attendu "install, empreinte absente" 0 "$CONFIG" install
-[ "$(appels)" -eq $((avant + 1)) ] && [ -s "$CH" ] && ok "empreinte absente : mailboxd relancé, empreinte rangée" \
-  || ko "empreinte absente : relances $(( $(appels) - avant ))"
+attendu "install, fingerprint missing" 0 "$CONFIG" install
+[ "$(appels)" -eq $((avant + 1)) ] && [ -s "$CH" ] && ok "fingerprint missing: mailboxd restarted, fingerprint stored" \
+  || ko "fingerprint missing: restarts $(( $(appels) - avant ))"
 # The extension does not answer although the link and the jar are right: restarted.
 rm -f "$T/chargee"
 avant=$(appels)
-attendu "install, extension muette" 0 "$CONFIG" install
-[ "$(appels)" -eq $((avant + 1)) ] && ok "extension muette : mailboxd relancé" || ko "extension muette : relances $(( $(appels) - avant ))"
-attendu "status après la relance" 0 "$CONFIG" status
+attendu "install, silent extension" 0 "$CONFIG" install
+[ "$(appels)" -eq $((avant + 1)) ] && ok "silent extension: mailboxd restarted" || ko "silent extension: restarts $(( $(appels) - avant ))"
+attendu "status after the restart" 0 "$CONFIG" status
 # A link put again (here, a file too many in the directory): restarted.
 echo intrus > "$DIR/intrus.jar"
 avant=$(appels)
-attendu "install, lien remis" 0 "$CONFIG" install
-[ "$(appels)" -eq $((avant + 1)) ] && [ ! -e "$DIR/intrus.jar" ] && ok "lien remis : mailboxd relancé" || ko "lien remis : relances $(( $(appels) - avant ))"
+attendu "install, link put back" 0 "$CONFIG" install
+[ "$(appels)" -eq $((avant + 1)) ] && [ ! -e "$DIR/intrus.jar" ] && ok "link put back: mailboxd restarted" || ko "link put back: restarts $(( $(appels) - avant ))"
 
-# --- mailboxd relancé sans charger l'extension : le lien est retiré, l'état d'avant remis
+# --- mailboxd restarted without loading the extension: the link is removed, the previous state restored
 "$CONFIG" remove >/dev/null 2>&1
 touch "$T/extension-cassee"
 avant=$(appels)
-attendu "install, extension non chargée" 5 "$CONFIG" install
+attendu "install, extension not loaded" 5 "$CONFIG" install
 rm -f "$T/extension-cassee"
-[ ! -e /var/lib/fluid-ng-2fa/chargee ] && ok "extension non chargée : pas d'empreinte rangée" || ko "extension non chargée : empreinte rangée"
-[ ! -e "$DIR" ] && ok "extension non chargée : lien retiré" || ko "extension non chargée : lien laissé"
-[ "$(appels)" -eq $((avant + 2)) ] && ok "extension non chargée : mailboxd relancé de nouveau" || ko "relances : $(( $(appels) - avant ))"
+[ ! -e /var/lib/fluid-ng-2fa/chargee ] && ok "extension not loaded: no fingerprint stored" || ko "extension not loaded: fingerprint stored"
+[ ! -e "$DIR" ] && ok "extension not loaded: link removed" || ko "extension not loaded: link left"
+[ "$(appels)" -eq $((avant + 2)) ] && ok "extension not loaded: mailboxd restarted again" || ko "restarts: $(( $(appels) - avant ))"
 
-# --- mailboxd bloqué : le délai tient
+# --- mailboxd blocked: the delay holds
 touch "$T/mailboxd-bloque"
 debut=$SECONDS
-attendu "install, mailboxd bloqué" 5 "$CONFIG" install
+attendu "install, mailboxd blocked" 5 "$CONFIG" install
 duree=$((SECONDS - debut))
 rm -f "$T/mailboxd-bloque"; pkill -x sleep
-if [ "$duree" -le 120 ]; then ok "mailboxd bloqué : délai tenu, ${duree} s"; else ko "mailboxd bloqué : ${duree} s"; fi
+if [ "$duree" -le 120 ]; then ok "mailboxd blocked: delay held, ${duree} s"; else ko "mailboxd blocked: ${duree} s"; fi
 su -s /bin/bash zimbra -c '/opt/zimbra/bin/zmmailboxdctl start' >/dev/null
 
-# --- une mise à jour relance un module actif dont le jar change ; le même jar, non ;
-# FLUIDNG_2FA_SANS_REDEMARRAGE laisse la relance à l'installeur
-attendu "install avant la mise à jour" 0 "$CONFIG" install
+# --- an upgrade restarts an active module whose jar changes; the same jar, no;
+# FLUIDNG_2FA_SANS_REDEMARRAGE leaves the restart to the installer
+attendu "install before the upgrade" 0 "$CONFIG" install
 avant=$(appels)
-dpkg --force-depends -i "$DEB" >/tmp/dpkg.log 2>&1 || ko "mise à jour dpkg : $(tail -n 3 /tmp/dpkg.log)"
-[ "$(appels)" -eq "$avant" ] && ok "réinstallation du même jar : mailboxd non relancé" || ko "même jar : relances $(( $(appels) - avant ))"
-echo 0000 > /var/lib/fluid-ng-2fa/chargee # mailboxd a chargé un jar d'avant la mise à jour
+dpkg --force-depends -i "$DEB" >/tmp/dpkg.log 2>&1 || ko "dpkg upgrade: $(tail -n 3 /tmp/dpkg.log)"
+[ "$(appels)" -eq "$avant" ] && ok "reinstall of the same jar: mailboxd not restarted" || ko "same jar: restarts $(( $(appels) - avant ))"
+echo 0000 > /var/lib/fluid-ng-2fa/chargee # mailboxd loaded a jar from before the upgrade
 avant=$(appels)
-dpkg --force-depends -i "$DEB" >/tmp/dpkg.log 2>&1 || ko "mise à jour dpkg : $(tail -n 3 /tmp/dpkg.log)"
-[ "$(appels)" -eq $((avant + 1)) ] && ok "mise à jour, autre jar : mailboxd relancé" || ko "mise à jour : relances $(( $(appels) - avant ))"
+dpkg --force-depends -i "$DEB" >/tmp/dpkg.log 2>&1 || ko "dpkg upgrade: $(tail -n 3 /tmp/dpkg.log)"
+[ "$(appels)" -eq $((avant + 1)) ] && ok "upgrade, other jar: mailboxd restarted" || ko "upgrade: restarts $(( $(appels) - avant ))"
 echo 0000 > /var/lib/fluid-ng-2fa/chargee
 avant=$(appels)
-FLUIDNG_2FA_SANS_REDEMARRAGE=1 dpkg --force-depends -i "$DEB" >/tmp/dpkg.log 2>&1 || ko "mise à jour dpkg : $(tail -n 3 /tmp/dpkg.log)"
-[ "$(appels)" -eq "$avant" ] && [ -L "$LINK" ] && ok "mise à jour sans relance : lien gardé, rien relancé" || ko "mise à jour sans relance : relancé ou lien perdu"
+FLUIDNG_2FA_SANS_REDEMARRAGE=1 dpkg --force-depends -i "$DEB" >/tmp/dpkg.log 2>&1 || ko "dpkg upgrade: $(tail -n 3 /tmp/dpkg.log)"
+[ "$(appels)" -eq "$avant" ] && [ -L "$LINK" ] && ok "upgrade without restart: link kept, nothing restarted" || ko "upgrade without restart: restarted or link lost"
 
-# --- remove : lien retiré, mailboxd relancé, l'effet est dit
+# --- remove: link removed, mailboxd restarted, the effect is stated
 attendu "remove" 0 "$CONFIG" remove
-grep -q 'ne demande plus de second facteur' /tmp/sortie.log && ok "remove dit l'effet" || ko "remove ne dit pas l'effet"
-[ ! -e "$DIR" ] && ok "remove : lien retiré" || ko "remove : lien restant"
-[ ! -e /var/lib/fluid-ng-2fa/chargee ] && ok "remove : empreinte oubliée" || ko "remove : empreinte restante"
-attendu "status après remove" 3 "$CONFIG" status
-attendu "remove rejoué" 0 "$CONFIG" remove
+grep -q 'no longer asks for a second factor' /tmp/sortie.log && ok "remove states the effect" || ko "remove does not state the effect"
+[ ! -e "$DIR" ] && ok "remove: link removed" || ko "remove: link remaining"
+[ ! -e /var/lib/fluid-ng-2fa/chargee ] && ok "remove: fingerprint forgotten" || ko "remove: fingerprint remaining"
+attendu "status after remove" 3 "$CONFIG" status
+attendu "remove replayed" 0 "$CONFIG" remove
 
-# --- un module retiré ne revient pas avec une mise à jour
+# --- a removed module does not come back with an upgrade
 avant=$(appels)
-dpkg --force-depends -i "$DEB" >/tmp/dpkg.log 2>&1 || ko "mise à jour dpkg : $(tail -n 3 /tmp/dpkg.log)"
-[ ! -e "$DIR" ] && [ "$(appels)" -eq "$avant" ] && ok "module retiré : la mise à jour ne le rétablit pas" || ko "module retiré rétabli par la mise à jour"
+dpkg --force-depends -i "$DEB" >/tmp/dpkg.log 2>&1 || ko "dpkg upgrade: $(tail -n 3 /tmp/dpkg.log)"
+[ ! -e "$DIR" ] && [ "$(appels)" -eq "$avant" ] && ok "removed module: the upgrade does not restore it" || ko "removed module restored by the upgrade"
 
-# --- suppression, puis purge : les extensions écartées restent
-attendu "install avant suppression" 0 "$CONFIG" install
-dpkg --remove fluid-ng-2fa >/tmp/dpkg.log 2>&1 || ko "dpkg --remove : $(tail -n 3 /tmp/dpkg.log)"
-[ ! -e "$DIR" ] && ok "dpkg --remove retire le lien" || ko "dpkg --remove laisse le lien"
-[ ! -e "$JAR" ] && ok "dpkg --remove retire le jar" || ko "dpkg --remove laisse le jar"
-dpkg --purge fluid-ng-2fa >/tmp/dpkg.log 2>&1 || ko "dpkg --purge : $(tail -n 3 /tmp/dpkg.log)"
-[ ! -e /etc/fluid-ng-2fa ] && ok "purge : configuration retirée" || ko "purge : configuration restante"
-[ -n "$(find /var/lib/fluid-ng-2fa/ecartes -type f 2>/dev/null)" ] && ok "purge : extensions écartées gardées" || ko "purge : extensions écartées perdues"
+# --- removal, then purge: the set-aside extensions stay
+attendu "install before removal" 0 "$CONFIG" install
+dpkg --remove fluid-ng-2fa >/tmp/dpkg.log 2>&1 || ko "dpkg --remove: $(tail -n 3 /tmp/dpkg.log)"
+[ ! -e "$DIR" ] && ok "dpkg --remove removes the link" || ko "dpkg --remove leaves the link"
+[ ! -e "$JAR" ] && ok "dpkg --remove removes the jar" || ko "dpkg --remove leaves the jar"
+dpkg --purge fluid-ng-2fa >/tmp/dpkg.log 2>&1 || ko "dpkg --purge: $(tail -n 3 /tmp/dpkg.log)"
+[ ! -e /etc/fluid-ng-2fa ] && ok "purge: configuration removed" || ko "purge: configuration remaining"
+[ -n "$(find /var/lib/fluid-ng-2fa/ecartes -type f 2>/dev/null)" ] && ok "purge: set-aside extensions kept" || ko "purge: set-aside extensions lost"
 
-# Fin d'essai : mailboxd n'a jamais été touché hors de zimbra, la sonde jamais lancée hors de nobody.
-if [ -s "$T/zmmailboxdctl" ] && ! grep -qv '^zimbra ' "$T/zmmailboxdctl"; then ok "$(wc -l < "$T/zmmailboxdctl") appels à zmmailboxdctl, tous sous zimbra"; else ko "appel à zmmailboxdctl hors de zimbra"; fi
-if [ -s "$T/curl" ] && ! grep -qv '^nobody ' "$T/curl"; then ok "$(wc -l < "$T/curl") sondes, toutes sous nobody"; else ko "sonde hors de nobody"; fi
+# End of test: mailboxd was never touched outside zimbra, the probe never run outside nobody.
+if [ -s "$T/zmmailboxdctl" ] && ! grep -qv '^zimbra ' "$T/zmmailboxdctl"; then ok "$(wc -l < "$T/zmmailboxdctl") calls to zmmailboxdctl, all as zimbra"; else ko "call to zmmailboxdctl outside zimbra"; fi
+if [ -s "$T/curl" ] && ! grep -qv '^nobody ' "$T/curl"; then ok "$(wc -l < "$T/curl") probes, all as nobody"; else ko "probe outside nobody"; fi
 
-[ "$echec" -eq 0 ] && echo "RÉSULTAT : conforme" || echo "RÉSULTAT : en échec"
+[ "$echec" -eq 0 ] && echo "RESULT: pass" || echo "RESULT: fail"
 exit "$echec"

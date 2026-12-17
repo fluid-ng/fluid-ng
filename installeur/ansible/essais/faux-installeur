@@ -1,5 +1,5 @@
 #!/bin/bash
-# A stand-in for fluid-ng-installer in the role's essays (role.sh): the same commands, answers file, exit codes and
+# A stand-in for fluid-ng-installer in the role's tests (role.sh): the same commands, answers file, exit codes and
 # state files (/root/fluid-ng-installer, maj/etat), the lines the role reads, and no Zimbra. Each call is recorded
 # in /essai/monde: the command in appels, the answers file it was given in <n>-<command>.conf.
 set -uo pipefail
@@ -91,7 +91,7 @@ open_console
 
 # OnlyOffice's keys as the real installer reads them on a mail server: its own office_answers, office_url_parse and
 # office_path_ok, taken from installeur/fluid-ng-installer (ZCS_NG_REEL), on the keys of the answers file. What it
-# understood is said on one line, which the essays read.
+# understood is said on one line, which the tests read.
 office() {
     local reel=${ZCS_NG_REEL:-/w/installeur/fluid-ng-installer} line seen=" "
     [ -r "$reel" ] || fail "installeur réel absent : $reel"

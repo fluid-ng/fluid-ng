@@ -16,7 +16,7 @@ construits par son propre outil (`yap`), pour son propre dépôt. Nous faisons d
 - **L'amont est une importation.** On synchronise nos miroirs tant que l'amont publie, et chaque synchronisation se
   relit comme une contribution externe. Une construction ne va jamais chercher quoi que ce soit chez Zimbra.
 - **La source de vérité est notre branche.** Les séries de `sources/<dépôt>/<version>/` décrivent notre écart à un
-  tag de l'amont. Le jour où l'on ne suit plus, la branche `zcsng/<version>` de nos miroirs continue seule.
+  tag de l'amont. Le jour où l'on ne suit plus, la branche `fluid-ng/<version>` de nos miroirs continue seule.
 - **Une construction le prouve.** Le conteneur de construction tourne sans réseau, avec nos miroirs montés en
   lecture seule. Si une entrée manque, la construction échoue au lieu d'aller la chercher ailleurs.
 
@@ -26,7 +26,7 @@ Relevé le 2026-11-07 dans notre `zm-build` et dans le dépôt apt de Zimbra.
 
 | Entrée | Où, aujourd'hui | Sert à | Pour ne plus en dépendre |
 |---|---|---|---|
-| Sources de la cinquantaine de dépôts `zm-*` | `github.com/Zimbra` (`instructions/FOSS_remote_list.pl`) | la construction | miroirs git chez nous, branches `zcsng/<version>` |
+| Sources de la cinquantaine de dépôts `zm-*` | `github.com/Zimbra` (`instructions/FOSS_remote_list.pl`) | la construction | miroirs git chez nous, branches `fluid-ng/<version>` |
 | Jars d'amorçage, puis le cache Ivy | `files.zimbra.com/repository` (`build.pl` l. 320-325), Maven Central | la construction Java | cache figé d'une construction réussie, servi au conteneur sans réseau |
 | Paquets tiers : OpenSSL, OpenJDK, nginx, OpenLDAP, Postfix, MariaDB… | `repo.zimbra.com/apt/{87,1000,1010,onlyoffice-1010}` (`utilfunc.sh` l. 2105) | l'installation | miroir des `.deb` et de leurs sources, dépôt apt à nous ; patch 0005 de zm-build (« Dépôt apt ») |
 | Clé du dépôt apt | `keyserver.ubuntu.com`, clé `9BE6ED79` | `install.sh` | notre clé, livrée dans l'archive (patch 0005) |
@@ -568,8 +568,8 @@ peut écrire. L'essai A15 de `essais/archive.py` en porte une marque par patch.
   s'il n'est pas un lien, par `chown -h` et sans shell, comme 0029 dans le script d'init. Arbre
   `ea99db0d67a8ac9ca661ed320202788ef9ee8780`.
 - zm-launcher 0001 (CVE-2026-50056), série nouvelle, base `10.1.0` (`1f1a700e`), le seul tag 10.1 du dépôt, celui que
-  build.pl prenait ; `construire-zcs.sh` prend notre branche (`--git-overrides zm-launcher.remote=zcsng`,
-  `zm-launcher.branch=zcsng/10.1.21`). `zmmailboxdmgr`, lancé par sudo, quitte root avant de lancer mailboxd : le
+  build.pl prenait ; `construire-zcs.sh` prend notre branche (`--git-overrides zm-launcher.remote=fluid-ng`,
+  `zm-launcher.branch=fluid-ng/10.1.21`). `zmmailboxdmgr`, lancé par sudo, quitte root avant de lancer mailboxd : le
   gestionnaire et le JVM tournent sous zimbra, avec la seule capacité `CAP_NET_BIND_SERVICE` (ensemble ambiant), pour
   les ports sous 1024. Sous root, il ne fait que trois choses avant : refuser un second gestionnaire ; monter la
   limite des fichiers ouverts à 65 536 au moins, ce que ni le gestionnaire ni le JVM ne pourraient faire ensuite ;
@@ -692,7 +692,7 @@ effet : zmconfigd pose `smtp_dns_support_level` dans `main.cf` (`zimbraMtaSmtpDn
 défaut), et un `smtp_dns_support_level` non vide l'emporte sur `disable_dns_lookups` (`src/smtp/smtp.c`). Le
 comportement reste donc exactement le même.
 - Base `10.1.0` (`5cc85502`), le tag que build.pl prend pour ce dépôt ; arbre `80453612be6ba0f0e8ee20719368b1588351ab1e`.
-- `construire-zcs.sh` prend la branche `zcsng/10.1.21` par `--git-overrides`, comme les autres dépôts patchés.
+- `construire-zcs.sh` prend la branche `fluid-ng/10.1.21` par `--git-overrides`, comme les autres dépôts patchés.
 
 Contre-mesure de CVE-2026-114938 (GA 107) : une corruption mémoire dans le décodeur base64 accéléré de HotSpot, qui ne
 joue que sur un processeur doté d'AVX-512 VBMI. mailboxd et les outils Java démarrent avec `-XX:-UseBASE64Intrinsics`.
@@ -775,7 +775,7 @@ principale prolonge la sous-clé, et la clé publique est republiée.
 (expire le 2027-11-11, sans phrase de passe), signe les dépôts d'essai, et eux seuls. Par décision du mainteneur, elle
 n'est pas dans `outils/depot/zcs-ng-apt.asc` : un serveur de production ne croit que DB99…, et refuse tout ce
 qu'elle signe. La clé publique qui la porte, avec la principale et DB99…, est
-`outils/depot/essais/zcs-ng-apt-essai.asc`. Seules les machines d'essai la reçoivent ; elle n'entre dans aucune
+`outils/depot/essais/fluid-ng-apt-essai.asc`. Seules les machines d'essai la reçoivent ; elle n'entre dans aucune
 archive.
 
 **Cloner en HTTP/1.1.** En HTTP/2, le clonage « dumb » d'un dépôt d'une certaine taille se fige : constaté le
@@ -812,16 +812,16 @@ GA comprise.
 défaut, fixé sur la mesure de l'essai ci-dessous : les deux conteneurs ensemble ont eu un `memory.peak` de 10,0 Gio au
 plus, et la machine n'a jamais dépassé 8,3 Gio utilisés. Les préparations et les images restent
 l'une après l'autre, avant les conteneurs. `ZCSNG_SERIES=parallele` ou `sequentiel` force le mode, que la sortie
-annonce en tête (« séries : … »). Les deux constructions ne partagent rien de ce qu'elles écrivent : chaque série a
-son espace de travail (sources, caches, `BUILDS`), son conteneur `zcsng-build-<série>`, son journal, sa sortie
+annonce en tête (« series: … »). Les deux constructions ne partagent rien de ce qu'elles écrivent : chaque série a
+son espace de travail (sources, caches, `BUILDS`), son conteneur `fluid-ng-build-<série>`, son journal, sa sortie
 `<série>.sortie`, recopiée dans l'ordre demandé, et son `<série>.fin`. Un verrou par série et par utilisateur refuse
 une seconde construction de la même série (code 2), que `--replace` aurait tuée sans rien dire. INT, TERM et HUP
 arrêtent l'étape en cours et les conteneurs, par leur nom, puis écrivent les `.fin`.
 
-**Une image déjà là.** Par défaut, chaque série construit son image (`podman build -t zcsng-build-<série>`), comme
+**Une image déjà là.** Par défaut, chaque série construit son image (`podman build -t fluid-ng-build-<série>`), comme
 avant. `ZCSNG_IMAGE_ATTENDUE_NOBLE` et `ZCSNG_IMAGE_ATTENDUE_JAMMY` donnent l'ID d'une image (12 à 64 chiffres
 hexadécimaux, `sha256:` admis) : la série ne construit alors aucune image. Celle qui porte le tag
-`zcsng-build-<série>` doit déjà avoir cet ID, et son conteneur tourne sur cet ID, pas sur le tag. Le contrôle se fait
+`fluid-ng-build-<série>` doit déjà avoir cet ID, et son conteneur tourne sur cet ID, pas sur le tag. Le contrôle se fait
 pour toutes les séries avant la première préparation : une image absente ou d'un autre ID arrête tout, code 2, sans
 rien construire. C'est le cas d'une image copiée d'une autre machine par `podman save` et `podman load` : elle garde
 son ID, mais pas le cache de sa construction. Reconstruite, elle sortirait d'un nouvel `apt-get`, donc une autre
@@ -849,7 +849,7 @@ trois causes :
 - **le nom de la machine.** Par défaut, `build.pl` prend `Net::Domain::hostfqdn`. Il l'écrit dans `zimbrastore.jar`
   (`BuildInfoGenerated`) et dans cinq fichiers de `zimbra-ldap` : `zimbra.ldif`, `zimbra.schema`,
   `zimbra_defaultcos.ldif`, `zimbra_defaultexternalcos.ldif` et `zimbra_globalconfig.ldif`. `construire-zcs.sh` lui
-  donne `--build-hostname=build.zcs-ng.invalid`, un nom du domaine réservé `.invalid` (RFC 2606), qui ne se résout
+  donne `--build-hostname=build.fluid-ng.invalid`, un nom du domaine réservé `.invalid` (RFC 2606), qui ne se résout
   nulle part ;
 - **un `SOURCE_DATE_EPOCH` dans le futur.** C'est la date de commit la plus récente des sources préparées, donc la
   ligne `Date:` d'un patch (`git am --committer-date-is-author-date`). dpkg ne ramène à `SOURCE_DATE_EPOCH` que les
@@ -991,7 +991,7 @@ Comparées à part, les archives normalisées sont les mêmes avec la bibliothè
   - `comparer-archives.py` sans écart ;
   - les mêmes listes du cache-buster ;
   - les paquets de chaque côté passés par `essais/machines-debs.py`. Aucun nom de l'une ou l'autre machine ne doit
-    rester, dans aucun fichier, les membres des zip compris sur deux niveaux. `build.zcs-ng.invalid` doit être aux
+    rester, dans aucun fichier, les membres des zip compris sur deux niveaux. `build.fluid-ng.invalid` doit être aux
     six endroits et nulle part ailleurs. L'assemblage trié doit être dans les jars de zm-ajax et de zm-admin-ajax du
     client web et de la console.
 
@@ -1029,7 +1029,7 @@ Pendant une mise à jour, le fichier et les jars ne sont pas remplacés au même
 les deux. Un ancien jar lu avec le nouveau fichier garde son étiquette ; un nouveau jar sans le fichier dit
 `10.1.21`. Le démarrage de fin de mise à jour relit le fichier.
 
-Essai : `essais/etiquette-ga/etiquette-ga.sh <src> <debs> [<sorties>]`, dans un conteneur jetable de l'image (62
+Essai : `essais/etiquette-ga/etiquette-ga.sh <src> <debs> [<keep>]`, dans un conteneur jetable de l'image (62
 points, noble et jammy). Il prend les quatre dépôts que laisse `preparer-sources.sh`, et compare la série au commit
 d'avant :
 - les vraies cibles ant (`generate-buildinfo`, `zimbra-jar` de `build-common.xml` et d'`ant-global.xml`, `settings`
@@ -1223,7 +1223,7 @@ conteneur. Chaque endroit qui le pose refuse toute autre valeur.
 | Endroit | Ce qu'il fait |
 |---|---|
 | `outils/conteneur/construire-archives.sh`, `construire-zcs.sh` | lit `n`, le passe au conteneur ; `construire-zcs.sh` refuse de construire sans lui |
-| `sources/zm-pkg-tool/10.1.21/0001` (nouvelle série, base `10.1.0`, le dernier tag du dépôt, celui que prenait build.pl) | `pkg-build.pl` l'ajoute à la révision Debian (`@@PKG_SUFFIX@@` dans `changelog.in`) et aux dépendances versionnées auxquelles il ajoute l'étiquette du système (`_SanitizePkgList`, `=` comme `>=`) : elles désignent un paquet de la même construction ; rien pour RPM. `construire-zcs.sh` prend notre branche (`--git-overrides zm-pkg-tool.remote=zcsng`, `zm-pkg-tool.branch=zcsng/10.1.21`) |
+| `sources/zm-pkg-tool/10.1.21/0001` (nouvelle série, base `10.1.0`, le dernier tag du dépôt, celui que prenait build.pl) | `pkg-build.pl` l'ajoute à la révision Debian (`@@PKG_SUFFIX@@` dans `changelog.in`) et aux dépendances versionnées auxquelles il ajoute l'étiquette du système (`_SanitizePkgList`, `=` comme `>=`) : elles désignent un paquet de la même construction ; rien pour RPM. `construire-zcs.sh` prend notre branche (`--git-overrides zm-pkg-tool.remote=fluid-ng`, `zm-pkg-tool.branch=fluid-ng/10.1.21`) |
 | `sources/zm-build/10.1.21/0004` | `utils.sh` vérifie la valeur ; les 11 scripts `zimbra-*.sh` l'ajoutent à `@@VERSION@@` |
 | `sources/packages/10.1.21/0007` | `package.def` l'ajoute à `PKG_APPEND` et `PKG_OS_TAG`, après l'inclusion du stub ; la valeur est lue par le shell dans l'environnement, jamais collée dans une commande |
 | `outils/paquets/construire-tiers.sh`, `dans-conteneur.sh` | lit `n`, le passe au conteneur ; `dans-conteneur.sh` refuse de construire sans lui |
@@ -1301,7 +1301,7 @@ Les règles de publication :
 - **La clé publique et la sous-clé sont celles qu'on donne** (`--cle-publique`, `--cle`), les nôtres par
   défaut. Avant toute lecture, la clé publique doit avoir une seule clé principale, la nôtre. La sous-clé doit
   être l'une de ses sous-clés de signature, ni expirée ni révoquée. Après la signature, `gpgv` doit nommer cette
-  sous-clé. Un dépôt d'essai se publie ainsi avec la sous-clé d'essai et `zcs-ng-apt-essai.asc`, et avec rien
+  sous-clé. Un dépôt d'essai se publie ainsi avec la sous-clé d'essai et `fluid-ng-apt-essai.asc`, et avec rien
   d'autre.
 - **Instantanés.** Chaque publication est un instantané de tout le dépôt. Un client se règle sur un
   état passé par `URIs: https://apt.eyona.com/instantanes/<passe>`. Les index de la publication
@@ -1458,7 +1458,7 @@ Ses règles :
     `build-order`, elle est refusée tant que la liste n'est pas corrigée. La liste est vide aujourd'hui.
   - `RETIRED` : les recettes retirées de `build-order` exprès, dont une passe construite avant garde les lignes et
     les `sorties/`. Ces lignes sont laissées de côté, rien d'elles n'est publié, et `assemblage.json` les note
-    (`retirees` : la raison, le code et les paquets laissés), comme la ligne `RETIRÉE` de la sortie. Une recette
+    (`retirees` : la raison, le code et les paquets laissés), comme la ligne `RETIRED` de la sortie. Une recette
     listée que `build-order` nomme encore est refusée. La liste porte les six recettes que la série 0058 retire :
     `thirdparty/apr`, `apr-util`, `httpd`, `php`, `zimbra/apache-base` et `zimbra/apache-components`. La passe c47,
     faite à l'arbre 46e9ed73, les a construites. S'y ajoutent les trois que 0114 retire : `thirdparty/unbound`,
@@ -1487,7 +1487,7 @@ Ses règles :
   fois. Des octets différents arrêtent tout, et rien n'est écrit.
 - **Contre ce qui est déjà publié** (`--publie <dépôt>`, répétable). Un paquet dont le nom, la version et
   l'architecture sont déjà au pool du dépôt (`pool/<suite>/…`, jamais remplacé) avec d'autres octets arrête tout,
-  rien n'est écrit. La ligne `DÉJÀ PUBLIÉ` nomme le paquet et donne les deux SHA-256 : un nouveau contenu demande une
+  rien n'est écrit. La ligne `ALREADY PUBLISHED` nomme le paquet et donne les deux SHA-256 : un nouveau contenu demande une
   nouvelle version. Les mêmes octets sont une republication : le paquet est gardé, dit (« déjà publié … mêmes
   octets ») et listé dans `assemblage.json` (`deja_publies_identiques`), et `depot.py publier` le sautera.
   `depot.py publier` refuse déjà ce cas, mais seulement à la publication. Le 2026-11-09, une GA d'essai construite à
@@ -1693,7 +1693,7 @@ sudo python3 -I essais/apt.py [--mode fluid-ng|miroir-zimbra] [--sans-update]
 ```
 
 Sur le serveur installé, sans autre dépendance que la bibliothèque standard (Python 3.10 et plus). Le mode est lu
-dans la source. Le script écrit une ligne `OK` ou `ÉCHEC` par point, et ne rend 0 que si tout passe :
+dans la source. Le script écrit une ligne `OK` ou `FAIL` par point, et ne rend 0 que si tout passe :
 
 1. `zcs-ng.sources` : à root, en 0644, un seul paragraphe, la bonne série, en https, `Signed-By` sur notre
    trousseau ;
@@ -1719,8 +1719,8 @@ Dans `outils/depot/essais/apt.sh` (étape 12, jammy), le script passe ses 9 poin
 | Ce qu'on change | Ce que dit le script |
 |---|---|
 | une version plus haute d'un des nôtres, sans suffixe, offerte par une autre origine | rien : le pin la tient à l'écart |
-| la même chose, le pin retiré | `ÉCHEC` en 4, 7 et 8 |
-| la clé de Zimbra posée dans `trusted.gpg.d`, et une source `repo.zimbra.com` | `ÉCHEC` en 3 |
+| la même chose, le pin retiré | `FAIL` en 4, 7 et 8 |
+| la clé de Zimbra posée dans `trusted.gpg.d`, et une source `repo.zimbra.com` | `FAIL` en 3 |
 
 ### La clé sur les serveurs : `zcs-ng-archive-keyring`
 
@@ -1786,7 +1786,7 @@ Chaque étape a une entrée, une sortie et un essai. Rien ne passe à l'étape s
 | 2. Construction | `outils/conteneur/construire-archives.sh` | archives 22.04 et 24.04, empreintes, SBOM | construction sans réseau ; deux constructions du même commit donnent les mêmes octets |
 | 3. Archive | `essais/archive.py` (à écrire) | rapport | contenu, propriétaires, routes, aucune adresse de Zimbra dans la configuration du dépôt |
 | 4. VM jetable | `outils/vm/` | VM installée par `fluid-ng-installer` | `essais/serveur.py`, `essais/exterieur.py`, puis `serveur.py --marqueurs` |
-| 5. Rapport | pipeline | rapports JSON, résumé, artefacts | un seul `ÉCHEC` arrête la chaîne |
+| 5. Rapport | pipeline | rapports JSON, résumé, artefacts | un seul `FAIL` arrête la chaîne |
 | 6. Publication | `outils/depot/depot.py`, à la main | canal `testing` | signature humaine, hors CI ([maintenance.md](../maintenance.md)) ; `depot.py verifier` avant copie vers le serveur public |
 
 Le pipeline est un script qui enchaîne ces étapes sur la machine de construction. Le fichier de CI de GitLab ne fera que
@@ -1805,7 +1805,7 @@ un serveur fraîchement installé, et sur n'importe quelle machine voisine.
     `ZM_AUTH_TOKEN`, sans marqueur de l'interface moderne ni panneau d'erreur. Une classe de service restée sur
     `modern`, que la mise à jour retire, mènerait sinon à `/modern/`, qui répond 404 ; F3, en SOAP, ne le voit pas.
     Les renvois ne sont suivis qu'en https, sur le nom du serveur. Le compte d'essai n'est que dans la classe par
-    défaut : F12 lit donc aussi toutes les classes, en lecture seule (`zmprov -l gac -v`). Il donne une ALERTE quand
+    défaut : F12 lit donc aussi toutes les classes, en lecture seule (`zmprov -l gac -v`). Il donne une ALERT quand
     certaines sont sur `modern`, avec leur nombre et jamais leur nom, ou quand une classe, ou leur liste, ne se lit
     pas ;
   - **amavis** : un mail sain, un GTUBE et un EICAR, traités par amavisd (AV1 à AV3). Chacun est sauté quand le
@@ -1854,11 +1854,11 @@ protections sur lesquelles R0 repose : double authentification des administrateu
   exprès :
   - avec `fluid-ng-2fa`, R0 ou non, un `configure` passé pendant qu'ils existent leur pose ces réglages : S19, S21 et S27
     cassent ;
-  - sous R0, ils mettent aussi `status` en faute le temps de leur passage ; hors R0, `status` le dit en ALERTE.
+  - sous R0, ils mettent aussi `status` en faute le temps de leur passage ; hors R0, `status` le dit en ALERT.
 - **S17 et H2** : un administrateur sans `zimbraFeatureTwoFactorAuthAvailable` et `Required` à TRUE est un ÉCHEC quand
-  le serveur montre que son installeur les pose, une ALERTE sinon. Le montrent : R0 ouvert dans la table,
+  le serveur montre que son installeur les pose, une ALERT sinon. Le montrent : R0 ouvert dans la table,
   `--console-ouverte`, les règles de R0 dans nginx, le verrouillage H3 sur des administrateurs. Un administrateur pas
-  encore enrôlé reste une ALERTE, même sous R0 (décision Q-C). Enrôlé veut dire, comme pour l'installeur
+  encore enrôlé reste une ALERT, même sous R0 (décision Q-C). Enrôlé veut dire, comme pour l'installeur
   (`TFA_ENROLLED`) : un secret TOTP présent et `zimbraTwoFactorAuthEnabled` à TRUE.
 - **Aucun outil d'attaque** : les seuls essais faux volontaires sont ceux de S21 (4 mots de passe et 3 codes) et de S27
   (7 codes), sur leurs propres comptes, par 7071 en direct. Rien d'autre n'est changé sur le serveur ; S21 et S27
@@ -1866,8 +1866,8 @@ protections sur lesquelles R0 repose : double authentification des administrateu
 - **S22** compte les GET de `/ngadmin/connexion`, pas de `/` : le `return` de `/` passe avant `limit_req`, qui ne le
   compte jamais.
 - **S25** est aussi strict que `status` de l'installeur. Une clé de préauth de domaine est un ÉCHEC sous `tout`. Sous
-  `ngadmin`, c'est une ALERTE qui dit son motif : hors d'`ADMIN_NETWORKS`, 9071 renvoie `/service/preauth` en 403 (H5,
-  qu'E8 vérifie de l'extérieur). Elle redevient un ÉCHEC si les routes de nginx ne portent pas cette réserve.
+  `ngadmin`, c'est une ALERT qui dit son motif : hors d'`ADMIN_NETWORKS`, 9071 renvoie `/service/preauth` en 403 (H5,
+  qu'E8 vérifie de l'extérieur). Elle redevient un FAIL si les routes de nginx ne portent pas cette réserve.
 
 Les commandes que lancent `serveur.py`, `tiers.py` et `apt.py` ne voient pas le terminal où l'essai tourne (screen,
 tmux, `ssh -t`). Elles ont leur propre session et, faute d'entrée donnée, lisent `/dev/null`, comme sous cron :

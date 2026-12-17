@@ -1,5 +1,5 @@
 name: Documentation correction
-description: A mistake, a gap or an unclear passage in the documentation, or a "to try" mark you tested.
+description: A mistake, a gap or an unclear passage in the documentation, or a "to try" marker you tested.
 title: "[doc] "
 labels: ["documentation"]
 body:

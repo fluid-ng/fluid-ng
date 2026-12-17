@@ -1,12 +1,12 @@
 #!/bin/sh
-# zcs-ng : usr/bin/documentserver-generate-allfonts d'ONLYOFFICE Document Server 10.0.0-169
-# (SHA-256 dans amont.json), adapté comme zcsplus : chemins /opt/zimbra, propriétaire root (ZS-176, depuis zcsng4),
-# polices regénérées de zéro, pas de redémarrage systemd (zmonlyofficectl gère les processus).
+# fluid-ng: usr/bin/documentserver-generate-allfonts from ONLYOFFICE Document Server 10.0.0-169
+# (SHA-256 in amont.json), adapted as zcsplus did: /opt/zimbra paths, root owner (ZS-176, since zcsng4),
+# fonts generated again from scratch, no systemd restart (zmonlyofficectl manages the processes).
 
-# ZS-176 : lancé par root (zmonlyofficeconfig), il exécute des binaires de l'arbre avec
-# LD_LIBRARY_PATH sur server/FileConverter/bin : ce qu'il produit reste à root, lisible par tous
-# (umask 022). Le rendre à zimbra, comme zcsplus le faisait pour ds, permettrait à zimbra de
-# remplacer une bibliothèque chargée par root au passage suivant.
+# ZS-176: run by root (zmonlyofficeconfig), it runs binaries from the tree with
+# LD_LIBRARY_PATH on server/FileConverter/bin: what it produces stays root's, readable by all
+# (umask 022). Giving it to zimbra, as zcsplus did for ds, would let zimbra
+# replace a library that root loads on the next run.
 [ "$(id -u)" -eq 0 ] || { echo "Root privileges required" >&2; exit 1; }
 umask 022
 
@@ -82,9 +82,9 @@ echo -n Generating js caches, please wait...
 
 echo Done
 
-# L'amont rend ici sdkjs, server/FileConverter/bin et fonts à son utilisateur ds : retiré (ZS-176).
-# Ce qui vient d'être produit reste à root mais doit être lisible par docservice (zimbra) : les
-# images de thèmes sortent en 0600 malgré l'umask. Lecture pour tous, aucune écriture ajoutée.
+# Upstream gives sdkjs, server/FileConverter/bin and fonts to its ds user here: removed (ZS-176).
+# What was just produced stays root's but must be readable by docservice (zimbra): the
+# theme images come out in 0600 despite the umask. Read for all, no write added.
 chmod -R a+rX "$DIR/sdkjs" "$DIR/server/FileConverter/bin" "$DIR/fonts"
 
 #Remove gzipped files

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essay of nginx_tmp_owner on a real server: Zimbra running, its proxy on 443, as root (a VM of the rehearsal line).
+# Test of nginx_tmp_owner on a real server: Zimbra running, its proxy on 443, as root (a VM of the rehearsal line).
 # What is checked, with the real nginx and the installer's own function:
 #  - the three directories under data/tmp/nginx put to nobody:zimbra, as an « nginx -t » typed as root leaves them: a POST of
 #    2 MB through the proxy fails (HTTP 500, and « open() … failed (13: Permission denied) » in nginx's log) ;

@@ -110,7 +110,7 @@ Vérification sur une archive et l'inventaire d'un serveur :
 python3 -I outils/migration/versions.py zcs-10.1.21_GA_<n>.UBUNTU22_64.<date>.tgz inventaire.txt
 ```
 
-Attendu : « aucun blocage ». Sur la GA.1 et l'inventaire du serveur A, il rend les quatre « ÉGALE ».
+Attendu : « no blocker ». Sur la GA.1 et l'inventaire du serveur A, il rend les quatre « ÉGALE ».
 
 Sur la GA.3 (2026-11-08 ; archive 24.04 `b4f53889…` contre l'inventaire du serveur B, archive 22.04 `3201d363…`
 contre celui du serveur A), il rend **7 blocages, les mêmes sur les deux séries** :

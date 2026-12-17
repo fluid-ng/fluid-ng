@@ -56,16 +56,16 @@ for r in rows:
     for so in sorted(need):
         for prod in sorted(need[so]):
             if prod in flat:
-                state = "déclaré"
+                state = "declared"
             else:
                 sub = stand_in(so, deps)
-                state = ("substitut Ubuntu : " + ", ".join(sub)) if sub else "rien"
+                state = ("Ubuntu substitute: " + ", ".join(sub)) if sub else "nothing"
             lines.append({"soname": so, "producteur": prod, "etat": state})
     report[pkg] = {"version": f["Version"], "source": f.get("Source", pkg), "liens": lines}
 
 json.dump(report, open(sys.argv[2], "w"), indent=1, ensure_ascii=False)
 for pkg in sorted(report):
-    bad = [l for l in report[pkg]["liens"] if l["etat"] != "déclaré"]
+    bad = [l for l in report[pkg]["liens"] if l["etat"] != "declared"]
     if bad:
         print(pkg)
         for l in bad:

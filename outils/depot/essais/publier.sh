@@ -1,13 +1,13 @@
 #!/bin/bash
-# Publication essays of outils/depot/depot.py, on this machine (gpg; Python 3.14+, or dpkg-deb), with throwaway keys:
+# Publication tests of outils/depot/depot.py, on this machine (gpg; Python 3.14+, or dpkg-deb), with throwaway keys:
 #   complete/  primary key (certify) + signing subkey, as created
 #   signe/     the secret signing subkey only, as on the signing machine
 #   autre/     an unrelated key
 #   quatre/    a key made in 2020, with an encryption subkey and a signing subkey long expired, for the checks of
 #              the public key and the subkey given
 # GnuPG homes live in the work directory; their agent sockets are redirected to a short directory, GNUPG_SOCKETS
-# (a socket path has a length limit). Packages from paquets.sh, in <travail>/debs.
-#   publier.sh <travail>     writes <travail>/essai.XXXX/{cles,depot}, its path in <travail>/dernier-essai.txt
+# (a socket path has a length limit). Packages from paquets.sh, in <work>/debs.
+#   publier.sh <work>     writes <work>/essai.XXXX/{cles,depot}, its path in <work>/dernier-essai.txt
 set -uo pipefail
 L=$(cd "$1" && pwd); D=$L/debs; DEPOT=$(cd "$(dirname "$0")/.." && pwd)/depot.py
 S=${GNUPG_SOCKETS:-$(mktemp -d /tmp/fluidng-gpg.XXXX)}
@@ -15,12 +15,17 @@ RUN=$(mktemp -d "$L/essai.XXXX"); echo "$RUN" > "$L/dernier-essai.txt"
 K=$RUN/cles; R=$RUN/depot
 mkdir -p "$K"
 echec=0
-attendu() { # attendu <libellé> <code attendu> <motif attendu dans la sortie> -- commande...
+attendu() { # attendu <label> <expected code> <pattern expected in the output> -- command...
   local label=$1 want=$2 pattern=$3; shift 4
   local out rc; out=$("$@" 2>&1); rc=$?
   if [ "$rc" = "$want" ] && grep -qE -- "$pattern" <<<"$out"; then echo "ok    $label"; else
-    echo "ÉCHEC $label (code $rc, attendu $want, motif « $pattern »)"; sed 's/^/        /' <<<"$out" | tail -8; echo 1 > "$RUN/.echec"; fi
+    echo "FAIL  $label (code $rc, expected $want, pattern \"$pattern\")"; sed 's/^/        /' <<<"$out" | tail -8; echo 1 > "$RUN/.echec"; fi
   echo "$out" >> "$RUN/essai-depot-hote.log"
+}
+alter() { # alter <file> <offset>: the byte at <offset> replaced by another value, never by the one it holds
+  local b s0; b=$(dd if="$1" bs=1 skip="$2" count=1 2>/dev/null | od -An -tu1 | tr -d ' '); s0=$(sha256sum < "$1")
+  printf "\\$(printf '%03o' $(( (b + 1) % 256 )))" | dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
+  [ "$(sha256sum < "$1")" != "$s0" ] || { echo "FAIL  $1 not altered at byte $2"; echo 1 > "$RUN/.echec"; }
 }
 home() { # home <name>: a GnuPG home with redirected sockets
   local g=$RUN/gnupg-$1 r; r=$(basename "$RUN")-$1; mkdir -p "$g" "$S/$r"; chmod 700 "$g" "$S/$r"
@@ -31,13 +36,13 @@ home() { # home <name>: a GnuPG home with redirected sockets
 }
 G=(--batch --passphrase '' --pinentry-mode loopback)
 C=$(home complete); SIG=$(home signe); A=$(home autre)
-gpg --homedir "$C" "${G[@]}" --quick-gen-key 'fluid-ng essai jetable <essai@localhost>' ed25519 cert 7d 2>/dev/null
+gpg --homedir "$C" "${G[@]}" --quick-gen-key 'fluid-ng throwaway test <essai@localhost>' ed25519 cert 7d 2>/dev/null
 P=$(gpg --homedir "$C" --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
 gpg --homedir "$C" "${G[@]}" --quick-add-key "$P" ed25519 sign 7d 2>/dev/null
 SUB=$(gpg --homedir "$C" --with-colons --list-keys 2>/dev/null | awk -F: '/^sub/{s=1} s&&/^fpr/{print $10; exit}')
 gpg --homedir "$C" --armor --export "$P" > "$K/pub.asc" 2>/dev/null
 gpg --homedir "$C" "${G[@]}" --export-secret-subkeys "$SUB!" 2>/dev/null | gpg --homedir "$SIG" "${G[@]}" --import 2>/dev/null
-gpg --homedir "$A" "${G[@]}" --quick-gen-key 'autre clé <autre@localhost>' ed25519 cert 7d 2>/dev/null
+gpg --homedir "$A" "${G[@]}" --quick-gen-key 'other key <autre@localhost>' ed25519 cert 7d 2>/dev/null
 PA=$(gpg --homedir "$A" --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
 gpg --homedir "$A" "${G[@]}" --quick-add-key "$PA" ed25519 sign 7d 2>/dev/null
 PAS=$(gpg --homedir "$A" --with-colons --list-keys 2>/dev/null | awk -F: '/^sub/{s=1} s&&/^fpr/{print $10; exit}')
@@ -54,83 +59,111 @@ subkey_of() { # subkey_of <home> <capability>: the fingerprint of the first subk
 QS=$(subkey_of "$Q" s); QE=$(subkey_of "$Q" e)
 gpg --homedir "$Q" --armor --export "$PQ" > "$K/quatre.asc" 2>/dev/null
 cat "$K/pub.asc" "$K/autre.asc" > "$K/deux.asc"
-echo "principale $P, sous-clé $SUB ; dans signe/ : $(gpg --homedir "$SIG" --with-colons --list-secret-keys 2>/dev/null | awk -F: '/^(sec|ssb)/{printf "%s ", $1}')"
+echo "primary $P, subkey $SUB; in signe/: $(gpg --homedir "$SIG" --with-colons --list-secret-keys 2>/dev/null | awk -F: '/^(sec|ssb)/{printf "%s ", $1}')"
 : > "$RUN/essai-depot-hote.log"
 
 pub() { python3 -I "$DEPOT" publier "$R" "$@" --gnupghome "$SIG" --cle "$SUB" --cle-publique "$K/pub.asc" --primaire "$P"; }
-lien() { readlink "$R/dists/$1" 2>/dev/null || echo aucun; }
+lien() { readlink "$R/dists/$1" 2>/dev/null || echo none; }
 
-attendu "règles : nom, révision, époque, autre série, architecture refusés" 1 "5 paquet\(s\) refusé" -- pub jammy "$D/jammy/mauvais"
-[ ! -e "$R/dists" ] && echo "ok    rien n'est publié après un refus" || { echo "ÉCHEC dists créé après un refus"; echo 1 > "$RUN/.echec"; }
-attendu "première publication jammy" 0 "2 paquet\(s\) ajouté" -- pub jammy "$D/jammy/bon"
+attendu "rules: name, revision, epoch, other release, architecture refused" 1 "5 package\(s\) refused" -- pub jammy "$D/jammy/mauvais"
+[ ! -e "$R/dists" ] && echo "ok    nothing is published after a refusal" || { echo "FAIL  dists created after a refusal"; echo 1 > "$RUN/.echec"; }
+attendu "first publication of jammy" 0 "2 package\(s\) added" -- pub jammy "$D/jammy/bon"
 j1=$(lien jammy)
-attendu "republier les mêmes octets : rien de nouveau" 0 "rien de nouveau" -- pub jammy "$D/jammy/bon"
-attendu "même version, autres octets : refus" 1 "déjà publié avec d'autres octets" -- pub jammy "$D/jammy/autre"
-[ "$(lien jammy)" = "$j1" ] && echo "ok    dists/jammy inchangé après le refus" || { echo "ÉCHEC dists/jammy a changé"; echo 1 > "$RUN/.echec"; }
+attendu "republish the same bytes: nothing new" 0 "nothing new" -- pub jammy "$D/jammy/bon"
+attendu "same version, other bytes: refused" 1 "already published with other bytes" -- pub jammy "$D/jammy/autre"
+[ "$(lien jammy)" = "$j1" ] && echo "ok    dists/jammy unchanged after the refusal" || { echo "FAIL  dists/jammy changed"; echo 1 > "$RUN/.echec"; }
 sleep 1
-attendu "seconde révision (+zcsng2)" 0 "1 paquet\(s\) ajouté\(s\), 3 dans l'index" -- pub jammy "$D/jammy/v2"
-attendu "noble" 0 "2 paquet\(s\) ajouté" -- pub noble "$D/noble/bon"
+attendu "second revision (+zcsng2)" 0 "1 package\(s\) added, 3 in the index" -- pub jammy "$D/jammy/v2"
+attendu "noble" 0 "2 package\(s\) added" -- pub noble "$D/noble/bon"
 sleep 1
-attendu "noble, seconde révision" 0 "3 dans l'index" -- pub noble "$D/noble/v2"
-attendu "paquet jammy dans noble : refus" 1 "construit pour Ubuntu 22.04" -- pub noble "$D/jammy/v2"
-attendu "signer avec la clé principale (certification seule) : refus" 1 "n'est pas une sous-clé de $P" -- \
+attendu "noble, second revision" 0 "3 in the index" -- pub noble "$D/noble/v2"
+attendu "jammy package in noble: refused" 1 "built for Ubuntu 22.04" -- pub noble "$D/jammy/v2"
+attendu "sign with the primary key (certify only): refused" 1 "is not a subkey of $P" -- \
   python3 -I "$DEPOT" publier "$R" jammy "$D/jammy/autre" --gnupghome "$C" --cle "$P" --cle-publique "$K/pub.asc" --primaire "$P"
-attendu "dépôt existant relu avec une autre clé publique : refus" 1 "signature refusée" -- \
+attendu "existing repository read back with another public key: refused" 1 "signature refused" -- \
   python3 -I "$DEPOT" publier "$R" jammy "$D/jammy/v2" --gnupghome "$SIG" --cle "$PAS" --cle-publique "$K/autre.asc" --primaire "$PA" --essai
 
 # The public key and the subkey given, checked before anything is read or written: one primary key, the one expected
 # (ours by default), and a signing subkey of it, neither expired nor revoked.
 NR=$RUN/depot-refuse
-attendu "clé publique d'une autre primaire que la nôtre (défaut) : refus" 1 "attendu la seule 32FDEA8E693E0A523394D8607E786603F8B66473" -- \
+attendu "public key of a primary other than ours (default): refused" 1 "expected only 32FDEA8E693E0A523394D8607E786603F8B66473" -- \
   python3 -I "$DEPOT" publier "$NR" jammy "$D/jammy/bon" --gnupghome "$SIG" --cle "$SUB" --cle-publique "$K/pub.asc"
-attendu "même refus à blanc" 1 "attendu la seule 32FDEA8E" -- \
+attendu "same refusal in a dry run" 1 "expected only 32FDEA8E" -- \
   python3 -I "$DEPOT" publier "$NR" jammy "$D/jammy/bon" --gnupghome "$SIG" --cle "$SUB" --cle-publique "$K/pub.asc" --essai
-attendu "deux clés principales dans le fichier : refus" 1 "clé\(s\) principale\(s\) $P, $PA, attendu la seule" -- \
+attendu "two primary keys in the file: refused" 1 "primary key\(s\) $P, $PA, expected only" -- \
   python3 -I "$DEPOT" publier "$NR" jammy "$D/jammy/bon" --gnupghome "$SIG" --cle "$SUB" --cle-publique "$K/deux.asc" --primaire "$P"
-attendu "sous-clé d'une autre clé : refus" 1 "$SUB n'est pas une sous-clé de $PQ" -- \
+attendu "subkey of another key: refused" 1 "$SUB is not a subkey of $PQ" -- \
   python3 -I "$DEPOT" publier "$NR" jammy "$D/jammy/bon" --gnupghome "$SIG" --cle "$SUB" --cle-publique "$K/quatre.asc" --primaire "$PQ"
-attendu "sous-clé de chiffrement : refus" 1 "$QE n'est pas une sous-clé de signature" -- \
+attendu "encryption subkey: refused" 1 "$QE is not a signing subkey" -- \
   python3 -I "$DEPOT" publier "$NR" jammy "$D/jammy/bon" --gnupghome "$Q" --cle "$QE" --cle-publique "$K/quatre.asc" --primaire "$PQ"
-attendu "sous-clé de signature expirée : refus" 1 "sous-clé $QS expirée" -- \
+attendu "expired signing subkey: refused" 1 "subkey $QS expired" -- \
   python3 -I "$DEPOT" publier "$NR" jammy "$D/jammy/bon" --gnupghome "$Q" --cle "$QS" --cle-publique "$K/quatre.asc" --primaire "$PQ"
-[ ! -e "$NR" ] && echo "ok    rien n'est écrit après ces refus" || { echo "ÉCHEC $NR créé après un refus de clé"; echo 1 > "$RUN/.echec"; }
-attendu "signature vérifiée : une autre sous-clé que celle nommée est refusée" 1 "pas par la sous-clé 0{40}" -- \
+[ ! -e "$NR" ] && echo "ok    nothing is written after these refusals" || { echo "FAIL  $NR created after a key refusal"; echo 1 > "$RUN/.echec"; }
+attendu "verified signature: a subkey other than the one named is refused" 1 "not by the subkey 0{40}" -- \
   python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import depot
 k = depot.Keyring(sys.argv[2])
 try:
     k.verify(sys.argv[3], signer="0" * 40)
 except depot.Refus as e:
-    sys.exit("REFUS : %s" % e)
+    sys.exit("REFUSED: %s" % e)
 finally:
     k.close()' "$(dirname "$DEPOT")" "$K/pub.asc" "$R/dists/jammy/InRelease"
 
-# zcs-ng-archive-keyring, published twice: the key as created, then republished with its subkey extended,
+# fluid-ng-archive-keyring, published twice: the key as created, then republished with its subkey extended,
 # as before the subkey's expiry. apt.sh installs the first from a snapshot, then gets the second by apt.
-TR=$(cd "$(dirname "$0")/../../../paquets/zcs-ng-archive-keyring" && pwd)
-attendu "trousseau v1 construit" 0 '"essai": true' -- python3 -I "$TR/construire.py" "$RUN/trousseau-v1" --cle "$K/pub.asc" --version 2026.11.08
-attendu "trousseau v1 vérifié" 0 "conforme" -- python3 -I "$TR/verifier.py" "$RUN/trousseau-v1/zcs-ng-archive-keyring_2026.11.08-zcsng1_all.deb" --empreinte "$P" --sous-cle "$SUB"
-attendu "verifier.py refuse un trousseau d'une autre clé que celle de cle.json" 1 "clés principales" -- \
-  python3 -I "$TR/verifier.py" "$RUN/trousseau-v1/zcs-ng-archive-keyring_2026.11.08-zcsng1_all.deb"
-attendu "trousseau v1 publié (jammy)" 0 "1 paquet\(s\) ajouté" -- pub jammy "$RUN/trousseau-v1"
-attendu "trousseau v1 publié (noble)" 0 "1 paquet\(s\) ajouté" -- pub noble "$RUN/trousseau-v1"
+# dpkg-deb builds it, the only writer of its bytes (paquets/fluid-ng-archive-keyring/construire.py).
+TR=$(cd "$(dirname "$0")/../../../paquets/fluid-ng-archive-keyring" && pwd)
+attendu "keyring v1 built" 0 '"essai": true' -- python3 -I "$TR/construire.py" "$RUN/trousseau-v1" --cle "$K/pub.asc" --version 2026.11.08
+attendu "keyring v1 checked" 0 "conforme" -- python3 -I "$TR/verifier.py" "$RUN/trousseau-v1/fluid-ng-archive-keyring_2026.11.08-fluidng1_all.deb" --empreinte "$P" --sous-cle "$SUB"
+attendu "verifier.py refuses a keyring of a key other than the one of cle.json" 1 "primary keys" -- \
+  python3 -I "$TR/verifier.py" "$RUN/trousseau-v1/fluid-ng-archive-keyring_2026.11.08-fluidng1_all.deb"
+attendu "keyring v1 published (jammy)" 0 "1 package\(s\) added" -- pub jammy "$RUN/trousseau-v1"
+attendu "keyring v1 published (noble)" 0 "1 package\(s\) added" -- pub noble "$RUN/trousseau-v1"
 basename "$(dirname "$(dirname "$(readlink "$R/dists/noble")")")" > "$RUN/instantane-trousseau-v1.txt"
 gpg --homedir "$C" "${G[@]}" --quick-set-expire "$P" 14d "$SUB" 2>/dev/null
 gpg --homedir "$C" --armor --export "$P" > "$K/pub2.asc" 2>/dev/null
-cmp -s "$K/pub.asc" "$K/pub2.asc" && { echo "ÉCHEC clé republiée identique"; echo 1 > "$RUN/.echec"; } || echo "ok    clé republiée : sous-clé prolongée de 7 à 14 jours"
+cmp -s "$K/pub.asc" "$K/pub2.asc" && { echo "FAIL  republished key identical"; echo 1 > "$RUN/.echec"; } || echo "ok    republished key: subkey extended from 7 to 14 days"
 sleep 1
-attendu "trousseau v2 construit" 0 '"essai": true' -- python3 -I "$TR/construire.py" "$RUN/trousseau-v2" --cle "$K/pub2.asc" --version 2026.11.09
-attendu "trousseau v2 vérifié" 0 "conforme" -- python3 -I "$TR/verifier.py" "$RUN/trousseau-v2/zcs-ng-archive-keyring_2026.11.09-zcsng1_all.deb" --empreinte "$P" --sous-cle "$SUB"
-attendu "trousseau v2 publié (jammy)" 0 "1 paquet\(s\) ajouté" -- pub jammy "$RUN/trousseau-v2"
-attendu "trousseau v2 publié (noble)" 0 "1 paquet\(s\) ajouté" -- pub noble "$RUN/trousseau-v2"
-attendu "verifier : dépôt intact" 0 " 0 problème" -- python3 -I "$DEPOT" verifier "$R" --cle-publique "$K/pub.asc"
+attendu "keyring v2 built" 0 '"essai": true' -- python3 -I "$TR/construire.py" "$RUN/trousseau-v2" --cle "$K/pub2.asc" --version 2026.11.09
+attendu "keyring v2 checked" 0 "conforme" -- python3 -I "$TR/verifier.py" "$RUN/trousseau-v2/fluid-ng-archive-keyring_2026.11.09-fluidng1_all.deb" --empreinte "$P" --sous-cle "$SUB"
+attendu "keyring v2 published (jammy)" 0 "1 package\(s\) added" -- pub jammy "$RUN/trousseau-v2"
+attendu "keyring v2 published (noble)" 0 "1 package\(s\) added" -- pub noble "$RUN/trousseau-v2"
+attendu "verifier: repository intact" 0 " 0 problem" -- python3 -I "$DEPOT" verifier "$R" --cle-publique "$K/pub.asc"
+
+# Origin and Label zcs-ng stay as long as the repository keeps its address: apt refuses a Release whose Origin or Label
+# changed at the same address until the administrator accepts it (apt-secure(8), "INFORMATION CHANGES"), so every
+# server would stop updating. They change with a new address only (event adresse-apt-neuve, essais/nom-liste.txt).
+for s in jammy noble; do
+  ol=$(grep -E '^(Origin|Label): ' "$R/dists/$s/InRelease" | tr '\n' ' ')
+  [ "$ol" = "Origin: zcs-ng Label: zcs-ng " ] && echo "ok    $s: Origin and Label zcs-ng, unchanged at this address" \
+    || { echo "FAIL  $s: '$ol': Origin and Label change only with the address of the repository (adresse-apt-neuve)"; echo 1 > "$RUN/.echec"; }
+done
+# The same repository with Origin and Label fluid-ng, signed again by the subkey: apt.sh serves it at the address of
+# the first, and apt refuses it (step 9b), the proof of the rule above.
+RO=$RUN/depot-origine; cp -R "$R" "$RO"
+attendu "repository copy with Origin and Label fluid-ng, signed again" 0 "^2 Release signed again$" -- \
+  python3 -I -c 'import os, sys; sys.path.insert(0, sys.argv[1]); import depot
+ro, home, sub, pub = sys.argv[2:6]
+k = depot.Keyring(pub)
+try:
+    for s in ("jammy", "noble"):
+        p = os.path.realpath(os.path.join(ro, "dists", s, "Release"))
+        t = open(p).read()
+        n = t.replace("Origin: zcs-ng\n", "Origin: fluid-ng\n", 1).replace("Label: zcs-ng\n", "Label: fluid-ng\n", 1)
+        assert n.count("fluid-ng\n") >= 2 and p.startswith(os.path.realpath(ro) + "/"), p
+        os.remove(p); open(p, "w").write(n)
+        depot.sign(home, sub, p, k)
+finally:
+    k.close()
+print("2 Release signed again")' "$(dirname "$DEPOT")" "$RO" "$SIG" "$SUB" "$K/pub.asc"
 
 # A tampered copy: one byte of a package, then SHA256SUMS.
 T=$(mktemp -d "$RUN/altere.XXXX"); cp -R "$R" "$T/depot"
 f=$(find "$T/depot/pool/jammy" -name 'zimbra-essai_1.0-1.u22+zcsng2_amd64.deb')
-printf 'X' | dd of="$f" bs=1 seek=200 conv=notrunc 2>/dev/null
-attendu "verifier : un octet changé dans le pool" 1 "ne correspond pas à l'index" -- python3 -I "$DEPOT" verifier "$T/depot" --cle-publique "$K/pub.asc"
-printf '0' | dd of="$T/depot/SHA256SUMS" bs=1 seek=3 conv=notrunc 2>/dev/null
-attendu "verifier : SHA256SUMS changé" 1 "SHA256SUMS : signature refusée" -- python3 -I "$DEPOT" verifier "$T/depot" --cle-publique "$K/pub.asc"
+alter "$f" 200
+attendu "verifier: one byte changed in the pool" 1 "does not match the index" -- python3 -I "$DEPOT" verifier "$T/depot" --cle-publique "$K/pub.asc"
+alter "$T/depot/SHA256SUMS" 3
+attendu "verifier: SHA256SUMS changed" 1 "SHA256SUMS : signature refused" -- python3 -I "$DEPOT" verifier "$T/depot" --cle-publique "$K/pub.asc"
 
 # A test repository, signed by a second signing subkey of the same primary key, as the test subkey 4BEBF761 of ours:
 # the key the archives carry (pub.asc) does not trust it, the test key (pub-essai.asc, both subkeys) does. apt.sh
@@ -142,16 +175,16 @@ SIG2=$(home signe-essai)
 gpg --homedir "$C" "${G[@]}" --export-secret-subkeys "$SUB2!" 2>/dev/null | gpg --homedir "$SIG2" "${G[@]}" --import 2>/dev/null
 RE=$RUN/depot-essai
 pube() { python3 -I "$DEPOT" publier "$RE" "$@" --gnupghome "$SIG2" --cle "$SUB2" --cle-publique "$K/pub-essai.asc" --primaire "$P"; }
-attendu "dépôt d'essai, seconde sous-clé, avec la clé publique livrée : refus" 1 "$SUB2 n'est pas une sous-clé de $P" -- \
+attendu "test repository, second subkey, with the shipped public key: refused" 1 "$SUB2 is not a subkey of $P" -- \
   python3 -I "$DEPOT" publier "$RE" jammy "$D/jammy/bon" --gnupghome "$SIG2" --cle "$SUB2" --cle-publique "$K/pub.asc" --primaire "$P"
-attendu "dépôt d'essai jammy, signé par la seconde sous-clé" 0 "2 paquet\(s\) ajouté" -- pube jammy "$D/jammy/bon"
+attendu "test repository jammy, signed by the second subkey" 0 "2 package\(s\) added" -- pube jammy "$D/jammy/bon"
 sleep 1
-attendu "dépôt d'essai noble" 0 "2 paquet\(s\) ajouté" -- pube noble "$D/noble/bon"
-attendu "dépôt d'essai relu avec la clé d'essai" 0 " 0 problème" -- python3 -I "$DEPOT" verifier "$RE" --cle-publique "$K/pub-essai.asc"
-attendu "dépôt d'essai relu avec la clé livrée : refus" 1 "signature refusée" -- python3 -I "$DEPOT" verifier "$RE" --cle-publique "$K/pub.asc"
+attendu "test repository noble" 0 "2 package\(s\) added" -- pube noble "$D/noble/bon"
+attendu "test repository read back with the test key" 0 " 0 problem" -- python3 -I "$DEPOT" verifier "$RE" --cle-publique "$K/pub-essai.asc"
+attendu "test repository read back with the shipped key: refused" 1 "signature refused" -- python3 -I "$DEPOT" verifier "$RE" --cle-publique "$K/pub.asc"
 
-echo "--- état"
+echo "--- state"
 echo "dists/jammy -> $(lien jammy)"; echo "dists/noble -> $(lien noble)"
-ls "$R/instantanes"; wc -l < "$R/journal.jsonl" | sed 's/^/journal : /'; wc -l < "$R/SHA256SUMS" | sed 's/^/SHA256SUMS : /'
+ls "$R/instantanes"; wc -l < "$R/journal.jsonl" | sed 's/^/log: /'; wc -l < "$R/SHA256SUMS" | sed 's/^/SHA256SUMS: /'
 echo "$j1" > "$RUN/premier-instantane-jammy.txt"
-[ -e "$RUN/.echec" ] && echo "RÉSULTAT : en échec" || echo "RÉSULTAT : conforme"
+[ -e "$RUN/.echec" ] && echo "RESULT: FAIL" || echo "RESULT: PASS"

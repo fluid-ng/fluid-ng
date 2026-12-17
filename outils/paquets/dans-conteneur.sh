@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs inside the build container, without network.
-#   dans-conteneur.sh info  thirdparty/<recette>   what the recipe expects (zname, pvers, source file)
-#   dans-conteneur.sh build thirdparty/<recette>   builds it into /w/sortie
+#   dans-conteneur.sh info  thirdparty/<recipe>    what the recipe expects (zname, pvers, source file)
+#   dans-conteneur.sh build thirdparty/<recipe>    builds it into /w/sortie
 # /w/recettes holds packages/ and zimbra-package-stub/ (read-only), /w/sources the tarballs (read-only),
 # /w/depot the packages the chain already built (read-only; a Packages index at its root).
 set -euo pipefail
@@ -15,20 +15,20 @@ if [ "$mode" = info ]; then
   exit 0
 fi
 # Every package of the chain carries the suffix (construire-tiers.sh, from sources/revision-zcsng).
-[[ ${ZCSNG_PKG_SUFFIX:-} =~ ^\+zcsng[0-9]+$ ]] || { echo "ZCSNG_PKG_SUFFIX absent ou invalide : +zcsng<n> attendu" >&2; exit 2; }
+[[ ${ZCSNG_PKG_SUFFIX:-} =~ ^\+zcsng[0-9]+$ ]] || { echo "ZCSNG_PKG_SUFFIX missing or invalid: +zcsng<n> expected" >&2; exit 2; }
 eval "$(sed -E 's/^([a-z_]+)=(.*)$/\1="\2"/' <<<"$info")"
-echo "recette $recette : ${zname:-?} ${pvers:-?}, plateforme $(sh /tmp/w/zimbra-package-stub/bin/get_plat_tag.sh)"
+echo "recipe $recette: ${zname:-?} ${pvers:-?}, platform $(sh /tmp/w/zimbra-package-stub/bin/get_plat_tag.sh)"
 if [ -n "${psrc_file:-}" ]; then
   mkdir -p "$(dirname "$psrc_file")"
   src="/w/sources/$(basename "$psrc_file")"
-  [ -f "$src" ] || { echo "source absente : $(basename "$psrc_file")" >&2; exit 2; }
+  [ -f "$src" ] || { echo "source missing: $(basename "$psrc_file")" >&2; exit 2; }
   cp "$src" "$psrc_file"
   sha256sum "$psrc_file"
 fi
 # Second sources a recipe declares (psrc_extra, our patches of Zimbra/packages): same rule.
 for extra in ${psrc_extra:-}; do
   mkdir -p "$(dirname "$extra")"
-  [ -f "/w/sources/$(basename "$extra")" ] || { echo "source absente : $(basename "$extra")" >&2; exit 2; }
+  [ -f "/w/sources/$(basename "$extra")" ] || { echo "source missing: $(basename "$extra")" >&2; exit 2; }
   cp "/w/sources/$(basename "$extra")" "$extra"
   sha256sum "$extra"
 done
@@ -40,7 +40,7 @@ if [ -s /w/depot/Packages ]; then
   sudo apt-get -q update -o Dir::Etc::sourceparts=/etc/apt/sources.list.d >/dev/null 2>&1 || true
 fi
 if [ -n "$deps" ]; then
-  echo "dépendances de construction : $deps"
+  echo "build dependencies: $deps"
   sudo apt-get -q -y --no-install-recommends install $deps > /w/sortie/dependances.log 2>&1 \
     || { tail -15 /w/sortie/dependances.log; exit 3; }
 fi

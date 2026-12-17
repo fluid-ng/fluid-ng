@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essay of zm-nginx-conf 0012 (the renaming), on a git tree of the series: every include of the old directory of the
+# Test of zm-nginx-conf 0012 (the renaming), on a git tree of the series: every include of the old directory of the
 # modules' routes is followed by the same include of the new one, and the client address is given under both names.
 #   outils/zm-nginx-conf/essais/deux-repertoires.sh <zm-nginx-conf tree> [revision, default HEAD]
 # Red on the series without 0012 (revision HEAD~1), green with it. Reads the tree with git, writes nothing.

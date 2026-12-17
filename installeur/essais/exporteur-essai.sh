@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essay of the exporter's account in the administrators' filter (D.1, step S5 of the renaming): SYSTEM_ADMIN_FILTER of
+# Test of the exporter's account in the administrators' filter (D.1, step S5 of the renaming): SYSTEM_ADMIN_FILTER of
 # fluid-ng-installer leaves out the exporter under both names (fluid-ng-exporter, and zcs-ng-exporter from before the renaming:
 # a server the installer of before it set up still has it), and the alert names the new one. The full case, with accounts
 # in a directory, is mise-a-jour-conteneur.sh (the forge).

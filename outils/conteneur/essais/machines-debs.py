@@ -8,13 +8,13 @@
    control.tar is read, with the members of a zip (jar, war…) down to two levels and a gzip-compressed file. The
    match ignores case. A name with a dot (a full name) is sought as is; a name without one (a short name) only where
    no letter or digit touches it, so that it is not found inside a longer word.
-2. The fixed name build.zcs-ng.invalid appears at the six places where build.pl writes the build host
+2. The fixed name build.fluid-ng.invalid appears at the six places where build.pl writes the build host
    (zimbra.buildinfo.host), and nowhere else: BuildInfoGenerated in zimbrastore.jar (zimbra-common-core-jar) and
    five files of zimbra-ldap.
 3. The image merger packaged with the web client and with the admin console (the zm-ajax and zm-admin-ajax jars in
    WEB-INF/lib, the ones the build published and then used) is the sorted one: its ImageMerger.class holds the method
    sortedByName (zm-ajax and zm-admin-ajax 0001).
-One line per fact, « ÉCART … » for a gap, the last one « machines-debs : … ». Code 0 without gap, 1 with, 2 for a
+One line per fact, « DIFF … » for a gap, the last one « machines-debs: … ». Code 0 without gap, 1 with, 2 for a
 usage error.
 """
 import gzip
@@ -28,7 +28,7 @@ import sys
 import tarfile
 import zipfile
 
-FIXED = b"build.zcs-ng.invalid"
+FIXED = b"build.fluid-ng.invalid"
 # Where build.pl's zimbra.buildinfo.host ends up (GA.9, both series): package, part and path, member of a zip.
 EXPECTED = {
     ("zimbra-common-core-jar", "data ./opt/zimbra/lib/jars/zimbrastore.jar :: com/zimbra/cs/util/BuildInfoGenerated.class"),
@@ -112,7 +112,7 @@ def main():
         names = sorted({l.strip() for l in f if l.strip()})
     bad = [n for n in names if n.lower() in NOT_NAMES or len(n) < 3 or not re.fullmatch(r"[A-Za-z0-9.-]+", n)]
     if not names or bad:
-        print("noms : %s" % ("aucun" if not names else "refusés, pas des noms de machine : " + " ".join(bad)),
+        print("names: %s" % ("none" if not names else "refused, not machine names: " + " ".join(bad)),
               file=sys.stderr)
         return 2
     debs = sys.argv[2:]
@@ -122,7 +122,7 @@ def main():
 
     def gap(text):
         gaps.append(text)
-        print("ÉCART " + text)
+        print("DIFF " + text)
 
     found_names, found_fixed, mergers = [], {}, {}
     for deb in debs:
@@ -146,51 +146,51 @@ def main():
                         for want_pkg, path_re in MERGERS:
                             if pkg == want_pkg and path_re.match(m.name):
                                 mergers.setdefault(pkg, []).append((m.name, data))
-    print("paquets lus : %d ; noms cherchés : %s" % (len(debs), " ".join(names)))
+    print("packages read: %d; names sought: %s" % (len(debs), " ".join(names)))
 
     # 1. The machine names.
     places = sorted({(p, w) for p, w, _ in found_names})
     for p, w in places[:30]:
         ctx = [c for pp, ww, c in found_names if (pp, ww) == (p, w)]
-        gap("nom de machine dans %s | %s (%d fois) : %s" % (p, w, len(ctx), ctx[0]))
+        gap("machine name in %s | %s (%d times): %s" % (p, w, len(ctx), ctx[0]))
     if len(places) > 30:
-        gap("… et %d autres endroits portent un nom de machine" % (len(places) - 30))
+        gap("… and %d other places carry a machine name" % (len(places) - 30))
     if not places:
-        print("noms de machine : aucun, dans aucun paquet")
+        print("machine names: none, in no package")
 
     # 2. The fixed name, at the six places and nowhere else.
     got = set(found_fixed)
     for p, w in sorted(EXPECTED - got):
-        gap("%s absent de %s | %s" % (FIXED.decode(), p, w))
+        gap("%s missing from %s | %s" % (FIXED.decode(), p, w))
     for p, w in sorted(got - EXPECTED):
-        gap("%s en plus dans %s | %s (%d fois)" % (FIXED.decode(), p, w, found_fixed[(p, w)]))
+        gap("%s extra in %s | %s (%d times)" % (FIXED.decode(), p, w, found_fixed[(p, w)]))
     if got == EXPECTED:
-        print("%s : aux %d endroits attendus, et nulle part ailleurs (%d occurrences)"
+        print("%s: at the %d expected places, and nowhere else (%d occurrences)"
               % (FIXED.decode(), len(EXPECTED), sum(found_fixed.values())))
 
     # 3. The merger jars.
     for want_pkg, _ in MERGERS:
         jars = mergers.get(want_pkg, [])
         if not any(os.path.basename(d).split("_")[0] == want_pkg for d in debs):
-            gap("%s : paquet absent" % want_pkg)
+            gap("%s: package missing" % want_pkg)
             continue
         if len(jars) != 1:
-            gap("%s : %d jar d'assemblage d'images, 1 attendu" % (want_pkg, len(jars)))
+            gap("%s: %d image merger jar(s), 1 expected" % (want_pkg, len(jars)))
             continue
         path, data = jars[0]
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 cls = z.read(MERGER_CLASS)
         except (zipfile.BadZipFile, KeyError):
-            gap("%s : %s sans %s" % (want_pkg, os.path.basename(path), MERGER_CLASS))
+            gap("%s: %s without %s" % (want_pkg, os.path.basename(path), MERGER_CLASS))
             continue
         if SORTED_MARK in cls:
-            print("%s : %s, assemblage trié (%s)" % (want_pkg, os.path.basename(path), SORTED_MARK.decode()))
+            print("%s: %s, sorted merger (%s)" % (want_pkg, os.path.basename(path), SORTED_MARK.decode()))
         else:
-            gap("%s : %s, assemblage NON trié (pas de %s dans ImageMerger.class)"
+            gap("%s: %s, merger NOT sorted (no %s in ImageMerger.class)"
                 % (want_pkg, os.path.basename(path), SORTED_MARK.decode()))
 
-    print("machines-debs : %d paquets, %d endroits avec un nom de machine, %s à %d endroits sur %d attendus, %d ÉCART"
+    print("machines-debs: %d packages, %d places with a machine name, %s at %d places out of %d expected, %d DIFF"
           % (len(debs), len(places), FIXED.decode(), len(got & EXPECTED), len(EXPECTED), len(gaps)))
     return 1 if gaps else 0
 

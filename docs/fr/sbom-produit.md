@@ -43,7 +43,10 @@ arrête tout.
 
 **Les classes** sont celles de `composants.json` : `entree`, `sortie`, `local`, `construction`, `donnees`. Un jar ou
 un module Go prend la classe du paquet qui le livre. Les paquets qu'aucune recette ne nomme ont leur classe dans la
-section `paquets` (nos modules, les paquets de l'archive Zimbra, les méta-paquets). Ce que le SBOM d'un paquet
+section `paquets` (nos modules, les paquets de l'archive Zimbra, les méta-paquets, et les paquets vides de transition, qui gardent
+l'ancien nom d'un module le temps du renommage). Un paquet de transition entre dans le SBOM comme paquet ; il est listé
+à part dans `controle.json` (`paquets_de_transition`) et n'est jamais lu comme un module. S'il porte un jar, un war ou un
+binaire Go, tout s'arrête. Une famille que la table ne définit pas arrête tout aussi. Ce que le SBOM d'un paquet
 déclare comme exclu (`scope: excluded`, pour la seule construction) prend `construction`. Un paquet inconnu, ou un
 composant sans classe, arrête tout, et rien n'est écrit.
 
@@ -113,8 +116,8 @@ Hors ligne, en lecture seule, bibliothèque standard. Les paquets en zstd passen
 `outils/faille/essais/sbom-produit.py <répertoire vide>` joue l'outil sur des paquets factices : une recette, un
 paquet de l'archive Zimbra porteur de jars de chaque sorte (`pom.properties` dont un embarqué, `ivy.xml`, table, un
 jar de Zimbra, un jar inconnu, un `.war`), un module avec un binaire Go et son propre SBOM, une image nommée par
-empreinte, et deux arbres fautifs. 21 points, conformes sous Python 3.15 et 3.12 (zstd par la commande `zstd`), le
-2026-11-19. Contre l'outil d'avant ces quatre derniers, S7 et S18 à S21 échouent ; chacun des mutants relevés en
+empreinte, et deux arbres fautifs. 24 points, conformes sous Python 3.12.3 (zstd par la commande `zstd`) le 2026-12-20 ; les 21
+premiers l'étaient aussi sous Python 3.15, le 2026-11-19. Contre l'outil d'avant ces quatre derniers, S7 et S18 à S21 échouent ; contre l'outil de la GA 150a, d'avant la famille des paquets de transition, S22 à S24 échouent (21 passent, 3 échouent) ; chacun des mutants relevés en
 relecture (la série du contrôle de `source.json`, le libellé du jar ombré, la borne de l'en-tête, l'encadrement du
 modinfo, la version qui doit être de Go, la longueur du modinfo, l'erreur d'un varint qui sort du binaire) en fait
 échouer au moins un :
@@ -136,6 +139,9 @@ modinfo, la version qui doit être de Go, la longueur du modinfo, l'erreur d'un 
 | S17 | un paquet inconnu arrête tout, et rien n'est écrit |
 | S18 | un tiers de `source.json` que le SBOM du paquet tait est pris de `source.json`, et dit pour la seule série où il manque |
 | S20, S21 | un `source.json` d'une autre version que le paquet, ou un tiers que `tiers_modules` ne connaît pas, arrête tout |
+| S22 | un paquet de transition est dans le SBOM comme paquet, à sa classe, listé à part dans `controle.json`, ni inconnu ni lu comme un module |
+| S23 | un paquet de transition qui porte un jar arrête tout, et rien n'est écrit |
+| S24 | une famille que la table ne définit pas arrête tout, et rien n'est écrit |
 
 **Banc, sur une répétition locale de la publication de la GA 106 (2026-11-16)**, qui n'est pas la GA : son
 assemblage n'en porte qu'une partie (125 paquets par série), et cinq de nos modules y sont des paquets factices. Il

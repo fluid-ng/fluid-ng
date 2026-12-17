@@ -1,11 +1,11 @@
 #!/bin/bash
-# Essay of the installer of before on a state written by the installer in English: the
+# Test of the installer of before on a state written by the installer in English: the
 # installer of the GA 141 (French) reads any ETAT as an update in progress, and the new one keeps a line ETAT=nouvel-installeur
 # in the state it rewrites (state_translate). So the five commands of the old installer that open on the state
 # (no_upgrade_window for install and configure, prepare_upgrade, prepare_release_upgrade, upgrade, reopen) must refuse, and the
 # state file must stay as it was, byte for byte.
 # The old installer is a file, INST_OLD, or the GA 141's tag in the git clone around this script (ga141). Without either,
-# the essay says so and ends 0 (a build machine has no clone: send the file).
+# the test says so and ends 0 (a build machine has no clone: send the file).
 # Any user, no network, nothing written outside a temporary directory. On the build machine, not on the Mac:
 #   INST_OLD=<the GA 141's fluid-ng-installer> bash installeur/essais/ancien-installeur-essai.sh
 # One line per check, "ok ..." or "FAIL ...", then "ancien-installeur-essai: N ok, M FAIL"; code 0 only without FAIL.

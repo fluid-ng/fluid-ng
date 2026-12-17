@@ -25,10 +25,10 @@
 # files.zimbra.com (repository/gifencoder/gifencoder.jar, checked by its SHA-256 below). <out>: outputs and logs.
 # <webapps>, optional: the webapps directory of a build (opt/zimbra/jetty_base/webapps extracted from the
 # zimbra-mbox-webclient-war and zimbra-mbox-admin-console-war packages), whose zimbra/ and zimbraAdmin/ are compared
-# to the output after the patch. BANC_TMPFS: the tmpfs (default /banc). One line per check, « ok … » or « ÉCHEC … »,
-# then « tri-images : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
+# to the output after the patch. BANC_TMPFS: the tmpfs (default /banc). One line per check, "ok …" or "FAIL …",
+# then "tri-images: N ok, M FAIL"; code 0 only without FAIL.
 set -u
-REPOS=${1:?dépôts}; GIF=${2:?gifencoder.jar}; OUT=${3:?sortie}; WEBAPPS=${4:-}
+REPOS=${1:?repos}; GIF=${2:?gifencoder.jar}; OUT=${3:?out}; WEBAPPS=${4:-}
 HERE=$(cd "$(dirname "$0")" && pwd); FLUIDNG=$(cd "$HERE/../../../.." && pwd)
 T=${BANC_TMPFS:-/banc}
 GIF_SHA256=eb8318fa578fa0501e65bb0fc28140f44f630b0b5d136325d8e7e9af3d5e1c64
@@ -36,16 +36,16 @@ ANT=/usr/share/ant/lib/ant.jar:/usr/share/ant/lib/ant-launcher.jar
 CLI=/usr/share/java/commons-cli.jar
 ok=0; ko=0
 pass() { echo "ok $1"; ok=$((ok + 1)); }
-fail() { echo "ÉCHEC $1"; ko=$((ko + 1)); }
-end() { echo "tri-images : $ok ok, $ko ÉCHEC"; [ "$ko" = 0 ]; exit $?; }
+fail() { echo "FAIL $1"; ko=$((ko + 1)); }
+end() { echo "tri-images: $ok ok, $ko FAIL"; [ "$ko" = 0 ]; exit $?; }
 stop() { fail "$1"; end; }
 
-[ "$(stat -f -c %T "$T" 2> /dev/null)" = tmpfs ] || stop "$T n'est pas un tmpfs (--tmpfs $T, ou BANC_TMPFS)"
-for f in ${ANT//:/ } "$CLI"; do [ -f "$f" ] || stop "$f absent : pas l'image de construction ?"; done
-for c in java javac git awk sha256sum; do command -v "$c" > /dev/null || stop "$c absent"; done
-[ "$(sha256sum < "$GIF" | cut -d' ' -f1)" = "$GIF_SHA256" ] || stop "$GIF : pas le gifencoder.jar attendu (SHA-256)"
-echo "java : $(java -version 2>&1 | head -1) ; $(unzip -p /usr/share/ant/lib/ant.jar org/apache/tools/ant/version.txt 2> /dev/null | grep -m1 VERSION)"
-rm -rf "${T:?}"/* "$OUT"; mkdir -p "$OUT" "$T/git" "$T/src" || stop "$OUT ou $T : écriture impossible"
+[ "$(stat -f -c %T "$T" 2> /dev/null)" = tmpfs ] || stop "$T is not a tmpfs (--tmpfs $T, or BANC_TMPFS)"
+for f in ${ANT//:/ } "$CLI"; do [ -f "$f" ] || stop "$f missing: not the build image?"; done
+for c in java javac git awk sha256sum; do command -v "$c" > /dev/null || stop "$c missing"; done
+[ "$(sha256sum < "$GIF" | cut -d' ' -f1)" = "$GIF_SHA256" ] || stop "$GIF: not the expected gifencoder.jar (SHA-256)"
+echo "java: $(java -version 2>&1 | head -1); $(unzip -p /usr/share/ant/lib/ant.jar org/apache/tools/ant/version.txt 2> /dev/null | grep -m1 VERSION)"
+rm -rf "${T:?}"/* "$OUT"; mkdir -p "$OUT" "$T/git" "$T/src" || stop "$OUT or $T: cannot write"
 CP0=$ANT:$CLI:$GIF
 
 # Copies the tree $1 to $2 (which must not exist), creating the entries of every directory in name order, byte by
@@ -66,15 +66,15 @@ copy_ordered() {
 for repo in zm-ajax zm-admin-ajax zm-web-client zm-admin-console; do
     d=$FLUIDNG/sources/$repo/10.1.21
     src=$REPOS/$repo; [ -e "$src" ] || src=$REPOS/$repo.git
-    git clone -q --no-checkout "$src" "$T/git/$repo" 2> /dev/null || stop "$repo : clone de $src en échec"
+    git clone -q --no-checkout "$src" "$T/git/$repo" 2> /dev/null || stop "$repo: clone of $src failed"
     base=$(cat "$d/base-commit"); want=$(cat "$d/arbre")
-    git -C "$T/git/$repo" -c advice.detachedHead=false checkout -q "$base" 2> /dev/null || stop "$repo : base-commit $base absent de $src"
-    git -C "$T/git/$repo" switch -q -C "zcsng/10.1.21" || stop "$repo : branche zcsng/10.1.21 impossible"
+    git -C "$T/git/$repo" -c advice.detachedHead=false checkout -q "$base" 2> /dev/null || stop "$repo: base-commit $base missing from $src"
+    git -C "$T/git/$repo" switch -q -C "fluid-ng/10.1.21" || stop "$repo: cannot create branch fluid-ng/10.1.21"
     git -C "$T/git/$repo" -c user.name=zcs-ng -c user.email=zcs-ng@localhost \
-        am -q --whitespace=nowarn --committer-date-is-author-date "$d"/*.patch || stop "$repo : git am en échec"
+        am -q --whitespace=nowarn --committer-date-is-author-date "$d"/*.patch || stop "$repo: git am failed"
     got=$(git -C "$T/git/$repo" rev-parse "HEAD^{tree}")
-    [ "$got" = "$want" ] && pass "1 $repo : base ${base:0:12} + $(ls "$d"/*.patch | wc -l) patchs, arbre $want" \
-        || stop "$repo : arbre $got, attendu $want"
+    [ "$got" = "$want" ] && pass "1 $repo: base ${base:0:12} + $(ls "$d"/*.patch | wc -l) patches, tree $want" \
+        || stop "$repo: tree $got, expected $want"
 done
 
 # 2. The merger before and after, for each application; BancImages and Rendu.
@@ -87,14 +87,14 @@ for app in web admin; do
         git -C "$T/git/$ajax" archive "$rev" src/com/zimbra/kabuki/tools/img src/com/zimbra/kabuki/util | tar -x -C "$s"
         javac -nowarn -encoding UTF-8 -source 1.8 -target 1.8 -cp "$CP0" -d "$c" \
             $(find "$s" -name '*.java') "$HERE/BancImages.java" 2>&1 | grep -v -E '^(Note|warning: \[options\])'
-        [ -f "$c/BancImages.class" ] || stop "compilation $ajax $v en échec"
+        [ -f "$c/BancImages.class" ] || stop "compiling $ajax $v failed"
     done
 done
 mkdir -p "$T/classes-rendu"
 javac -nowarn -encoding UTF-8 -source 1.8 -target 1.8 -d "$T/classes-rendu" "$HERE/Rendu.java" 2>&1 \
     | grep -v -E '^(Note|warning: \[options\])'
-[ -f "$T/classes-rendu/Rendu.class" ] || stop "compilation de Rendu en échec"
-pass "2 compilés : l'assemblage avant et après, pour zm-ajax et zm-admin-ajax ; BancImages ; Rendu"
+[ -f "$T/classes-rendu/Rendu.class" ] || stop "compiling Rendu failed"
+pass "2 compiled: the merger before and after, for zm-ajax and zm-admin-ajax; BancImages; Rendu"
 
 # 3 and 4. Two copies in opposite orders, the merger before and after on each, then the checks.
 for app in web admin; do
@@ -106,25 +106,25 @@ for app in web admin; do
     git -C "$T/git/$w" archive HEAD $(for x in $subs; do echo "WebRoot/$x"; done) | tar -x -C "$root" --strip-components=1
     for o in croissant decroissant; do
         mkdir -p "$T/$app-$o"
-        for x in $subs; do copy_ordered "$root/$x" "$T/$app-$o/$x" "$o" || stop "copie $app $o en échec"; done
+        for x in $subs; do copy_ordered "$root/$x" "$T/$app-$o/$x" "$o" || stop "copy $app $o failed"; done
         for v in avant apres; do
             java -Djava.awt.headless=true -cp "$T/classes-$app-$v:$CP0" BancImages "$T/$app-$o" "$OUT/$v-$o-$app" \
-                > "$OUT/$v-$o-$app.log" 2>&1 || stop "BancImages $app $v $o en échec ($OUT/$v-$o-$app.log)"
+                > "$OUT/$v-$o-$app.log" 2>&1 || stop "BancImages $app $v $o failed ($OUT/$v-$o-$app.log)"
             (cd "$OUT/$v-$o-$app" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$OUT/$v-$o-$app.sha256"
         done
     done
     first=$(ls -U "$T/$app-croissant/img" | head -3 | tr '\n' ' '); last=$(ls -U "$T/$app-decroissant/img" | head -3 | tr '\n' ' ')
-    [ "$first" != "$last" ] && pass "3 $app : les deux copies listent img/ dans deux ordres ($first/ $last)" \
-        || fail "3 $app : les deux copies listent img/ dans le même ordre"
+    [ "$first" != "$last" ] && pass "3 $app: the two copies list img/ in two orders ($first/ $last)" \
+        || fail "3 $app: the two copies list img/ in the same order"
     for v in avant apres; do
         n=$(wc -l < "$OUT/$v-croissant-$app.sha256")
         diff "$OUT/$v-croissant-$app.sha256" "$OUT/$v-decroissant-$app.sha256" | grep '^<' | awk '{print $3}' > "$OUT/$v-$app.ecarts"
         d=$(wc -l < "$OUT/$v-$app.ecarts" | tr -d ' ')
         case $v in
-            avant) [ "$d" -gt 0 ] && pass "4 $app avant : $d des $n fichiers produits diffèrent entre les deux ordres" \
-                       || fail "4 $app avant : aucun écart entre les deux ordres, le banc ne reproduit pas le défaut" ;;
-            apres) [ "$d" = 0 ] && [ "$n" -gt 0 ] && pass "4 $app après : $n fichiers produits, identiques dans les deux ordres" \
-                       || { fail "4 $app après : $d des $n fichiers diffèrent encore"; sed 's/^/    /' "$OUT/apres-$app.ecarts" | head; } ;;
+            avant) [ "$d" -gt 0 ] && pass "4 $app before: $d of the $n output files differ between the two orders" \
+                       || fail "4 $app before: no difference between the two orders, the test bench does not reproduce the defect" ;;
+            apres) [ "$d" = 0 ] && [ "$n" -gt 0 ] && pass "4 $app after: $n output files, identical in both orders" \
+                       || { fail "4 $app after: $d of the $n files still differ"; sed 's/^/    /' "$OUT/apres-$app.ecarts" | head; } ;;
         esac
     done
     # Rendering: after (both orders) against before (both orders), every CSS; then against the build given.
@@ -138,8 +138,8 @@ for app in web admin; do
             done
         done
     done
-    [ "$bad" = 0 ] && [ "$same" -gt 0 ] && pass "4 $app rendu : après = avant, $(echo $css | wc -w) CSS dans les 4 croisements d'ordres ($same comparaisons)" \
-        || fail "4 $app rendu : $bad comparaisons différentes sur $((same + bad))"
+    [ "$bad" = 0 ] && [ "$same" -gt 0 ] && pass "4 $app rendering: after = before, $(echo $css | wc -w) CSS in the 4 crossings of orders ($same comparisons)" \
+        || fail "4 $app rendering: $bad comparisons differ out of $((same + bad))"
     if [ -n "$WEBAPPS" ]; then
         g=$WEBAPPS/$webapp; same=0; bad=0; sel=
         for f in $css; do
@@ -147,8 +147,8 @@ for app in web admin; do
                 && same=$((same + 1)) || { bad=$((bad + 1)); echo "$r" | sed 's/^/    /' | head -6; }
             [ "$f" = img/images.css ] && sel=$(echo "$r" | tail -1)
         done
-        [ "$bad" = 0 ] && [ "$same" -gt 0 ] && pass "4 $app rendu : après = la construction donnée, $same CSS ($sel)" \
-            || fail "4 $app rendu contre la construction donnée : $bad CSS différents sur $((same + bad))"
+        [ "$bad" = 0 ] && [ "$same" -gt 0 ] && pass "4 $app rendering: after = the given build, $same CSS ($sel)" \
+            || fail "4 $app rendering against the given build: $bad CSS differ out of $((same + bad))"
     fi
 done
 
@@ -156,10 +156,10 @@ done
 # (zimbra.png), so that the other image wins. Rendu must see it.
 c=$T/temoin/img; mkdir -p "$c"
 awk '/^\.ImgTagBlue / && ++n == 1 { held = $0; next } { print } END { if (n != 2) exit 3; print held }' \
-    "$OUT/apres-croissant-web/img/images.css" > "$c/images.css" || stop "témoin : deux règles .ImgTagBlue attendues"
+    "$OUT/apres-croissant-web/img/images.css" > "$c/images.css" || stop "control: two .ImgTagBlue rules expected"
 r=$(java -cp "$T/classes-rendu" Rendu img/images.css "$T/temoin:$OUT/apres-croissant-web:$T/web-croissant" \
     "$OUT/apres-croissant-web:$T/web-croissant" 2>&1); e=$?
-[ "$e" = 1 ] && echo "$r" | grep -q '^   \.ImgTagBlue : pixels différents' && echo "$r" | tail -1 | grep -q ', 1 différents$' \
-    && pass "5 témoin : une règle qui en gagne une autre (.ImgTagBlue) est vue, et elle seule" \
-    || { fail "5 témoin : Rendu ne voit pas la règle déplacée (code $e)"; echo "$r" | sed 's/^/    /' | head -4; }
+[ "$e" = 1 ] && echo "$r" | grep -q '^   \.ImgTagBlue : different pixels' && echo "$r" | tail -1 | grep -q ', 1 different$' \
+    && pass "5 control: a rule that wins over another (.ImgTagBlue) is seen, and it alone" \
+    || { fail "5 control: Rendu does not see the moved rule (code $e)"; echo "$r" | sed 's/^/    /' | head -4; }
 end

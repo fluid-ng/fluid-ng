@@ -50,23 +50,23 @@ def main():
     b = control(theirs)
     for k in FIELDS:
         if a.get(k) != b.get(k):
-            print("champ %-12s nous : %s\n%18s amont : %s" % (k, a.get(k), "", b.get(k)))
+            print("field %-12s ours: %s\n%18s upstream: %s" % (k, a.get(k), "", b.get(k)))
             diff += 1
     fa, fb = contents(ours), contents(theirs)
     for p in sorted(set(fa) | set(fb)):
         if p not in fb:
-            print("en plus chez nous  %s" % p)
+            print("only in ours       %s" % p)
             diff += 1
         elif p not in fa:
-            print("absent chez nous   %s" % p)
+            print("missing in ours    %s" % p)
             diff += 1
         elif fa[p][:2] != fb[p][:2]:
-            print("droits différents  %s : %s %s / amont %s %s" % (p, fa[p][0], fa[p][1], fb[p][0], fb[p][1]))
+            print("other permissions  %s: %s %s / upstream %s %s" % (p, fa[p][0], fa[p][1], fb[p][0], fb[p][1]))
             diff += 1
         elif fa[p][2] != fb[p][2]:
-            print("taille différente  %s : %d / amont %d" % (p, fa[p][2], fb[p][2]))
+            print("other size         %s: %d / upstream %d" % (p, fa[p][2], fb[p][2]))
             diff += 1
-    print("%s : %d fichiers, %d écart(s) avec %s" % (ours.rsplit("/", 1)[-1], len(fa), diff, theirs.rsplit("/", 1)[-1]))
+    print("%s: %d files, %d difference(s) from %s" % (ours.rsplit("/", 1)[-1], len(fa), diff, theirs.rsplit("/", 1)[-1]))
     return 1 if diff else 0
 
 

@@ -43,7 +43,10 @@ stops everything.
 
 **The classes** are those of `composants.json`: `entree`, `sortie`, `local`, `construction`, `donnees`. A jar or
 a Go module takes the class of the package that ships it. The packages that no recipe names have their class in the
-`paquets` section (our modules, the packages of the Zimbra archive, the meta-packages). What a package SBOM
+`paquets` section (our modules, the packages of the Zimbra archive, the meta-packages, and the empty transition packages that keep a
+module's former name while it is renamed). A transition package enters the SBOM as a package; it is listed apart in
+`controle.json` (`paquets_de_transition`) and is never read as a module. If it carries a jar, a war or a Go binary, everything
+stops. A family that the table does not define stops everything as well. What a package SBOM
 declares as excluded (`scope: excluded`, for the build only) takes `construction`. An unknown package, or a
 component without a class, stops everything, and nothing is written.
 
@@ -100,9 +103,9 @@ fixed version, or no longer appears.
 ## Running
 
 ```sh
-python3 -I outils/faille/sbom-produit.py --version <n> --date <date de la GA> --recettes <ses recettes> \
-    --serie jammy=<assemblage jammy> --serie noble=<assemblage noble> \
-    --ivy <dépôts de Zimbra de la construction> --sortie <répertoire> [--publier <répertoire de veille-cve>]
+python3 -I outils/faille/sbom-produit.py --version <n> --date <GA date> --recettes <its recipes> \
+    --serie jammy=<jammy assembly> --serie noble=<noble assembly> \
+    --ivy <directory of ivy.xml> --sortie <directory> [--publier <veille-cve's products directory>]
 ```
 
 Offline, read-only, standard library. Packages in zstd go through `dpkg-deb`, through the
@@ -113,8 +116,8 @@ Offline, read-only, standard library. Packages in zstd go through `dpkg-deb`, th
 `outils/faille/essais/sbom-produit.py <empty directory>` runs the tool on dummy packages: a recipe, a
 package of the Zimbra archive carrying jars of each kind (`pom.properties` including an embedded one, `ivy.xml`, table, a
 Zimbra jar, an unknown jar, a `.war`), a module with a Go binary and its own SBOM, an image named by
-digest, and two faulty trees. 21 points, passing under Python 3.15 and 3.12 (zstd through the `zstd` command), on
-2026-11-19. Against the tool as it was before the last four, S7 and S18 to S21 fail; each of the mutants found in
+digest, and two faulty trees. 24 points, passing under Python 3.12.3 (zstd through the `zstd` command) on 2026-12-20; the first 21 also passed under
+Python 3.15, on 2026-11-19. Against the tool as it was before the last four, S7 and S18 to S21 fail; against the tool of the GA 150a, from before the family of transition packages, S22 to S24 fail (21 pass, 3 fail); each of the mutants found in
 review (the series of the `source.json` check, the label of the shaded jar, the header bound, the framing of the
 modinfo, the version that must be Go's, the length of the modinfo, the error of a varint running out of the binary) makes
 at least one fail:
@@ -136,6 +139,9 @@ at least one fail:
 | S17 | an unknown package stops everything, and nothing is written |
 | S18 | a `source.json` third party that the package SBOM omits is taken from `source.json`, and reported for the only series where it is missing |
 | S20, S21 | a `source.json` of a different version than the package, or a third party that `tiers_modules` does not know, stops everything |
+| S22 | a transition package is in the SBOM as a package, in its class, listed apart in `controle.json`, neither unknown nor read as a module |
+| S23 | a transition package that carries a jar stops everything, and nothing is written |
+| S24 | a family that the table does not define stops everything, and nothing is written |
 
 **Test bench, on a local rehearsal of the GA 106 publication (2026-11-16)**, which is not the GA: its
 assembly only carries part of it (125 packages per series), and five of our modules there are dummy packages. It

@@ -7,12 +7,12 @@
 #   perl dkim.pl rsa <key dir> <bits>                     Mail::DKIM signs with <key dir>/k<bits>.pem, then verifies
 #   perl dkim.pl sans-h <key dir>                         signatures made here, without h=, without From in h= or
 #                                                         without bh=
-# Every mode prints one « label : result » line per check; tiers.py judges them.
+# Every mode prints one "label: result" line per check; tiers.py judges them.
 use strict;
 use warnings;
 
 my ($mode, @args) = @ARGV;
-die "mode attendu : amavis, spamassassin, rsa ou sans-h\n" unless defined $mode;
+die "expected mode: amavis, spamassassin, rsa or sans-h\n" unless defined $mode;
 
 my $DOMAIN = 'example.test';
 
@@ -33,10 +33,10 @@ sub reason { my ($e) = @_; $e = '' unless defined $e; $e =~ s/\s+at \S+ line \d+
 # the version amavisd and SpamAssassin check
 sub version_of { my $v = eval { Mail::DKIM::Verifier->VERSION }; return defined $v ? $v : 'absent' }
 
-sub loaded_pk { my @m = sort grep { m{^Crypt/PK/} } keys %INC; return @m ? join(' ', @m) : 'aucun' }
+sub loaded_pk { my @m = sort grep { m{^Crypt/PK/} } keys %INC; return @m ? join(' ', @m) : 'none' }
 
 if ($mode eq 'amavis') {
-    # the Mail::DKIM lines of Amavis::DKIM, with the same minimum versions, then Amavis::DKIM itself (which also
+    # the use Mail::DKIM lines from Amavis::DKIM, with the same minimum versions, then Amavis::DKIM itself (which also
     # needs the rest of amavisd)
     my $lines = eval q{
         use Mail::DKIM::Verifier 0.31;
@@ -46,11 +46,11 @@ if ($mode eq 'amavis') {
         use Mail::DKIM::DkSignature;
         1;
     };
-    print 'use Mail::DKIM d\'Amavis::DKIM : ', ($lines ? 'chargés' : 'erreur : ' . reason($@)), "\n";
+    print 'Amavis::DKIM\'s use Mail::DKIM lines: ', ($lines ? 'loaded' : 'error: ' . reason($@)), "\n";
     my $ok = eval { require Amavis::DKIM; 1 };
-    print 'Amavis::DKIM : ', ($ok ? 'chargé' : 'erreur : ' . reason($@)), "\n";
-    print 'Mail::DKIM::Verifier : ', version_of(), "\n";
-    print 'Crypt::PK chargés : ', loaded_pk(), "\n";
+    print 'Amavis::DKIM: ', ($ok ? 'loaded' : 'error: ' . reason($@)), "\n";
+    print 'Mail::DKIM::Verifier: ', version_of(), "\n";
+    print 'Crypt::PK loaded: ', loaded_pk(), "\n";
     exit 0;
 }
 
@@ -71,14 +71,14 @@ if ($mode eq 'spamassassin') {
     });
     $sa->init(0);
     my ($plugin) = grep { ref($_) eq 'Mail::SpamAssassin::Plugin::DKIM' } @{ $sa->{plugins}{plugins} || [] };
-    print 'greffon DKIM : ', ($plugin ? 'chargé' : 'absent'), "\n";
+    print 'DKIM plugin: ', ($plugin ? 'loaded' : 'absent'), "\n";
     if ($plugin) {
         # the plugin's own loader: on failure it only logs at debug level and turns the DKIM checks off
         my $on = eval { $plugin->_dkim_load_modules };
-        print 'service DKIM : ', (defined $on ? ($on ? 'actif' : 'coupé') : 'erreur : ' . reason($@)), "\n";
+        print 'DKIM service: ', (defined $on ? ($on ? 'active' : 'off') : 'error: ' . reason($@)), "\n";
         # the same loader then requires Mail::DKIM::ARC::Verifier: its ARC_* rules hit only when it loads
-        print 'ARC : ', ($plugin->{arc_available} ? 'chargé' : 'absent'), "\n";
-        print 'Mail::DKIM::Verifier : ', version_of(), "\n";
+        print 'ARC: ', ($plugin->{arc_available} ? 'loaded' : 'absent'), "\n";
+        print 'Mail::DKIM::Verifier: ', version_of(), "\n";
     }
     $sa->finish;
     exit 0;
@@ -113,7 +113,7 @@ sub verify {
     return $v->result . ' (' . $v->result_detail . ')';
 }
 
-print 'Mail::DKIM::Verifier : ', version_of(), "\n";
+print 'Mail::DKIM::Verifier: ', version_of(), "\n";
 
 if ($mode eq 'rsa') {
     my ($dir, $b) = @args;
@@ -127,11 +127,11 @@ if ($mode eq 'rsa') {
         $s->CLOSE;
         $s->signature->as_string . "\r\n" . $msg;
     };
-    unless (defined $signed) { print "signé : erreur (", reason($@), ")\n"; exit 0 }
-    print "signé : ", verify($signed), "\n";
+    unless (defined $signed) { print "signed: error (", reason($@), ")\n"; exit 0 }
+    print "signed: ", verify($signed), "\n";
     (my $altered = $signed) =~ s/^Body of the test\./Body of the TEST./m;
-    print "corps modifié : ", verify($altered), "\n";
-    print 'Crypt::PK chargés : ', loaded_pk(), "\n";
+    print "body altered: ", verify($altered), "\n";
+    print 'Crypt::PK loaded: ', loaded_pk(), "\n";
     exit 0;
 }
 
@@ -171,20 +171,20 @@ if ($mode eq 'sans-h') {
     my $header = "From: alice\@$DOMAIN\r\nSubject: hello\r\n";
     my $other  = "From: mallory\@$DOMAIN\r\nSubject: hello\r\n";
     my @cases = (
-        ['h=from:subject, en-tête signé',    'from:subject', $header, 0],
-        ['h=from:subject, From changé',      'from:subject', $other,  0],
-        ['sans h=, From changé',             undef,          $other,  0],
-        ['h=subject sans From, From changé', 'subject',      $other,  0],
-        ['sans bh=, en-tête signé',          'from:subject', $header, 1],
+        ['h=from:subject, signed header',        'from:subject', $header, 0],
+        ['h=from:subject, From changed',         'from:subject', $other,  0],
+        ['no h=, From changed',                  undef,          $other,  0],
+        ['h=subject without From, From changed', 'subject',      $other,  0],
+        ['no bh=, signed header',                'from:subject', $header, 1],
     );
     for my $c (@cases) {
         my ($label, $h, $sent, $no_bh) = @$c;
-        print "$label : ", verify($sign->($header, $h, $no_bh) . $sent . "\r\n" . $body), "\n";
+        print "$label: ", verify($sign->($header, $h, $no_bh) . $sent . "\r\n" . $body), "\n";
     }
     exit 0;
 }
 
-die "mode inconnu : $mode\n";
+die "unknown mode: $mode\n";
 
 # Answers TXT queries from a table, NXDOMAIN otherwise (Mail::DKIM::DNS calls the resolver's send).
 package FakeResolver;

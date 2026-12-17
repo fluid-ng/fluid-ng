@@ -1,9 +1,9 @@
 #!/bin/sh
-# zcs-ng : usr/bin/documentserver-flush-cache d'ONLYOFFICE Document Server 10.0.0-169
-# (SHA-256 dans amont.json), adapté comme zcsplus : chemins /opt/zimbra, propriétaire root (ZS-176, depuis zcsng4),
-# ni nginx système ni rechargement. Comme chez zcsplus, {{HASH_POSTFIX}} n'est pas substitué dans
-# api.js : on garde le comportement du paquet zcsplus 9.4.0.129.
-# Les options -h/--hash et -r/--restart restent acceptées et sont sans effet.
+# fluid-ng: usr/bin/documentserver-flush-cache from ONLYOFFICE Document Server 10.0.0-169
+# (SHA-256 in amont.json), adapted as zcsplus did: /opt/zimbra paths, root owner (ZS-176, since zcsng4),
+# no system nginx and no reload. As in zcsplus, {{HASH_POSTFIX}} is not substituted in
+# api.js: we keep the behavior of the zcsplus 9.4.0.129 package.
+# The -h/--hash and -r/--restart options are still accepted and have no effect.
 
 [ "$(id -u)" -eq 0 ] || { echo "Root privileges required" >&2; exit 1; }
 umask 022

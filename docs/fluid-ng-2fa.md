@@ -104,8 +104,8 @@ mailboxd stopped, `install` creates the link and stops: the extension takes effe
 **Nothing changes, nothing is restarted.** After each successful restart, `install` stores the SHA-256 hash of the
 loaded jar in `/var/lib/fluid-ng-2fa/chargee` (root, 0600). A later `install` restarts mailboxd only if something
 changes: the link was not in place, another extension was set aside, the jar is no longer the loaded one, or the
-probe does not see the extension. Otherwise it says "déjà actif : même jar, extension chargée, mailboxd non
-relancé" (already active: same jar, extension loaded, mailboxd not restarted). This is what lets the installer
+probe does not see the extension. Otherwise it says "already active: same jar, extension loaded, mailboxd not
+restarted". This is what lets the installer
 replay each module's install at every `configure` without cutting off the webmail. `remove`, a failed load and the
 purge forget the hash.
 
@@ -243,7 +243,7 @@ fluid-ng-2fa-config status ; echo $?          # lien=non … : 3 ; nothing resta
 **2. Putting into service**:
 
 ```sh
-fluid-ng-2fa-config install ; echo $?         # 0: "actif : extension chargée par mailboxd"
+fluid-ng-2fa-config install ; echo $?         # 0: "active: extension loaded by mailboxd"
 fluid-ng-2fa-config status                    # lien=oui autre=non mailboxd=oui chargee=oui coeur=oui
 grep 'Initialized extension twofactorauth' /opt/zimbra/log/mailbox.log | tail -n 1
 zmfixperms -extended ; fluid-ng-2fa-config status ; ls -l /usr/lib/fluid-ng-2fa   # still 0, jar owned by root
@@ -266,7 +266,7 @@ password. These values are secrets: never write them to a report.
 effect); `install` restores the code prompt, with the same secret.
 
 **6. Update and purge**: `dpkg -i` of the same package does not restart mailboxd (same jar), that of another
-revision restarts it; `fluid-ng-2fa-config install` replayed says "déjà actif" without restarting; `dpkg --purge`
+revision restarts it; `fluid-ng-2fa-config install` replayed says "already active" without restarting; `dpkg --purge`
 removes `/etc/fluid-ng-2fa` and keeps `/var/lib/fluid-ng-2fa/ecartes` if it is not empty.
 
 **7. Lockout**, on the package already in service (about fifteen minutes). About twenty disposable accounts, the code

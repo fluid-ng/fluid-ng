@@ -1,5 +1,5 @@
 #!/bin/sh
-# zcs-ng — zimbra-onlyoffice : après suppression ou remplacement (l'unité du relais a pu disparaître).
+# fluid-ng — zimbra-onlyoffice: after removal or replacement (the relay's unit may be gone).
 set -e
 
 if [ -d /run/systemd/system ]; then

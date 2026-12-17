@@ -9,7 +9,7 @@ For each package of the archive in service, the version of the same package in t
                                                                              # versions to see what a rename WITHOUT a
                                                                              # numbering of its own would give
 
-A line « name version » or a directory of .deb files (read by dpkg-deb). dpkg must be there: on the Mac, run it on the forge.
+A line "name version" or a directory of .deb files (read by dpkg-deb). dpkg must be there: on the Mac, run it on the forge.
 """
 import argparse, os, re, shutil, subprocess, sys
 
@@ -42,7 +42,7 @@ def main():
     ap.add_argument("--suffixe-neuf", action="store_true", help="the old versions with +zcsng<n> read as +fluidng<n> (the red case)")
     a = ap.parse_args()
     if not shutil.which("dpkg"):
-        print("ÉCHEC dpkg absent : à lancer sur la forge (Debian ou Ubuntu)"); return 2
+        print("FAIL dpkg missing: run it on Debian or Ubuntu"); return 2
     old, new = read(a.ancienne), read(a.neuve)
     if a.suffixe_neuf:
         new = {p: re.sub(r"\+zcsng([0-9]+)$", r"+fluidng\1", v) for p, v in old.items()}
@@ -54,8 +54,8 @@ def main():
         elif not cmp(new[p], old[p], "gt"):
             refused.append("%s %s !> %s" % (p, new[p], old[p]))
     for r in refused:
-        print("REFUSÉ", r)
-    print("suffixe : %d paquet(s) comparé(s), %d inchangé(s), %d refusé(s)" % (compared, unchanged, len(refused)))
+        print("REFUSED", r)
+    print("suffixe: %d package(s) compared, %d unchanged, %d refused" % (compared, unchanged, len(refused)))
     return 1 if refused else 0
 
 

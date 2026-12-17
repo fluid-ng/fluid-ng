@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the apt pins' new names (D.1, step S3 of the renaming): pins_new_from_old and pins_old_drop of fluid-ng-installer, the
+# Tests of the apt pins' new names (D.1, step S3 of the renaming): pins_new_from_old and pins_old_drop of fluid-ng-installer, the
 # functions read from the script itself (all before its dispatch), on temporary files. What is checked:
 #  - the new names are 00-fluid-ng-ga and 00-fluid-ng-above, which still sort before the repository's own pin;
 #  - a pin under its old name is copied to the new one (same bytes, the old kept) at the start of a command that changes

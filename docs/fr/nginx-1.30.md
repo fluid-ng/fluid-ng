@@ -132,7 +132,7 @@ le poste, sous Rosetta. Elle prend 3 minutes.
 - **L'image** : `Containerfile.tiers` sur la base jammy épinglée (`ubuntu@sha256:0a988793…`) et l'instantané Ubuntu du
   20261101T000000Z, réduite à ce que demande la recette (`debhelper dpkg-dev gzip m4 perl libpcre2-dev libpcre3-dev
   libz-dev zlib1g-dev rsync sed zip`, plus `python3`). L'image de la chaîne a déjà `libpcre2-dev` et `libz-dev` :
-  rien à changer pour la chaîne de la GA. `zcsng-build:jammy-amd64` ne convient pas, il lui manque les deux.
+  rien à changer pour la chaîne de la GA. `fluid-ng-build:jammy-amd64` ne convient pas, il lui manque les deux.
 - **Les dépendances `zimbra-*`** : d'abord les paquets de Zimbra, `zimbra-cyrus-sasl-dev` 2.1.28 et
   `zimbra-openssl-dev` 3.5.1, par un dépôt d'essai local.
 - **Le résultat**, en jammy : code 0, `zimbra-nginx_1.30.6-1zimbra8.8b8.22.04+zcsng1_amd64.deb` (6d584a18…), et son
@@ -152,7 +152,7 @@ le poste, sous Rosetta. Elle prend 3 minutes.
 ### Sur le poste, sans VM
 
 Trois essais en conteneur sans réseau, sur le paquet construit et les bibliothèques `zimbra-*-lib` de la GA. En jammy,
-sur `zcsng-build:jammy-amd64`. En noble, sur l'image de la recette, plus `curl` de l'instantané (`IMAGE=`) : le banc
+sur `fluid-ng-build:jammy-amd64`. En noble, sur l'image de la recette, plus `curl` de l'instantané (`IMAGE=`) : le banc
 et HTTP/2 y donnent les mêmes nombres. Avant sa section de la page de connexion, le banc donnait aussi 32 sur 32 au
 paquet jammy refait contre notre `zimbra-openssl-lib` 3.5.9.
 

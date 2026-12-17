@@ -73,8 +73,8 @@ fluid_ng_open_console: "no"
 fluid_ng_hsts: ""
 fluid_ng_apt_repository: ""
 fluid_ng_apt_uri: ""
-# APT_KEY, for essays only, never in production: a file on the controller, the test key of the test repositories
-# (outils/depot/essais/zcs-ng-apt-essai.asc). Copied to the server as /root/zcs-ng-apt-essai.asc (root, 0644) and named
+# APT_KEY, for tests only, never in production: a file on the controller, the test key of the test repositories
+# (outils/depot/essais/fluid-ng-apt-essai.asc). Copied to the server as /root/fluid-ng-apt-essai.asc (root, 0644) and named
 # in the answers; the installer checks it (our primary key only) and puts it where the key it carries would go. With
 # fluid_ng_apt_repository: fluid-ng (or zcs-ng, its former name) only.
 fluid_ng_apt_key: ""

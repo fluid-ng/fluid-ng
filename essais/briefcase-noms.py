@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Essai de l'affichage des noms (propriétaire, auteur de la modification, créateur, auteur du verrou) dans le
-porte-documents de Classic : la liste détaillée (ZmDetailListView.js) et l'aperçu (ZmPreviewPaneView.js). Les vrais
-fichiers sont chargés sous Nashorn (jjs, présent dans l'image de build, pas ailleurs) avec des doublures vides pour tout
-ce qu'ils nomment, puis les fonctions d'affichage sont appelées avec un nom qui porte une balise : rien de ce qui est écrit
-dans la page ne doit la contenir.
-usage : python3 -I briefcase-noms.py <dossier WebRoot/js/zimbraMail/briefcase/view>   (code 0 : tout est encodé)"""
+"""Test of how names (owner, modifier, creator, lock holder) are displayed in the Classic briefcase: the detailed
+list (ZmDetailListView.js) and the preview (ZmPreviewPaneView.js). The real files are loaded under Nashorn (jjs, present
+in the build image, nowhere else) with empty stubs for everything they name, then the display functions are called
+with a name that carries a tag: nothing written into the page may contain it.
+usage: python3 -I briefcase-noms.py <WebRoot/js/zimbraMail/briefcase/view directory>   (code 0: everything is encoded)"""
 import os, re, subprocess, sys, tempfile
 view = sys.argv[1]
 HOSTILE = "</span><img src=x onerror=1><span>"
@@ -40,7 +39,7 @@ def run(path, after):
     return r.stdout + r.stderr
 
 bad = []
-# la liste détaillée : la colonne « de »
+# the detailed list: the "from" column
 out = run(view + "/ZmDetailListView.js", """
 var self = Object.create(ZmDetailListView.prototype), htmlArr = [];
 ZmDetailListView.prototype._getCellContents.call(self, htmlArr, 0, {modifier: '%s@exemple.test', creator: 'x@exemple.test'}, ZmItem.F_FROM, 0, {});
@@ -48,8 +47,8 @@ print('LISTE=' + htmlArr.join(''));
 """ % HOSTILE)
 print(out.strip()[-300:])
 if "LISTE=" not in out or "<img" in out.split("LISTE=", 1)[1]:
-    bad.append("liste : le nom du propriétaire sort avec sa balise")
-# l'aperçu : dossier (propriétaire), puis fichier (modifié par, créé par, verrouillé par)
+    bad.append("list: the owner name comes out with its tag")
+# the preview: folder (owner), then file (modified by, created by, locked by)
 out = run(view + "/ZmPreviewPaneView.js", """
 function Z(){ return {innerHTML: '', className: ''}; }
 Dwt.setVisible = function(){}; AjxImg = {getImageHtml: function(){ return ''; }};
@@ -72,9 +71,9 @@ print(out.strip()[-700:])
 for k in ("DOSSIER_PROPRIETAIRE", "MODIFIE_PAR", "CREE_PAR", "VERROUILLE_PAR"):
     m = re.search(k + r"=(.*)", out)
     if not m:
-        bad.append("aperçu : %s non rendu" % k)
+        bad.append("preview: %s not rendered" % k)
     elif "<img" in m.group(1):
-        bad.append("aperçu : %s sort avec sa balise" % k)
+        bad.append("preview: %s comes out with its tag" % k)
 for b in bad:
-    print("ÉCHEC : " + b)
+    print("FAIL: " + b)
 sys.exit(1 if bad else 0)

@@ -66,7 +66,7 @@ EOF
 GA5_VARS=(-e "fluid_ng_archive_local=" -e "fluid_ng_archive_url=file:///essai/ga5.tgz" -e "fluid_ng_archive=/var/tmp/zcs-ga5.tgz"
           -e "fluid_ng_archive_sha256=$GA5")
 
-# --- The essays ------------------------------------------------------------------------------------------------
+# --- The tests ------------------------------------------------------------------------------------------------
 ok()  { echo "OK    $*"; }
 bad() { echo "ÉCHEC $*"; echec=1; }
 calls() { cat "$M/appels" 2>/dev/null | wc -l; }
@@ -144,7 +144,7 @@ cat > /essai/lignes <<'EOF'
 0 firewall: none (FIREWALL=no); the relay admits only OFFICE_CLIENTS, by its own list
 0 firewall: 443 is open to no mail server
 0 ALERT console: 9071 closed to the network, except from ADMIN_NETWORKS (OPEN_CONSOLE=ngadmin): administrators not read, LDAP unreadable; '/root/zcs-ng-installer configure /root/zcs-ng.conf' will open it, this settled
-0 apt repository: test key APT_KEY=/root/zcs-ng-apt-essai.asc (primary 32FDEA8E693E0A523394D8607E786603F8B66473; subkeys DB994BDDFB9B10D7E85E5864124735B446ABC52D 4BEBF761F9869708A4ADBD3913F5FC8F0FA49B92) instead of the delivered key: tests only, never in production
+0 apt repository: test key APT_KEY=/root/fluid-ng-apt-essai.asc (primary 32FDEA8E693E0A523394D8607E786603F8B66473; subkeys DB994BDDFB9B10D7E85E5864124735B446ABC52D 4BEBF761F9869708A4ADBD3913F5FC8F0FA49B92) instead of the delivered key: tests only, never in production
 0 apt repository: already up to date (fluid-ng, https://apt.exemple.test)
 0 apt repository: left as it is (APT_REPOSITORY=no)
 0 apt repository: ALERT, the installed zimbra-core does not carry zcsngConfigureApt; apt sources left as they are
@@ -152,7 +152,7 @@ cat > /essai/lignes <<'EOF'
 1 dépôt apt : /etc/apt/sources.list.d/zcs-ng.sources écrit
 1 apt repository: /etc/apt/sources.list.d/zcs-ng.sources written
 1 module zcs-ng-office-ds: installed, relay for office.exemple.test
-0 dépôt apt : clé d'essai APT_KEY=/root/zcs-ng-apt-essai.asc (principale 32FDEA8E693E0A523394D8607E786603F8B66473 ; sous-clés DB994BDDFB9B10D7E85E5864124735B446ABC52D 4BEBF761F9869708A4ADBD3913F5FC8F0FA49B92) à la place de la clé livrée : essais seulement, jamais en production
+0 dépôt apt : clé d'essai APT_KEY=/root/fluid-ng-apt-essai.asc (principale 32FDEA8E693E0A523394D8607E786603F8B66473 ; sous-clés DB994BDDFB9B10D7E85E5864124735B446ABC52D 4BEBF761F9869708A4ADBD3913F5FC8F0FA49B92) à la place de la clé livrée : essais seulement, jamais en production
 1 dépôt apt : zcs-ng apt: /etc/apt/keyrings/zcs-ng-apt.asc written
 0 dépôt apt : déjà à jour (fluid-ng, https://apt.exemple.test)
 0 dépôt apt : laissé tel quel (APT_REPOSITORY=non)
@@ -255,7 +255,7 @@ conf_has 1-check "ARCHIVE_SHA256=$GA4"
 conf_has 1-check "ADMIN_NETWORKS=192.0.2.0/24"
 conf_has 1-check "FIREWALL=oui"
 [ "$(stat -c %a /root/fluid-ng.conf)" = 600 ] && ok "fluid-ng.conf en 0600" || bad "fluid-ng.conf en $(stat -c %a /root/fluid-ng.conf)"
-# After check-vierge, which the essays read as 1-check. The English words, which the installer keeps
+# After check-vierge, which the tests read as 1-check. The English words, which the installer keeps
 # inside; the French ones stay accepted (FIREWALL=oui above).
 play pare-feu-anglais 0 - check -e fluid_ng_step=check -e fluid_ng_firewall=external
 conf_has "$(cat "$M/n")-check" "FIREWALL=external"
@@ -453,20 +453,20 @@ echo "--- la clé d'essai (fluid_ng_apt_key, APT_KEY)"
 printf 'clé d essai du banc\n' > /essai/cle-essai.asc
 play cle-autre-depot 1 - - -e fluid_ng_step=check -e fluid_ng_apt_key=/essai/cle-essai.asc
 has cle-autre-depot "with fluid_ng_apt_repository: fluid-ng"
-[ ! -e /root/zcs-ng-apt-essai.asc ] && ok "cle-autre-depot : rien de copié" || bad "cle-autre-depot : la clé copiée malgré le refus"
+[ ! -e /root/fluid-ng-apt-essai.asc ] && ok "cle-autre-depot : rien de copié" || bad "cle-autre-depot : la clé copiée malgré le refus"
 play cle-essai 0 - check -e fluid_ng_step=check -e fluid_ng_apt_key=/essai/cle-essai.asc -e fluid_ng_apt_repository=fluid-ng
-conf_has "$(cat "$M/n")-check" "APT_KEY=/root/zcs-ng-apt-essai.asc"
+conf_has "$(cat "$M/n")-check" "APT_KEY=/root/fluid-ng-apt-essai.asc"
 conf_has "$(cat "$M/n")-check" "APT_REPOSITORY=fluid-ng"
-cmp -s /essai/cle-essai.asc /root/zcs-ng-apt-essai.asc && [ "$(stat -c '%a %U:%G' /root/zcs-ng-apt-essai.asc)" = "644 root:root" ] \
-    && ok "cle-essai : la clé copiée en /root/zcs-ng-apt-essai.asc, root, 0644" || bad "cle-essai : clé absente, autre ou d'autres droits"
+cmp -s /essai/cle-essai.asc /root/fluid-ng-apt-essai.asc && [ "$(stat -c '%a %U:%G' /root/fluid-ng-apt-essai.asc)" = "644 root:root" ] \
+    && ok "cle-essai : la clé copiée en /root/fluid-ng-apt-essai.asc, root, 0644" || bad "cle-essai : clé absente, autre ou d'autres droits"
 # Le nom neuf du dépôt : argument_specs et validate.yml l'acceptent avec la clé d'essai, qui est celle de notre dépôt sous l'un
 # ou l'autre de ses noms. La clé est recopiée de zéro : celle du jeu d'avant est retirée.
-rm -f /root/zcs-ng-apt-essai.asc
+rm -f /root/fluid-ng-apt-essai.asc
 play cle-essai-fluid-ng 0 - check -e fluid_ng_step=check -e fluid_ng_apt_key=/essai/cle-essai.asc -e fluid_ng_apt_repository=fluid-ng
-conf_has "$(cat "$M/n")-check" "APT_KEY=/root/zcs-ng-apt-essai.asc"
+conf_has "$(cat "$M/n")-check" "APT_KEY=/root/fluid-ng-apt-essai.asc"
 conf_has "$(cat "$M/n")-check" "APT_REPOSITORY=fluid-ng"
-cmp -s /essai/cle-essai.asc /root/zcs-ng-apt-essai.asc && [ "$(stat -c '%a %U:%G' /root/zcs-ng-apt-essai.asc)" = "644 root:root" ] \
-    && ok "cle-essai-fluid-ng : la clé copiée en /root/zcs-ng-apt-essai.asc, root, 0644" || bad "cle-essai-fluid-ng : clé absente, autre ou d'autres droits"
+cmp -s /essai/cle-essai.asc /root/fluid-ng-apt-essai.asc && [ "$(stat -c '%a %U:%G' /root/fluid-ng-apt-essai.asc)" = "644 root:root" ] \
+    && ok "cle-essai-fluid-ng : la clé copiée en /root/fluid-ng-apt-essai.asc, root, 0644" || bad "cle-essai-fluid-ng : clé absente, autre ou d'autres droits"
 play cle-sans 0 - check -e fluid_ng_step=check
 conf_lacks "$(cat "$M/n")-check" APT_KEY
 

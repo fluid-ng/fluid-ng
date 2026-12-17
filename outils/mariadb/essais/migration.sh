@@ -1,18 +1,18 @@
 #!/bin/bash
-# Essay of docs/migration-mariadb-11.4.md, without VM:
-#   outils/mariadb/essais/migration.sh <travail> <paquets 10.1> [<paquets 11.4>]
+# Test of docs/migration-mariadb-11.4.md, without VM:
+#   outils/mariadb/essais/migration.sh <work> <10.1 packages> [<11.4 packages>]
 # In a throwaway jammy container, as root, without network: Zimbra's 10.1.25 packages installed by dpkg, a test data
 # directory (zm-db-conf's schema, eight mailboxes, accented text), our mysql.server, mysqladmin, mysql and zminiutil,
 # then check, before, after, abandon and cleanup of outils/mariadb/migration-11.4.sh. Between before and after, the
 # 11.4 packages by dpkg, then zmupgrade's startSql and doMysqlUpgrade, taken as they are from zm-build. Around them,
-# the installer's check of the mark (fluid-ng-installer, extracted as it is): refused without a mark, passed with one,
+# the installer's check of the marker (fluid-ng-installer, extracted as it is): refused without a marker, passed with one,
 # refused once the data directory has changed since, no longer asked for after the migration.
-# <paquets 10.1>: zimbra-mariadb and zimbra-mariadb-lib 10.1.25, zimbra-base, zimbra-openssl-lib,
-# zimbra-tcmalloc-lib (and libaio1 if the image lacks it). <paquets 11.4>: zimbra-mariadb and zimbra-mariadb-lib,
+# <10.1 packages>: zimbra-mariadb and zimbra-mariadb-lib 10.1.25, zimbra-base, zimbra-openssl-lib,
+# zimbra-tcmalloc-lib (and libaio1 if the image lacks it). <11.4 packages>: zimbra-mariadb and zimbra-mariadb-lib,
 # with zimbra-openssl-lib of the same GA and libpcre2-posix3 if the image lacks them; without them, everything up to
 # upgrade only. Trees, with our series applied (sources/<repo>/<version>):
 # ZM_CORE_UTILS, ZM_BUILD, ZM_DB_CONF. INSTALLEUR: fluid-ng-installer (installeur/ of this repository by default).
-# MOTEUR: container (macOS, by default when present) or podman. IMAGE: zcsng-build:jammy-amd64 by default.
+# MOTEUR: container (macOS, by default when present) or podman. IMAGE: fluid-ng-build:jammy-amd64 by default.
 set -uo pipefail
 [ $# -ge 2 ] && [ $# -le 3 ] || { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 2; }
 E=$(cd "$(dirname "$0")" && pwd); M=$(cd "$E/.." && pwd); R=$(cd "$M/../.." && pwd)
@@ -20,13 +20,13 @@ W=$(mkdir -p "$1" && cd "$1" && pwd)
 D10=$(cd "$2" && pwd) || exit 2
 D11=${3:-}; [ -z "$D11" ] || D11=$(cd "$D11" && pwd) || exit 2
 MOTEUR=${MOTEUR:-$(command -v container > /dev/null && echo container || echo podman)}
-IMAGE=${IMAGE:-zcsng-build:jammy-amd64}
+IMAGE=${IMAGE:-fluid-ng-build:jammy-amd64}
 INSTALLEUR=${INSTALLEUR:-$R/installeur/fluid-ng-installer}
-for v in ZM_CORE_UTILS ZM_BUILD ZM_DB_CONF; do [ -d "${!v:-}" ] || { echo "$v : l'arbre manque"; exit 2; }; done
+for v in ZM_CORE_UTILS ZM_BUILD ZM_DB_CONF; do [ -d "${!v:-}" ] || { echo "$v: the tree is missing"; exit 2; }; done
 CU=$ZM_CORE_UTILS/src; [ -d "$CU/bin" ] || CU=$ZM_CORE_UTILS
 U=$ZM_BUILD/rpmconf/Upgrade/zmupgrade.pm; S=$ZM_BUILD/rpmconf/Install/zmsetup.pl
 DB=$ZM_DB_CONF/src/db/mysql; [ -d "$DB" ] || DB=$ZM_DB_CONF
-grep -q '^sub markMysqlUpgraded' "$S" || { echo "zmsetup.pl sans le patch 0006 de zm-build : $S"; exit 2; }
+grep -q '^sub markMysqlUpgraded' "$S" || { echo "zmsetup.pl without zm-build's patch 0006: $S"; exit 2; }
 T=$(mktemp -d "$W/migration.XXXX"); I=$T/in; mkdir -p "$I/mariadb" "$I/zm-core-utils/bin" "$I/zm-core-utils/libexec" \
   "$I/zm-db-conf" "$T/out" "$T/vide"
 cp "$M"/mdb-commun.sh "$M"/migration-11.4.sh "$I/mariadb/"; cp "$E/migration-conteneur.sh" "$I/"
@@ -58,11 +58,11 @@ exit(zmupgrade::doMysqlUpgrade() ? 1 : 0);
 EOF
 } > "$I/zmupgrade.pl"
 for s in runAsZimbra isSqlRunning startSql doMysqlUpgrade; do
-  grep -q "^sub $s" "$I/zmupgrade.pl" || { echo "zm-build : sub $s introuvable"; exit 2; }
+  grep -q "^sub $s" "$I/zmupgrade.pl" || { echo "zm-build: sub $s not found"; exit 2; }
 done
 
 # The installer's functions that upgrade runs on MariaDB, extracted as they are: a one-line function, or the lines
-# from its name to the first « } » at the start of a line.
+# from its name to the first "}" at the start of a line.
 FONCTIONS="say as_zimbra mysql_version mysql_data_dir mysql_info_file mysql_tables mysql_state archive_file"
 FONCTIONS="$FONCTIONS upstream_version mariadb_target mariadb_major mark_value mariadb_mark_ok"
 if [ -f "$INSTALLEUR" ] && grep -q '^mariadb_mark_ok() {' "$INSTALLEUR"; then
@@ -76,11 +76,11 @@ if [ -f "$INSTALLEUR" ] && grep -q '^mariadb_mark_ok() {' "$INSTALLEUR"; then
       line = $0; sub(/[ \t]+#.*$/, "", line)
       if (line !~ /\}[ \t]*$/) inside = 1
     }
-    END { for (k in ok) if (!(k in found)) { print "fonction introuvable : " k > "/dev/stderr"; bad = 1 }; exit bad }' \
+    END { for (k in ok) if (!(k in found)) { print "function not found: " k > "/dev/stderr"; bad = 1 }; exit bad }' \
     "$INSTALLEUR" > "$I/installeur-fonctions.sh" || exit 2
-  echo "installeur : $(sha256sum "$INSTALLEUR" | cut -c1-16), $(grep -c '() *{' "$I/installeur-fonctions.sh") fonctions extraites"
+  echo "installer: $(sha256sum "$INSTALLEUR" | cut -c1-16), $(grep -c '() *{' "$I/installeur-fonctions.sh") functions extracted"
 else
-  echo "installeur sans mariadb_mark_ok ($INSTALLEUR) : son contrôle est sauté"
+  echo "installer without mariadb_mark_ok ($INSTALLEUR): its check is skipped"
 fi
 echo "mdb-commun.sh $(sha256sum "$M/mdb-commun.sh" | cut -c1-16), migration-11.4.sh $(sha256sum "$M/migration-11.4.sh" | cut -c1-16)"
 
@@ -94,5 +94,5 @@ else
     "$IMAGE" bash /w/in/migration-conteneur.sh
 fi
 rc=$?
-echo "journaux : $T/out"
+echo "logs: $T/out"
 exit $rc

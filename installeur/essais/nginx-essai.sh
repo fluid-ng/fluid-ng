@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the nginx include directory and the installer's files in it (D.1, step S5b of the renaming): the choice of the
+# Tests of the nginx include directory and the installer's files in it (D.1, step S5b of the renaming): the choice of the
 # generation by what zimbra-proxy provides, and nginx_old_files_drop, of fluid-ng-installer, the text read from the script
 # itself (all before its dispatch), with fakes. What is checked:
 #  - the proxy of before the renaming (no capability): the old directory, the old names (zcs-ng-installer.trusted-proxies,
@@ -28,18 +28,22 @@ vrai() { local m=$1; shift; if "$@" > /dev/null 2>&1; then ok "$m"; else nok "$m
 gen() { # gen <Provides of zimbra-proxy>: the variables the installer settles, in a subshell
     ( dpkg-query() { printf '%s\n' "$PROVIDES"; }
       PROVIDES=$1; source "$T/fonctions.sh" 2> /dev/null
-      echo "NGINX_D=$NGINX_D PREFIX=${NGINX_PREFIX:-} TRUSTED=${TRUSTED_CONF##*/} GLOBAL=${CONSOLE_LIMIT_GLOBAL##*/} ADMIN=${CONSOLE_LIMIT_ADMIN##*/}" )
+      echo "NGINX_D=$NGINX_D PREFIX=${NGINX_PREFIX:-} TRUSTED=${TRUSTED_CONF##*/} GLOBAL=${CONSOLE_LIMIT_GLOBAL##*/} ADMIN=${CONSOLE_LIMIT_ADMIN##*/}"
+      CONSOLE_TCP=9071 CONSOLE_RATE=10 CONSOLE_BURST=300 CONSOLE_CONN=100 OPEN_CONSOLE=ngadmin ADMIN_NETWORKS=192.0.2.0/24
+      console_limit_global | grep -v '^#'; console_limit_admin | grep -v '^#' )
 }
 
 echo "== 1. le proxy d'avant le renommage"
 out=$(gen "")
 vrai "répertoire et noms d'avant" bash -c "grep -q 'NGINX_D=/etc/zcs-ng/nginx.d' <<<\"\$1\" && grep -q 'TRUSTED=zcs-ng-installer.trusted-proxies' <<<\"\$1\" && grep -q 'GLOBAL=zcs-ng-console.global.conf' <<<\"\$1\" && grep -q 'ADMIN=zcs-ng-console.admin.conf' <<<\"\$1\"" _ "$out"
+vrai "le proxy d'avant : les fichiers de la console gardent \$zcsng_client_addr (la seule variable qu'il définit), zones neuves" bash -c "grep -q 'limit_req_zone \$zcsng_client_addr zone=fluidng_admin:' <<<\"\$1\" && grep -q 'geo \$zcsng_client_addr \$fluidng_admin_net' <<<\"\$1\" && grep -q 'limit_conn fluidng_admin_conn 100' <<<\"\$1\" && grep -q 'if (\$fluidng_classic_block)' <<<\"\$1\" && ! grep -q 'zcsng_admin\\|zcsng_classic' <<<\"\$1\"" _ "$out"
 out=$(gen "zimbra-proxy-libs, autre-chose")
 vrai "une autre capacité : la même chose" grep -q 'NGINX_D=/etc/zcs-ng/nginx.d' <<<"$out"
 
 echo "== 2. le proxy du renommage (fluid-ng-nginx-d)"
 out=$(gen "fluid-ng-nginx-d")
 vrai "répertoire et noms neufs" bash -c "grep -q 'NGINX_D=/etc/fluid-ng/nginx.d' <<<\"\$1\" && grep -q 'TRUSTED=fluid-ng-installer.trusted-proxies' <<<\"\$1\" && grep -q 'GLOBAL=fluid-ng-console.global.conf' <<<\"\$1\" && grep -q 'ADMIN=fluid-ng-console.admin.conf' <<<\"\$1\"" _ "$out"
+vrai "le proxy du renommage : les fichiers de la console emploient \$fluidng_client_addr, plus aucun zcsng_" bash -c "grep -q 'limit_req_zone \$fluidng_client_addr zone=fluidng_admin:' <<<\"\$1\" && grep -q 'geo \$fluidng_client_addr \$fluidng_admin_net' <<<\"\$1\" && ! grep -q 'zcsng_' <<<\"\$1\"" _ "$out"
 out=$(gen "autre, fluid-ng-nginx-d, encore")
 vrai "parmi d'autres capacités : reconnue" grep -q 'NGINX_D=/etc/fluid-ng/nginx.d' <<<"$out"
 

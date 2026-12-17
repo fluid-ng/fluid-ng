@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A minimal .deb for the essays, standard library only (no dpkg-deb on macOS):
+"""A minimal .deb for the tests, standard library only (no dpkg-deb on macOS):
 
     python3 -I outils/depot/essais/faux-deb.py <sortie.deb> <paquet> <version> [<contenu>] [--depends <champ>]
 

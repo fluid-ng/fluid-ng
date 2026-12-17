@@ -5,9 +5,9 @@
 #
 # For each sources/<repo>/<version>/ (files: base = upstream tag, arbre = expected tree,
 # *.patch = git format-patch series), clone the upstream repository at <base>, apply the
-# patches with git am, check the resulting tree, and push it as branch zcsng/<version>
+# patches with git am, check the resulting tree, and push it as branch fluid-ng/<version>
 # into the bare repository <workspace>/src/<repo>.git. build.pl then takes it through
-# --git-overrides <repo>.remote=zcsng and zcsng.url-prefix=<workspace>/src.
+# --git-overrides <repo>.remote=fluid-ng and fluid-ng.url-prefix=<workspace>/src.
 #
 # zm-build is the build driver itself: it is also checked out in <workspace>/zm-build.
 # The script refuses to touch an existing checkout: build.pl, run with
@@ -27,37 +27,37 @@ for d in "$FLUIDNG"/sources/*/"$V"; do
     [ "$repo" = packages ] && continue
     base=$(cat "$d/base"); want=$(cat "$d/arbre")
     if [ "$repo" != zm-build ] && [ -e "$W/$repo" ]; then
-        echo "$repo: $W/$repo existe deja, build.pl le garderait tel quel. Arret." >&2; exit 1
+        echo "$repo: $W/$repo already exists, build.pl would keep it as it is. Stopping." >&2; exit 1
     fi
     git clone -q --branch "$base" "$AMONT/$repo.git" "$tmp/$repo" 2>/dev/null \
-        || { echo "$repo: clone de $AMONT/$repo.git en échec. Arrêt." >&2; exit 1; }
+        || { echo "$repo: clone of $AMONT/$repo.git failed. Stopping." >&2; exit 1; }
     # Pin the starting point by commit, not only by tag: a tag can be moved. The content is already
     # pinned by `arbre` (post-patch tree), but this checks the exact base commit BEFORE the patches,
     # for a clear error if the mirror's tag ever drifts. Only when a base-commit file is present.
     if [ -f "$d/base-commit" ]; then
         want_commit=$(cat "$d/base-commit"); got_commit=$(git -C "$tmp/$repo" rev-parse HEAD)
         if [ "$got_commit" != "$want_commit" ]; then
-            echo "$repo: base $base = $got_commit, attendu $want_commit (base-commit). Le tag a bougé ? Arret." >&2; exit 1
+            echo "$repo: base $base = $got_commit, expected $want_commit (base-commit). Did the tag move? Stopping." >&2; exit 1
         fi
     fi
-    git -C "$tmp/$repo" switch -q -c "zcsng/$V"
+    git -C "$tmp/$repo" switch -q -c "fluid-ng/$V"
     git -C "$tmp/$repo" -c user.name=zcs-ng -c user.email=zcs-ng@localhost \
         am -q --whitespace=nowarn --committer-date-is-author-date "$d"/*.patch
     got=$(git -C "$tmp/$repo" rev-parse "HEAD^{tree}")
     if [ "$got" != "$want" ]; then
-        echo "$repo: arbre $got, attendu $want. Arret." >&2; exit 1
+        echo "$repo: tree $got, expected $want. Stopping." >&2; exit 1
     fi
     [ -d "$W/src/$repo.git" ] || git init -q --bare "$W/src/$repo.git"
     git -C "$W/src/$repo.git" config receive.shallowUpdate true
-    git -C "$tmp/$repo" push -q --force "$W/src/$repo.git" "zcsng/$V:refs/heads/zcsng/$V"
+    git -C "$tmp/$repo" push -q --force "$W/src/$repo.git" "fluid-ng/$V:refs/heads/fluid-ng/$V"
     echo "$repo: $base + $(ls "$d"/*.patch | wc -l | tr -d ' ') patchs, arbre $got"
 done
 
 if [ -e "$W/zm-build" ]; then
     have=$(git -C "$W/zm-build" rev-parse "HEAD^{tree}")
     want=$(cat "$FLUIDNG/sources/zm-build/$V/arbre")
-    [ "$have" = "$want" ] || { echo "zm-build: $W/zm-build n'est pas sur zcsng/$V. Arret." >&2; exit 1; }
+    [ "$have" = "$want" ] || { echo "zm-build: $W/zm-build n'est pas sur fluid-ng/$V. Arret." >&2; exit 1; }
 else
-    git clone -q --branch "zcsng/$V" "$W/src/zm-build.git" "$W/zm-build"
+    git clone -q --branch "fluid-ng/$V" "$W/src/zm-build.git" "$W/zm-build"
 fi
-echo "zm-build: $W/zm-build sur zcsng/$V"
+echo "zm-build: $W/zm-build on fluid-ng/$V"

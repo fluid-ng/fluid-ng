@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essay of ext_jars_unowned, of fluid-ng-installer, the function read from the script itself: the jars of lib/ext that no
+# Test of ext_jars_unowned, of fluid-ng-installer, the function read from the script itself: the jars of lib/ext that no
 # package owns, the modules' directories left out under both names (the links their configuration lays there have no
 # package: fluid-ng-2fa/zetatwofactorauth.jar; zcs-ng-2fa's before the renaming). The F rehearsal of the GA 134 on a
 # 24.04 server had the bilan say « ALERT lib/ext » of the two renamed directories: the exclusion read zcs-ng-* only.

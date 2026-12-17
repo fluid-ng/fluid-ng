@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Essai VM de zm-mailbox 0030 : une source de données externe ne joint pas une adresse interne.
+"""VM test of zm-mailbox 0030: an external data source does not reach an internal address.
 
-À lancer sur une GA d'essai (jamais publiée). On le joue deux fois : sur la GA SANS le correctif (témoin :
-les deux cas voient la connexion) et sur la GA AVEC (le premier cas est refusé, le second passe). Rien ne
-sort de la machine : la cible est un port que l'essai écoute lui-même sur 127.0.0.1.
+Run it on a test GA (never published). It is played twice: on the GA WITHOUT the fix (control: both cases see
+the connection) and on the GA WITH it (the first case is refused, the second gets through). Nothing leaves the
+machine: the target is a port that the test itself listens on at 127.0.0.1.
 
   python3 source-donnees-reseau.py
 
-Deux cas, même écouteur TCP sur 127.0.0.1:<port libre>, un TestDataSource IMAP vers ce port :
-  1. liste blanche vide (défaut) : avec 0030, refusé (« host not allowed »), aucune connexion ; sans, connexion vue ;
-  2. liste blanche remplie (127.0.0.0/8) puis rechargée : connexion vue dans les deux cas — l'exception marche.
+Two cases, the same TCP listener on 127.0.0.1:<free port>, an IMAP TestDataSource to that port:
+  1. empty whitelist (default): with 0030, refused ("host not allowed"), no connection; without, connection seen;
+  2. whitelist filled (127.0.0.0/8) then reloaded: connection seen in both cases - the exception works.
 """
 import http.client
 import json
@@ -128,7 +128,7 @@ def probe(token):
 
 def main():
     if root(["true"]).returncode != 0:
-        sys.exit("sudo sans mot de passe est nécessaire")
+        sys.exit("passwordless sudo is required")
     discover()
     zm(["zmprov", "cd", DOMAIN])
     zm(["zmprov", "ca", ACCOUNT, PASSWORD])
@@ -141,26 +141,26 @@ def main():
         tok = (b.get("AuthResponse") or {}).get("authToken")
         token = (tok[0] if isinstance(tok, list) else tok or {}).get("_content")
         if not token:
-            print("ÉCHEC  pas de jeton pour le compte d'essai")
+            print("FAIL  no token for the test account")
             return
 
         set_whitelist("")  # default: no exception
         st1, f1, seen1 = probe(token)
-        print("cas 1 (liste blanche vide)   : statut %s, refus=%s, connexion vue=%s" % (st1, f1 or "—", seen1), flush=True)
+        print("case 1 (empty whitelist)   : status %s, refusal=%s, connection seen=%s" % (st1, f1 or "—", seen1), flush=True)
 
         set_whitelist("127.0.0.0/8")  # allow the loopback network
         st2, f2, seen2 = probe(token)
-        print("cas 2 (liste blanche 127/8)  : statut %s, refus=%s, connexion vue=%s" % (st2, f2 or "—", seen2), flush=True)
+        print("case 2 (whitelist 127/8)   : status %s, refusal=%s, connection seen=%s" % (st2, f2 or "—", seen2), flush=True)
         set_whitelist("")
 
-        # Patched: cas 1 refused and not seen, cas 2 seen. Witness (no patch): both seen.
+        # Patched: case 1 refused and not seen, case 2 seen. Control (no patch): both seen.
         ok = (not seen1) and seen2
         if ok:
-            print("CONFORME  adresse interne refusée par défaut, et acceptée quand la liste blanche la couvre", flush=True)
+            print("PASS  internal address refused by default, and accepted when the whitelist covers it", flush=True)
         elif seen1:
-            print("ÉCART     le serveur s'est connecté à l'adresse interne sans liste blanche (témoin : sans le correctif)", flush=True)
+            print("DIFF  the server connected to the internal address without a whitelist (control: without the fix)", flush=True)
         else:
-            print("ÉCART     la liste blanche ne laisse pas passer l'adresse qu'elle couvre", flush=True)
+            print("DIFF  the whitelist does not let through the address it covers", flush=True)
     finally:
         zm(["zmprov", "da", ACCOUNT])
         zm(["zmprov", "dd", DOMAIN])

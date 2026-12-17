@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of fluid-ng-installer's OnlyOffice path (docs/installeur.md, 'OnlyOffice: two packages' and « La machine office »):
+# Tests of fluid-ng-installer's OnlyOffice path (docs/installeur.md, 'OnlyOffice: two packages' and « La machine office »):
 #   installeur/essais/office.sh <travail>
 # On the host: the key the installer writes on the office machine is outils/depot/zcs-ng-apt.asc as it is. Then, in a
 # throwaway jammy container, as root: ROLE=office (check, install, configure, status, upgrade and their refusals) against

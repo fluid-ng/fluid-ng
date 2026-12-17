@@ -1,9 +1,9 @@
 #!/bin/bash
-# zcs-ng : usr/bin/documentserver-pluginsmanager d'ONLYOFFICE Document Server 10.0.0-169
-# (SHA-256 dans amont.json), adapté comme zcsplus : chemins /opt/zimbra, propriétaire root (ZS-176, depuis zcsng4),
-# pas de redémarrage systemd. Réservé à root (ZS-176 ; l'amont teste l'UID 101 de son utilisateur
-# ds, que zcsplus avait laissé, et zcsng1 à 3 acceptaient aussi zimbra). Outil manuel : zcs-ng ne l'appelle pas à
-# l'installation, alors que zcsplus y téléchargeait les plugins par défaut.
+# fluid-ng: usr/bin/documentserver-pluginsmanager from ONLYOFFICE Document Server 10.0.0-169
+# (SHA-256 in amont.json), adapted as zcsplus did: /opt/zimbra paths, root owner (ZS-176, since zcsng4),
+# no systemd restart. Root only (ZS-176; upstream checks UID 101, that of its user
+# ds, which zcsplus had kept, and zcsng1 to 3 also accepted zimbra). Manual tool: fluid-ng does not call it at
+# installation, whereas zcsplus downloaded the default plugins with it then.
 
 [ "$(id -u)" -eq 0 ] || { echo "Root privileges required" >&2; exit 1; }
 umask 022

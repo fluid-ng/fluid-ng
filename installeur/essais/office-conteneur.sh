@@ -37,12 +37,12 @@ chmod 777 "$M"
 outil() { cat > "$1"; chmod 755 "$1"; }
 # A value of the world, a line each; an empty value leaves the file empty.
 monde() { if [ -n "$2" ]; then printf '%s\n' "$2"; fi > "$M/$1"; chmod 666 "$M/$1"; }
-# The fakes' journal, emptied between essays; what it held is kept in journal.log, for the reader.
+# The fakes' journal, emptied between tests; what it held is kept in journal.log, for the reader.
 neuf() { [ ! -s "$M/journal" ] || cat "$M/journal" >> "$OUT/journal.log"; : > "$M/journal"; chmod 666 "$M/journal"; }
 neuf
 
 # No systemd in the container: the units' ExecStart and ExecStop lines are run as they are, ExecStop through eval for
-# systemd's quotes (our nft units' ExecStop has some). The units the essay sets have a state each, in
+# systemd's quotes (our nft units' ExecStop has some). The units the test sets have a state each, in
 # /essai/monde/unites/<unit>: « <enablement> <active|inactive> <masked 0|1> »; a mask keeps the enablement underneath,
 # as systemd's does. The units without a state (the firewall's) are enabled by a mark in /essai/monde/activees/<unit>,
 # as by systemd's links: enable and reenable set it while their file is there, disable takes it away, is-enabled reads
@@ -158,7 +158,7 @@ case ${1:-} in
 esac
 EOF
 
-# --- Fake packages and the essay's repository ----------------------------------------------------------------------
+# --- Fake packages and the test's repository ----------------------------------------------------------------------
 paquet() { # paquet <dir> <name> <version> [tree of files] [postinst]
   local d; d=$(mktemp -d); mkdir -p "$d/DEBIAN" "$1"
   [ -z "${4:-}" ] || cp -a "$4/." "$d/"
@@ -167,7 +167,7 @@ paquet() { # paquet <dir> <name> <version> [tree of files] [postinst]
   if [ -n "${5:-}" ]; then printf '%s\n' "$5" > "$d/DEBIAN/postinst"; chmod 755 "$d/DEBIAN/postinst"; fi
   dpkg-deb --root-owner-group -Zxz --build "$d" "$1/${2}_${3}_amd64.deb" > /dev/null; rm -rf "$d"
 }
-# Ubuntu's nginx, as the essay sees it: its postinst says whether nginx.service was masked when it ran (the real one
+# Ubuntu's nginx, as the test sees it: its postinst says whether nginx.service was masked when it ran (the real one
 # would start it, and its default site on 80).
 NGINX_V=1.18.0-6ubuntu14.99
 paquet "$P" nginx "$NGINX_V" "" '#!/bin/sh
@@ -179,7 +179,7 @@ for v in $DS2 $DS3; do
 echo "postinst zcs-ng-office-ds $*" >> /essai/monde/journal'
 done
 DEPOT=/essai/depot
-depot() { # depot <.deb>…: the essay's repository, in files; the administrator's pin puts it at 1001 (APT_REPOSITORY=non)
+depot() { # depot <.deb>…: the test's repository, in files; the administrator's pin puts it at 1001 (APT_REPOSITORY=non)
   local f
   rm -rf "$DEPOT"; mkdir -p "$DEPOT"; chmod 755 /essai "$DEPOT"; cp "$@" "$DEPOT/"
   for f in "$DEPOT"/*.deb; do

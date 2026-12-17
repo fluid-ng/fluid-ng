@@ -32,20 +32,20 @@ for pkg, info in sorted(cons.items()):
         for suite in ("jammy", "noble"):
             d = deps[suite].get(pkg)
             if d is None:
-                row[suite] = "absent du dépôt"
+                row[suite] = "absent from the repository"
                 continue
             subs = ubuntu[suite].get(l["soname"], [])
             if l["producteur"] in d:
-                row[suite] = "déclaré"
+                row[suite] = "declared"
             elif any(s in d for s in subs):
-                row[suite] = "Ubuntu : " + ",".join(s for s in subs if s in d)
+                row[suite] = "Ubuntu: " + ",".join(s for s in subs if s in d)
             elif subs:
-                row[suite] = "rien (Ubuntu : " + ",".join(subs) + ")"
+                row[suite] = "none (Ubuntu: " + ",".join(subs) + ")"
             else:
-                row[suite] = "rien, absent d'Ubuntu"
+                row[suite] = "none, absent from Ubuntu"
         rows.append(row)
 json.dump(rows, open("classement.json", "w"), indent=1, ensure_ascii=False)
 for r in rows:
-    if r["jammy"] != "déclaré" or r["noble"] != "déclaré":
+    if r["jammy"] != "declared" or r["noble"] != "declared":
         print(f'{r["paquet"]:32} {r["soname"]:20} {r["producteur"]:22} | {r["jammy"]:30} | {r["noble"]}')
-print(len(rows), "liens,", sum(1 for r in rows if r["jammy"] == "déclaré" and r["noble"] == "déclaré"), "déclarés partout")
+print(len(rows), "links,", sum(1 for r in rows if r["jammy"] == "declared" and r["noble"] == "declared"), "declared everywhere")

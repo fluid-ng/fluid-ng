@@ -184,7 +184,7 @@ On 11.4, the clients are called by their MariaDB names (`mariadb`, `mariadb-dump
 1. **The state of the tables**: `mariadb_upgrade_info` must exist, at the package's version. If it does not belong to
    zimbra, it is an ALERT: the next `mariadb-upgrade`, run as zimbra, could not rewrite it.
 2. **MariaDB's log since the end of `before`**:
-   - an "unknown variable" or "unknown option" line is a FAILURE;
+   - an "unknown variable" or "unknown option" line is a FAIL;
    - so is a crash recovery;
    - the `[ERROR]`s of the first start are listed. Those in the next paragraph are expected.
 3. **MariaDB alone**: `zmcontrol stop`, then `mysql.server start`. This start must happen without any `[ERROR]`.
@@ -194,7 +194,7 @@ On 11.4, the clients are called by their MariaDB names (`mariadb`, `mariadb-dump
    - `mysql.user` is a view on `mysql.global_priv`;
    - Zimbra's account logs in with the password from `localconfig`.
 5. **The surveys compared with those of `before`.**
-   - **FAILURE** if: a database or a table is missing or extra; a database account has disappeared; `sql_mode` or
+   - **FAIL** if: a database or a table is missing or extra; a database account has disappeared; `sql_mode` or
      `lower_case_table_names` have changed; `explicit_defaults_for_timestamp` is not 0.
    - **ALERT**, to be read: different row counts, items per mailbox or fingerprints; an extra account other than
      `mariadb.sys@localhost`; a character set, collation or default engine changed; a systemd unit that
@@ -205,7 +205,7 @@ On 11.4, the clients are called by their MariaDB names (`mariadb`, `mariadb-dump
      rows with the `*-avant.txt` and `*-apres.txt` files.
 6. **Zimbra restarted** by `zmcontrol start`, and all its services running. Then, 30 seconds later, the
    SQL errors of `mailbox.log` since that start (ALERT).
-7. Without a FAILURE, **the marker is erased**, and `after` ends with `ok after`. With a FAILURE, do not reopen: the
+7. Without a FAIL, **the marker is erased**, and `after` ends with `ok after`. With a FAIL, do not reopen: the
    way back is the snapshot. The marker stays, and `fluid-ng-installer reopen` refuses as long as it is there.
 
 ### What MariaDB's log shows, and is expected
@@ -331,7 +331,7 @@ accented texts. Then it plays:
 - `after`, and the installer's check, which no longer asks for a marker;
 - `cleanup`.
 
-Each check comes out as `CONFORME` or `ÉCART`. Without `<11.4 packages>`, it stops before `upgrade`.
+Each check comes out as `PASS` or `DIFF`. Without `<11.4 packages>`, it stops before `upgrade`.
 
 ## Sources
 

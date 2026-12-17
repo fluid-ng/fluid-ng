@@ -260,8 +260,8 @@ et que l'objet n'a pas été reconstruit. Le chargeur prend alors la bibliothèq
   - Dans l'index jammy du 1010 : 26 producteurs, 32 fichiers, 41 Mo.
   - En noble : 26 producteurs, 28 fichiers, 26 Mo. La zimbra-openssl-lib 3.0.9 n'existe qu'en jammy.
 - Il les télécharge depuis repo.zimbra.com, une fois, en vérifiant leur taille et leur SHA-256 contre le Packages.
-  Une seconde passe reprend : un fichier déjà là, à la bonne empreinte, est gardé, et une copie abîmée est refaite.
-  Rien n'est retiré.
+  Une seconde passe reprend : un fichier déjà là, à la bonne empreinte, est gardé (« already there »), et une
+  copie abîmée est refaite (« redone »). Rien n'est retiré.
 - Il écrit `references.json` : suite, dépôt, origine, SHA-256 et date de l'InRelease, la règle, et pour chaque
   fichier son paquet, sa version, son empreinte, sa taille, son URL et ce qui a été fait.
 - La passe complète s'en sert ainsi : `references.py jammy /srv/travail/tiers/references-jammy`, puis
@@ -273,7 +273,7 @@ y sont déjà) :
   en a ;
 - `liens_orphelins`, s'il y en a ;
 - `bornes_insuffisantes`, s'il y en a, avec la clause du Depends, la version acceptée et ce qui lui manque ;
-- l'affichage ajoute « N lien(s) non déclaré(s) », « N lien(s) orphelin(s) » et « N borne(s) insuffisante(s) » ;
+- l'affichage ajoute « N undeclared link(s) », « N orphan link(s) » et « N insufficient bound(s) » ;
 - `--references <répertoire>...` donne les anciennes versions des producteurs ;
 - une erreur du contrôle va dans `liens_erreur` et n'arrête rien ;
 - le cache est `liens-cache.json`, dans le répertoire de travail.
@@ -329,7 +329,7 @@ noble n'ont jamais été relevés : le premier passage en noble dira si libbsd e
   - un InRelease signé par une autre clé : refus.
 - **Sur le vrai index 1010 jammy**, depuis le poste, avec `--seulement zimbra-openssl-lib` : l'InRelease du
   2026-09-17 est vérifié, et les 3.5.1 et 3.0.9 sont téléchargées (8,7 Mo). La 3.0.9 a les mêmes octets que la copie
-  de l'étude. Une seconde passe dit « 2 déjà là ». Avec ce répertoire en `--references`, notre zimbra-curl-lib ne
+  de l'étude. Une seconde passe dit « 2 already there ». Avec ce répertoire en `--references`, notre zimbra-curl-lib ne
   relève rien, et sa copie à `(>= 3.0.0)` relève la 3.0.9, à qui il manque `OPENSSL_3.2.0`.
 
 **Après la passe complète**, selon ce qui reste :

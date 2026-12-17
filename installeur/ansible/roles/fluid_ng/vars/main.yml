@@ -69,7 +69,7 @@ fluid_ng__folder: >-
 fluid_ng__installer: "{{ (fluid_ng__folder ~ '/fluid-ng-installer') if fluid_ng_archive_folder | bool else fluid_ng_installer_path }}"
 
 # Where the test key goes on the server (fluid_ng_apt_key, APT_KEY): root's home, there before the installer runs.
-fluid_ng__apt_key: "{{ '/root/zcs-ng-apt-essai.asc' if fluid_ng_apt_key | length > 0 else '' }}"
+fluid_ng__apt_key: "{{ '/root/fluid-ng-apt-essai.asc' if fluid_ng_apt_key | length > 0 else '' }}"
 
 # The answers file, in the order of fluid-ng.conf.example; an empty value leaves its key out.
 fluid_ng__answers:

@@ -21,9 +21,9 @@
 #
 # <repos>: a directory with zm-build (a git repository, bare or not, zm-build or zm-build.git) holding its base-commit.
 # <out>: outputs (the .deb, md5sums and control of each case). BANC_TMPFS: the tmpfs (default /banc). One line per
-# check, « ok … » or « ÉCHEC … », then « tri-bundles : N ok, M ÉCHEC »; code 0 only without ÉCHEC.
+# check, "ok ..." or "FAIL ...", then "tri-bundles : N ok, M FAIL"; code 0 only without FAIL.
 set -u
-REPOS=${1:?dépôts}; OUT=${2:?sortie}
+REPOS=${1:?repos}; OUT=${2:?out}
 HERE=$(cd "$(dirname "$0")" && pwd); FLUIDNG=$(cd "$HERE/../../.." && pwd)
 T=${BANC_TMPFS:-/banc}
 D=$FLUIDNG/sources/zm-build/10.1.21
@@ -31,15 +31,15 @@ BUNDLES="core dnscache imapd ldap mta proxy snmp store"
 SDE=1794421126
 ok=0; ko=0
 pass() { echo "ok $1"; ok=$((ok + 1)); }
-fail() { echo "ÉCHEC $1"; ko=$((ko + 1)); }
-end() { echo "tri-bundles : $ok ok, $ko ÉCHEC"; [ "$ko" = 0 ]; exit $?; }
+fail() { echo "FAIL $1"; ko=$((ko + 1)); }
+end() { echo "tri-bundles : $ok ok, $ko FAIL"; [ "$ko" = 0 ]; exit $?; }
 stop() { fail "$1"; end; }
 
-[ "$(stat -f -c %T "$T" 2> /dev/null)" = tmpfs ] || stop "$T n'est pas un tmpfs (--tmpfs $T, ou BANC_TMPFS)"
-for c in git dpkg-deb md5sum sha256sum find sort cmp tar; do command -v "$c" > /dev/null || stop "$c absent"; done
-[ ! -e "$OUT" ] || stop "$OUT existe déjà"
-mkdir -p "$OUT" || stop "$OUT : écriture impossible"
-W=$(mktemp -d "$T/tri-bundles.XXXXXX") || stop "$T : écriture impossible"
+[ "$(stat -f -c %T "$T" 2> /dev/null)" = tmpfs ] || stop "$T is not a tmpfs (--tmpfs $T, or BANC_TMPFS)"
+for c in git dpkg-deb md5sum sha256sum find sort cmp tar; do command -v "$c" > /dev/null || stop "$c missing"; done
+[ ! -e "$OUT" ] || stop "$OUT already exists"
+mkdir -p "$OUT" || stop "$OUT : cannot write"
+W=$(mktemp -d "$T/tri-bundles.XXXXXX") || stop "$T : cannot write"
 echo "dpkg-deb : $(dpkg-deb --version | head -1) ; locale : LANG=${LANG:-} LC_ALL=${LC_ALL:-}"
 
 # Copies the tree $1 to $2 (which must not exist), creating the entries of every directory in name order, byte by
@@ -58,26 +58,26 @@ copy_ordered() {
 # 1. zm-build, as preparer-sources.sh prepares it; "avant" stops before 0017.
 src=$REPOS/zm-build; [ -e "$src" ] || src=$REPOS/zm-build.git
 G=$W/git
-git clone -q --no-checkout "$src" "$G" 2> /dev/null || stop "zm-build : clone de $src en échec"
+git clone -q --no-checkout "$src" "$G" 2> /dev/null || stop "zm-build : clone of $src failed"
 base=$(cat "$D/base-commit"); want=$(cat "$D/arbre")
 p17=$(ls "$D"/0017-*.patch 2> /dev/null)
-[ "$(echo "$p17" | grep -c .)" = 1 ] || stop "zm-build : un seul patch 0017 attendu dans $D"
-git -C "$G" -c advice.detachedHead=false checkout -q "$base" 2> /dev/null || stop "zm-build : base-commit $base absent de $src"
-git -C "$G" switch -q -C "zcsng/10.1.21" || stop "zm-build : branche zcsng/10.1.21 impossible"
+[ "$(echo "$p17" | grep -c .)" = 1 ] || stop "zm-build : exactly one 0017 patch expected in $D"
+git -C "$G" -c advice.detachedHead=false checkout -q "$base" 2> /dev/null || stop "zm-build : base-commit $base missing from $src"
+git -C "$G" switch -q -C "fluid-ng/10.1.21" || stop "zm-build: cannot create the branch fluid-ng/10.1.21"
 am() { git -C "$G" -c user.name=zcs-ng -c user.email=zcs-ng@localhost am -q --whitespace=nowarn --committer-date-is-author-date "$@"; }
 before=(); after=()
 for p in "$D"/*.patch; do
     if [[ "$(basename "$p")" < "$(basename "$p17")" ]]; then before+=("$p"); else after+=("$p"); fi
 done
-am "${before[@]}" || stop "zm-build : git am de la série avant 0017 en échec"
+am "${before[@]}" || stop "zm-build : git am of the series before 0017 failed"
 AVANT=$(git -C "$G" rev-parse HEAD)
-am "${after[@]}" || stop "zm-build : git am de 0017 et de la suite en échec"
+am "${after[@]}" || stop "zm-build : git am of 0017 and the rest failed"
 got=$(git -C "$G" rev-parse "HEAD^{tree}")
-[ "$got" = "$want" ] && pass "1 zm-build : base ${base:0:12} + ${#before[@]} patchs (avant) + ${#after[@]} (après), arbre $want" \
-    || stop "zm-build : arbre $got, attendu $want"
+[ "$got" = "$want" ] && pass "1 zm-build: base ${base:0:12} + ${#before[@]} patches (before) + ${#after[@]} (after), tree $want" \
+    || stop "zm-build : tree $got, expected $want"
 for b in $BUNDLES; do
     s=instructions/bundling-scripts/zimbra-$b.sh
-    [ "$(git -C "$G" show "HEAD:$s" | tail -n 1)" = 'main "$@"' ] || stop "$s : la dernière ligne n'est pas main \"\$@\""
+    [ "$(git -C "$G" show "HEAD:$s" | tail -n 1)" = 'main "$@"' ] || stop "$s : the last line is not main \"\$@\""
 done
 
 # 2. One staging tree per bundle and one zm-packages/, built once, then copied in two orders.
@@ -115,29 +115,29 @@ for v in avant apres; do
     case $v in avant) rev=$AVANT ;; apres) rev=HEAD ;; esac
     for o in croissant decroissant; do
         R=$W/$v-$o
-        mkdir -p "$R/zm-build" "$R/logs" "$R/zm-dnscache/conf/dns" || stop "$R : écriture impossible"
-        git -C "$G" archive "$rev" | tar -x -C "$R/zm-build" || stop "$v : git archive en échec"
+        mkdir -p "$R/zm-build" "$R/logs" "$R/zm-dnscache/conf/dns" || stop "$R : cannot write"
+        git -C "$G" archive "$rev" | tar -x -C "$R/zm-build" || stop "$v : git archive failed"
         mkdir -p "$R/zm-build/amd64"
         mk "$R/zm-dnscache/conf/dns/zimbra-unbound" "unbound hook"
-        copy_ordered "$S0/zm-packages" "$R/zm-packages" "$o" || stop "copie de zm-packages $v $o en échec"
+        copy_ordered "$S0/zm-packages" "$R/zm-packages" "$o" || stop "copy of zm-packages $v $o failed"
         for b in $BUNDLES; do
             s=$R/zm-build/instructions/bundling-scripts/zimbra-$b.sh
-            { head -n -1 "$s"; echo CreateDebianPackage; } > "$s.banc" && mv "$s.banc" "$s" || stop "$s : réécriture en échec"
-            copy_ordered "$S0/$b" "$R/zm-build/${b}build" "$o" || stop "copie de $b $v $o en échec"
+            { head -n -1 "$s"; echo CreateDebianPackage; } > "$s.banc" && mv "$s.banc" "$s" || stop "$s : rewrite failed"
+            copy_ordered "$S0/$b" "$R/zm-build/${b}build" "$o" || stop "copy of $b $v $o failed"
             ( cd "$R/zm-build" && env releaseNo=10.1.21 releaseCandidate=GA buildNo=97 os=UBUNTU24_64 PKG_OS_TAG=u24 \
                 buildType=FOSS repoDir="$R" arch=amd64 buildTimeStamp=20261111181846 buildLogFile="$R/logs/build.log" \
                 ZCSNG_PKG_SUFFIX=+zcsng1 SOURCE_DATE_EPOCH=$SDE bash "$s" ) > "$OUT/$v-$o-$b.log" 2>&1 \
-                || stop "$b $v $o : CreateDebianPackage en échec ($OUT/$v-$o-$b.log)"
+                || stop "$b $v $o : CreateDebianPackage failed ($OUT/$v-$o-$b.log)"
             deb=$(ls "$R/zm-build/amd64"/zimbra-${b}_*.deb 2> /dev/null)
-            [ "$(echo "$deb" | grep -c .)" = 1 ] || stop "$b $v $o : pas un seul .deb"
+            [ "$(echo "$deb" | grep -c .)" = 1 ] || stop "$b $v $o : not exactly one .deb"
             mkdir -p "$OUT/$v-$o-$b"
             cp "$deb" "$OUT/$v-$o-$b.deb"
-            dpkg-deb -e "$deb" "$OUT/$v-$o-$b" || stop "$b $v $o : dpkg-deb -e en échec"
+            dpkg-deb -e "$deb" "$OUT/$v-$o-$b" || stop "$b $v $o : dpkg-deb -e failed"
             dpkg-deb --fsys-tarfile "$deb" | sha256sum | cut -d' ' -f1 > "$OUT/$v-$o-$b.data"
         done
     done
 done
-pass "2 les 8 bundles construits, avant et après, dans les deux ordres"
+pass "2 the 8 bundles built, before and after, in both orders"
 
 # 3. The checks.
 depends() { sed -n 's/^Depends: //p' "$1"; }
@@ -146,35 +146,35 @@ for b in $BUNDLES; do
     A1=$OUT/avant-croissant-$b; A2=$OUT/avant-decroissant-$b; P1=$OUT/apres-croissant-$b; P2=$OUT/apres-decroissant-$b
     l1=$(cd "$W/avant-croissant/zm-build/${b}build" && find . -type f -not -path './DEBIAN/*' | md5sum)
     l2=$(cd "$W/avant-decroissant/zm-build/${b}build" && find . -type f -not -path './DEBIAN/*' | md5sum)
-    [ "$l1" != "$l2" ] && pass "3 $b : find liste les deux copies dans deux ordres" || fail "3 $b : find liste les deux copies dans le même ordre"
+    [ "$l1" != "$l2" ] && pass "3 $b: find lists the two copies in two orders" || fail "3 $b: find lists the two copies in the same order"
 
     # Before: the bench must see the order.
     if [ "$b" = core ]; then
-        cmp -s "$A1/md5sums" "$A2/md5sums" && pass "4 $b avant : md5sums identique dans les deux ordres (déjà trié)" \
-            || fail "4 $b avant : md5sums diffère, alors que zimbra-core le triait déjà"
+        cmp -s "$A1/md5sums" "$A2/md5sums" && pass "4 $b before: md5sums identical in both orders (already sorted)" \
+            || fail "4 $b before: md5sums differs, although zimbra-core already sorted it"
     else
-        cmp -s "$A1/md5sums" "$A2/md5sums" && fail "4 $b avant : md5sums identique dans les deux ordres, le banc ne voit pas l'ordre" \
-            || pass "4 $b avant : md5sums diffère d'un ordre à l'autre"
+        cmp -s "$A1/md5sums" "$A2/md5sums" && fail "4 $b before: md5sums identical in both orders, the bench does not see the order" \
+            || pass "4 $b before: md5sums differs from one order to the other"
     fi
     case $b in core) gen=zimbra-common- ;; store) gen=zimbra-mbox- ;; *) gen= ;; esac
     first2() { items "$1" | grep "^$gen" | head -n 2 | paste -sd' ' -; }
     if [ -n "$gen" ]; then
-        cmp -s "$A1/control" "$A2/control" && fail "5 $b avant : control identique dans les deux ordres, le banc ne voit pas l'ordre" \
-            || pass "5 $b avant : Depends diffère d'un ordre à l'autre ($(first2 "$A1/control")… / $(first2 "$A2/control")…)"
+        cmp -s "$A1/control" "$A2/control" && fail "5 $b before: control identical in both orders, the bench does not see the order" \
+            || pass "5 $b before: Depends differs from one order to the other ($(first2 "$A1/control")... / $(first2 "$A2/control")...)"
     fi
 
     # After: identical between the orders.
     cmp -s "$P1/md5sums" "$P2/md5sums" && cmp -s "$P1/control" "$P2/control" && cmp -s "$P1.deb" "$P2.deb" \
-        && pass "6 $b après : md5sums, control et .deb identiques dans les deux ordres ($(sha256sum < "$P1.deb" | cut -c1-12))" \
-        || fail "6 $b après : diffère d'un ordre à l'autre"
+        && pass "6 $b after: md5sums, control and .deb identical in both orders ($(sha256sum < "$P1.deb" | cut -c1-12))" \
+        || fail "6 $b after: differs from one order to the other"
 
     # After: same lines, sorted; same Depends entries, those of the template first; nothing else changed.
     LC_ALL=C sort -c "$P1/md5sums" 2> /dev/null && cmp -s <(LC_ALL=C sort "$A1/md5sums") "$P1/md5sums" \
-        && pass "7 $b : md5sums après = les $(wc -l < "$P1/md5sums") lignes d'avant, triées octet par octet" \
-        || fail "7 $b : md5sums après n'est pas le tri des lignes d'avant"
+        && pass "7 $b: md5sums after = the $(wc -l < "$P1/md5sums") lines of before, sorted byte by byte" \
+        || fail "7 $b: md5sums after is not the sort of the lines of before"
     cmp -s <(grep -v '^Depends: ' "$A1/control") <(grep -v '^Depends: ' "$P1/control") \
         && cmp -s <(items "$A1/control" | LC_ALL=C sort) <(items "$P1/control" | LC_ALL=C sort) \
-        || { fail "8 $b : control après n'a pas les champs et les entrées de Depends d'avant"; continue; }
+        || { fail "8 $b: control after lacks the fields and the Depends entries of before"; continue; }
     if [ -n "$gen" ]; then
         fixed_a=$(items "$A1/control" | grep -v "^$gen"); fixed_p=$(items "$P1/control" | grep -v "^$gen")
         nfix=$(echo "$fixed_p" | grep -c .)
@@ -182,10 +182,10 @@ for b in $BUNDLES; do
         gen_p=$(items "$P1/control" | tail -n +"$((nfix + 1))")
         [ "$fixed_a" = "$fixed_p" ] && [ "$head_p" = "$fixed_p" ] && [ "$gen_p" = "$(echo "$gen_p" | LC_ALL=C sort)" ] \
             && ! echo "$gen_p" | grep -qv "^$gen" \
-            && pass "8 $b : Depends après = les mêmes entrées, les $nfix du gabarit d'abord, puis les $(echo "$gen_p" | grep -c .) $gen* triées ; autres champs inchangés" \
-            || fail "8 $b : Depends après : gabarit déplacé ou entrées calculées non triées"
+            && pass "8 $b: Depends after = the same entries, the $nfix of the template first, then the $(echo "$gen_p" | grep -c .) $gen* sorted; other fields unchanged" \
+            || fail "8 $b: Depends after: template moved or computed entries not sorted"
     else
-        cmp -s "$A1/control" "$P1/control" && pass "8 $b : control inchangé" || fail "8 $b : control changé"
+        cmp -s "$A1/control" "$P1/control" && pass "8 $b: control unchanged" || fail "8 $b: control changed"
     fi
     same=1
     for f in "$A1"/*; do
@@ -194,7 +194,7 @@ for b in $BUNDLES; do
     done
     [ "$(ls "$A1")" = "$(ls "$P1")" ] || same=0
     cmp -s "$A1.data" "$P1.data" || same=0
-    [ "$same" = 1 ] && pass "9 $b : scripts du mainteneur et data.tar inchangés ($(ls "$P1" | tr '\n' ' '))" \
-        || fail "9 $b : autre chose que md5sums et control a changé"
+    [ "$same" = 1 ] && pass "9 $b: maintainer scripts and data.tar unchanged ($(ls "$P1" | tr '\n' ' '))" \
+        || fail "9 $b: something other than md5sums and control changed"
 done
 end

@@ -105,9 +105,9 @@ FIREWALL=yes
 #APT_REPOSITORY=zimbra-mirror
 #APT_URI=https://miroir.example.org/apt-zimbra
 # APT_KEY: for tests only, never in production. Another copy of our key, which carries the subkey of the
-# test repositories (outils/depot/essais/zcs-ng-apt-essai.asc, copied to root, 0644). It takes the place of the
+# test repositories (outils/depot/essais/fluid-ng-apt-essai.asc, copied to root, 0644). It takes the place of the
 # archive's key wherever one is written; only our primary key is admitted. With APT_REPOSITORY=fluid-ng.
-#APT_KEY=/root/zcs-ng-apt-essai.asc
+#APT_KEY=/root/fluid-ng-apt-essai.asc
 
 # Minimum memory that check asks for, in MB (7500 by default, for 8 GB advertised).
 #MIN_RAM_MB=7500

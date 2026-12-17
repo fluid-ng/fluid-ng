@@ -1,11 +1,11 @@
-# Image de construction des paquets tiers (recettes de Zimbra/packages), Ubuntu 22.04 ou 24.04.
-# Ce qu'elle contient vient d'un instantané daté d'Ubuntu (sauf ca-certificates, voir plus bas) : la même date
-# redonne la même image.
-# Construction (une fois, avec réseau) :
+# Build image of the third-party packages (recipes of Zimbra/packages), Ubuntu 22.04 or 24.04.
+# What it holds comes from a dated Ubuntu snapshot (except ca-certificates, see below): the same date
+# gives the same image again.
+# Build (once, with network):
 #   container build --arch amd64 -f outils/paquets/Containerfile.tiers \
 #     --build-arg BASE=docker.io/library/ubuntu@sha256:0a9887931b0e38af2e3487ed39e29436b0535c4f3f52e57745baaf79d1898956 \
 #     --build-arg SUITE=jammy --build-arg INSTANTANE=20261101T000000Z -t zcsng-tiers:jammy-20261101 outils/paquets
-# Bases épinglées : jammy-20260930 sha256:0a988793…, noble-20260930.1 sha256:68ee2200… (voir outils/conteneur/).
+# Pinned bases: jammy-20260930 sha256:0a988793…, noble-20260930.1 sha256:68ee2200… (see outils/conteneur/).
 ARG BASE
 FROM ${BASE}
 ARG SUITE
@@ -59,9 +59,9 @@ ARG EXECUTION="acl adduser bzip2 coreutils file gdb libaio1 libaio1t64 libasound
  sysstat unzip zlib1g"
 ARG OUTILLAGE="build-essential fakeroot lsb-release wget sudo file python3"
 
-# snapshot.ubuntu.com redirige vers HTTPS, et l'image de base n'a pas de certificats racine : ca-certificates
-# vient donc du dépôt par défaut de l'image (signé par Ubuntu). C'est le seul paquet hors instantané, et il est
-# sans effet sur ce que l'image construit. Tout le reste vient de l'instantané, en HTTPS vérifié.
+# snapshot.ubuntu.com redirects to HTTPS, and the base image has no root certificates: ca-certificates
+# therefore comes from the image's default repository (signed by Ubuntu). It is the only package outside the snapshot,
+# and it has no effect on what the image builds. Everything else comes from the snapshot, over verified HTTPS.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && rm -f /etc/apt/sources.list.d/ubuntu.sources \
  && printf 'deb https://snapshot.ubuntu.com/ubuntu/%s %s main universe\ndeb https://snapshot.ubuntu.com/ubuntu/%s %s-updates main universe\ndeb https://snapshot.ubuntu.com/ubuntu/%s %s-security main universe\n' \

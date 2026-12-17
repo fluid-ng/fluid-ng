@@ -44,14 +44,14 @@ def run(image, recettes, recipes):
     r = subprocess.run(cmd, capture_output=True, text=True)
     lines = [json.loads(l) for l in r.stdout.splitlines() if l.startswith("{")]
     if r.returncode or len(lines) != len(recipes):
-        sys.exit("conteneur : code %d, %d recettes sur %d\n%s" % (r.returncode, len(lines), len(recipes), r.stderr[-2000:]))
+        sys.exit("container: code %d, %d recipes of %d\n%s" % (r.returncode, len(lines), len(recipes), r.stderr[-2000:]))
     return lines
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--image", required=True)
-    ap.add_argument("--recettes", required=True, help="le répertoire --recettes de chaine.py")
+    ap.add_argument("--recettes", required=True, help="the --recettes directory of chaine.py")
     ap.add_argument("--containerfile", default=os.path.join(HERE, "Containerfile.tiers"))
     ap.add_argument("--rapport")
     args = ap.parse_args()
@@ -69,7 +69,7 @@ def main():
             asked.update(g.split(" | "))
         if l.get("manquants"):
             lacking[l["recette"]] = l["manquants"]
-    print("%s : %d recettes (chaine.order), %d noms Ubuntu demandés, %d recette(s) à qui l'image manque"
+    print("%s: %d recipes (chaine.order), %d Ubuntu names asked for, %d recipe(s) the image falls short of"
           % (args.image, len(recipes), len(asked), len(lacking)))
     for r, missing in sorted(lacking.items()):
         print("  %-42s %s" % (r, ", ".join("%s (%s)" % (m["nom"], m["source"]) for m in missing)))
@@ -77,9 +77,9 @@ def main():
         for n in l.get("notes", []):
             print("  note %-37s %s" % (l["recette"], n))
     unused = sorted(listed - asked)
-    print("dans DEPENDANCES ou EN_COURS, demandés par aucune recette : %s" % (" ".join(unused) or "aucun"))
+    print("in DEPENDANCES or EN_COURS, asked for by no recipe: %s" % (" ".join(unused) or "none"))
     union = sorted({m["nom"] for ms in lacking.values() for m in ms})
-    print("à ajouter : %s" % (" ".join(union) or "rien"))
+    print("to add: %s" % (" ".join(union) or "nothing"))
     if args.rapport:
         with open(args.rapport, "w", encoding="utf-8") as f:
             json.dump({"image": args.image, "recettes": recettes, "nombre": len(recipes), "lignes": lines,

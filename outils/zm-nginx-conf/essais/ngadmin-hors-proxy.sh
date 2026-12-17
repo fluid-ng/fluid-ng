@@ -1,18 +1,18 @@
 #!/bin/bash
-# Essay of zm-nginx-conf 0008 without VM: the console path (/ngadmin/, /ngadmin) stops at the proxy on ports 80 and
+# Test of zm-nginx-conf 0008 without VM: the console path (/ngadmin/, /ngadmin) stops at the proxy on ports 80 and
 # 443, and never reaches mailboxd with the cookies of the console.
-#   outils/zm-nginx-conf/essais/ngadmin-hors-proxy.sh <zm-nginx-conf> <travail>
-# <zm-nginx-conf> is a git tree of the series (preparer-sources.sh's zcsng/<version>, or the series applied with git
+#   outils/zm-nginx-conf/essais/ngadmin-hors-proxy.sh <zm-nginx-conf> <work directory>
+# <zm-nginx-conf> is a git tree of the series (preparer-sources.sh's fluid-ng/<version>, or the series applied with git
 # am on the base tag); 0008 is found by its subject, later patches leave its server templates as they are. The web
 # server templates of three variants (the base tag, the series without 0008, the series up to 0008) are rendered by
 # rendre.py and served by stock nginx in front of a fake mailboxd, in a throwaway noble container. MOTEUR: container
-# (macOS, by default when present) or podman. IMAGE: a noble image (zcsng-build:noble-amd64).
+# (macOS, by default when present) or podman. IMAGE: a noble image (fluid-ng-build:noble-amd64).
 set -uo pipefail
 [ $# -eq 2 ] || { sed -n '2,9p' "$0" | sed 's/^# *//'; exit 2; }
 E=$(cd "$(dirname "$0")" && pwd); R=$(cd "$E/../../.." && pwd)
 Z=$(cd "$1" && pwd); W=$(mkdir -p "$2" && cd "$2" && pwd)
 MOTEUR=${MOTEUR:-$(command -v container > /dev/null && echo container || echo podman)}
-IMAGE=${IMAGE:-zcsng-build:noble-amd64}
+IMAGE=${IMAGE:-fluid-ng-build:noble-amd64}
 B=$(cat "$R/sources/zm-nginx-conf/10.1.21/base")
 N=conf/nginx/nginx.conf.web
 STOP='location ^~ /ngadmin/ { return 404; }'
@@ -54,5 +54,5 @@ else
     /w/essai/ngadmin-hors-proxy-conteneur.sh
 fi
 rc=$?
-echo "journaux : $T/out"
+echo "logs: $T/out"
 [ $rc = 0 ] && [ $ko = 0 ]

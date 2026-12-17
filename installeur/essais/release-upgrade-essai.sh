@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the system's change of series (do-release-upgrade 22.04 to 24.04): prepare_release_upgrade,
+# Tests of the system's change of series (do-release-upgrade 22.04 to 24.04): prepare_release_upgrade,
 # release_holds_lift, release_lift_decide and held_check of fluid-ng-installer, the functions read from the script itself (all
 # before its dispatch), with fakes of dpkg-query, apt-mark, the free room and the system's series. What is checked:
 #  - prepare-release-upgrade holds every zimbra-*, fluid-ng-* and zcs-ng-* installed, keeps the list, leaves a hold of

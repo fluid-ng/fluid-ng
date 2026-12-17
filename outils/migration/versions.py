@@ -1,14 +1,14 @@
 """Compare the packages of a fluid-ng archive with those installed on a zcsplus server.
 
-Usage : python3 -I outils/migration/versions.py <archive zcs .tgz | répertoire de .deb> <inventaire>
+Usage: python3 -I outils/migration/versions.py <zcs archive .tgz | directory of .deb> <inventory>
 
-<inventaire> is the output of, on the server:
+<inventory> is the output of, on the server:
     dpkg-query -W -f='${Package} ${Version} ${db:Status-Abbrev}\\n' 'zimbra-*' 'zcs-ng-*' 'nalp*' 'zcsplus-*'
 
-For each package, says whether apt would replace it: « monte » (ours is newer), « ÉGALE » (same version
-string: apt keeps the installed one, whatever its content), « DESCEND » (ours is older: only a pin of
+For each package, says whether apt would replace it: "monte" (ours is newer), "ÉGALE" (same version
+string: apt keeps the installed one, whatever its content), "DESCEND" (ours is older: only a pin of
 1000 or more makes apt take it). Then lists what is installed and not provided by the archive: it stays
-in place unless removed. Exit code 1 if any package is « ÉGALE » or « DESCEND ».
+in place unless removed. Exit code 1 if any package is "ÉGALE" or "DESCEND".
 """
 import re
 import sys
@@ -87,16 +87,16 @@ def main():
         raise SystemExit(__doc__)
     provided, present = ours(sys.argv[1]), installed(sys.argv[2])
     blocking = 0
-    print("Paquets de l'archive déjà installés :")
+    print("Packages of the archive already installed:")
     for name in sorted(set(provided) & set(present)):
         verdict = {1: "monte", 0: "ÉGALE", -1: "DESCEND"}[compare(provided[name], present[name])]
         blocking += verdict != "monte"
-        print(f"  {verdict:8} {name:40} installé {present[name]:36} archive {provided[name]}")
-    print("\nInstallés, absents de l'archive (restent en place si on ne les retire pas) :")
+        print(f"  {verdict:8} {name:40} installed {present[name]:36} archive {provided[name]}")
+    print("\nInstalled, absent from the archive (they stay in place unless removed):")
     for name in sorted(set(present) - set(provided)):
         print(f"  {name:48} {present[name]}")
-    print("\nDans l'archive, pas installés :", ", ".join(sorted(set(provided) - set(present))) or "aucun")
-    print(f"\nRÉSULTAT : {'aucun blocage' if not blocking else f'{blocking} paquet(s) que apt ne remplacerait pas'}")
+    print("\nIn the archive, not installed:", ", ".join(sorted(set(provided) - set(present))) or "none")
+    print(f"\nRESULT: {'no blocker' if not blocking else f'{blocking} package(s) that apt would not replace'}")
     sys.exit(1 if blocking else 0)
 
 

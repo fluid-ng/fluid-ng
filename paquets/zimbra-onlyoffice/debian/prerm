@@ -1,7 +1,7 @@
 #!/bin/sh
-# zcs-ng — zimbra-onlyoffice : avant suppression ou remplacement.
-# Le relais est arrêté dans tous les cas : si le paquet zcsplus remplace celui-ci (retour arrière),
-# son docservice doit pouvoir reprendre le port 7084.
+# fluid-ng — zimbra-onlyoffice: before removal or replacement.
+# The relay is stopped in every case: if the zcsplus package replaces this one (rollback),
+# its docservice must be able to take port 7084 back.
 set -e
 
 case "$1" in
@@ -19,7 +19,7 @@ esac
 
 case "$1" in
   remove|deconfigure)
-    # même précaution que dans preinst (innodb_max_dirty_pages_pct)
+    # same precaution as in preinst (innodb_max_dirty_pages_pct)
     if [ -x /opt/zimbra/bin/zmonlyofficectl ] && \
        pgrep -f '^/opt/zimbra/onlyoffice/documentserver/server/(DocService/docservice|FileConverter/converter)' >/dev/null 2>&1; then
       su - zimbra -c "/opt/zimbra/bin/zmonlyofficectl stop" || true

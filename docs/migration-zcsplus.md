@@ -87,7 +87,7 @@ What the Network functions become:
 
 | Function | After the migration | State |
 |---|---|---|
-| Two-factor authentication | `fluid-ng-2fa` (Maldua) | package published with v1 (decision of the maintainer, 2026-11-12). Identical enrolment formats, established by reading, **survival not tried** |
+| Two-factor authentication | `fluid-ng-2fa` (Maldua) | package published with v1 (decision of the maintainer, 2026-11-12). Identical enrollment formats, established by reading, **survival not tried** |
 | ActiveSync | `fluid-ng-eas` | tried under a real systemd on a FOSS VM, **never on a phone**. Devices resynchronise from scratch: their state was that of `zimbrasync`; access is still set by `zimbraFeatureMobileSyncEnabled` |
 | Document editing in Classic (`zm-doc-server-ext`) | the front's office module | Classic loses the Edit button |
 | HSM | secondary volumes still read, no more automatic moves | the volume concept is FOSS; to be checked on the copy with `zmvolume -l` |
@@ -110,7 +110,7 @@ Check on an archive and a server's inventory:
 python3 -I outils/migration/versions.py zcs-10.1.21_GA_<n>.UBUNTU22_64.<date>.tgz inventaire.txt
 ```
 
-Expected: "aucun blocage" (the script's own wording). On GA.1 and server A's inventory, it returns the four "ÉGALE".
+Expected: "no blocker" (the script's own wording). On GA.1 and server A's inventory, it returns the four "ÉGALE".
 
 On GA.3 (2026-11-08; 24.04 archive `b4f53889…` against server B's inventory, 22.04 archive `3201d363…`
 against server A's), it returns **7 blockers, the same on both series**:
@@ -359,9 +359,9 @@ their questions. Steps 2 to 8 say what each command does, by either path.
       `MODULES`), nothing is enforced, and `check`, `configure` and `status` report it as an ALERT, without refusal:
       "ALERT administrators: second factor not enforced, fluid-ng-2fa absent (without it, nobody can enrol one)". Before `upgrade`, when accounts are enrolled under the Network extension, `check` and `status` complete
       the ALERT: `upgrade` sets up `fluid-ng-2fa` right after `install.sh`, and `configure` then enforces it
-      ([installeur.md](installeur.md), same section). An administrator without an enrolled second factor enrols it at the
-      next login, through the webmail;
-      `OPEN_CONSOLE` stays at `no` until then ("Enrol, then open"). Then the check of two-factor authentication,
+      ([installeur.md](installeur.md), same section). An administrator without an enrolled second factor enrolls it at
+      the next login, through the webmail;
+      `OPEN_CONSOLE` stays at `no` until then ("Enroll, then open"). Then the check of two-factor authentication,
       the survey compared with the one from before, `status`.
 7. **MariaDB, second part**, then **tests** (§ 7), from `ADMIN_NETWORKS`.
 8. **`reopen`**, or return to the snapshot. The relay of `zimbra-onlyoffice`, stopped by `prepare-upgrade`, is
@@ -632,8 +632,8 @@ in the sources.
 - **zcsplus documents**: settled on 2026-11-25: on the route, `upgrade` erases `store-briefcase` after the copy,
   file by file, what the volume holds identically, then the directory. Off the route, nothing is erased
   (§ 6, "The zcsplus documents").
-- **Prerequisite of batch 1**: the survival test of a Network enrolment. `fluid-ng-2fa` goes into v1 (the maintainer, 2026-11-12).
-  Done in rounds 2, 3 and 3b (§ 10).
+- **Prerequisite of batch 1**: the survival test of a Network enrollment. `fluid-ng-2fa` goes into v1 (the maintainer,
+  2026-11-12). Done in rounds 2, 3 and 3b (§ 10).
 
 ## 10. Established, assumed, still to do
 
@@ -662,7 +662,7 @@ from before the route; no step by hand in rounds 2, 3b and 4a):
   (round 3b);
 - the 17 `com_zimbra_*` zimlets of `/opt/zimbra/zimlets` belong to `zimbra-store` (`dpkg -S`, round 3): the
   list of zimlets without a package therefore names only those of zcsplus and those of the administrator;
-- the survival of two-factor authentication enrolments: a test account enrolled under the Network extension before the
+- the survival of two-factor authentication enrollments: a test account enrolled under the Network extension before the
   move is read by `fluid-ng-2fa` after, for the secret, the backup codes and the application passwords
   (rounds 2, 3 and 3b);
 - the machine's start in the window, from a cold snapshot: `zimbra.service` skipped by the installer's drop-in,

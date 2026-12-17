@@ -12,7 +12,7 @@ rebuilt from them.
 A sync only adds:
 - a new branch or tag is created, a fast-forward is applied;
 - a force-pushed branch or a moved tag is NOT applied: ours stays, and the upstream object is kept under
-  refs/zcsng/rejete/<stamp>/... for review (ALERTE: rewriting published history is how a source gets poisoned);
+  refs/zcsng/rejete/<stamp>/... for review (ALERT: rewriting published history is how a source gets poisoned);
 - a branch, tag or repository deleted upstream stays here.
 Every run appends what changed to <dest>/journal.jsonl and keeps the org listing in <dest>/<org>.depots.json.
 Each repository is left ready to be served read-only by a static web server (git update-server-info); the
@@ -43,10 +43,10 @@ def checked(org, entry):
     comes from the network, and both end up in a path and in a git command."""
     name = entry.get("name", "")
     if not NAME.match(name) or name.endswith(".git") or ".." in name:
-        raise ValueError("nom refusé : %r" % name)
+        raise ValueError("name refused: %r" % name)
     url = "https://github.com/%s/%s.git" % (org, name)
     if entry.get("clone_url") != url:
-        raise ValueError("%s : clone_url %r, attendu %r" % (name, entry.get("clone_url"), url))
+        raise ValueError("%s: clone_url %r, expected %r" % (name, entry.get("clone_url"), url))
     return name, url
 
 
@@ -54,7 +54,7 @@ def isolated(spec):
     """A repository named by hand, <owner>/<name>: the owner ends up in a path too, so it follows the same rule."""
     owner, sep, name = spec.partition("/")
     if not sep or not NAME.match(owner) or ".." in owner:
-        raise ValueError("dépôt refusé : %r" % spec)
+        raise ValueError("repository refused: %r" % spec)
     name, url = checked(owner, {"name": name, "clone_url": "https://github.com/%s/%s.git" % (owner, name)})
     return {"owner": owner, "name": name, "clone_url": url, "default_branch": None}
 
@@ -103,7 +103,7 @@ def sync(dest, repo, stamp):
     if not os.path.isdir(path):
         subprocess.run(["git", "init", "-q", "--bare", path], check=True, env=ENV)
         git(path, "remote", "add", "origin", repo["clone_url"])
-        events.append({"evenement": "nouveau dépôt"})
+        events.append({"evenement": "new repository"})
     # Every pass, so that a repository cloned another way (git clone --mirror) gets the same rules.
     git(path, "remote", "set-url", "origin", repo["clone_url"])
     git(path, "config", "--unset-all", "remote.origin.fetch", check=False)
@@ -125,7 +125,7 @@ def sync(dest, repo, stamp):
             continue
         refused += flag == "!"
         if flag == "!" and (new, ref[len("refs/"):]) in kept:
-            events.append({"ref": ref, "evenement": "toujours réécrit à l'amont, déjà signalé", "apres": new})
+            events.append({"ref": ref, "evenement": "still rewritten upstream, already reported", "apres": new})
             continue
         if flag == "!":
             rejected.append(ref)
@@ -133,10 +133,10 @@ def sync(dest, repo, stamp):
     for ref in rejected:
         keep = "refs/zcsng/rejete/%s/%s" % (stamp, ref[len("refs/"):])
         k = git(path, "fetch", "--no-tags", "origin", "+%s:%s" % (ref, keep), check=False)
-        events.append({"ref": ref, "evenement": "ALERTE réécrit à l'amont, gardé à part", "garde": keep,
+        events.append({"ref": ref, "evenement": "ALERT rewritten upstream, kept apart", "garde": keep,
                        "ok": k.returncode == 0})
     if r.returncode and not refused:
-        events.append({"evenement": "ÉCHEC fetch", "erreur": r.stderr.strip()[-400:]})
+        events.append({"evenement": "FAIL fetch", "erreur": r.stderr.strip()[-400:]})
     head = repo.get("default_branch") or remote_head(path)
     if head and git(path, "show-ref", "--verify", "--quiet", "refs/heads/" + head, check=False).returncode == 0:
         git(path, "symbolic-ref", "HEAD", "refs/heads/" + head)
@@ -149,15 +149,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("dest")
     ap.add_argument("--org", default="Zimbra")
-    ap.add_argument("--depots", help="seulement ces dépôts, séparés par des virgules")
+    ap.add_argument("--depots", help="only these repositories, comma-separated")
     ap.add_argument("--fils", type=int, default=4)
-    ap.add_argument("--pause", type=float, default=2, help="secondes entre deux dépôts d'un même fil")
-    ap.add_argument("--reprises", type=int, default=2, help="nouveaux essais des dépôts en échec, en fin de passe")
-    ap.add_argument("--attente", type=float, default=300, help="secondes avant chaque reprise")
-    ap.add_argument("--isoles", help="seulement ces dépôts <propriétaire>/<nom>, séparés par des virgules, sans liste")
+    ap.add_argument("--pause", type=float, default=2, help="seconds between two repositories of the same thread")
+    ap.add_argument("--reprises", type=int, default=2, help="retries of failed repositories, at the end of the pass")
+    ap.add_argument("--attente", type=float, default=300, help="seconds before each retry")
+    ap.add_argument("--isoles", help="only these <owner>/<name> repositories, comma-separated, without listing")
     args = ap.parse_args()
     if args.isoles and args.depots:
-        ap.error("--isoles et --depots s'excluent")
+        ap.error("--isoles and --depots exclude each other")
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     os.makedirs(args.dest, exist_ok=True)
     events = []
@@ -167,7 +167,8 @@ def main():
             try:
                 repos.append(isolated(spec))
             except ValueError as exc:
-                events.append({"depot": "?", "evenement": "ALERTE dépôt isolé refusé", "erreur": str(exc)[:300]})
+                events.append({"depot": "?", "evenement": "ALERT isolated repository refused",
+                               "erreur": str(exc)[:300]})
     else:
         repos, refused = listing(args.org)
         known_file = os.path.join(args.dest, args.org + ".depots.json")
@@ -182,8 +183,8 @@ def main():
         if args.depots:
             wanted = set(args.depots.split(","))
             repos = [r for r in repos if r["name"] in wanted]
-        events += [{"depot": n, "evenement": "disparu de l'amont, gardé ici"} for n in gone]
-        events += [{"depot": "?", "evenement": "ALERTE entrée de la liste de l'amont refusée", "erreur": r}
+        events += [{"depot": n, "evenement": "gone upstream, kept here"} for n in gone]
+        events += [{"depot": "?", "evenement": "ALERT entry of the upstream listing refused", "erreur": r}
                    for r in refused]
     for owner in {r["owner"] for r in repos}:
         os.makedirs(os.path.join(args.dest, owner), exist_ok=True)
@@ -197,7 +198,7 @@ def main():
     todo = repos
     for attempt in range(args.reprises + 1):
         if attempt:
-            print("reprise %d de %d dépôt(s) en échec, dans %ds" % (attempt, len(todo), args.attente), flush=True)
+            print("retry %d of %d failed repository(ies), in %ds" % (attempt, len(todo), args.attente), flush=True)
             time.sleep(args.attente)
         failed = []
         with concurrent.futures.ThreadPoolExecutor(args.fils) as pool:
@@ -207,17 +208,17 @@ def main():
                 try:
                     got = fut.result()
                 except Exception as exc:  # one repository must not stop the others
-                    got = [{"depot": name, "org": owner, "evenement": "ÉCHEC", "erreur": repr(exc)[:400]}]
-                fetch_failed = any(e.get("evenement", "").startswith("ÉCHEC") for e in got)
+                    got = [{"depot": name, "org": owner, "evenement": "FAIL", "erreur": repr(exc)[:400]}]
+                fetch_failed = any(e.get("evenement", "").startswith("FAIL") for e in got)
                 if fetch_failed and attempt < args.reprises:
                     failed.append(futures[fut])
-                    got = [e for e in got if not e.get("evenement", "").startswith("ÉCHEC")]
-                    got.append({"depot": name, "org": owner, "evenement": "échec, repris en fin de passe"})
+                    got = [e for e in got if not e.get("evenement", "").startswith("FAIL")]
+                    got.append({"depot": name, "org": owner, "evenement": "failed, retried at the end of the pass"})
                 events += got
-                alerts = [e for e in got if "ALERTE" in e.get("evenement", "") or "ÉCHEC" in e.get("evenement", "")]
+                alerts = [e for e in got if "ALERT" in e.get("evenement", "") or "FAIL" in e.get("evenement", "")]
                 news = [e for e in got if "drapeau" in e]
-                print("%-40s %4d réf. changée(s)%s" % (owner + "/" + name if args.isoles else name, len(news),
-                                                       " ; " + (alerts or got)[-1]["evenement"]
+                print("%-40s %4d ref(s) changed%s" % (owner + "/" + name if args.isoles else name, len(news),
+                                                       "; " + (alerts or got)[-1]["evenement"]
                                                        if alerts or fetch_failed else ""), flush=True)
         if not failed:
             break
@@ -226,14 +227,14 @@ def main():
         for e in events:
             f.write(json.dumps(dict(e, passe=stamp, org=e.get("org") or ("?" if args.isoles else args.org)),
                                ensure_ascii=False) + "\n")
-    bad = [e for e in events if any(w in e.get("evenement", "") for w in ("ALERTE", "ÉCHEC"))]
-    gone = [e for e in events if e.get("evenement", "").startswith("disparu")]
-    print("\npasse %s : %d dépôts, %d changements, %d alerte(s) ou échec(s), %d disparu(s)" % (
+    bad = [e for e in events if any(w in e.get("evenement", "") for w in ("ALERT", "FAIL"))]
+    gone = [e for e in events if e.get("evenement", "").startswith("gone")]
+    print("\npass %s: %d repositories, %d changes, %d alert(s) or failure(s), %d gone" % (
         stamp, len(repos), len(events), len(bad), len(gone)))
     for e in bad:
         where = e.get("org", "") + "/" + e["depot"] if args.isoles and "org" in e else e["depot"]
         print("  %s %s %s%s" % (where, e.get("ref", ""), e["evenement"],
-                                " : " + e["erreur"][:100] if e["depot"] == "?" else ""))
+                                ": " + e["erreur"][:100] if e["depot"] == "?" else ""))
     return 1 if bad else 0
 
 

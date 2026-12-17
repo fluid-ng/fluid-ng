@@ -13,7 +13,7 @@ import ssl
 import sys
 import time
 
-PASS, FAIL, WARN, SKIP = "OK", "ÉCHEC", "ALERTE", "SAUTÉ"
+PASS, FAIL, WARN, SKIP = "OK", "FAIL", "ALERT", "SKIP"
 
 
 class Skip(Exception):
@@ -54,7 +54,7 @@ class Suite:
             except Fail as e:
                 detail, status = str(e), FAIL
             except Exception as e:  # a test that breaks is a failure, never a silent pass
-                detail, status = "erreur de l'essai : %s: %s" % (type(e).__name__, e), FAIL
+                detail, status = "test error: %s: %s" % (type(e).__name__, e), FAIL
             r = {"id": t["id"], "group": t["group"], "title": t["title"], "attack": t["attack"],
                  "status": status, "detail": detail, "seconds": round(time.monotonic() - start, 1)}
             self.results.append(r)
@@ -63,7 +63,7 @@ class Suite:
 
     def report(self, path=None, extra=None):
         counts = {s: sum(1 for r in self.results if r["status"] == s) for s in (PASS, FAIL, WARN, SKIP)}
-        print("\n%s : %s" % (self.name, ", ".join("%d %s" % (n, s) for s, n in counts.items())))
+        print("\n%s: %s" % (self.name, ", ".join("%d %s" % (n, s) for s, n in counts.items())))
         if path:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump({"suite": self.name, "date": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "counts": counts,
@@ -129,10 +129,10 @@ def soap(name, address, tls, request_name, namespace, payload, token=None, heade
     try:
         doc = json.loads(raw)
     except ValueError:
-        return None, "HTTP %d, réponse illisible" % status
+        return None, "HTTP %d, unreadable response" % status
     body = doc.get("Body", {})
     if "Fault" in body:
-        return None, body["Fault"].get("Reason", {}).get("Text", "faute SOAP")
+        return None, body["Fault"].get("Reason", {}).get("Text", "SOAP fault")
     return body.get(request_name.replace("Request", "Response")), None
 
 
@@ -161,9 +161,9 @@ def console_mode(value):
     """--console-ouverte, for argparse: non, ngadmin or tout, and their English synonyms."""
     mode = CONSOLE_MODES.get(value.strip().lower())
     if not mode:
-        raise argparse.ArgumentTypeError("non, ngadmin ou tout (ou no, ngadmin, all), pas %r" % value)
+        raise argparse.ArgumentTypeError("no, ngadmin or all (or non, ngadmin, tout), not %r" % value)
     return mode
 
 def fatal(message):
-    print("erreur : " + message, file=sys.stderr)
+    print("error: " + message, file=sys.stderr)
     sys.exit(2)

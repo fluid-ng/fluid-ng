@@ -125,6 +125,22 @@ webmail dit « Votre administrateur ne l'a pas ouverte pour ce compte. » pour l
 les autres comptes, ouvrez-le pour tous (il n'est pas exigé, seulement proposé) :
 `su - zimbra -c "zmprov mc default zimbraFeatureTwoFactorAuthAvailable TRUE"`.
 
+## Depuis la GA 150
+
+Un serveur déjà en GA 150, monté par l'ancien installeur, prend l'installeur de cette page (étapes 1 à 3). Ensuite
+`./fluid-ng-installer full-upgrade` dit « nothing to update », puisque Zimbra est le même, mais `status` reste rouge (le pare-feu, la limite de la
+console) tant que `configure` n'a pas été lancé : lancez-le avec votre fichier de réponses, `/root/fluid-ng.conf` (ou
+l'ancien `/root/zcs-ng.conf`, que l'installeur lit encore quand il est seul) :
+
+```sh
+./fluid-ng-installer configure
+./fluid-ng-installer status
+```
+
+Sur le serveur d'essai, cela a pris 160 secondes, rien n'a été coupé, le pare-feu est resté actif pendant tout le passage,
+et `status` était vert ensuite. Avec le même fichier de réponses qu'avant, le service ne s'arrête pas (`configure` ne redémarre le service de messagerie que si un réglage change). Le reste des mises à jour : [la référence](installeur.md),
+« Mise à jour d'une installation ».
+
 ## Pour aller plus loin
 
 - Tout ce que fait l'installeur, et chaque réglage : [la référence de l'installeur](installeur.md).

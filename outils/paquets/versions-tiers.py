@@ -1,30 +1,30 @@
 #!/usr/bin/env python3
-"""Compare nos versions de paquets tiers à la plus haute que Zimbra publie, pour le même nom.
+"""Compares our versions of third-party packages with the highest one Zimbra publishes, for the same name.
 
-    python3 -I outils/paquets/versions-tiers.py --notres <nos .deb | Packages> \\
-        --zimbra <racine miroir apt | Packages>... [--suite jammy] [--rapport versions.json]
+    python3 -I outils/paquets/versions-tiers.py --notres <our .deb | Packages> \\
+        --zimbra <apt mirror root | Packages>... [--suite jammy] [--rapport versions.json]
         [--controle] [--tous]
 
-Lecture seule. Ne construit rien, ne touche à aucun dépôt : lit des .deb (dpkg-deb -f) et des fichiers Packages
-(apt), compare les versions avec `dpkg --compare-versions`, écrit un rapport.
+Read-only. Builds nothing, touches no repository: reads .deb files (dpkg-deb -f) and Packages files
+(apt), compares the versions with `dpkg --compare-versions`, writes a report.
 
-But : un paquet à nous ne doit JAMAIS être en dessous de celui que Zimbra publie pour le même nom. Sinon le pin 1001
-propose une descente, et un serveur qui migre depuis Zimbra (ses paquets viennent de Zimbra) garderait les siens.
-Exemple vu : zimbra-aspell-ca 2.1.5.1-1zimbra8.7b1.22.04+zcsng1 (à nous) < 2.1.5.1-1zimbra8.8b1.22.04 (Zimbra).
+Goal: a package of ours must NEVER be below the one Zimbra publishes for the same name. Otherwise pin 1001
+offers a downgrade, and a server migrating from Zimbra (its packages come from Zimbra) would keep its own.
+Example seen: zimbra-aspell-ca 2.1.5.1-1zimbra8.7b1.22.04+zcsng1 (ours) < 2.1.5.1-1zimbra8.8b1.22.04 (Zimbra).
 
---notres : un répertoire de .deb (lus récursivement) ou un fichier Packages ; notre version par nom (la plus haute
-    si plusieurs). Sous apt, nos paquets portent +zcsng<n> ; `dpkg --compare-versions` le gère (8.7b1 < 8.8b1 que le
-    suffixe soit là ou non), donc on compare les versions entières, sans rien retirer.
---zimbra : une ou plusieurs racines à parcourir pour les index Packages (texte, .gz ou .xz ; un seul par
-    répertoire, dépôts 87, 1000, 1010, onlyoffice-1010...), ou des fichiers précis ; version la PLUS HAUTE par nom.
-    Important : le tag de distribution (.22.04 / .24.04) est DANS la version. Comparer jammy à noble n'a pas de sens ;
-    pointer --notres et --zimbra sur la MÊME suite (nos .deb jammy contre les Packages jammy du miroir), et relancer
-    pour noble. --suite ne sert qu'à titrer le rapport.
+--notres: a directory of .deb files (read recursively) or a Packages file; our version per name (the highest
+    if several). Under apt, our packages carry +zcsng<n>; `dpkg --compare-versions` handles it (8.7b1 < 8.8b1 whether
+    the suffix is there or not), so whole versions are compared, with nothing removed.
+--zimbra: one or more roots to walk for Packages indexes (text, .gz or .xz; one per
+    directory, repositories 87, 1000, 1010, onlyoffice-1010...), or given files; the HIGHEST version per name.
+    Important: the distribution tag (.22.04 / .24.04) is IN the version. Comparing jammy with noble makes no sense;
+    point --notres and --zimbra at the SAME suite (our jammy .deb files against the mirror's jammy Packages), and run
+    again for noble. --suite only titles the report.
 
-Sortie : les paquets où la nôtre est plus basse (< : à corriger) ou égale (= : même version, à vérifier octet par
-octet avec comparer.py). Avec --tous, aussi ceux où l'on est devant (>) et ceux absents de chez Zimbra.
---controle : code de sortie 1 s'il existe au moins un « < » (pour la fabrication). Sans --controle, le code est 0
-sauf erreur de lecture : c'est un relevé.
+Output: the packages where ours is lower (<: to fix) or equal (=: same version, to check byte by
+byte with comparer.py). With --tous, also those where we are ahead (>) and those missing from Zimbra.
+--controle: exit code 1 if there is at least one "<" (for the build). Without --controle, the code is 0
+unless a read fails: it is a survey.
 """
 
 import argparse
@@ -38,7 +38,7 @@ import sys
 
 
 def lire_packages(chemin):
-    """(nom, arch, version) de chaque bloc d'un fichier Packages (texte, .gz ou .xz)."""
+    """(name, arch, version) of each block of a Packages file (text, .gz or .xz)."""
     if chemin.endswith(".gz"):
         with gzip.open(chemin, "rt", encoding="utf-8", errors="replace") as f:
             texte = f.read()
@@ -62,13 +62,13 @@ def lire_packages(chemin):
 
 
 def fichiers_packages(racines):
-    """Tous les fichiers Packages/Packages.gz sous les racines (ou les racines qui sont déjà des fichiers)."""
+    """Every Packages/Packages.gz file under the roots (or the roots that are files already)."""
     for racine in racines:
         if os.path.isfile(racine):
             yield racine
             continue
         for dp, _dn, fns in os.walk(racine):
-            # un seul index par répertoire : texte, sinon .gz, sinon .xz
+            # one index per directory: text, else .gz, else .xz
             for cand in ("Packages", "Packages.gz", "Packages.xz"):
                 if cand in fns:
                     yield os.path.join(dp, cand)
@@ -76,7 +76,7 @@ def fichiers_packages(racines):
 
 
 def vcmp(a, op, b):
-    """dpkg --compare-versions a op b (op : lt, eq, gt...)."""
+    """dpkg --compare-versions a op b (op: lt, eq, gt...)."""
     return subprocess.run(["dpkg", "--compare-versions", a, op, b]).returncode == 0
 
 
@@ -89,14 +89,14 @@ def plus_haute(versions):
 
 
 def nos_versions(chemin):
-    """nom -> notre version la plus haute, depuis un répertoire de .deb ou un fichier Packages."""
+    """name -> our highest version, from a directory of .deb files or a Packages file."""
     brut = {}
     if os.path.isdir(chemin):
         for deb in sorted(glob.glob(os.path.join(chemin, "**", "*.deb"), recursive=True)):
             r = subprocess.run(["dpkg-deb", "-f", deb, "Package", "Version"],
                                capture_output=True, text=True)
             if r.returncode != 0:
-                sys.stderr.write("lecture impossible : %s\n" % deb)
+                sys.stderr.write("cannot read: %s\n" % deb)
                 continue
             champs = {}
             for ligne in r.stdout.splitlines():
@@ -112,7 +112,7 @@ def nos_versions(chemin):
 
 
 def versions_zimbra(racines):
-    """nom -> version la plus haute publiée par Zimbra, tous dépôts/architectures confondus."""
+    """name -> highest version published by Zimbra, across all repositories/architectures."""
     brut = {}
     for f in fichiers_packages(racines):
         for nom, _arch, ver in lire_packages(f):
@@ -122,21 +122,21 @@ def versions_zimbra(racines):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--notres", required=True, help="répertoire de nos .deb, ou un fichier Packages")
-    ap.add_argument("--zimbra", required=True, nargs="+", help="racines de miroir apt, ou des fichiers Packages")
-    ap.add_argument("--suite", default="", help="étiquette pour le rapport (jammy / noble)")
-    ap.add_argument("--rapport", help="écrire le détail JSON ici")
-    ap.add_argument("--controle", action="store_true", help="code de sortie 1 s'il existe un « < »")
-    ap.add_argument("--tous", action="store_true", help="montrer aussi « > » et « absent chez Zimbra »")
+    ap.add_argument("--notres", required=True, help="directory of our .deb files, or a Packages file")
+    ap.add_argument("--zimbra", required=True, nargs="+", help="apt mirror roots, or Packages files")
+    ap.add_argument("--suite", default="", help="label for the report (jammy / noble)")
+    ap.add_argument("--rapport", help="write the JSON detail here")
+    ap.add_argument("--controle", action="store_true", help="exit code 1 if there is a \"<\"")
+    ap.add_argument("--tous", action="store_true", help="also show \">\" and \"missing from Zimbra\"")
     args = ap.parse_args()
 
     notres = nos_versions(args.notres)
     zimbra = versions_zimbra(args.zimbra)
     if not notres:
-        sys.stderr.write("aucun paquet à nous lu depuis %s\n" % args.notres)
+        sys.stderr.write("no package of ours read from %s\n" % args.notres)
         return 2
     if not zimbra:
-        sys.stderr.write("aucun Packages Zimbra lu depuis %s\n" % " ".join(args.zimbra))
+        sys.stderr.write("no Zimbra Packages read from %s\n" % " ".join(args.zimbra))
         return 2
 
     dessous, egal, devant, absent = [], [], [], []
@@ -153,18 +153,18 @@ def main():
             devant.append((nom, notre, leur))
 
     titre = " (%s)" % args.suite if args.suite else ""
-    print("=== Versions tiers%s : %d à nous, %d chez Zimbra ===" % (titre, len(notres), len(zimbra)))
-    print("\n-- EN DESSOUS de Zimbra (%d) : à corriger --" % len(dessous))
+    print("=== Third-party versions%s: %d of ours, %d at Zimbra ===" % (titre, len(notres), len(zimbra)))
+    print("\n-- BELOW Zimbra (%d): to fix --" % len(dessous))
     for nom, notre, leur in dessous:
-        print("  %-40s  nous %-28s  <  Zimbra %s" % (nom, notre, leur))
-    print("\n-- ÉGAL à Zimbra (%d) : même version, vérifier les octets (comparer.py) --" % len(egal))
+        print("  %-40s  ours %-28s  <  Zimbra %s" % (nom, notre, leur))
+    print("\n-- EQUAL to Zimbra (%d): same version, check the bytes (comparer.py) --" % len(egal))
     for nom, notre, leur in egal:
         print("  %-40s  %s" % (nom, notre))
     if args.tous:
-        print("\n-- DEVANT Zimbra (%d) --" % len(devant))
+        print("\n-- AHEAD of Zimbra (%d) --" % len(devant))
         for nom, notre, leur in devant:
-            print("  %-40s  nous %-28s  >  Zimbra %s" % (nom, notre, leur))
-        print("\n-- absents de chez Zimbra (%d) --" % len(absent))
+            print("  %-40s  ours %-28s  >  Zimbra %s" % (nom, notre, leur))
+        print("\n-- missing from Zimbra (%d) --" % len(absent))
         for nom, notre in absent:
             print("  %-40s  %s" % (nom, notre))
 
@@ -176,12 +176,12 @@ def main():
                        "devant": [{"nom": n, "notre": a, "zimbra": b} for n, a, b in devant],
                        "absent": [{"nom": n, "notre": a} for n, a in absent]},
                       f, ensure_ascii=False, indent=2)
-        print("\nRapport : %s" % args.rapport)
+        print("\nReport: %s" % args.rapport)
 
-    print("\nBilan%s : %d en dessous, %d égaux, %d devant, %d absents de chez Zimbra."
+    print("\nSummary%s: %d below, %d equal, %d ahead, %d missing from Zimbra."
           % (titre, len(dessous), len(egal), len(devant), len(absent)))
     if args.controle and dessous:
-        sys.stderr.write("CONTRÔLE : %d paquet(s) en dessous de Zimbra.\n" % len(dessous))
+        sys.stderr.write("CHECK: %d package(s) below Zimbra.\n" % len(dessous))
         return 1
     return 0
 

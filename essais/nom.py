@@ -1,28 +1,29 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""D4, le nom d'avant ne revient pas : aucune occurrence de « zcs-ng » hors de la liste.
+"""D4, the old name does not come back: no occurrence of "zcs-ng" outside the list.
 
-Usage : python3 -I essais/nom.py [--racine DÉPÔT] [--liste FICHIER] [--aujourdhui AAAA-MM-JJ] [--limite CHEMIN]... [--detail]
-        python3 -I essais/nom.py --essai
+Usage: python3 -I essais/nom.py [--racine REPO] [--liste FILE] [--aujourdhui YYYY-MM-DD] [--limite PATH]... [--detail]
+       python3 -I essais/nom.py --essai
 
-Parcourt les fichiers suivis par git du dépôt (git ls-files) et cherche le nom d'avant le renommage sous toutes ses
-formes : zcs-ng, zcs_ng, zcsng, ZCSNG, ZCS_NG (sans tenir compte de la casse). Chaque occurrence doit être dans la liste ;
-une ligne de la liste dit où, pour quel motif, pourquoi, et quand l'entrée part.
+Walks the files git tracks in the repository (git ls-files) and looks for the name from before the renaming in all its
+forms: zcs-ng, zcs_ng, zcsng, ZCSNG, ZCS_NG (case-insensitive). Every occurrence must be in the list; a line of the
+list says where, for which pattern, why, and when the entry goes away.
 
-Format de la liste (une entrée par ligne, quatre champs séparés par une tabulation ; « # » commence un commentaire) :
+List format (one entry per line, four fields separated by a tab; "#" starts a comment):
 
-    chemin <TAB> motif <TAB> raison <TAB> retrait
+    path <TAB> pattern <TAB> reason <TAB> removal
 
-- chemin : un motif de chemin du dépôt (fnmatch : * couvre aussi les « / ») ;
-- motif : une expression régulière cherchée dans la ligne (« . » : n'importe quelle ligne du fichier) ;
-- raison : pourquoi le nom d'avant reste ici ;
-- retrait : une date AAAA-MM-JJ, passée laquelle l'entrée devient une erreur, « jamais » (exception gardée, § 1.7 du
-  plan de transition), ou un événement qui fixera la date (ex. « montée-de-zimbra ») : il est dit au rapport, pas jugé.
+- path: a path pattern of the repository (fnmatch: * also covers "/");
+- pattern: a regular expression searched in the line ("." : any line of the file);
+- reason: why the old name stays here;
+- removal: a date YYYY-MM-DD, after which the entry becomes an error, "jamais" (the literal word, "never": a kept
+  exception, § 1.7 of the transition plan), or an event that will set the date (e.g. "montée-de-zimbra"): it is
+  said in the report, not judged.
 
-La garde échoue (code 1) pour : une occurrence hors liste ; une entrée dont la date est passée ; une entrée qui ne couvre
-aucune occurrence (la liste ne doit pas garder ce qui est parti) ; une ligne de la liste mal formée. L'occurrence est jugée seule : elle n'est couverte que si elle tombe dans le texte qu'un
-motif trouve dans la ligne. Sont lus aussi le nom des fichiers, la cible des liens et les octets des fichiers qui ne sont
-pas du texte UTF-8 (ligne 0). Avec --limite (un motif de chemin, répétable), la garde ne regarde que ces chemins et ne juge
-pas les entrées inutilisées : c'est la forme d'un CI de module.
+The guard fails (code 1) for: an occurrence outside the list; an entry whose date has passed; an entry that covers no
+occurrence (the list must not keep what is gone); a malformed line of the list. An occurrence is judged alone: it is covered only if it falls within the text that a
+pattern finds in the line. File names, link targets and the bytes of files that are not UTF-8 text are read too
+(line 0). With --limite (a path pattern, repeatable), the guard looks only at those paths and does not judge
+unused entries: this is the form for a module's CI.
 """
 import fnmatch
 import os
@@ -43,27 +44,27 @@ def lire_liste(chemin):
             continue
         champs = ligne.split("\t")
         if len(champs) != 4 or not all(c.strip() for c in champs):
-            erreurs.append(f"{chemin}:{n} : quatre champs séparés par une tabulation attendus")
+            erreurs.append(f"{chemin}:{n}: four fields separated by a tab expected")
             continue
         glob, motif, raison, retrait = (c.strip() for c in champs)
         try:
             re_motif = re.compile(motif)
         except re.error as e:
-            erreurs.append(f"{chemin}:{n} : motif invalide : {e}")
+            erreurs.append(f"{chemin}:{n}: invalid pattern: {e}")
             continue
         limite = None
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", retrait):
             limite = date.fromisoformat(retrait)
         elif retrait != "jamais" and not re.fullmatch(r"[a-zà-ÿ][a-zà-ÿ0-9-]*", retrait):
-            erreurs.append(f"{chemin}:{n} : retrait « {retrait} » : une date, « jamais » ou un événement (minuscules, tirets)")
+            erreurs.append(f"{chemin}:{n}: removal '{retrait}': a date, 'jamais' or an event (lowercase, hyphens)")
             continue
         entrees.append({"n": n, "glob": glob, "motif": re_motif, "raison": raison, "retrait": retrait, "limite": limite, "vues": 0})
     return entrees, erreurs
 
 
 def occurrences(racine):
-    """(chemin, numéro de ligne, texte) de chaque ligne qui porte le nom : dans le texte, dans le nom du fichier (ligne 0),
-    dans la cible d'un lien (ligne 0) et, pour un fichier qui n'est pas du texte UTF-8, dans ses octets (ligne 0)."""
+    """(path, line number, text) of each line that carries the name: in the text, in the file name (line 0), in a
+    link's target (line 0) and, for a file that is not UTF-8 text, in its bytes (line 0)."""
     fichiers = subprocess.run(["git", "ls-files", "-z"], cwd=racine, check=True, capture_output=True).stdout.split(b"\0")
     for brut in fichiers:
         if not brut:
@@ -71,11 +72,11 @@ def occurrences(racine):
         nom = brut.decode("utf-8", "replace")
         chemin = Path(racine) / nom
         if NOM.search(nom):
-            yield nom, 0, f"(nom du fichier) {nom}"
+            yield nom, 0, f"(file name) {nom}"
         if chemin.is_symlink():
             cible = os.readlink(chemin)
             if NOM.search(cible):
-                yield nom, 0, f"(lien vers) {cible}"
+                yield nom, 0, f"(link to) {cible}"
             continue
         if not chemin.is_file():
             continue
@@ -87,7 +88,7 @@ def occurrences(racine):
             texte = octets.decode("utf-8")
         except UnicodeDecodeError:
             if re.search(rb"zcs[-_]?ng", octets, re.IGNORECASE):
-                yield nom, 0, "(octets d'un fichier qui n'est pas du texte UTF-8)"
+                yield nom, 0, "(bytes of a file that is not UTF-8 text)"
             continue
         for n, ligne in enumerate(texte.splitlines(), 1):
             if NOM.search(ligne):
@@ -95,7 +96,7 @@ def occurrences(racine):
 
 
 def fusionner(spans):
-    """Les intervalles qui se touchent ou se recouvrent n'en font qu'un : le motif « . » couvre toute la ligne, pas un caractère."""
+    """Intervals that touch or overlap make one: the "." pattern covers the whole line, not one character."""
     out = []
     for d, f in sorted(spans):
         if out and d <= out[-1][1]:
@@ -106,21 +107,24 @@ def fusionner(spans):
 
 
 def juger(racine, liste, aujourdhui, limites=()):
-    """Chaque occurrence est jugée seule : elle n'est couverte que si elle tombe dans le texte qu'un motif trouve dans la ligne
-    (un motif qui couvre la première occurrence d'une ligne ne cache pas la seconde)."""
+    """Each occurrence is judged alone: it is covered only if it falls within the text that a pattern finds in the line
+    (a pattern that covers the first occurrence of a line does not hide the second)."""
     entrees, erreurs = lire_liste(liste)
+    # The list, when it is in the repository, is judged only by the entries that name it: its own lines quote the
+    # patterns of the others, so an entry "essais/*" would find itself there and never be without occurrence.
+    soi = os.path.relpath(os.path.realpath(liste), os.path.realpath(racine)).replace(os.sep, "/")
     hors = []
     for nom, n, ligne in occurrences(racine):
         if limites and not any(fnmatch.fnmatchcase(nom, g) for g in limites):
             continue
-        # une ligne 0 (nom de fichier, cible de lien, octets) est jugée d'un bloc : un motif qui s'y trouve la couvre
-        occ = [m.span() for m in NOM.finditer(ligne)] if n else [(0, len(ligne))]
+        # a line 0 (file name, link target, bytes) is judged as a whole: a pattern found in it covers it
+        occ =[m.span() for m in NOM.finditer(ligne)] if n else [(0, len(ligne))]
         couvert = [False] * len(occ)
         for e in entrees:
-            if not fnmatch.fnmatchcase(nom, e["glob"]):
+            if not fnmatch.fnmatchcase(nom, e["glob"]) or (nom == soi and e["glob"] != soi):
                 continue
             if n == 0:
-                # une ligne 0 est jugée d'un bloc : un motif qui s'y trouve la couvre
+                # a line 0 is judged as a whole: a pattern found in it covers it
                 trouves = [(0, len(ligne))] if e["motif"].search(ligne) else []
             else:
                 trouves = fusionner([m.span() for m in e["motif"].finditer(ligne)])
@@ -132,10 +136,10 @@ def juger(racine, liste, aujourdhui, limites=()):
             hors.append((nom, n, ligne.strip()))
     for e in entrees:
         if e["limite"] is not None and e["limite"] < aujourdhui:
-            erreurs.append(f"{liste}:{e['n']} : entrée échue le {e['retrait']} ({e['glob']}) : {e['raison']}")
-        # bornée à des chemins, la garde ne voit pas toutes les occurrences : elle ne juge pas les entrées inutilisées
+            erreurs.append(f"{liste}:{e['n']}: entry expired on {e['retrait']} ({e['glob']}): {e['raison']}")
+        # limited to paths, the guard does not see every occurrence: it does not judge unused entries
         if e["vues"] == 0 and not limites:
-            erreurs.append(f"{liste}:{e['n']} : entrée sans occurrence ({e['glob']}) : à ôter de la liste")
+            erreurs.append(f"{liste}:{e['n']}: entry without occurrence ({e['glob']}): remove it from the list")
     return entrees, hors, erreurs
 
 
@@ -145,27 +149,27 @@ def rapport(entrees, hors, erreurs, detail):
         d = nom.split("/")[0] if "/" in nom else "."
         par_dossier[d] = par_dossier.get(d, 0) + 1
     evenements = sorted({e["retrait"] for e in entrees if e["limite"] is None and e["retrait"] != "jamais"})
-    print(f"liste : {len(entrees)} entrées ; hors liste : {len(hors)} occurrence(s)")
+    print(f"list: {len(entrees)} entries; outside the list: {len(hors)} occurrence(s)")
     for d, n in sorted(par_dossier.items(), key=lambda x: -x[1]):
-        print(f"  hors liste : {n:5d}  {d}")
+        print(f"  outside the list: {n:5d}  {d}")
     if evenements:
-        print("retraits à dater : " + ", ".join(evenements))
+        print("removals to date: " + ", ".join(evenements))
     if detail:
         for nom, n, ligne in hors:
             print(f"  {nom}:{n}: {ligne[:140]}")
     for e in erreurs:
         print("  ! " + e)
-    print("RÉSULTAT : " + ("conforme" if not hors and not erreurs else "échec"))
+    print("RESULT: " + ("pass" if not hors and not erreurs else "fail"))
 
 
 def essai():
-    """Rouge puis vert, sur un dépôt jetable : chaque règle de la garde est jouée."""
+    """Red then green, on a throwaway repository: each rule of the guard is played."""
     echec = 0
 
     def ko(m):
         nonlocal echec
         echec = 1
-        print("ÉCHEC", m)
+        print("FAIL", m)
 
     def ok(m):
         print("ok   ", m)
@@ -175,7 +179,7 @@ def essai():
         racine.mkdir()
         sh = lambda *a: subprocess.run(a, cwd=racine, check=True, capture_output=True)  # noqa: E731
         sh("git", "init", "-q")
-        (racine / "a.sh").write_text("echo zcs-ng-front\nrien\n", encoding="utf-8")
+        (racine / "a.sh").write_text("echo zcs-ng-front\nnothing\n", encoding="utf-8")
         (racine / "b.md").write_text("ZCSNG_X=1\n", encoding="utf-8")
         (racine / "c.bin").write_bytes(b"\xff\xfezcs-ng\x00")
         sh("git", "add", "-A")
@@ -187,50 +191,64 @@ def essai():
             return juger(racine, liste, aujourdhui)
 
         _, hors, err = jouer("")
-        (ok if len(hors) == 3 and not err else ko)(f"liste vide : trois occurrences hors liste, dont les octets d'un fichier qui n'est pas du texte ({len(hors)})")
-        _, hors, err = jouer("a.sh\tzcs-ng-front\trenvoi\tjamais\nb.md\tZCSNG_\tlecture de l'ancien nom\tmontée-de-zimbra\nc.bin\t.\tdonnée binaire\tjamais\n")
-        (ok if not hors and not err else ko)(f"liste complète : conforme ({hors}, {err})")
-        _, hors, err = jouer("a.sh\tzcs-ng-front\trenvoi\tjamais\nc.bin\t.\tr\tjamais\n")
-        (ok if len(hors) == 1 and hors[0][0] == "b.md" else ko)("une occurrence non listée est refusée")
-        _, hors, err = jouer("a.sh\tautre-chose\trenvoi\tjamais\nb.md\tZCSNG_\tr\tjamais\nc.bin\t.\tr\tjamais\n")
-        (ok if len(hors) == 1 and hors[0][0] == "a.sh" else ko)("le motif doit couvrir la ligne : un chemin seul ne suffit pas")
+        (ok if len(hors) == 3 and not err else ko)(f"empty list: three occurrences outside the list, including the bytes of a file that is not text ({len(hors)})")
+        _, hors, err = jouer("a.sh\tzcs-ng-front\tredirect\tjamais\nb.md\tZCSNG_\treads the old name\tmontée-de-zimbra\nc.bin\t.\tbinary data\tjamais\n")
+        (ok if not hors and not err else ko)(f"complete list: pass ({hors}, {err})")
+        _, hors, err = jouer("a.sh\tzcs-ng-front\tredirect\tjamais\nc.bin\t.\tr\tjamais\n")
+        (ok if len(hors) == 1 and hors[0][0] == "b.md" else ko)("an unlisted occurrence is refused")
+        _, hors, err = jouer("a.sh\tautre-chose\tredirect\tjamais\nb.md\tZCSNG_\tr\tjamais\nc.bin\t.\tr\tjamais\n")
+        (ok if len(hors) == 1 and hors[0][0] == "a.sh" else ko)("the pattern must cover the line: a path alone is not enough")
         _, hors, err = jouer("a.sh\tzcs-ng-front\tr\t2026-12-05\nb.md\tZCSNG_\tr\tjamais\nc.bin\t.\tr\tjamais\n")
-        (ok if not hors and any("échue" in e for e in err) else ko)("une entrée échue est refusée")
+        (ok if not hors and any("expired" in e for e in err) else ko)("an expired entry is refused")
         _, hors, err = jouer("a.sh\tzcs-ng-front\tr\t2026-12-06\nb.md\tZCSNG_\tr\tjamais\nc.bin\t.\tr\tjamais\n")
-        (ok if not hors and not err else ko)("le jour du retrait, l'entrée vaut encore")
+        (ok if not hors and not err else ko)("on the removal day, the entry still holds")
         _, hors, err = jouer("a.sh\tzcs-ng-front\tr\tjamais\nb.md\tZCSNG_\tr\tjamais\nc.bin\t.\tr\tjamais\nd.txt\t.\tr\tjamais\n")
-        (ok if not hors and any("sans occurrence" in e for e in err) else ko)("une entrée sans occurrence est refusée")
-        _, hors, err = jouer("a.sh\tzcs-ng-front\tsans-retrait\n")
-        (ok if any("quatre champs" in e for e in err) else ko)("une ligne mal formée est refusée")
+        (ok if not hors and any("without occurrence" in e for e in err) else ko)("an entry without occurrence is refused")
+        _, hors, err = jouer("a.sh\tzcs-ng-front\tno-removal\n")
+        (ok if any("four fields" in e for e in err) else ko)("a malformed line is refused")
         _, hors, err = jouer("a.sh\t(\tr\tjamais\n")
-        (ok if any("motif invalide" in e for e in err) else ko)("un motif invalide est refusé")
-        _, hors, err = jouer("a.sh\t.\tr\tdemain-peut-etre?\n")
-        (ok if any("retrait" in e for e in err) else ko)("un retrait qui n'est ni date, ni « jamais », ni événement est refusé")
+        (ok if any("invalid pattern" in e for e in err) else ko)("an invalid pattern is refused")
+        _, hors, err = jouer("a.sh\t.\tr\ttomorrow-maybe?\n")
+        (ok if any("removal" in e for e in err) else ko)("a removal that is neither a date, nor 'jamais', nor an event is refused")
 
-        # chaque occurrence est jugée seule : un motif qui couvre la première occurrence d'une ligne ne cache pas la seconde
-        (racine / "e.sh").write_text("echo zcs-ng-front et ZCSNG_AUTRE\n", encoding="utf-8")
+        # each occurrence is judged alone: a pattern that covers the first occurrence of a line does not hide the second
+        (racine / "e.sh").write_text("echo zcs-ng-front and ZCSNG_AUTRE\n", encoding="utf-8")
         sh("git", "add", "e.sh")
         base = "a.sh\tzcs-ng-front\tr\tjamais\nb.md\tZCSNG_\tr\tjamais\nc.bin\t.\tr\tjamais\n"
         _, hors, err = jouer(base + "e.sh\tzcs-ng-front\tr\tjamais\n")
-        (ok if [h[0] for h in hors] == ["e.sh"] else ko)(f"rouge : la seconde occurrence d'une ligne n'est pas cachée par la première ({hors})")
+        (ok if [h[0] for h in hors] == ["e.sh"] else ko)(f"red: the second occurrence of a line is not hidden by the first ({hors})")
         _, hors, err = jouer(base + "e.sh\tzcs-ng-front|ZCSNG_AUTRE\tr\tjamais\n")
-        (ok if not hors and not err else ko)(f"vert : un motif qui couvre les deux occurrences suffit ({hors}, {err})")
-        # le nom d'un fichier, la cible d'un lien
-        (racine / "zcs-ng-x.txt").write_text("rien\n", encoding="utf-8")
+        (ok if not hors and not err else ko)(f"green: a pattern that covers both occurrences is enough ({hors}, {err})")
+        # a file's name, a link's target
+        (racine / "zcs-ng-x.txt").write_text("nothing\n", encoding="utf-8")
         os.symlink("zcs-ng-front.sh", racine / "lien")
         sh("git", "add", "zcs-ng-x.txt", "lien")
         avec = base + "e.sh\tzcs-ng-front|ZCSNG_AUTRE\tr\tjamais\n"
         _, hors, err = jouer(avec)
-        (ok if sorted(h[0] for h in hors) == ["lien", "zcs-ng-x.txt"] else ko)(f"le nom d'un fichier et la cible d'un lien sont lus ({hors})")
+        (ok if sorted(h[0] for h in hors) == ["lien", "zcs-ng-x.txt"] else ko)(f"a file's name and a link's target are read ({hors})")
         _, hors, err = jouer(avec + "zcs-ng-x.txt\t.\tr\tjamais\nlien\t.\tr\tjamais\n")
-        (ok if not hors and not err else ko)(f"listés, ils passent ({hors}, {err})")
-        # bornée à des chemins, la garde ne voit que ceux-là et ne juge pas les entrées inutilisées
+        (ok if not hors and not err else ko)(f"listed, they pass ({hors}, {err})")
+        # limited to paths, the guard sees only those and does not judge unused entries
         liste.write_text("a.sh\tzcs-ng-front\tr\tjamais\n", encoding="utf-8")
         _, hors, err = juger(racine, liste, aujourdhui, ("a.sh",))
-        (ok if not hors and not err else ko)(f"bornée à un chemin : conforme ({hors}, {err})")
+        (ok if not hors and not err else ko)(f"limited to one path: pass ({hors}, {err})")
         _, hors, err = juger(racine, liste, aujourdhui, ("e.sh",))
-        (ok if [h[0] for h in hors] == ["e.sh"] else ko)("bornée à un chemin : ce qui est dedans est jugé")
-    print("ESSAI : " + ("ÉCHEC" if echec else "conforme"))
+        (ok if [h[0] for h in hors] == ["e.sh"] else ko)("limited to one path: what is inside is judged")
+        # the list in the repository: only the entries that name it judge it, so an entry "l/*" whose name is gone
+        # from l/ does not find itself in the list's own lines
+        (racine / "l").mkdir()
+        dedans = racine / "l" / "liste.txt"
+        dedans.write_text(avec + "zcs-ng-x.txt\t.\tr\tjamais\nlien\t.\tr\tjamais\nl/liste.txt\t(?i)zcs[-_]?ng\tr\tjamais\n"
+                          "l/*\tzcs-ng-parti\tr\tjamais\n", encoding="utf-8")
+        sh("git", "add", "l/liste.txt")
+        _, hors, err = juger(racine, dedans, aujourdhui)
+        (ok if not hors and [e for e in err if "without occurrence (l/*)" in e] == err and len(err) == 1 else ko)(
+            f"the list judged by the entries that name it: an entry l/* without occurrence is refused ({hors}, {err})")
+        (racine / "l" / "outil.sh").write_text("echo zcs-ng-parti\n", encoding="utf-8")
+        sh("git", "add", "l/outil.sh")
+        _, hors, err = juger(racine, dedans, aujourdhui)
+        (ok if not hors and not err else ko)(f"with its occurrence back, the entry l/* holds ({hors}, {err})")
+    print("TEST: " + ("FAIL" if echec else "pass"))
     return echec
 
 

@@ -27,7 +27,7 @@ echo 'deb http://fr.archive.ubuntu.com/ubuntu jammy main' > /etc/apt/sources.lis
 { apt-get -q update && DEBIAN_FRONTEND=noninteractive apt-get -q install -y --no-install-recommends nftables iproute2 psmisc; } \
   > "$OUT/outils.log" 2>&1 || { echo "outils : échec, voir outils.log"; exit 1; }
 nft list tables > /dev/null || { echo "nft : le noyau refuse (CAP_NET_ADMIN ?)"; exit 1; }
-# Then apt has no Ubuntu source: prepare-upgrade runs apt-get update, which reads only the essays' repositories in files.
+# Then apt has no Ubuntu source: prepare-upgrade runs apt-get update, which reads only the tests' repositories in files.
 : > /etc/apt/sources.list
 apt-get -q update > /dev/null 2>&1
 
@@ -129,7 +129,7 @@ case ${!#} in
   zimbra_mysql_user) echo zimbra ;;
   zimbra_mysql_password) echo sqlessai ;;
   # « zmlocalconfig -s » alone: every key, « key = value », as install.sh saves the localconfig; then the lines an
-  # essay adds (/essai/monde/localconfig-ajout).
+  # test adds (/essai/monde/localconfig-ajout).
   -s) for k in zimbra_server_hostname zimbra_ldap_password ldap_url zimbra_ldap_userdn mysql_data_directory \
         mysql_socket zimbra_mysql_user zimbra_mysql_password; do echo "$k = $("$0" -s -m nokey "$k")"; done
       [ ! -e /essai/monde/localconfig-ajout ] || cat /essai/monde/localconfig-ajout ;;
@@ -574,7 +574,7 @@ f=$1
 echo "install.sh $f" >> "$M/journal"
 # zmsetup's log, as it stays after a failure.
 zmsetup_failed() { echo "Error while running a mysql command for zimbra: essai" > "/tmp/zmsetup.$(date +%Y%m%d-%H%M%S).log"; exit 1; }
-# A first installation (the essay sets Zimbra's zmcontrol aside, and the proxy down): its answers carry the
+# A first installation (the test sets Zimbra's zmcontrol aside, and the proxy down): its answers carry the
 # passwords the installer drew, and are not kept. Zimbra comes back, and its proxy with it.
 if grep -qx 'UPGRADE="no"' "$f"; then
   grep -q '^LDAPROOTPASS="[0-9a-f]\{36\}"$' "$f" || { echo "réponses d'installation sans mots de passe tirés"; exit 3; }
@@ -624,7 +624,7 @@ printf '%s: INSTALL SESSION START\n%s: UPGRADED zimbra-core_%s_amd64.deb\n%s: IN
 f=$M/attr.s.$HOSTNAME; grep -v '^zimbraServerVersion: ' "$f" > "$f.n"; echo "zimbraServerVersion: $v" >> "$f.n"; cat "$f.n" > "$f"; rm -f "$f.n"
 # The route leaves no zimbra-* package of its own known to dpkg when install.sh runs (RC_PURGE_FIRST).
 # zimbra-onlyoffice, which its postrm keeps in « rc », still known in any state but « n » (not installed): noted in
-# the journal, for the essay to require none.
+# the journal, for the test to require none.
 k=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' zimbra-onlyoffice 2> /dev/null | awk '$1 !~ /^.n/ { print $2 }')
 [ -z "$k" ] || echo "dpkg connaît encore, quand install.sh tourne : $k" >> "$M/journal"
 # A multi-valued attribute given back in another order (as zimbraServiceEnabled was on the VM), or with one value more.
@@ -787,7 +787,7 @@ sed 's/^ARCHIVE_SHA256=.*/ARCHIVE_SHA256=0000/' /essai/ga4.conf > /essai/emprein
 { cat /essai/ga4.conf; echo 'FIRST_DAY_OF_WEEK=7'; } > /essai/jour-7.conf
 { cat /essai/ga4.conf; echo 'FIRST_DAY_OF_WEEK=lundi'; } > /essai/jour-lundi.conf
 
-# --- Essays -----------------------------------------------------------------------------------------------------
+# --- Tests -----------------------------------------------------------------------------------------------------
 attendu() { # attendu <label> <code> <pattern> -- command…
   local label=$1 want=$2 pattern=$3 out rc; shift 4
   out=$("$@" 2>&1); rc=$?
@@ -819,7 +819,7 @@ tenu() { # tenu <package> <version>: held there by the pin, in 1002, its candida
     && grep -qxF " *** $2 1002" /tmp/pt && grep -qxF "  Candidate: $2" /tmp/pt
 }
 nb() { grep -c -- "$1" "$M/journal"; }
-# What a return to the snapshot gives back in the essays: no state, no closure, Zimbra running.
+# What a return to the snapshot gives back in the tests: no state, no closure, Zimbra running.
 instantane() {
   rm -f "$ST/etat" /etc/fluid-ng/maintenance.nft /etc/systemd/system/fluid-ng-maintenance.service "$M/install-echoue" \
     "$NFTD/fluid-ng-maintenance.conf" "$M/actives/fluid-ng-maintenance.service"
@@ -883,7 +883,7 @@ sans_sonde() {
 
 # An administrator at a terminal: the command, after « -- », in a pseudo-terminal; the answers before it typed one
 # after each question that ends in « [y/N] », or in PTY_INVITE, in their order. What the terminal shows is printed,
-# without its carriage returns, and the command's code returned. Two deadlines, so that an essay fails instead of
+# without its carriage returns, and the command's code returned. Two deadlines, so that a test fails instead of
 # hanging; on either, the command is killed, with its process group, what it showed printed, and 124 returned, as
 # timeout:
 #   - nothing read for 60 s: a question that never comes, and the command waits on its read;
@@ -1123,7 +1123,7 @@ refus_marque "upgrade, une MariaDB en marche : refus" "MariaDB is running: the m
 kill "$MDB_PID"; wait "$MDB_PID" 2> /dev/null
 vrai "… après tous ces refus : l'état prepare, rien de lancé, zimbra-mariadb toujours en 10.1" -- bash -c \
   "[ '$(etat)' = prepared ] && ! tail -n +$((n_j + 1)) $M/journal | grep -q 'install.sh ' && [ '$(mdb_version)' = '$V10' ]"
-# The zmsetup journal the failed install.sh leaves goes after the check: a later essay counts the journals in /tmp.
+# The zmsetup journal the failed install.sh leaves goes after the check: a later test counts the journals in /tmp.
 ls /tmp/zmsetup.*.log > /tmp/zm-avant 2> /dev/null
 marque; touch "$M/install-echoue"
 attendu "upgrade, marque valide : passe, zimbra-mariadb monté, install.sh lancé (ici en échec voulu)" 1 "install.sh returned 1" -- \
@@ -1634,7 +1634,7 @@ mv /essai/etat.de-cote "$ST/etat"
 vrai "… et mysql_upgrade_info, déjà là, n'est pas réécrit" -- grep -q 'MariaDB: 10.1.25-MariaDB, mysql_upgrade_info up to date' \
   <(sed -n '/^== prepare-upgrade de nouveau/,/^== /p' "$OUT/sorties.log")
 # A Zimbra truly restarted since prepare: a java under zimbra that stays up. The refusal does not depend on the
-# window's length (a running daemon set never clears), so the essay cuts it short; production keeps the 60 s window.
+# window's length (a running daemon set never clears), so the test cuts it short; production keeps the 60 s window.
 cp /bin/sleep /essai/java; chmod 755 /essai/java; su zimbra -s /bin/bash -c '/essai/java 120 &'; sleep 1
 attendu "upgrade refuse un Zimbra relancé depuis prepare" 1 "is running again" -- \
   env PREPARE_DOWN_TRIES=3 PREPARE_DOWN_NAP=1 "$I" upgrade /essai/ga4.conf
@@ -2823,15 +2823,15 @@ BORNE="9071: 10 requests/s, burst of 300, 100 requests in flight; beyond that, 4
 vrai "console rate limit: posé par le configure de la mise à jour qui a ajouté la console" -- \
   dit "upgrade : un compte en moins" "setting: console rate limit bounded per address ($BORNE)"
 vrai "… les zones, sur l'adresse du client, dans le bloc http ; root, 0644" -- bash -c \
-  "grep -qx 'limit_req_zone \$zcsng_client_addr zone=zcsng_admin:10m rate=10r/s;' $LG && grep -qx 'limit_conn_zone \$zcsng_client_addr zone=zcsng_admin_conn:10m;' $LG && [ \"\$(stat -c %a:%U:%G $LG $LA | sort -u)\" = 644:root:root ]"
+  "grep -qx 'limit_req_zone \$zcsng_client_addr zone=fluidng_admin:10m rate=10r/s;' $LG && grep -qx 'limit_conn_zone \$zcsng_client_addr zone=fluidng_admin_conn:10m;' $LG && [ \"\$(stat -c %a:%U:%G $LG $LA | sort -u)\" = 644:root:root ]"
 vrai "… les bornes, dans les blocs du port d'administration" -- bash -c \
-  "grep -qx 'limit_req zone=zcsng_admin burst=300 nodelay;' $LA && grep -qx 'limit_req_status 429;' $LA && grep -qx 'limit_conn zcsng_admin_conn 100;' $LA && grep -qx 'limit_conn_status 429;' $LA"
+  "grep -qx 'limit_req zone=fluidng_admin burst=300 nodelay;' $LA && grep -qx 'limit_req_status 429;' $LA && grep -qx 'limit_conn fluidng_admin_conn 100;' $LA && grep -qx 'limit_conn_status 429;' $LA"
 attendu "console rate limit: status le dit" 0 \
   "^console: rate limit bounded per address \(9071: 10 requests/s, burst of 300, 100 requests in flight; beyond that, 429\)$" -- \
   "$I" status /essai/ga5.conf
 attendu "console rate limit: configure rejoué, rien d'écrit" 0 "" -- "$I" configure /essai/ga5.conf
 vrai "… et ne le dit pas" -- sans "console rate limit: configure rejoué" "setting: console rate limit"
-echo 'limit_conn zcsng_admin_conn 1000;' >> "$LA"
+echo 'limit_conn fluidng_admin_conn 1000;' >> "$LA"
 attendu "débit de la console retouché à la main : une ALERT, sans faute, la console fermée" 0 \
   "^ALERT console: the rate limit of 9071 is not bounded as the installer writes it \(/etc/zcs-ng/nginx\.d/zcs-ng-console\.global\.conf, /etc/zcs-ng/nginx\.d/zcs-ng-console\.admin\.conf missing or changed\); '.* configure .*' sets them again$" -- \
   "$I" status /essai/ga5.conf
@@ -2885,7 +2885,7 @@ attendu "console rate limit: la console de retour, configure les repose" 0 "^set
   "$I" configure /essai/ga5.conf
 attendu "débit de la console, console ouverte : configure" 0 "^firewall: internal ports closed to the network, 9071 open to everyone" -- \
   "$I" configure /essai/ouverte.conf
-echo 'limit_conn zcsng_admin_conn 1000;' >> "$LA"
+echo 'limit_conn fluidng_admin_conn 1000;' >> "$LA"
 attendu "débit de la console retouché, console ouverte : status is failing" 1 "^ALERT console: the rate limit of 9071 is not bounded" -- \
   "$I" status /essai/ouverte.conf
 attendu "débit de la console, console ouverte : configure le repose" 0 "^setting: console rate limit bounded per address" -- \
@@ -2903,17 +2903,17 @@ attendu "console rate limit: console refermée" 0 \
 RESERVEE="Zimbra's administration console reserved for ADMIN_NETWORKS, 403 elsewhere"
 cat > /tmp/lg-ngadmin <<'EOF'
 # Written by fluid-ng-installer: the console's port (9071) bounded per client address. Do not edit: rerun the installer.
-limit_req_zone $zcsng_client_addr zone=zcsng_admin:10m rate=10r/s;
-limit_conn_zone $zcsng_client_addr zone=zcsng_admin_conn:10m;
+limit_req_zone $zcsng_client_addr zone=fluidng_admin:10m rate=10r/s;
+limit_conn_zone $zcsng_client_addr zone=fluidng_admin_conn:10m;
 # OPEN_CONSOLE=ngadmin: Zimbra's administration console to ADMIN_NETWORKS and the loopback only.
-geo $zcsng_client_addr $zcsng_admin_net {
+geo $zcsng_client_addr $fluidng_admin_net {
     default 0;
     127.0.0.0/8 1;
     ::1 1;
     192.0.2.0/24 1;
     2001:db8::/32 1;
 }
-map "$zcsng_admin_net:$uri" $zcsng_classic_block {
+map "$fluidng_admin_net:$uri" $fluidng_classic_block {
     default 1;
     "~^1:" 0;
     "~^0:/ngadmin(/|$)" 0;
@@ -2922,12 +2922,12 @@ map "$zcsng_admin_net:$uri" $zcsng_classic_block {
 EOF
 cat > /tmp/la-ngadmin <<'EOF'
 # Written by fluid-ng-installer: the bounds of zcs-ng-console.global.conf, in the administration port's server blocks. Do not edit: rerun the installer.
-limit_req zone=zcsng_admin burst=300 nodelay;
+limit_req zone=fluidng_admin burst=300 nodelay;
 limit_req_status 429;
-limit_conn zcsng_admin_conn 100;
+limit_conn fluidng_admin_conn 100;
 limit_conn_status 429;
 # OPEN_CONSOLE=ngadmin: outside ADMIN_NETWORKS, /ngadmin/ and the root alone.
-if ($zcsng_classic_block) {
+if ($fluidng_classic_block) {
     return 403;
 }
 EOF
@@ -2941,7 +2941,7 @@ attendu "Classic réservé : status le dit, sans faute" 0 "^console: rate limit 
 attendu "Classic réservé, ADMIN_NETWORKS vide : la boucle locale seule" 0 \
   "^setting: console rate limit bounded per address \(.*; $RESERVEE\)$" -- "$I" configure /essai/ouverte-locale.conf
 vrai "… dans la géo" -- bash -c \
-  "[ \"\$(sed -n '/^geo /,/^}/p' $LG | paste -sd'|' -)\" = 'geo \$zcsng_client_addr \$zcsng_admin_net {|    default 0;|    127.0.0.0/8 1;|    ::1 1;|}' ]"
+  "[ \"\$(sed -n '/^geo /,/^}/p' $LG | paste -sd'|' -)\" = 'geo \$zcsng_client_addr \$fluidng_admin_net {|    default 0;|    127.0.0.0/8 1;|    ::1 1;|}' ]"
 attendu "Classic ouvert, all : configure retire la géo, la carte et le 403" 0 \
   "^setting: console rate limit bounded per address \(9071: 10 requests/s, burst of 300, 100 requests in flight; beyond that, 429\)$" -- \
   "$I" configure /essai/ouverte-tout.conf
@@ -3411,7 +3411,7 @@ done
 # The gateway's install refuses (code 3) as the real one does while 7073 is not closed to the network. Nothing listens
 # on 7073 here, so only this installer's table can close it, read by firewall_closes_7073, copied whole from the
 # package of this repository, which is the reference (paquets/fluid-ng-gateway/racine/usr/sbin/fluid-ng-gateway-config):
-# mise-a-jour.sh compares the two before it runs this essay. Its systemctl is the fake above, which knows whether the
+# mise-a-jour.sh compares the two before it runs this test. Its systemctl is the fake above, which knows whether the
 # firewall's unit is enabled.
 outil /usr/sbin/zcs-ng-gateway-config <<'EOF'
 #!/bin/bash
@@ -3463,7 +3463,7 @@ lecture_passerelle() (
 regles() { nft list table inet fluid_ng | sed -n 's/^\t\t//p' | grep -v '^type ' | sed 's/ counter packets [0-9]* bytes [0-9]*/ counter/'; }
 # The table of FIREWALL=externe with the gateway: the loopback and 7073 alone, everything else let through.
 # The listing is read whole before grep: nft writes it in many write() calls, and grep -q, quitting at its match, would
-# leave nft a SIGPIPE that pipefail (this script's shell) turns into a failure of the essay.
+# leave nft a SIGPIPE that pipefail (this script's shell) turns into a failure of the test.
 table_externe() {
   local t
   [ "$(regles | paste -sd'|' -)" = 'iif "lo" accept|tcp dport 7073 counter drop' ] \
@@ -4080,7 +4080,7 @@ paquet "$RP" zimbra-erlang 26.2.5-1zcsplus1
 paquet "$RP" essai-sur-erlang 1.0 zimbra-erlang
 paquet "$RP" essai-sur-rabbitmq 1.0 zimbra-rabbitmq-server
 # --- zcsplus's modules (docs/migration-zcsplus.md, 'The zcsplus modules') -------------------------------------
-# The installer delivered has read none (ZCSPLUS_ADDONS_REVIEWED empty). The essays read two fakes in a copy of it,
+# The installer delivered has read none (ZCSPLUS_ADDONS_REVIEWED empty). The tests read two fakes in a copy of it,
 # $IR, whose list Python fills with their entries, nothing else changed:
 #   - zcsplus-essai-module, at a version with an epoch: a file of its own, a prerm and a postrm that only note
 #     themselves, and data that its postinst would leave outside the package. A supposition: what a real module of
@@ -4167,7 +4167,7 @@ dpkg -i "$RP"/zimbra-erlang_*.deb "$RP"/zimbra-rabbitmq-server_*.deb "$RP/${OO}_
 vrai "route de zcsplus, monde factice : $OO $OO_V, RabbitMQ et Erlang installés, l'unité du relais sous /usr/lib/systemd/system" -- bash -c \
   "[ \"\$(dpkg-query -W -f='\${db:Status-Abbrev}' $OO zimbra-rabbitmq-server zimbra-erlang)\" = 'ii ii ii ' ] && [ -e /usr/lib/systemd/system/$RELAIS ]"
 # zimbraDocumentServerHost (DSH) as the VM showed it after zcsplus: set on the server, the global empty; with it, the
-# secret of the JWT on the global (« le faux suit la VM »). DSH_G, for the essays that set the global too, carries what
+# secret of the JWT on the global (« le faux suit la VM »). DSH_G, for the tests that set the global too, carries what
 # the state's lists must survive: « : », « = », a space and a literal %20; DSH_G_ETAT is its entry in the state.
 DSH=zimbraDocumentServerHost; DSH_S=ds-serveur.essai.lan; DSH_G='https://ds.essai.lan:8443/a b%20c=d'
 DSH_G_ETAT='https://ds.essai.lan:8443/a%20b%2520c=d'; JWT=jwt-essai-0123456789
@@ -4211,7 +4211,7 @@ apt-mark hold "$OO" > /dev/null
 monde zimlets "$(printf 'com_acme_essai\ncom_zimbra_email\ncom_zimbra_nextcloud\nzimbra-zimlet-essai')"
 printf 'zimbraServiceInstalled: onlyoffice\nzimbraServiceEnabled: onlyoffice\n' >> "$M/attr.s.$FQDN"
 # The modern UI already disabled globally: the cleanup has nothing to change in LDAP (the fake ldapsearch gives no
-# zimbraId), and the essay looks at the zimlets.
+# zimbraId), and the test looks at the zimlets.
 grep -qx 'zimbraModernWebClientDisabled: TRUE' "$M/attr.cf" || echo 'zimbraModernWebClientDisabled: TRUE' >> "$M/attr.cf"
 install -d -o zimbra -g zimbra /opt/zimbra/db/data/onlyoffice
 unite "$RELAIS" "enabled inactive 0"; systemctl start "$RELAIS"; nginx_zimbra
@@ -4227,7 +4227,7 @@ held_as_before() {
 # zcs-ng-2fa absent on the route, before the window (tfa_absent_line): the ALERT in check and status, whatever comes
 # (decision Q2: an ALERT only). Accounts enrolled under Network's extension, which upgrade follows with zcs-ng-2fa
 # right after install.sh: completed with that; none enrolled: with what would bring it; LDAP unreadable: as it is. Off
-# the route, the essays of « administrators: sans zcs-ng-2fa » above. Without the console, which check refuses
+# the route, the tests of « administrators: sans zcs-ng-2fa » above. Without the console, which check refuses
 # without zcs-ng-2fa in MODULES. The fake ldapsearch counts 3 for a filter without a file of its own; ENROLES is that
 # file for the enrolled accounts.
 sed 's|^MODULES=.*|MODULES=|' /essai/route-keep.conf > /essai/route-sans-console.conf

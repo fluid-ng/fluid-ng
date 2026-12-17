@@ -1,0 +1,19 @@
+zimbra-onlyoffice (fluid-ng)
+============================
+
+This package carries, unchanged, the files of the official package
+onlyoffice-documentserver (ONLYOFFICE Document Server, AGPL v3 license;
+sources: https://github.com/ONLYOFFICE/DocumentServer), moved from
+/var/www/onlyoffice to /opt/zimbra/onlyoffice like zcsplus's zimbra-onlyoffice
+package. The upstream version and the checksum of the original package are in
+the package description (dpkg -s zimbra-onlyoffice).
+
+fluid-ng additions:
+- /opt/zimbra/onlyoffice/bin: Zimbra glue (zmonlyofficeconfig, GPL v2, derived
+  from zcsplus; documentserver-*.sh scripts adapted from upstream);
+- /opt/zimbra/onlyoffice/documentserver/server/Common/config/onlyofficeconfig.json:
+  editor configuration, moved paths and fluid-ng overrides;
+- /opt/zimbra/onlyoffice/relais and fluid-ng-onlyoffice-relais.service: TLS relay
+  (Zimbra's nginx) on port 7084, in front of docservice over HTTP on 127.0.0.1:8000.
+
+The vendor's copyright files are in this same directory.

@@ -1,36 +1,36 @@
 #!/usr/bin/env python3
-"""Essai de la table globs2 : *.md, *.markdown et *.mkd donnent text/markdown.
+"""Test of the globs2 table: *.md, *.markdown and *.mkd give text/markdown.
 
-Le serveur type un document par son nom avec MimeDetect.detect(nom)
-(com.zimbra.common.mime.MimeDetect) : il lit /opt/zimbra/conf/globs2 puis sa
-surcharge globs2.zimbra, et, parmi les lignes dont le motif colle au nom, retient
-celle du plus fort poids. SaveDocument retype un document à chaque enregistrement
-par ce chemin (setDocContentType).
+The server types a document by its name with MimeDetect.detect(name)
+(com.zimbra.common.mime.MimeDetect): it reads /opt/zimbra/conf/globs2 then its
+globs2.zimbra override, and, among the lines whose pattern matches the name, keeps
+the one with the highest weight. SaveDocument retypes a document on each save
+through this path (setDocContentType).
 
-globs2 range *.md en application/x-genesis-rom au poids 50 et n'a rien pour
-*.markdown ni *.mkd. Le patch 0035 ajoute à globs2.zimbra, au poids 60 comme les
-autres surcharges de ce fichier, *.md, *.markdown et *.mkd en text/markdown ;
-ils l'emportent donc. *.gen reste application/x-genesis-rom.
+globs2 files *.md under application/x-genesis-rom at weight 50 and has nothing for
+*.markdown or *.mkd. Patch 0035 adds to globs2.zimbra, at weight 60 like the
+other overrides of that file, *.md, *.markdown and *.mkd as text/markdown;
+so they win. *.gen stays application/x-genesis-rom.
 
-Cet essai reproduit la résolution de MimeDetect (poids, littéral, longueur) SANS
-Java, et vérifie sur la table livrée :
+This test reproduces MimeDetect's resolution (weight, literal, length) WITHOUT
+Java, and checks on the shipped table:
 
     text/markdown               <- x.md, x.markdown, x.mkd
-    application/x-genesis-rom    <- x.gen   (garde-fou : ne doit pas changer)
+    application/x-genesis-rom    <- x.gen   (safeguard: must not change)
 
-  python3 -I globs2-markdown.py [<arbre zm-mailbox> | <dossier conf> | <globs2>]
+  python3 -I globs2-markdown.py [<zm-mailbox tree> | <conf directory> | <globs2>]
 
-Deux modes, comme les autres essais :
-- ARBRE : on lui donne un arbre zm-mailbox ; il lit store-conf/conf/globs2 et
-  store-conf/conf/globs2.zimbra. Usage du CI, sur l'arbre construit, avant d'en
-  faire une GA.
-- INSTALLÉ : sans argument (défaut /opt/zimbra/conf/globs2), un dossier de conf,
-  ou un chemin de globs2 directement. Sur une VM ou sur une table extraite du
-  paquet construit. Si `zmjava` (ou `java` avec le classpath) est là, l'essai
-  croise en plus le résultat du vrai MimeDetect (-n, par nom seul).
+Two modes, like the other tests:
+- TREE: it is given a zm-mailbox tree; it reads store-conf/conf/globs2 and
+  store-conf/conf/globs2.zimbra. Used by the CI, on the built tree, before making
+  a GA of it.
+- INSTALLED: no argument (default /opt/zimbra/conf/globs2), a conf directory,
+  or a globs2 path directly. On a VM or on a table extracted from the
+  built package. If `zmjava` (or `java` with the classpath) is there, the test
+  also cross-checks the result of the real MimeDetect (-n, by name only).
 
-Sort 0 si les quatre cas sont conformes (et, le cas échéant, si le vrai
-MimeDetect dit la même chose), 1 sinon, en nommant le cas fautif.
+Exits 0 if the four cases pass (and, where applicable, if the real
+MimeDetect says the same), 1 otherwise, naming the failing case.
 """
 import os
 import pathlib
@@ -39,22 +39,22 @@ import shutil
 import subprocess
 import sys
 
-# Les quatre cas : nom -> type attendu.
+# The four cases: name -> expected type.
 CASES = [
     ("x.md", "text/markdown"),
     ("x.markdown", "text/markdown"),
     ("x.mkd", "text/markdown"),
-    ("x.gen", "application/x-genesis-rom"),  # garde-fou : doit rester genesis
+    ("x.gen", "application/x-genesis-rom"),  # safeguard: must stay genesis
 ]
 
 ARBRE_GLOBS = "store-conf/conf/globs2"
 
 
 def glob_to_regex(glob):
-    """Traduit un motif shared-mime-info en regex, comme MimeDetect.Glob.
+    """Translates a shared-mime-info pattern into a regex, like MimeDetect.Glob.
 
-    * -> .*, ? -> ., [..] classe de caractères, le reste échappé. MimeDetect
-    compile sans ^ mais teste avec matches() (chaîne entière) : on fait fullmatch.
+    * -> .*, ? -> ., [..] character class, the rest escaped. MimeDetect
+    compiles without ^ but tests with matches() (whole string): we use fullmatch.
     """
     out = []
     i = 0
@@ -76,7 +76,7 @@ def glob_to_regex(glob):
                 out.append(glob[i])
                 i += 1
             if i >= len(glob):
-                raise ValueError("motif de glob invalide : %r" % glob)
+                raise ValueError("invalid glob pattern: %r" % glob)
             out.append("]")
         else:
             if c in r"+()^$.{}[]|\&":
@@ -87,7 +87,7 @@ def glob_to_regex(glob):
 
 
 class Glob:
-    """Un motif, comme MimeDetect.Glob : poids, littéral, regex."""
+    """A pattern, like MimeDetect.Glob: weight, literal, regex."""
 
     def __init__(self, regex, priority=50):
         self.priority = priority
@@ -96,19 +96,19 @@ class Glob:
         self.pattern = re.compile(glob_to_regex(regex), re.IGNORECASE)
 
     def sort_key(self):
-        # MimeDetect range par compareTo croissant et detect() rend le PREMIER
-        # motif qui colle. compareTo : plus fort poids d'abord ; puis littéral
-        # avant non-littéral ; puis motif le plus long ; puis ordre alphabétique.
+        # MimeDetect sorts by ascending compareTo and detect() returns the FIRST
+        # pattern that matches. compareTo: highest weight first; then literal
+        # before non-literal; then longest pattern; then alphabetical order.
         return (-self.priority, 0 if self.literal else 1, -len(self.regex), self.regex)
 
 
 def load_globs(globs2_path):
-    """Charge globs2 puis globs2.zimbra, comme parseGlobs (chaque fichier + .zimbra).
+    """Loads globs2 then globs2.zimbra, like parseGlobs (each file + .zimbra).
 
-    Rend la liste (Glob, type) triée dans l'ordre de detect(). Deux lignes de même
-    (poids, motif) sont la même clé : la dernière chargée l'emporte, comme le TreeMap.
+    Returns the (Glob, type) list sorted in detect() order. Two lines with the same
+    (weight, pattern) are the same key: the last one loaded wins, like the TreeMap.
     """
-    table = {}  # (priority, regex) -> (Glob, type)   la dernière écrase
+    table = {}  # (priority, regex) -> (Glob, type)   the last one overwrites
     order = []
     for path in (globs2_path, globs2_path + ".zimbra"):
         try:
@@ -120,22 +120,22 @@ def load_globs(globs2_path):
             if not line or line.startswith("#"):
                 continue
             tokens = line.split(":")
-            if len(tokens) == 2:  # type:motif, poids 50 par défaut
+            if len(tokens) == 2:  # type:pattern, weight 50 by default
                 g = Glob(tokens[1])
                 table[(50, tokens[1])] = (g, tokens[0])
-            elif len(tokens) == 3:  # poids:type:motif
+            elif len(tokens) == 3:  # weight:type:pattern
                 prio = int(tokens[0])
                 g = Glob(tokens[2], prio)
                 table[(prio, tokens[2])] = (g, tokens[1])
-            # autre : ligne ignorée (MimeDetect journalise un avertissement)
+            # other: line ignored (MimeDetect logs a warning)
     if not order:
-        raise SystemExit("globs2 introuvable : %s(.zimbra)" % globs2_path)
+        raise SystemExit("globs2 not found: %s(.zimbra)" % globs2_path)
     entries = sorted(table.values(), key=lambda gt: gt[0].sort_key())
     return entries, order
 
 
 def detect(entries, name):
-    """Premier motif qui colle, dans l'ordre de tri — comme MimeDetect.detect(name)."""
+    """First pattern that matches, in sort order, like MimeDetect.detect(name)."""
     for g, mime in entries:
         if g.pattern.fullmatch(name):
             return mime
@@ -143,21 +143,21 @@ def detect(entries, name):
 
 
 def resolve(arg):
-    """-> (chemin de globs2, nom du mode). Accepte un arbre, un dossier, ou un globs2."""
+    """-> (globs2 path, mode name). Accepts a tree, a directory, or a globs2."""
     p = pathlib.Path(arg).resolve()
     if (p / ARBRE_GLOBS).is_file():
-        return str(p / ARBRE_GLOBS), "arbre"
+        return str(p / ARBRE_GLOBS), "tree"
     if p.is_file():
-        return str(p), "installé"
+        return str(p), "installed"
     if p.is_dir():
         cand = p / "globs2"
         if cand.is_file():
-            return str(cand), "installé"
-    raise SystemExit("%s : ni arbre zm-mailbox (%s) ni globs2" % (p, ARBRE_GLOBS))
+            return str(cand), "installed"
+    raise SystemExit("%s: neither a zm-mailbox tree (%s) nor a globs2" % (p, ARBRE_GLOBS))
 
 
 def mimedetect_cmd():
-    """Commande pour lancer le vrai MimeDetect, ou None si Java n'est pas là."""
+    """Command to run the real MimeDetect, or None if Java is not there."""
     zmjava = shutil.which("zmjava") or "/opt/zimbra/bin/zmjava"
     if os.path.exists(zmjava) and os.access(zmjava, os.X_OK):
         return [zmjava, "com.zimbra.common.mime.MimeDetect"]
@@ -165,10 +165,10 @@ def mimedetect_cmd():
 
 
 def cross_check_java(globs2_path):
-    """Croise avec le vrai MimeDetect (-n, par nom). Rend (ok, lignes) ou (None, raison)."""
+    """Cross-checks with the real MimeDetect (-n, by name). Returns (ok, lines) or (None, reason)."""
     cmd = mimedetect_cmd()
     if cmd is None:
-        return None, "zmjava absent (contrôle de table seul)"
+        return None, "zmjava missing (table check only)"
     lines, ok = [], True
     for name, want in CASES:
         try:
@@ -177,11 +177,11 @@ def cross_check_java(globs2_path):
                 capture_output=True, text=True, timeout=120,
             )
         except Exception as e:  # noqa: BLE001
-            return None, "zmjava a échoué : %s" % e
+            return None, "zmjava failed: %s" % e
         got = out.stdout.strip().splitlines()[-1].strip() if out.stdout.strip() else ""
         good = got == want
         ok = ok and good
-        lines.append("    MimeDetect %-12s -> %-24s %s" % (name, got or "(rien)", "OK" if good else "ÉCART, attendu %s" % want))
+        lines.append("    MimeDetect %-12s -> %-24s %s" % (name, got or "(none)", "OK" if good else "DIFF, expected %s" % want))
     return ok, lines
 
 
@@ -190,24 +190,24 @@ def main():
     globs2_path, mode = resolve(arg)
     entries, loaded = load_globs(globs2_path)
 
-    print("globs2 : %s (mode %s, %d fichiers chargés)" % (globs2_path, mode, len(loaded)))
+    print("globs2: %s (mode %s, %d files loaded)" % (globs2_path, mode, len(loaded)))
     ok = True
     for name, want in CASES:
         got = detect(entries, name)
         good = got == want
         ok = ok and good
-        print("    %-12s -> %-24s %s" % (name, got or "(rien)", "OK" if good else "ÉCART, attendu %s" % want))
+        print("    %-12s -> %-24s %s" % (name, got or "(none)", "OK" if good else "DIFF, expected %s" % want))
 
     jok, jlines = cross_check_java(globs2_path)
     if jok is None:
         print("  (%s)" % jlines)
     else:
-        print("  croisé avec le vrai MimeDetect :")
+        print("  cross-checked with the real MimeDetect:")
         for ln in jlines:
             print(ln)
         ok = ok and jok
 
-    print("CONFORME" if ok else "ÉCART")
+    print("PASS" if ok else "DIFF")
     sys.exit(0 if ok else 1)
 
 

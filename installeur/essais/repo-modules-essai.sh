@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essay of the installer's reading of our packages under both generations of names (D.1, the review of the GA 134): the
+# Test of the installer's reading of our packages under both generations of names (D.1, the review of the GA 134): the
 # functions read from fluid-ng-installer itself, with fakes of dpkg-query and apt-cache that honour the globs they are given.
 # What is checked: a module under the renaming's name (fluid-ng-<module>) is seen like one under the name of before.
 #  - repo_versions: a fluid-ng-* behind our repository is said (the route of the repository would not name it otherwise);
@@ -36,7 +36,7 @@ dpkg-query() {
         done
     done
 }
-# dpkg --compare-versions <a> <gt|lt> <b>, for plain versions (the essay runs where dpkg is not)
+# dpkg --compare-versions <a> <gt|lt> <b>, for plain versions (the test runs where dpkg is not)
 dpkg() {
     local hi
     [ "$1" = --compare-versions ] || return 1

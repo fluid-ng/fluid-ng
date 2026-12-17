@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """Our apt repository: publish .deb files into a signed suite, or check a whole repository.
 
-    python3 outils/depot/depot.py publier <dépôt> <suite> <répertoire de .deb> --gnupghome <répertoire>
-                                  [--cle <empreinte de la sous-clé>] [--cle-publique <fichier .asc>]
+    python3 outils/depot/depot.py publier <repository> <suite> <directory of .deb files> --gnupghome <directory>
+                                  [--cle <subkey fingerprint>] [--cle-publique <.asc file>]
                                   [--valide-jours N] [--essai]
-    python3 outils/depot/depot.py verifier <dépôt> [--cle-publique <fichier .asc>]
+    python3 outils/depot/depot.py verifier <repository> [--cle-publique <.asc file>]
 
 Layout, served as is by any static web server that follows symbolic links:
-  pool/<suite>/<initiale>/<paquet>/<paquet>_<version>_<arch>.deb   never replaced, never removed
-  instantanes/<passe>/dists/<suite>/        Release, InRelease, Release.gpg, main/binary-amd64/Packages{,.gz,.xz}
-  instantanes/<passe>/pool -> ../../pool    so that a client can be pointed at one past publication
-  dists/<suite> -> ../instantanes/<passe>/dists/<suite>     the current state, switched in one rename
-  SHA256SUMS, SHA256SUMS.asc                every file of pool/ and instantanes/, signed, before dists/ is switched
+  pool/<suite>/<initial>/<package>/<package>_<version>_<arch>.deb   never replaced, never removed
+  instantanes/<pass>/dists/<suite>/         Release, InRelease, Release.gpg, main/binary-amd64/Packages{,.gz,.xz}
+  instantanes/<pass>/pool -> ../../pool     so that a client can be pointed at one past publication
+  dists/<suite> -> ../instantanes/<pass>/dists/<suite>      the current state, switched in one rename
+  archives/<file>                           a flat folder of archives, added by hand, listed by « relister »
+  SHA256SUMS, SHA256SUMS.asc                every file of pool/, instantanes/ and archives/, signed, before dists/ is switched
   journal.jsonl                             what each publication added or skipped
-  instantanes/.<passe>.tmp                  a publication being written, renamed when whole; one left by an
+  instantanes/.<pass>.tmp                   a publication being written, renamed when whole; one left by an
                                             interruption stops the next publication until it is moved out of the
                                             served tree (depot.py never deletes)
 A publication only adds. A package already published under the same name, version and architecture is skipped
@@ -84,13 +85,13 @@ def control_text(path):
     """The control file of a .deb, read from its ar archive without unpacking anything."""
     with open(path, "rb") as f:
         if f.read(8) != b"!<arch>\n":
-            raise Refus("%s : pas un paquet Debian" % path)
+            raise Refus("%s : not a Debian package" % path)
         while True:
             head = f.read(60)
             if len(head) < 60:
                 break
             if head[58:60] != b"`\n":
-                raise Refus("%s : en-tête ar invalide" % path)
+                raise Refus("%s : invalid ar header" % path)
             name = head[:16].decode("ascii", "replace").strip().rstrip("/")
             size = int(head[48:58].decode("ascii").strip())
             if not name.startswith("control.tar"):
@@ -110,36 +111,36 @@ def control_text(path):
                 except ImportError:
                     r = subprocess.run(["dpkg-deb", "--info", path, "control"], capture_output=True)
                     if r.returncode:
-                        raise Refus("%s : dpkg-deb ne lit pas le paquet" % path)
+                        raise Refus("%s : dpkg-deb cannot read the package" % path)
                     return r.stdout.decode("utf-8")
             else:
-                raise Refus("%s : %s inconnu" % (path, name))
+                raise Refus("%s : unknown %s" % (path, name))
             with tarfile.open(fileobj=io.BytesIO(data)) as t:
                 for m in t.getmembers():
                     if m.name in ("./control", "control") and m.isfile():
                         return t.extractfile(m).read().decode("utf-8")
             break
-    raise Refus("%s : fichier control absent" % path)
+    raise Refus("%s : control file missing" % path)
 
 
 def parse_control(text, what):
     """[(field, value with its continuation lines)] of one control paragraph, in order."""
     if "\r" in text:
-        raise Refus("%s : retour chariot dans control" % what)
+        raise Refus("%s : carriage return in control" % what)
     fields, seen = [], set()
     for line in text.rstrip("\n").split("\n"):
         if not line.strip():
-            raise Refus("%s : plusieurs paragraphes dans control" % what)
+            raise Refus("%s : several paragraphs in control" % what)
         if line[0] in " \t":
             if not fields:
-                raise Refus("%s : control commence par une continuation" % what)
+                raise Refus("%s : control starts with a continuation line" % what)
             fields[-1][1] += "\n" + line
             continue
         m = re.match(r"^([A-Za-z0-9][A-Za-z0-9-]*):[ \t]*(.*)$", line)
         if not m:
-            raise Refus("%s : ligne incomprise dans control : %r" % (what, line[:80]))
+            raise Refus("%s : line not understood in control: %r" % (what, line[:80]))
         if m.group(1).lower() in seen:
-            raise Refus("%s : champ %s en double" % (what, m.group(1)))
+            raise Refus("%s : field %s twice" % (what, m.group(1)))
         seen.add(m.group(1).lower())
         fields.append([m.group(1), m.group(2)])
     return fields
@@ -156,17 +157,17 @@ def check_package(fields, suite, basename):
     """(package, version, arch) once the package is one we may publish in this suite."""
     pkg, ver, arch = field(fields, "Package"), field(fields, "Version"), field(fields, "Architecture")
     if not pkg or not ver or not arch or not field(fields, "Description"):
-        raise Refus("%s : Package, Version, Architecture ou Description manquant" % basename)
+        raise Refus("%s : Package, Version, Architecture or Description missing" % basename)
     if not NAME.match(pkg):
-        raise Refus("%s : nom %r hors de zimbra-*, fluid-ng-* et zcs-ng-* (le pin apt ne le couvrirait pas)" % (basename, pkg))
+        raise Refus("%s : name %r outside zimbra-*, fluid-ng-* and zcs-ng-* (the apt pin would not cover it)" % (basename, pkg))
     if not VERSION.match(ver):
-        raise Refus("%s : version %r sans notre révision (+zcsng<n>, -zcsng<n> ou -fluidng<n>), ou avec une époque" % (basename, ver))
+        raise Refus("%s : version %r without our revision (+zcsng<n>, -zcsng<n> or -fluidng<n>), or with an epoch" % (basename, ver))
     if arch not in (ARCH, "all"):
         raise Refus("%s : architecture %s" % (basename, arch))
     other = [n for n in RELEASE_MARK if n != SUITES[suite][0]]
     for n in other:
         if RELEASE_MARK[n].search(ver) or RELEASE_MARK[n].search(basename):
-            raise Refus("%s : construit pour Ubuntu %s.04, pas pour %s" % (basename, n, suite))
+            raise Refus("%s : built for Ubuntu %s.04, not for %s" % (basename, n, suite))
     return pkg, ver, arch
 
 
@@ -193,7 +194,7 @@ def primary_fingerprint(key):
     tag_byte = key[0]
     if tag_byte & 0x40:  # new format
         if (tag_byte & 0x3F) != 6:
-            raise Refus("clé publique : pas de clé principale en tête")
+            raise Refus("public key: no primary key at the start")
         first = key[1]
         if first < 192:
             length, start = first, 2
@@ -203,13 +204,13 @@ def primary_fingerprint(key):
             length, start = int.from_bytes(key[2:6], "big"), 6
     else:  # old format
         if ((tag_byte >> 2) & 0x0F) != 6:
-            raise Refus("clé publique : pas de clé principale en tête")
+            raise Refus("public key: no primary key at the start")
         ltype = tag_byte & 3
         n = {0: 1, 1: 2, 2: 4}[ltype]
         length, start = int.from_bytes(key[1:1 + n], "big"), 1 + n
     body = key[start:start + length]
     if body[0] != 4:
-        raise Refus("clé publique : version %d, seule la 4 est lue" % body[0])
+        raise Refus("public key: version %d, only 4 is read" % body[0])
     return hashlib.sha1(b"\x99" + len(body).to_bytes(2, "big") + body).hexdigest().upper()
 
 
@@ -219,7 +220,7 @@ def key_fingerprints(key):
     while i < len(key):
         b = key[i]
         if not b & 0x80:
-            raise Refus("trousseau : pas un paquet OpenPGP à l'octet %d" % i)
+            raise Refus("keyring: not an OpenPGP packet at byte %d" % i)
         if b & 0x40:
             tag, first = b & 0x3F, key[i + 1]
             if first < 192:
@@ -229,18 +230,18 @@ def key_fingerprints(key):
             elif first == 255:
                 length, i = int.from_bytes(key[i + 2:i + 6], "big"), i + 6
             else:
-                raise Refus("trousseau : longueur partielle")
+                raise Refus("keyring: partial length")
         else:
             tag, kind = (b >> 2) & 0x0F, b & 3
             n = {0: 1, 1: 2, 2: 4}.get(kind)
             if n is None:
-                raise Refus("trousseau : longueur indéterminée")
+                raise Refus("keyring: indeterminate length")
             length, i = int.from_bytes(key[i + 1:i + 1 + n], "big"), i + 1 + n
         body = key[i:i + length]
         i += length
         if tag in (6, 14):
             if body[:1] != b"\x04":
-                raise Refus("trousseau : clé de version %d, seule la 4 est lue" % body[0])
+                raise Refus("keyring: key of version %d, only 4 is read" % body[0])
             fpr = hashlib.sha1(b"\x99" + len(body).to_bytes(2, "big") + body).hexdigest().upper()
             (primaries if tag == 6 else subkeys).append(fpr)
     return primaries, subkeys
@@ -266,9 +267,9 @@ class Keyring:
         valid = [l.split() for l in status.splitlines() if l.startswith("[GNUPG:] VALIDSIG ")]
         # VALIDSIG <signing key fpr> ... <primary key fpr>: the primary is the last field.
         if r.returncode or len(valid) != 1 or valid[0][-1] != self.primary:
-            raise Refus("signature refusée (%s) : %s" % (os.path.basename(signed), status.strip()[-300:]))
+            raise Refus("signature refused (%s): %s" % (os.path.basename(signed), status.strip()[-300:]))
         if signer and valid[0][2] != signer:
-            raise Refus("signature de %s par %s, pas par la sous-clé %s" % (os.path.basename(signed), valid[0][2], signer))
+            raise Refus("signature of %s by %s, not by the subkey %s" % (os.path.basename(signed), valid[0][2], signer))
         return r.stdout if not detached else open(signed, "rb").read()
 
     def close(self):
@@ -291,7 +292,7 @@ def check_public_key(asc_path, subkey, primary):
         subprocess.run(["gpgconf", "--homedir", home, "--kill", "all"], capture_output=True)
         shutil.rmtree(home, ignore_errors=True)
     if r.returncode:
-        raise Refus("clé publique %s illisible : %s" % (asc_path, r.stderr.decode(errors="replace").strip()[-300:]))
+        raise Refus("public key %s unreadable: %s" % (asc_path, r.stderr.decode(errors="replace").strip()[-300:]))
     primaries, subkeys, current = [], {}, None
     for line in r.stdout.decode(errors="replace").splitlines():
         f = line.split(":")
@@ -304,18 +305,18 @@ def check_public_key(asc_path, subkey, primary):
                 subkeys[f[9]] = current
             current = None
     if primaries != [primary]:
-        raise Refus("clé publique %s : clé(s) principale(s) %s, attendu la seule %s"
-                    % (asc_path, ", ".join(primaries) or "aucune", primary))
+        raise Refus("public key %s: primary key(s) %s, expected only %s"
+                    % (asc_path, ", ".join(primaries) or "none", primary))
     s = subkeys.get(subkey)
     if s is None:
-        raise Refus("%s n'est pas une sous-clé de %s dans %s" % (subkey, primary, asc_path))
+        raise Refus("%s is not a subkey of %s in %s" % (subkey, primary, asc_path))
     # sub:<validity>:<length>:<algo>:<keyid>:<created>:<expires>:...:<capabilities>
     if s[1] == "r":
-        raise Refus("sous-clé %s révoquée dans %s" % (subkey, asc_path))
+        raise Refus("subkey %s revoked in %s" % (subkey, asc_path))
     if s[1] == "e" or (s[6] and int(s[6]) <= time.time()):
-        raise Refus("sous-clé %s expirée dans %s" % (subkey, asc_path))
+        raise Refus("subkey %s expired in %s" % (subkey, asc_path))
     if "s" not in s[11]:
-        raise Refus("%s n'est pas une sous-clé de signature dans %s (capacités « %s »)" % (subkey, asc_path, s[11]))
+        raise Refus("%s is not a signing subkey in %s (capabilities \"%s\")" % (subkey, asc_path, s[11]))
 
 
 def check_signing_key(home, subkey):
@@ -330,13 +331,13 @@ def check_signing_key(home, subkey):
             expiry = current
             break
     else:
-        raise Refus("sous-clé %s absente des clés secrètes de %s" % (subkey, home))
+        raise Refus("subkey %s not among the secret keys of %s" % (subkey, home))
     if expiry:
         left = (int(expiry) - datetime.datetime.now(datetime.timezone.utc).timestamp()) / 86400
         if left <= 0:
-            raise Refus("sous-clé %s expirée" % subkey)
+            raise Refus("subkey %s expired" % subkey)
         if left < WARN_DAYS:
-            print("ATTENTION : la sous-clé expire dans %d jours : la prolonger, puis republier la clé publique" % left)
+            print("WARNING: the subkey expires in %d days: extend it, then republish the public key" % left)
 
 
 def sign(home, subkey, path, keyring):
@@ -346,7 +347,7 @@ def sign(home, subkey, path, keyring):
         r = gpg(home, "--local-user", subkey + "!", "--digest-algo", "SHA512", "--armor", mode,
                 "--output", os.path.join(d, out), path)
         if r.returncode:
-            raise Refus("gpg n'a pas signé %s : %s" % (out, r.stderr.decode(errors="replace").strip()[-300:]))
+            raise Refus("gpg did not sign %s : %s" % (out,r.stderr.decode(errors="replace").strip()[-300:]))
     keyring.verify(os.path.join(d, "InRelease"), signer=subkey)
     keyring.verify(path, os.path.join(d, "Release.gpg"), signer=subkey)
 
@@ -379,15 +380,15 @@ def current_index(repo, suite, keyring):
     if not os.path.lexists(top):
         return {}, None
     if not os.path.islink(top):
-        raise Refus("dists/%s n'est pas un lien vers un instantané" % suite)
+        raise Refus("dists/%s is not a link to a snapshot" % suite)
     text = keyring.verify(os.path.join(top, "InRelease")).decode()
     hashes = release_hashes(text)
     name = INDEX_DIR + "/Packages"
     if name not in hashes:
-        raise Refus("dists/%s : %s absent du Release" % (suite, name))
+        raise Refus("dists/%s : %s missing from the Release" % (suite, name))
     data = open(os.path.join(top, name), "rb").read()
     if (hashlib.sha256(data).hexdigest(), len(data)) != hashes[name]:
-        raise Refus("dists/%s : %s ne correspond pas au Release signé" % (suite, name))
+        raise Refus("dists/%s : %s does not match the signed Release" % (suite, name))
     out = {}
     for block, fields in stanzas(data.decode()):
         key = (field(fields, "Package"), field(fields, "Version"), field(fields, "Architecture"))
@@ -398,7 +399,7 @@ def current_index(repo, suite, keyring):
 def safe_pool_path(path):
     norm = os.path.normpath(path)
     if norm != path or not norm.startswith("pool/") or ".." in norm.split("/"):
-        raise Refus("chemin refusé dans un index : %r" % path)
+        raise Refus("path refused in an index: %r" % path)
     return norm
 
 
@@ -438,16 +439,16 @@ def copy_into_pool(src, target, sha):
         os.fsync(f.fileno())
     if sha256_file(tmp) != sha:
         os.unlink(tmp)
-        raise Refus("%s a changé pendant la copie" % src)
+        raise Refus("%s changed during the copy" % src)
     os.chmod(tmp, 0o644)
     os.replace(tmp, target)
 
 
 def served_files(repo):
-    """The files SHA256SUMS lists, relative to the repository: every file of pool/ and instantanes/, except links,
-    .tmp files and anything under a name that starts with « . », where a publication writes before its rename
-    (instantanes/.<passe>.tmp)."""
-    for top in ("pool", "instantanes"):
+    """The files SHA256SUMS lists, relative to the repository: every file of pool/, instantanes/ and archives/, except links,
+    .tmp files and anything under a name that starts with ".", where a publication writes before its rename
+    (instantanes/.<pass>.tmp)."""
+    for top in ("pool", "instantanes", "archives"):
         for base, dirs, files in os.walk(os.path.join(repo, top)):
             dirs[:] = sorted(d for d in dirs if not d.startswith("."))
             for f in sorted(files):
@@ -488,7 +489,7 @@ def sums(repo, home, subkey, keyring):
     write(tmp, "".join(lines).encode())
     r = gpg(home, "--local-user", subkey + "!", "--armor", "--detach-sign", "--output", asc_tmp, tmp)
     if r.returncode:
-        raise Refus("gpg n'a pas signé SHA256SUMS : %s" % r.stderr.decode(errors="replace").strip()[-300:])
+        raise Refus("gpg did not sign SHA256SUMS : %s" %r.stderr.decode(errors="replace").strip()[-300:])
     keyring.verify(tmp, asc_tmp, signer=subkey)
     with open(asc_tmp, "rb+") as f:
         os.fsync(f.fileno())
@@ -500,7 +501,7 @@ def sums(repo, home, subkey, keyring):
 
 def leftovers(repo):
     """What an interrupted publication leaves for good in the served tree: an entry of instantanes/ whose name
-    starts with « . » (instantanes/.<passe>.tmp) and a pool file still named .tmp. The others are replaced by the
+    starts with "." (instantanes/.<pass>.tmp) and a pool file still named .tmp. The others are replaced by the
     next publication: dists/<suite>.tmp, SHA256SUMS.tmp, SHA256SUMS.asc.tmp."""
     found = []
     snaps = os.path.join(repo, "instantanes")
@@ -521,16 +522,16 @@ def refuse_leftovers(repo, found, essai):
     for p in found:
         target = os.path.join(quarantine, os.path.dirname(os.path.relpath(p, repo)))
         cmds.append("  mkdir -p %s && mv %s %s/" % (shlex.quote(target), shlex.quote(p), shlex.quote(target)))
-    raise Refus("reste d'une publication interrompue%s, dans l'arborescence servie : %s\n"
-                "Rien n'est publié tant qu'il reste. depot.py ne supprime rien : le mettre hors de l'arborescence "
-                "servie, puis relancer :\n%s" % (
-                    " (ou en cours : --essai ne prend pas le verrou)" if essai else "",
+    raise Refus("leftover of an interrupted publication%s, in the served tree: %s\n"
+                "Nothing is published while it remains. depot.py deletes nothing: move it out of the served "
+                "tree, then run again:\n%s" % (
+                    " (or in progress: --essai does not take the lock)" if essai else "",
                     ", ".join(os.path.relpath(p, repo) for p in found), "\n".join(cmds)))
 
 
 def publish(args):
     if args.suite not in SUITES:
-        raise Refus("suite %s : jammy ou noble" % args.suite)
+        raise Refus("suite %s: jammy or noble" % args.suite)
     repo = os.path.abspath(args.depot)
     check_public_key(args.cle_publique, args.cle, args.primaire)
     os.makedirs(repo, exist_ok=True)
@@ -540,6 +541,7 @@ def publish(args):
             check_signing_key(args.gnupghome, args.cle)
             lock = open(os.path.join(repo, ".verrou"), "w")
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        check_archives(repo)
         left = leftovers(repo)
         if left:
             refuse_leftovers(repo, left, args.essai)
@@ -552,10 +554,10 @@ def publish(args):
                 if f.endswith(".deb"):
                     p = os.path.join(base, f)
                     if os.path.islink(p) or not os.path.isfile(p):
-                        raise Refus("%s : pas un fichier ordinaire" % p)
+                        raise Refus("%s : not a regular file" % p)
                     found.append(p)
         if not found:
-            raise Refus("aucun .deb dans %s" % args.debs)
+            raise Refus("no .deb in %s" % args.debs)
 
         added, skipped, refused = {}, [], []
         for p in found:
@@ -573,32 +575,32 @@ def publish(args):
                 if index[key][1] == sha:
                     skipped.append((key, sha))
                 else:
-                    refused.append("%s %s %s : déjà publié avec d'autres octets (sha256 %s, ici %s) : "
-                                   "il faut une nouvelle version" % (pkg, ver, arch, index[key][1][:16], sha[:16]))
+                    refused.append("%s %s %s : already published with other bytes (sha256 %s, here %s): "
+                                   "a new version is needed" % (pkg, ver, arch, index[key][1][:16], sha[:16]))
                 continue
             if key in added:
                 if added[key][1] != sha:
-                    refused.append("%s %s %s : deux fichiers différents dans %s" % (pkg, ver, arch, args.debs))
+                    refused.append("%s %s %s : two different files in %s" % (pkg, ver, arch, args.debs))
                 continue
             target = os.path.join(repo, filename)
             if os.path.exists(target) and sha256_file(target) != sha:
-                refused.append("%s : déjà dans le pool avec d'autres octets" % filename)
+                refused.append("%s : already in the pool with other bytes" % filename)
                 continue
             added[key] = (p, sha, size, filename, fields)
 
         for key, sha in skipped:
-            print("déjà publié  %s %s %s" % key)
+            print("already published  %s %s %s" % key)
         for k, (p, sha, size, filename, _) in sorted(added.items()):
-            print("à publier    %s %s %s" % k)
+            print("to publish         %s %s %s" % k)
         if refused:
             for r in refused:
-                print("REFUS        " + r)
-            raise Refus("%d paquet(s) refusé(s) : rien n'est publié" % len(refused))
+                print("REFUSED            " + r)
+            raise Refus("%d package(s) refused: nothing is published" % len(refused))
         if not added:
-            print("rien de nouveau pour %s : pas de nouvelle publication" % args.suite)
+            print("nothing new for %s: no new publication" % args.suite)
             return 0
         if args.essai:
-            print("essai : rien n'est écrit")
+            print("dry run: nothing is written")
             return 0
 
         while True:  # one publication per second at most: a snapshot is never written twice
@@ -660,8 +662,44 @@ def publish(args):
             for k, sha in skipped:
                 j.write(json.dumps({"passe": stamp, "suite": args.suite, "evenement": "déjà publié", "paquet": k[0],
                                     "version": k[1], "architecture": k[2], "sha256": sha}, ensure_ascii=False) + "\n")
-        print("publié : %s, instantané %s, %d paquet(s) ajouté(s), %d dans l'index, %d fichiers dans SHA256SUMS"
+        print("published: %s, snapshot %s, %d package(s) added, %d in the index, %d files in SHA256SUMS"
               % (args.suite, stamp, len(added), len(entries), n))
+        return 0
+    finally:
+        keyring.close()
+
+
+def check_archives(repo):
+    """The files of archives/ (put by hand): ordinary files with a plain name, and a file already listed still has the
+    sum of its line. sums() keeps the sum of a line already listed without reading the file, which is right for
+    pool/ (immutable) and wrong here: an archive put again under the same name would be signed with the old sum."""
+    arch = os.path.join(repo, "archives")
+    if not os.path.isdir(arch):
+        return
+    known = listed(repo)
+    for f in sorted(os.listdir(arch)):
+        p = os.path.join(arch, f)
+        if os.path.islink(p) or not os.path.isfile(p) or f.startswith(".") or f.endswith(".tmp") \
+                or not re.fullmatch(r"[A-Za-z0-9._+~%-]+", f):
+            raise Refus("archives/%s: name or type refused (an ordinary file, [A-Za-z0-9._+~%%-], no \".\" at the start, not .tmp)" % f)
+        line = known.get("archives/" + f)
+        if line is not None and sha256_file(p) != line:
+            raise Refus("archives/%s: the file's sum is no longer that of its line of SHA256SUMS: a listed archive never changes" % f)
+
+
+def relist(args):
+    """relister: sign again SHA256SUMS over everything served (served_files), after files were put into archives/ by
+    hand. Nothing else changes: no index, no pool file, no link."""
+    repo = os.path.abspath(args.depot)
+    check_public_key(args.cle_publique, args.cle, args.primaire)
+    keyring = Keyring(args.cle_publique)
+    try:
+        check_signing_key(args.gnupghome, args.cle)
+        lock = open(os.path.join(repo, ".verrou"), "w")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        check_archives(repo)
+        n = sums(repo, args.gnupghome, args.cle, keyring)
+        print("relisted: %d files in SHA256SUMS" % n)
         return 0
     finally:
         keyring.close()
@@ -679,24 +717,24 @@ def verify_repo(args):
         pool_listed = {}
         for stamp in snaps:
             if stamp.startswith("."):
-                problems.append("instantanes/%s : publication interrompue" % stamp)
+                problems.append("instantanes/%s : interrupted publication" % stamp)
                 continue
             for suite in sorted(os.listdir(os.path.join(repo, "instantanes", stamp, "dists"))):
                 top = os.path.join(repo, "instantanes", stamp, "dists", suite)
                 where = "instantanes/%s/%s" % (stamp, suite)
                 if os.path.islink(top):  # a suite this publication did not touch: checked where it was written
                     if not os.path.realpath(top).startswith(os.path.join(os.path.realpath(repo), "instantanes") + os.sep):
-                        problems.append("%s : lien hors des instantanés" % where)
+                        problems.append("%s : link outside the snapshots" % where)
                     continue
                 try:
                     text = keyring.verify(os.path.join(top, "InRelease")).decode()
                     keyring.verify(os.path.join(top, "Release"), os.path.join(top, "Release.gpg"))
                     if keyring.verify(os.path.join(top, "InRelease")) != open(os.path.join(top, "Release"), "rb").read():
-                        problems.append("%s : InRelease et Release diffèrent" % where)
+                        problems.append("%s : InRelease and Release differ" % where)
                     for name, (h, size) in release_hashes(text).items():
                         data = open(os.path.join(top, name), "rb").read()
                         if (hashlib.sha256(data).hexdigest(), len(data)) != (h, size):
-                            problems.append("%s/%s : ne correspond pas au Release" % (where, name))
+                            problems.append("%s/%s : does not match the Release" % (where, name))
                     for block, fields in stanzas(open(os.path.join(top, INDEX_DIR, "Packages"), encoding="utf-8").read()):
                         fn = safe_pool_path(field(fields, "Filename"))
                         pool_listed[fn] = (field(fields, "SHA256"), int(field(fields, "Size")))
@@ -707,13 +745,13 @@ def verify_repo(args):
             link = os.path.join(repo, "dists", suite)
             if os.path.lexists(link) and not (os.path.islink(link) and os.path.realpath(link).startswith(
                     os.path.join(os.path.realpath(repo), "instantanes") + os.sep)):
-                problems.append("dists/%s ne mène pas à un instantané" % suite)
+                problems.append("dists/%s does not lead to a snapshot" % suite)
         for fn, (h, size) in sorted(pool_listed.items()):
             p = os.path.join(repo, fn)
             if not os.path.isfile(p):
-                problems.append("%s : absent" % fn)
+                problems.append("%s : missing" % fn)
             elif os.path.getsize(p) != size or sha256_file(p) != h:
-                problems.append("%s : ne correspond pas à l'index" % fn)
+                problems.append("%s : does not match the index" % fn)
         path = os.path.join(repo, "SHA256SUMS")
         if os.path.exists(path):
             try:
@@ -724,14 +762,14 @@ def verify_repo(args):
                 h, _, name = line.rstrip("\n").partition("  ")
                 p = os.path.join(repo, name)
                 if not os.path.isfile(p) or sha256_file(p) != h:
-                    problems.append("%s : ne correspond pas à SHA256SUMS" % name)
+                    problems.append("%s : does not match SHA256SUMS" % name)
             for rel in unlisted(repo):
-                problems.append("%s : non listé dans SHA256SUMS" % rel)
+                problems.append("%s : not listed in SHA256SUMS" % rel)
         else:
-            problems.append("SHA256SUMS absent")
+            problems.append("SHA256SUMS missing")
         for p in problems:
-            print("PROBLÈME  " + p)
-        print("%d index vérifiés, %d paquets dans le pool, %d problème(s)" % (checked, len(pool_listed), len(problems)))
+            print("PROBLEM   " + p)
+        print("%d indexes checked, %d packages in the pool, %d problem(s)" % (checked, len(pool_listed), len(problems)))
         return 1 if problems else 0
     finally:
         keyring.close()
@@ -741,30 +779,36 @@ def main():
     os.umask(0o022)
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="commande", required=True)
-    p = sub.add_parser("publier", help="ajouter des paquets à une suite et la signer")
+    p = sub.add_parser("publier", help="add packages to a suite and sign it")
     p.add_argument("depot")
     p.add_argument("suite", choices=sorted(SUITES))
-    p.add_argument("debs", help="répertoire des .deb, parcouru récursivement")
-    p.add_argument("--gnupghome", required=True, help="répertoire GnuPG qui tient la sous-clé de signature")
-    p.add_argument("--cle", default=SIGNING, help="empreinte de la sous-clé de signature")
-    p.add_argument("--cle-publique", default=PUBLIC_KEY, help="la clé que reçoivent les clients")
-    p.add_argument("--valide-jours", type=int, default=0, help="Valid-Until du Release (0 : aucun)")
-    p.add_argument("--essai", action="store_true", help="dire ce qui serait publié, sans rien écrire")
-    p.add_argument("--primaire", default=PRIMARY, help=argparse.SUPPRESS)  # essays only: a throwaway primary key
-    v = sub.add_parser("verifier", help="relire tout le dépôt : signatures, index, pool, SHA256SUMS")
+    p.add_argument("debs", help="directory of .deb files, walked recursively")
+    p.add_argument("--gnupghome", required=True, help="GnuPG directory that holds the signing subkey")
+    p.add_argument("--cle", default=SIGNING, help="fingerprint of the signing subkey")
+    p.add_argument("--cle-publique", default=PUBLIC_KEY, help="the key that clients get")
+    p.add_argument("--valide-jours", type=int, default=0, help="Valid-Until of the Release (0: none)")
+    p.add_argument("--essai", action="store_true", help="say what would be published, writing nothing")
+    p.add_argument("--primaire", default=PRIMARY, help=argparse.SUPPRESS)  # tests only: a throwaway primary key
+    r = sub.add_parser("relister", help="sign SHA256SUMS again after files were put into archives/")
+    r.add_argument("depot")
+    r.add_argument("--gnupghome", required=True, help="GnuPG directory that holds the signing subkey")
+    r.add_argument("--cle", default=SIGNING, help="fingerprint of the signing subkey")
+    r.add_argument("--cle-publique", default=PUBLIC_KEY, help="the key that the clients receive")
+    r.add_argument("--primaire", default=PRIMARY, help=argparse.SUPPRESS)
+    v = sub.add_parser("verifier", help="read the whole repository again: signatures, indexes, pool, SHA256SUMS")
     v.add_argument("depot")
     v.add_argument("--cle-publique", default=PUBLIC_KEY)
     args = ap.parse_args()
-    if args.commande == "publier":
+    if args.commande in ("publier", "relister"):
         args.cle = args.cle.replace(" ", "").upper()
         args.primaire = args.primaire.replace(" ", "").upper()
     try:
-        return publish(args) if args.commande == "publier" else verify_repo(args)
+        return {"publier": publish, "relister": relist}.get(args.commande, verify_repo)(args)
     except BlockingIOError:
-        print("REFUS : une autre publication tient le verrou du dépôt", file=sys.stderr)
+        print("REFUSED: another publication holds the repository lock", file=sys.stderr)
         return 1
     except Refus as e:
-        print("REFUS : %s" % e, file=sys.stderr)
+        print("REFUSED: %s" % e, file=sys.stderr)
         return 1
 
 

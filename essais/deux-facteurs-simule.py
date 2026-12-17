@@ -3,7 +3,8 @@
 the real run on the VM (nothing is run, installed or sent: every command and request is answered here):
 zmprov, zmmailbox, dpkg, fluid-ng-2fa-config, SOAP (core Auth + Maldua, with or without patch 0001), IMAP.
 The simulation encodes the expected behaviour; a second run (--maldua-casse) makes the server wrong in
-each tested way, and the script must then report ÉCHEC on those points.
+each tested way, and the script must then report FAIL on those points and on no other: the simulator checks it,
+and exits 0 when it is so, 1 otherwise (a point no longer reported, another one failing).
     python3 -I essais/deux-facteurs-simule.py essais/deux-facteurs.py [--maldua-casse]
 With --maj, --avant-maj then --apres-maj on the same simulated server, an hour apart; with --maj --sans-extension,
 mailboxd comes back from the upgrade without the extension, and --apres-maj must fail and keep the account.
@@ -23,13 +24,13 @@ df.time = types.SimpleNamespace(time=lambda: clock[0], sleep=lambda s: clock.__s
 ids = itertools.count(1000)
 S = {"installed": False, "link": None, "loaded": False, "starts": 0, "pid": 1, "cos": {}, "acc": {}, "mail": [],
      "tokens": {}, "conf": False, "mismatch": 0}
-JAR, WITNESS = df.JAR, df.WITNESS
+JAR, CONTROL = df.JAR, df.CONTROL
 B32 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 
 
 def restart():
     S["pid"] += 1
-    S["loaded"] = S["link"] in (JAR, WITNESS)
+    S["loaded"] = S["link"] in (JAR, CONTROL)
     if S["loaded"]:
         S["starts"] += 1
 
@@ -101,8 +102,8 @@ def zm(cmd, stdin=None, timeout=900):
     if c == "zmmailboxdctl restart":
         restart(); return 0, ""
     if cmd[:2] == ["sh", "-c"]:
-        S["link"] = WITNESS; return 0, ""
-    raise AssertionError("zm inattendu : %s" % c)
+        S["link"] = CONTROL; return 0, ""
+    raise AssertionError("unexpected zm: %s" % c)
 
 
 def sudo(*cmd, timeout=1800):
@@ -118,9 +119,11 @@ def sudo(*cmd, timeout=1800):
         S["installed"] = S["conf"] = False; S["link"] = None; restart(); return 0, ""
     if cmd[0] == df.CONFIG:
         if cmd[1] == "install":
-            S["link"] = JAR; restart(); return 0, "fluid-ng-2fa : actif : extension chargée par mailboxd"
+            S["link"] = JAR; restart(); return 0, "fluid-ng-2fa: active: extension loaded by mailboxd"
         if cmd[1] == "remove":
-            S["link"] = None; restart(); return 0, "fluid-ng-2fa : retiré"
+            S["link"] = None; restart()
+            return 0, ("fluid-ng-2fa: removed: without the extension, Zimbra no longer asks for a second factor;"
+                       " the enrollments stay in LDAP")
         if cmd[1] == "status":
             link = "oui" if S["link"] == JAR else "non"
             loaded = "oui" if S["loaded"] else "non"
@@ -146,7 +149,7 @@ def sudo(*cmd, timeout=1800):
         return 1, ""
     if cmd[0] in ("install", "rm", "sh") or cmd[0].endswith("zmfixperms"):
         return 0, ""
-    raise AssertionError("sudo inattendu : %s" % c)
+    raise AssertionError("unexpected sudo: %s" % c)
 
 
 def sh(cmd, stdin=None, timeout=1800):
@@ -230,14 +233,14 @@ def soap(req, payload, token=None, **kw):
             return fault("account.AUTH_FAILED", "two-factor authentication is required")
         a["methods"].remove("app"); a["enabled"] = bool(a["methods"]); a["app"] = []
         return {}, None, None
-    raise AssertionError("soap inattendu : %s" % req)
+    raise AssertionError("unexpected soap: %s" % req)
 
 
 def imap_login(name, pw):
     a = S["acc"][name]
     if a["enabled"] and S["loaded"]:
-        return None if pw in a["app"] or (broken and pw == a["pw"]) else "refusé (AUTHENTICATIONFAILED)"
-    return None if pw == a["pw"] else "refusé"
+        return None if pw in a["app"] or (broken and pw == a["pw"]) else "refused (AUTHENTICATIONFAILED)"
+    return None if pw == a["pw"] else "refused"
 
 
 def request(host, addr, p, method="GET", headers=None, body=None, port=443, tls=None, timeout=30):
@@ -256,7 +259,7 @@ for want in (("HTTP 504", "text/html"), ("account.AUTH_FAILED", "authentication 
     res, code, why = real_soap("CreateAppSpecificPasswordRequest", {})
     assert code == want[0] and (want[1] is None or want[1] in why), (code, why)
     assert want[0] or df.first(res, "pw") == "x"
-print("soap() : réponse du proxy non JSON, faute JSON en 500, réponse JSON : conformes")
+print("soap(): non-JSON proxy answer, JSON fault with HTTP 500, JSON response: as expected")
 df.zm, df.sudo, df.sh, df.soap, df.imap_login, df.request = zm, sudo, sh, soap, imap_login, request
 df.ca_file = lambda: None
 df.tls_context = lambda ca: None
@@ -265,15 +268,15 @@ if upgrade:
     S.update(installed=True, link=JAR, loaded=True)
     state = os.path.join(tempfile.mkdtemp(), "enrolement-2fa.json")
     sys.argv = [path, "--vm-jetable", "--avant-maj", state]
-    assert df.main() == 0, "--avant-maj en échec"
-    assert os.stat(state).st_mode & 0o777 == 0o600 and len(S["acc"]) == 1 and len(S["cos"]) == 1, "rien de gardé"
-    print("--avant-maj : compte et classe de service gardés, état en 0600")
+    assert df.main() == 0, "--avant-maj failed"
+    assert os.stat(state).st_mode & 0o777 == 0o600 and len(S["acc"]) == 1 and len(S["cos"]) == 1, "nothing kept"
+    print("--avant-maj: account and class of service kept, state file in 0600")
     try:
         sys.argv = [path, "--vm-jetable", "--avant-maj", state]
         df.main()
-        raise AssertionError("--avant-maj a écrasé un état")
+        raise AssertionError("--avant-maj overwrote a state file")
     except SystemExit as e:
-        assert "existe déjà" in str(e)
+        assert "already exists" in str(e)
     clock[0] += 3600
     if no_extension:
         S["loaded"] = False
@@ -281,14 +284,36 @@ if upgrade:
     sys.argv = [path, "--vm-jetable", "--apres-maj", state]
     rc = df.main()
     if no_extension:
-        assert rc == 1 and os.path.exists(state) and len(S["acc"]) == 1, "sans extension, --apres-maj doit échouer et garder"
-        assert df.results.count(False) >= 4, "sans extension : %d ÉCHEC seulement" % df.results.count(False)
-        print("--apres-maj sans extension : ÉCHEC, compte et état gardés : conforme")
+        assert rc == 1 and os.path.exists(state) and len(S["acc"]) == 1, "without the extension, --apres-maj must fail and keep all"
+        assert df.results.count(False) >= 4, "without the extension: only %d FAIL" % df.results.count(False)
+        print("--apres-maj without the extension: FAIL, account and state file kept: as expected")
     else:
-        assert rc == 0 and not os.path.exists(state) and not S["acc"] and not S["cos"], "--apres-maj : rien supprimé"
-        print("--apres-maj : même secret, code de secours, mot de passe d'application ; tout supprimé ensuite : conforme")
+        assert rc == 0 and not os.path.exists(state) and not S["acc"] and not S["cos"], "--apres-maj: nothing deleted"
+        print("--apres-maj: same secret, scratch code, application password; all deleted afterwards: as expected")
     sys.exit(0)
 df.hashlib = types.SimpleNamespace(sha256=lambda b=b"": hashlib.sha256(b"x"), sha1=hashlib.sha1, sha512=hashlib.sha512)
 df.open = lambda *a, **k: types.SimpleNamespace(read=lambda: b"x")
 df.os = types.SimpleNamespace(path=df.os.path, access=lambda *a: True, R_OK=4)
-sys.exit(df.main())
+if not broken:
+    sys.exit(df.main())
+# The points the broken server makes wrong (patched(), the scratch code, Required, the main password on IMAP): the
+# script must fail on each of them, and on nothing else.
+BROKEN = sorted(["3 scratch code replayed", "3 main password refused on IMAP",
+                 "3 Required: last method cannot be disabled", "5 defect 1 [package]", "5 defect 2 [package]"])
+failed = []
+
+
+def note(name, ok, detail, note=df.note):
+    if not ok:
+        failed.append(name)
+    note(name, ok, detail)
+
+
+df.note = note
+rc = df.main()
+if rc == 1 and sorted(failed) == BROKEN and not df.harnessed:
+    print("--maldua-casse: FAIL on the %d points the server breaks, and on no other: as expected" % len(BROKEN))
+    sys.exit(0)
+print("--maldua-casse: NOT as expected: code %d; FAIL on %s; expected on %s; harness: %s"
+      % (rc, sorted(failed), BROKEN, df.harnessed or "none"))
+sys.exit(1)

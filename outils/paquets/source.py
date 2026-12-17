@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Fetch the upstream tarball of a third-party package from a signed apt source index, for an offline build.
 
-    python3 outils/paquets/source.py <dépôt apt> <suite> <paquet source> <version> <fichier de sortie>
-    python3 outils/paquets/source.py --deb <dépôt apt> <suite> <paquet binaire> <version complète> <fichier de sortie>
+    python3 outils/paquets/source.py <apt repository> <suite> <source package> <version> <output file>
+    python3 outils/paquets/source.py --deb <apt repository> <suite> <binary package> <full version> <output file>
 
     python3 outils/paquets/source.py file:///srv/zcs-ng/miroir/apt/1010/ jammy zimbra-altermime 0.3.20100505 \\
         build/src/altermime-0.3.20100505.tar.gz
@@ -50,7 +50,7 @@ def main():
                         shutil.move(part, out)
                         print("%s  %s  (%s)" % (p["SHA256"], out, p["Filename"]))
                         return 0
-            sys.exit("pas de %s %s dans %s %s" % (name, version, base, suite))
+            sys.exit("no %s %s in %s %s" % (name, version, base, suite))
         for comp in comps:
             sources, _, _ = apt.index(url + comp + "/source/", comp + "/source/", hashes, "Sources")
             for s in apt.stanzas(sources):
@@ -65,7 +65,7 @@ def main():
                         shutil.move(part, out)
                         print("%s  %s  (%s %s, %s)" % (h, out, name, s["Version"], path))
                         return 0
-        sys.exit("pas de .orig.tar.* pour %s %s dans %s %s" % (name, version, base, suite))
+        sys.exit("no .orig.tar.* for %s %s in %s %s" % (name, version, base, suite))
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

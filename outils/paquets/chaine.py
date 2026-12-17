@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build the third-party packages of Zimbra/packages in build-order, offline, and compare each with upstream's.
 
-    python3 outils/paquets/chaine.py --image zcsng-build:jammy-amd64 --suite jammy --recettes <dir> --travail <dir>
+    python3 outils/paquets/chaine.py --image fluid-ng-build:jammy-amd64 --suite jammy --recettes <dir> --travail <dir>
         [--amont https://repo.zimbra.com/apt/1010/] [--depuis thirdparty/openssl] [--nombre 10] [--continuer]
-        [--references <répertoire>...] [--info-seulement]
+        [--references <directory>...] [--info-seulement]
 
 <recettes> holds packages/ and zimbra-package-stub/. <travail> receives sources/ (checked tarballs), depot/ (what
 the chain built, indexed, used as build dependencies of the next recipes), sorties/<recette>/ (logs, artefacts)
@@ -58,12 +58,12 @@ def pinned_source(name, dest, mirror):
     <travail>/sources must match the pin too. Returns a message (None if already there), or raises."""
     entries = pinned_entries(name)
     if len(entries) != 1:
-        raise ValueError("%s : %d entrée(s) épinglée(s) dans fichiers.json" % (name, len(entries)))
+        raise ValueError("%s: %d pinned entry(ies) in fichiers.json" % (name, len(entries)))
     e = entries[0]
     if os.path.exists(dest):
         got = fichiers.sha256_file(dest)
         if got != e["sha256"]:
-            raise ValueError("%s déjà dans les sources : sha256 %s, épinglé %s" % (name, got, e["sha256"]))
+            raise ValueError("%s already in the sources: sha256 %s, pinned %s" % (name, got, e["sha256"]))
         return None
     if mirror:
         part, got = fichiers.get("file://" + os.path.join(os.path.abspath(mirror), e["chemin"]), dest)
@@ -71,9 +71,9 @@ def pinned_source(name, dest, mirror):
         part, got = fichiers.fetch(e, dest)
     if got != e["sha256"]:
         os.unlink(part)
-        raise ValueError("%s : sha256 %s, épinglé %s" % (name, got, e["sha256"]))
+        raise ValueError("%s: sha256 %s, pinned %s" % (name, got, e["sha256"]))
     os.replace(part, dest)
-    return "%s  %s (épinglé)" % (got, name)
+    return "%s  %s (pinned)" % (got, name)
 
 
 def order(recettes):
@@ -92,12 +92,12 @@ def order(recettes):
             continue
         if raw[:1].isspace():
             if not section:
-                raise SystemExit("build-order : ligne indentée hors d'une section : %r" % line)
+                raise SystemExit("build-order: indented line outside a section: %r" % line)
             continue
         section = False
         out.append(line)
     if len(out) != len(set(out)):
-        raise SystemExit("build-order : recette en double")
+        raise SystemExit("build-order: duplicate recipe")
     return out
 
 
@@ -155,20 +155,20 @@ def in_container(args, script, *extra, writable_depot=False):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--image", required=True)
-    ap.add_argument("--compare-image", help="image qui a python3, pour comparer (défaut : --image)")
+    ap.add_argument("--compare-image", help="image that has python3, to compare (default: --image)")
     ap.add_argument("--suite", required=True)
     ap.add_argument("--recettes", required=True)
     ap.add_argument("--travail", required=True)
     ap.add_argument("--amont", default="https://repo.zimbra.com/apt/1010/")
-    ap.add_argument("--fichiers", help="notre miroir des fichiers isolés (outils/miroir/fichiers.py)")
-    ap.add_argument("--references", nargs="+", default=[], metavar="RÉPERTOIRE",
-                    help="anciens paquets des producteurs, pour la borne de version (outils/dependances/liens.py)")
+    ap.add_argument("--fichiers", help="our mirror of the isolated files (outils/miroir/fichiers.py)")
+    ap.add_argument("--references", nargs="+", default=[], metavar="DIRECTORY",
+                    help="older packages of the producers, for the version bound (outils/dependances/liens.py)")
     ap.add_argument("--depuis")
     ap.add_argument("--nombre", type=int)
-    ap.add_argument("--seulement", help="recettes séparées par des virgules ; sans le contrôle des dépendances")
-    ap.add_argument("--continuer", action="store_true", help="ne pas s'arrêter au premier échec")
+    ap.add_argument("--seulement", help="recipes separated by commas; without the dependency check")
+    ap.add_argument("--continuer", action="store_true", help="do not stop at the first failure")
     ap.add_argument("--info-seulement", action="store_true",
-                    help="ne rien construire : info.jsonl, ce que chaque recette de l'arbre courant lit et annonce")
+                    help="build nothing: info.jsonl, what each recipe of the current tree reads and announces")
     args = ap.parse_args()
     args.recettes = os.path.abspath(args.recettes)
     args.travail = os.path.abspath(args.travail)
@@ -193,7 +193,7 @@ def main():
         import dependances  # here, not above: dependances imports chaine for order()
         rapport = os.path.join(args.travail, "dependances.json")
         if dependances.report(args.image, args.recettes, order(args.recettes), rapport):
-            print("dépendances zimbra-* des recettes non satisfaites, ou recette illisible : rien n'est construit "
+            print("zimbra-* dependencies of the recipes not met, or unreadable recipe: nothing is built "
                   "(%s)" % rapport, flush=True)
             return 1
     journal = open(os.path.join(args.travail, "chaine.jsonl"), "a")
@@ -218,7 +218,7 @@ def main():
                 if got:
                     res["source"] = got
             except Exception as exc:
-                res["source"] = "ÉCHEC " + str(exc)[:200]
+                res["source"] = "FAIL " + str(exc)[:200]
                 bad.append(res["source"])
         elif src and not os.path.exists(os.path.join(args.sources, src)):
             # Zimbra's noble index lacks 21 origs its jammy index has (apr, apr-util, httpd…); an orig is the
@@ -240,14 +240,14 @@ def main():
                 if got:
                     res.setdefault("sources_extra", []).append(got)
             except Exception as exc:
-                bad.append("ÉCHEC " + str(exc)[:200])
+                bad.append("FAIL " + str(exc)[:200])
                 res.setdefault("sources_extra", []).append(bad[-1])
         if bad:  # a source that does not match its pin is never built from
             failures += 1
             res.update(code=2, fin_journal=bad, duree_s=round(time.time() - t0))
             journal.write(json.dumps(res, ensure_ascii=False) + "\n")
             journal.flush()
-            print("%-45s ÉCHEC %4ds  sources : %s" % (recette, res["duree_s"], " | ".join(bad)[:150]), flush=True)
+            print("%-45s FAIL %4ds  sources: %s" % (recette, res["duree_s"], " | ".join(bad)[:150]), flush=True)
             if not args.continuer:
                 break
             continue
@@ -279,7 +279,7 @@ def main():
                     entry["ecarts"] = cmp.stdout.strip().splitlines()[-1] if cmp.stdout.strip() else cmp.stderr[-200:]
                     entry["identique_amont"] = cmp.returncode == 0
                 else:
-                    entry["ecarts"] = "pas de paquet amont de même version"
+                    entry["ecarts"] = "no upstream package of the same version"
                 res["paquets"].append(entry)
             # The links the recipe's packages load but do not declare, and the version bounds that do not hold
             # (outils/dependances/liens.py), with the chain's depot as producers: a record only, the recipe does
@@ -302,16 +302,16 @@ def main():
         same = sum(1 for p in res.get("paquets", []) if p.get("identique_amont"))
         links = ""
         if res.get("liens_non_declares"):
-            links = ", %d lien(s) non déclaré(s)" % len(res["liens_non_declares"])
+            links = ", %d undeclared link(s)" % len(res["liens_non_declares"])
         elif "liens_erreur" in res:
-            links = ", liens non relevés"
+            links = ", links not recorded"
         if res.get("liens_orphelins"):
-            links += ", %d lien(s) orphelin(s)" % len(res["liens_orphelins"])
+            links += ", %d orphan link(s)" % len(res["liens_orphelins"])
         if res.get("bornes_insuffisantes"):
-            links += ", %d borne(s) insuffisante(s)" % len(res["bornes_insuffisantes"])
-        print("%-45s %s %4ds  %d paquet(s), %d identiques à l'amont%s%s" % (
-            recette, "OK   " if res["code"] == 0 else "ÉCHEC", res["duree_s"], len(res.get("paquets", [])), same,
-            links, "" if res["code"] == 0 else " ; " + " | ".join(res["fin_journal"][-2:])[:150]), flush=True)
+            links += ", %d insufficient bound(s)" % len(res["bornes_insuffisantes"])
+        print("%-45s %s %4ds  %d package(s), %d identical to upstream%s%s" % (
+            recette, "OK   " if res["code"] == 0 else "FAIL", res["duree_s"], len(res.get("paquets", [])), same,
+            links, "" if res["code"] == 0 else "; " + " | ".join(res["fin_journal"][-2:])[:150]), flush=True)
         if res["code"] and not args.continuer:
             break
     return 1 if failures else 0
@@ -334,12 +334,12 @@ def info_only(args, todo):
                     failures += 1
                     line["fin_journal"] = (info.stdout + info.stderr).strip().splitlines()[-4:]
                 f.write(json.dumps(line, ensure_ascii=False) + "\n")
-                print("%-45s %s %s %s" % (recette, "OK   " if not info.returncode and line["zname"] else "ÉCHEC",
+                print("%-45s %s %s %s" % (recette, "OK   " if not info.returncode and line["zname"] else "FAIL",
                                           line["zname"], line["pvers"]), flush=True)
         os.replace(out + ".tmp", out)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    print("%s : %d recettes, %d en échec" % (out, len(todo), failures))
+    print("%s: %d recipes, %d failed" % (out, len(todo), failures))
     return 1 if failures else 0
 
 

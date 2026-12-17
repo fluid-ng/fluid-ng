@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the answers-file keywords of fluid-ng-installer: FIREWALL, HSTS, SPELL, CONVERT, OFFICE, APT_REPOSITORY
+# Tests of the answers-file keywords of fluid-ng-installer: FIREWALL, HSTS, SPELL, CONVERT, OFFICE, APT_REPOSITORY
 # and ROLE are kept in English inside (yes|no|external, auto, local|remote, fluid-ng|zimbra-mirror|no, all|office), and
 # both languages are read: oui, non, externe, distant, miroir-zimbra, tout. For each one: the English form, the French form,
 # a word that neither language knows (refused, the variable named), and the default where there is one.

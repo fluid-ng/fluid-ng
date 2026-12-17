@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the TLS settings of the GA 131 (profile 1): kex_settings and kex_attr of fluid-ng-installer, on
+# Tests of the TLS settings of the GA 131 (profile 1): kex_settings and kex_attr of fluid-ng-installer, on
 # fakes (zmprov, zmlocalconfig, zmmtactl, postconf), the functions read from the script itself (all before its
 # dispatch). The fakes keep their state in files of a temporary directory. What is checked:
 #  - a configure on the defaults of Zimbra sets the six attributes, lays the seven marks (GA 133: the Postfix exclusions have a second mark), owes the proxy a rewrite,
@@ -50,6 +50,7 @@ zmlocalconfig() { # zmlocalconfig -m nokey <key> | zmlocalconfig -e <key>=<value
     case $1 in
         -m) [ ! -e "$M/$3" ] || cat "$M/$3" ;;
         -e) printf '%s' "${2#*=}" > "$M/${2%%=*}" ;;
+        -u) rm -f "$M/$2" ;;
     esac
 }
 zmmtactl() { echo "zmmtactl $*" >> "$J"; }
@@ -101,15 +102,15 @@ set_defaults; regen_proxy=0
 printf '%s' secp384r1 > "$A/zimbraReverseProxySSLECDHCurve"
 printf '%s' "$KEX_PROXY_CIPHERS_OLD:!RC2" > "$A/zimbraReverseProxySSLCiphers"
 kex_settings > "$T/out" 2>&1
-vrai "courbe changée à la main : gardée, marquée" bash -c "[ \"\$(cat '$A/zimbraReverseProxySSLECDHCurve')\" = secp384r1 ] && [ -e '$M/zcsng_kex_proxy_curve_done' ]"
-vrai "liste de suites changée à la main : gardée, marquée" bash -c "[ \"\$(cat '$A/zimbraReverseProxySSLCiphers')\" = '$KEX_PROXY_CIPHERS_OLD:!RC2' ] && [ -e '$M/zcsng_kex_proxy_ciphers_done' ]"
+vrai "courbe changée à la main : gardée, marquée" bash -c "[ \"\$(cat '$A/zimbraReverseProxySSLECDHCurve')\" = secp384r1 ] && [ -e '$M/fluidng_kex_proxy_curve_done' ]"
+vrai "liste de suites changée à la main : gardée, marquée" bash -c "[ \"\$(cat '$A/zimbraReverseProxySSLCiphers')\" = '$KEX_PROXY_CIPHERS_OLD:!RC2' ] && [ -e '$M/fluidng_kex_proxy_ciphers_done' ]"
 vrai "… le proxy n'est pas à réécrire" test "$regen_proxy" = 0
 vrai "… les listes de Postfix, elles, sont posées" test "$(val zimbraMtaSmtpdTlsProtocols)" = "$KEX_MTA_PROTOCOLS_NEW"
 vrai "… et le dit, sans dire qui l'a changée" grep -q "kept as it is: its value is not the one Zimbra sets" "$T/out"
 
 echo "== 4. la marque est là : jamais regardé de nouveau"
 set_defaults; regen_proxy=0
-: > "$J"; printf 1 > "$M/zcsng_kex_proxy_curve_done"
+: > "$J"; printf 1 > "$M/fluidng_kex_proxy_curve_done"
 kex_settings > "$T/out" 2>&1
 vrai "marque présente, valeur de Zimbra : non touchée" test "$(val zimbraReverseProxySSLECDHCurve)" = prime256v1
 vrai "… pas même lue (aucun gcf de l'attribut)" bash -c "! grep -q 'gcf zimbraReverseProxySSLECDHCurve' '$J'"
@@ -117,7 +118,7 @@ vrai "… pas même lue (aucun gcf de l'attribut)" bash -c "! grep -q 'gcf zimbr
 echo "== 5. un attribut illisible"
 set_defaults; regen_proxy=0
 ILLISIBLE=zimbraMtaSmtpdTlsProtocols kex_settings > "$T/out" 2>&1
-vrai "illisible : dit, laissé, non marqué" bash -c "grep -q 'ALERT TLS: zimbraMtaSmtpdTlsProtocols unreadable' '$T/out' && [ \"\$(cat '$A/zimbraMtaSmtpdTlsProtocols')\" = '$KEX_MTA_PROTOCOLS_OLD' ] && [ ! -e '$M/zcsng_kex_mta_protocols_done' ]"
+vrai "illisible : dit, laissé, non marqué" bash -c "grep -q 'ALERT TLS: zimbraMtaSmtpdTlsProtocols unreadable' '$T/out' && [ \"\$(cat '$A/zimbraMtaSmtpdTlsProtocols')\" = '$KEX_MTA_PROTOCOLS_OLD' ] && [ ! -e '$M/fluidng_kex_mta_protocols_done' ]"
 vrai "… les autres sont posés" test "$(val zimbraMtaSmtpdTlsMandatoryProtocols)" = "$KEX_MTA_PROTOCOLS_NEW"
 
 echo "== 6. une clé de main.cf posée par l'administrateur"
@@ -131,7 +132,7 @@ echo "== 7. une valeur déjà à jour, sans marque"
 set_defaults; regen_proxy=0
 printf '%s' auto > "$A/zimbraReverseProxySSLECDHCurve"
 kex_settings > "$T/out" 2>&1
-vrai "déjà à jour : marquée, proxy non réécrit pour elle" bash -c "[ -e '$M/zcsng_kex_proxy_curve_done' ] && grep -q 'zimbraReverseProxySSLECDHCurve already up to date' '$T/out'"
+vrai "déjà à jour : marquée, proxy non réécrit pour elle" bash -c "[ -e '$M/fluidng_kex_proxy_curve_done' ] && grep -q 'zimbraReverseProxySSLECDHCurve already up to date' '$T/out'"
 
 echo "== 8. sans Postfix"
 set_defaults; regen_proxy=0
@@ -146,17 +147,18 @@ for m in proxy_curve proxy_ciphers mta_protocols mta_mandatory mta_client mta_ex
 printf '%s' "aNULL, ARIA, CAMELLIA" > "$A/zimbraMtaSmtpdTlsExcludeCiphers"
 kex_settings > "$T/out" 2>&1
 vrai "aNULL, ARIA, CAMELLIA devient ARIA, CAMELLIA" test "$(val zimbraMtaSmtpdTlsExcludeCiphers)" = "ARIA, CAMELLIA"
-vrai "… la marque mta_exclude_2 est posée" test -e "$M/zcsng_kex_mta_exclude_2_done"
+vrai "… la marque mta_exclude_2 est posée" test -e "$M/fluidng_kex_mta_exclude_2_done"
+vrai "… les marques d'avant (zcsng_kex_*) sont lues puis déplacées : les neuves posées, les anciennes ôtées" bash -c "[ -e '$M/fluidng_kex_proxy_curve_done' ] && [ -e '$M/fluidng_kex_mta_exclude_done' ] && ! ls '$M' | grep -q '^zcsng_kex_'"
 vrai "… le proxy n'est pas à réécrire" test "$regen_proxy" = 0
 : > "$J"; kex_settings > "$T/out" 2>&1
 vrai "… un second configure ne change rien" test "$(nmcf)" = 0
 
 echo "== 10. un serveur de la GA 131 dont l'administrateur a posé sa valeur"
 set_defaults; regen_proxy=0
-for m in proxy_curve proxy_ciphers mta_protocols mta_mandatory mta_client mta_exclude; do printf 1 > "$M/zcsng_kex_${m}_done"; done
+for m in proxy_curve proxy_ciphers mta_protocols mta_mandatory mta_client mta_exclude; do printf 1 > "$M/fluidng_kex_${m}_done"; done
 printf '%s' "aNULL, ARIA, CAMELLIA, RC4" > "$A/zimbraMtaSmtpdTlsExcludeCiphers"
 kex_settings > "$T/out" 2>&1
-vrai "valeur de l'administrateur : gardée, dite, marquée" bash -c "[ \"\$(cat '$A/zimbraMtaSmtpdTlsExcludeCiphers')\" = 'aNULL, ARIA, CAMELLIA, RC4' ] && grep -q 'zimbraMtaSmtpdTlsExcludeCiphers kept as it is' '$T/out' && [ -e '$M/zcsng_kex_mta_exclude_2_done' ]"
+vrai "valeur de l'administrateur : gardée, dite, marquée" bash -c "[ \"\$(cat '$A/zimbraMtaSmtpdTlsExcludeCiphers')\" = 'aNULL, ARIA, CAMELLIA, RC4' ] && grep -q 'zimbraMtaSmtpdTlsExcludeCiphers kept as it is' '$T/out' && [ -e '$M/fluidng_kex_mta_exclude_2_done' ]"
 
 echo "== 11. un serveur de la GA 128 (exclusions vides) : posé une fois, directement à la valeur neuve"
 set_defaults; regen_proxy=0

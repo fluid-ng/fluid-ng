@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""Essai VM de zm-mailbox 0031 : un admin délégué ne s'ajoute pas tout seul à un groupe d'admins.
+"""VM test of zm-mailbox 0031: a delegated admin does not add itself to an admin group.
 
-À lancer sur une GA d'essai (jamais publiée). On le joue deux fois : sur la GA SANS le correctif
-(témoin : l'admin délégué réussit à s'ajouter au groupe d'admins) et sur la GA
-AVEC (l'admin délégué est refusé par PERM_DENIED, et un admin global passe toujours). Rien ne sort de la machine : tout
-se fait sur des comptes et un domaine jetables, par l'interface admin SOAP en local.
+Run it on a test GA (never published). It is played twice: on the GA WITHOUT the fix (control: the delegated
+admin manages to add itself to the admin group) and on the GA WITH it (the delegated admin is refused with
+PERM_DENIED, and a global admin still gets through). Nothing leaves the machine: everything is done on throwaway
+accounts and a throwaway domain, through the local admin SOAP interface.
 
   python3 admin-delegue-groupe.py
 
-Mise en place : un domaine jetable, un groupe d'admins (DL avec zimbraIsAdminGroup=TRUE), un admin
-délégué DA à qui on accorde le droit addDistributionListMember sur ce groupe, un admin global GA, et un
-compte ordinaire GB. Deux cas, par AddDistributionListMember sur l'admin SOAP :
-  1. DA (admin délégué) s'ajoute lui-même au groupe d'admins : avec 0031, refusé (PERM_DENIED), DA n'est
-     pas membre ; sans, accepté → DA hérite des droits du groupe ;
-  2. GA (admin global) ajoute GB au groupe d'admins : accepté dans les deux cas — le correctif ne casse
-     pas l'administration légitime.
+Setup: a throwaway domain, an admin group (a DL with zimbraIsAdminGroup=TRUE), a delegated admin DA who is
+granted the addDistributionListMember right on that group, a global admin GA, and an ordinary account GB. Two
+cases, through AddDistributionListMember on the admin SOAP:
+  1. DA (delegated admin) adds itself to the admin group: with 0031, refused (PERM_DENIED), DA is not a
+     member; without, accepted -> DA inherits the group's rights;
+  2. GA (global admin) adds GB to the admin group: accepted in both cases - the fix does not break legitimate
+     administration.
 
-Inventaire de l'admin SOAP (docs/fabrication.md, 'The R0 tests') : DA et GA sont des administrateurs
-jetables qui se connectent au seul mot de passe, sur 7071. Avec fluid-ng-2fa, R0 ou non, un « fluid-ng-installer
-configure » passé pendant qu'ils existent leur impose le second facteur, et l'essai casse : ne pas le lancer pendant
-l'essai. Sous R0 (OPEN_CONSOLE), ils mettent aussi « fluid-ng-installer status » en faute le temps de leur passage.
+Inventory of the admin SOAP (docs/fabrication.md, 'The R0 tests'): DA and GA are throwaway administrators who
+log in with the password alone, on 7071. With fluid-ng-2fa, R0 or not, a "fluid-ng-installer configure" run while they
+exist imposes the second factor on them, and the test breaks: do not run it during the test. Under R0
+(OPEN_CONSOLE), they also put "fluid-ng-installer status" at fault for the time they exist.
 """
 import http.client
 import json
@@ -34,9 +34,9 @@ import time
 RUN = secrets.token_hex(3)
 DOMAIN = "essai-adg-%s.test" % RUN
 ADMIN_GROUP = "groupe-admins@%s" % DOMAIN
-DELEGATE = "delegue@%s" % DOMAIN          # DA : admin délégué, droit sur le groupe
-GLOBAL_ADMIN = "global@%s" % DOMAIN       # GA : admin global
-MEMBER = "membre@%s" % DOMAIN            # GB : compte ordinaire, cible du cas 2
+DELEGATE = "delegue@%s" % DOMAIN          # DA: delegated admin, right on the group
+GLOBAL_ADMIN = "global@%s" % DOMAIN       # GA: global admin
+MEMBER = "membre@%s" % DOMAIN            # GB: ordinary account, target of case 2
 PW_DA = secrets.token_hex(24)
 PW_GA = secrets.token_hex(24)
 ADMIN_SOAP = None
@@ -123,7 +123,7 @@ def add_member(token, dl_id, member):
 
 def main():
     if root(["true"]).returncode != 0:
-        sys.exit("sudo sans mot de passe est nécessaire")
+        sys.exit("passwordless sudo is required")
     discover()
     zm(["zmprov", "cd", DOMAIN])
     # admin group = a distribution list flagged as an admin group
@@ -132,7 +132,7 @@ def main():
     prov_batch(["ca %s %s zimbraIsDelegatedAdminAccount TRUE" % (DELEGATE, PW_DA),
                 "ca %s %s zimbraIsAdminAccount TRUE" % (GLOBAL_ADMIN, PW_GA),
                 "ca %s %s" % (MEMBER, secrets.token_hex(24))])
-    # the delegated admin may manage this group's membership — nothing more
+    # the delegated admin may manage this group's membership - nothing more
     zm(["zmprov", "grr", "dl", ADMIN_GROUP, "usr", DELEGATE, "addDistributionListMember"])
     dl_id = next((l.split(":", 1)[1].strip()
                   for l in zm(["zmprov", "gdl", ADMIN_GROUP, "zimbraId"]).stdout.splitlines()
@@ -147,35 +147,35 @@ def main():
                           for l in zm(["zmprov", "gdl", ADMIN_GROUP, "zimbraId"]).stdout.splitlines()
                           if l.strip().startswith("zimbraId:")), None)
         if not dl_id:
-            print("ÉCHEC  pas d'identifiant pour le groupe d'admins")
+            print("FAIL  no id for the admin group")
             return
 
         tok_da = admin_auth(DELEGATE, PW_DA)
         tok_ga = admin_auth(GLOBAL_ADMIN, PW_GA)
         if not tok_da or not tok_ga:
-            print("ÉCHEC  authentification admin impossible (DA=%s GA=%s)" % (bool(tok_da), bool(tok_ga)))
+            print("FAIL  admin authentication impossible (DA=%s GA=%s)" % (bool(tok_da), bool(tok_ga)))
             return
 
-        # cas 1 : l'admin délégué tente de s'ajouter lui-même au groupe d'admins
+        # case 1: the delegated admin tries to add itself to the admin group
         st1, f1 = add_member(tok_da, dl_id, DELEGATE)
         da_in = DELEGATE in members_of(ADMIN_GROUP)
-        print("cas 1 (DA s'ajoute au groupe d'admins) : statut %s, refus=%s, DA devenu membre=%s"
+        print("case 1 (DA adds itself to the admin group) : status %s, refusal=%s, DA became a member=%s"
               % (st1, f1 or "—", da_in), flush=True)
 
-        # cas 2 : l'admin global ajoute un compte ordinaire au même groupe
+        # case 2: the global admin adds an ordinary account to the same group
         st2, f2 = add_member(tok_ga, dl_id, MEMBER)
         gb_in = MEMBER in members_of(ADMIN_GROUP)
-        print("cas 2 (GA ajoute un membre au groupe)   : statut %s, refus=%s, membre ajouté=%s"
+        print("case 2 (GA adds a member to the group)     : status %s, refusal=%s, member added=%s"
               % (st2, f2 or "—", gb_in), flush=True)
 
-        # Patched: cas 1 refusé et DA non membre, cas 2 accepté. Témoin (sans 0031) : DA devient membre.
+        # Patched: case 1 refused and DA not a member, case 2 accepted. Control (without 0031): DA becomes a member.
         ok = (not da_in) and gb_in
         if ok:
-            print("CONFORME  l'admin délégué est refusé sur le groupe d'admins, l'admin global passe", flush=True)
+            print("PASS  the delegated admin is refused on the admin group, the global admin gets through", flush=True)
         elif da_in:
-            print("ÉCART     l'admin délégué s'est ajouté au groupe d'admins (témoin : sans le correctif)", flush=True)
+            print("DIFF  the delegated admin added itself to the admin group (control: without the fix)", flush=True)
         else:
-            print("ÉCART     l'admin global n'a pas pu ajouter un membre au groupe d'admins", flush=True)
+            print("DIFF  the global admin could not add a member to the admin group", flush=True)
     finally:
         zm(["zmprov", "da", DELEGATE])
         zm(["zmprov", "da", GLOBAL_ADMIN])

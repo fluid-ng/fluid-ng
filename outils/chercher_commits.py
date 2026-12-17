@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Cherche, dans des clones Zimbra, les commits qui portent les correctifs d'une version.
+"""Searches Zimbra clones for the commits that carry the fixes of a version.
 
-Usage : python3 -I chercher_commits.py <répertoire des clones> <version> <fichier d'identifiants> [depuis AAAA-MM-JJ]
+Usage: python3 -I chercher_commits.py <clones directory> <version> <identifiers file> [since YYYY-MM-DD]
 
-Pour chaque dépôt, la base est le dernier tag 10.1.x inférieur ou égal à la version (ce que
-build.pl prend avec --git-default-tag=<version>,<précédentes>). Un commit trouvé est
-« dans la base » s'il est un ancêtre de ce tag, « hors base » sinon : c'est alors un correctif
-publié sur une branche mais absent de ce que la version publiée construirait.
+For each repository, the base is the last 10.1.x tag less than or equal to the version (what
+build.pl takes with --git-default-tag=<version>,<previous ones>). A commit found is
+"in the base" if it is an ancestor of that tag, "out of the base" otherwise: it is then a fix
+published on a branch but absent from what the published version would build.
 
-Cherche aussi les tickets de sécurité ZS-, et tout commit après <depuis> qui mentionne une faille.
+Also searches for the ZS- security tickets, and any commit after <since> that mentions a vulnerability.
 """
 import os
 import re
@@ -45,14 +45,14 @@ def main():
     racine, version, fichier = sys.argv[1], sys.argv[2], sys.argv[3]
     depuis = sys.argv[4] if len(sys.argv) > 4 else '2026-04-01'
     ids = open(fichier).read().split()
-    print('id\tdépôt\tbase\tcommit\tdate\tétat\tbranches\tsujet')
+    print('id\trepo\tbase\tcommit\tdate\tstate\tbranches\tsubject')
     for depot in sorted(os.listdir(racine)):
         d = os.path.join(racine, depot)
         if not os.path.isdir(os.path.join(d, '.git')):
             continue
         b = base(d, version)
-        # Un même correctif peut exister en plusieurs copies (cherry-pick d'une branche à
-        # l'autre) : il est dans la base si l'une d'elles l'est.
+        # The same fix may exist in several copies (cherry-picked from one branch to
+        # another): it is in the base if one of them is.
         groupes = {}
         lignes = git(d, 'log', '--all', f'--since={depuis}', '--format=%H\t%ad\t%s', '--date=short')
         for ligne in lignes.split('\n'):
@@ -61,14 +61,14 @@ def main():
             h, date, sujet = ligne.split('\t', 2)
             trouves = [i for i in ids if re.search(rf'\b{re.escape(i)}\b', sujet)]
             if not trouves and MOTS.search(sujet):
-                trouves = ['(sécurité)']
+                trouves = ['(security)']
             for i in trouves:
                 groupes.setdefault((i, sujet), []).append((h, date))
         for (i, sujet), copies in groupes.items():
             dans = [h for h, _ in copies
                     if b and subprocess.run(['git', '-C', d, 'merge-base', '--is-ancestor', h, b]).returncode == 0]
             h, date = (next((c for c in copies if c[0] in dans), copies[0]))
-            etat = 'dans la base' if dans else 'HORS BASE'
+            etat = 'in the base' if dans else 'OUT OF BASE'
             print(f'{i}\t{depot}\t{b or "-"}\t{h[:10]}\t{date}\t{etat}\t{branches(d, h)}\t{sujet[:110]}')
 
 

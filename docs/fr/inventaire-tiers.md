@@ -504,7 +504,7 @@ perl-innotop (n° 183) est du Perl pur, et les paquets d'ensemble ne bougent pas
 ## Famille 4 : modules Perl (CPANSA)
 
 Le 2026-11-08, l'inventaire ne cherchait les modules Perl dans aucune base : 101 recettes `perl-*` sortaient avec
-0 CVE, qu'on lisait comme sain. Le rapport dit maintenant « non évalué », et l'outil lit CPANSA (`--cpansa`), la base
+0 CVE, qu'on lisait comme sain. Le rapport dit maintenant « not evaluated », et l'outil lit CPANSA (`--cpansa`), la base
 du CPAN Security Group :
 - version figée `release-20261101.010`, commit `6e2edc47` ;
 - `cpan-security-advisory.json`, sha256 `6cb58eebfbdee107dd63f85acb9190afa7998158f9d5d039c41caf624b39b147` ;
@@ -661,7 +661,7 @@ Tout ce qui est lu est gardé dans `--cache`. `--hors-ligne` rejoue sans réseau
 ## Ce que l'inventaire ne voit pas
 
 - **Les modules Perl, sans `--cpansa`.** OSV n'a pas d'écosystème CPAN, et la NVD ne nomme presque aucun module
-  par un CPE. Sans CPANSA, ils sortent « non évalués » (voir « Famille 4 »). Les plages de CPANSA peuvent être
+  par un CPE. Sans CPANSA, ils sortent « not evaluated » (voir « Famille 4 »). Les plages de CPANSA peuvent être
   trop larges : CVE-2026-64193 vise Net-DNS « jusqu'à 1.55 », pour du code absent de la 1.04.
 - **Ce qu'OSV ne relie à aucun commit.** OSV rend zéro pour OpenLDAP, Cyrus SASL, Heimdal, Erlang, Postfix, apr
   et apr-util. Ce n'est pas l'absence de faille : apr 1.5.2 est touché par CVE-2017-12613. D'où le repli par

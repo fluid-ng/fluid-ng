@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Inside the build container (releve.py runs it): the Ubuntu packages each recipe needs, and those the image lacks.
 
-    python3 /w/outils/releve-conteneur.py <recette>...      (recipes in build-order, as chaine.order gives them)
+    python3 /w/outils/releve-conteneur.py <recipe>...       (recipes in build-order, as chaine.order gives them)
 
 For each recipe, in a copy of /w/recettes (make may write while it parses):
 - what its build installs: make -n build, $(PKG_EXTRACT) replaced by a marker, so that every install the build
@@ -50,7 +50,7 @@ def make_installs(recipe_dir):
                            text=True)
         if r.returncode == 0 or MARK in r.stdout:
             break
-        notes.append("make -n %s : %s" % (target, (r.stderr.strip().splitlines() or ["?"])[-1][:160]))
+        notes.append("make -n %s: %s" % (target, (r.stderr.strip().splitlines() or ["?"])[-1][:160]))
     for line in r.stdout.replace("\\\n", " ").splitlines():  # a command continued over lines is one line
         parts = line.split(MARK)
         for after in parts[1:]:
@@ -61,7 +61,7 @@ def make_installs(recipe_dir):
                     continue
                 names.append(tok)
         if "apt-get" in line and MARK not in line and "purge" not in line:
-            notes.append("apt-get sans PKG_EXTRACT : %s" % line.strip()[:160])
+            notes.append("apt-get without PKG_EXTRACT: %s" % line.strip()[:160])
     return names, notes
 
 
@@ -98,7 +98,7 @@ def main():
         d = os.path.join("/tmp/w/packages", recette)
         line = {"recette": recette}
         if not os.path.isdir(d):
-            line["erreur"] = "répertoire absent"
+            line["erreur"] = "directory missing"
             print(json.dumps(line, ensure_ascii=False), flush=True)
             continue
         installs, notes = make_installs(d)

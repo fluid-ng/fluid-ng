@@ -18,8 +18,8 @@ W=/var/tmp/migration-mariadb-11.4
 MIG=$IN/mariadb/migration-11.4.sh
 G=/w/gen                                         # the options files of the generation, root's
 ok=0 ko=0 skip=0
-check() { if eval "$2"; then echo "CONFORME  $1"; ok=$((ok + 1)); else echo "ÉCART     $1"; ko=$((ko + 1)); fi; }
-skipped() { echo "SAUTÉ     $1"; skip=$((skip + 1)); }
+check() { if eval "$2"; then echo "PASS  $1"; ok=$((ok + 1)); else echo "DIFF  $1"; ko=$((ko + 1)); fi; }
+skipped() { echo "SKIP  $1"; skip=$((skip + 1)); }
 step() { echo; echo "== $(date +%T) $*"; }
 keep_work() { # the readings, logs and verdicts of the work directory (not secret/, not the copy nor the dumps)
   [ -d "$W" ] || return 0
@@ -29,11 +29,11 @@ keep_work() { # the readings, logs and verdicts of the work directory (not secre
 finish() {
   cp "$ERRLOG" "$O/mysql_error.log" 2> /dev/null
   keep_work
-  echo; echo "$ok conformes, $ko écarts, $skip sautés"
-  echo "$ok conformes, $ko écarts, $skip sautés" > "$O/essai.fin"
+  echo; echo "$ok pass, $ko diff, $skip skip"
+  echo "$ok pass, $ko diff, $skip skip" > "$O/essai.fin"
   [ "$ko" = 0 ] && exit 0 || exit 1
 }
-fatal() { echo "ARRÊT : $*"; ko=$((ko + 1)); finish; }
+fatal() { echo "STOP : $*"; ko=$((ko + 1)); finish; }
 mig() { # mig <name> <arguments of migration-11.4.sh>: output in $O/<name>.out, code in RC
   local name=$1; shift
   bash "$MIG" "$@" > "$O/$name.out" 2>&1; RC=$?
@@ -43,32 +43,32 @@ as_z() { su - zimbra -c "$1"; }
 fin_of() { cat "$W/$1.fin" 2> /dev/null; }
 
 # --- Packages ----------------------------------------------------------------------------------------------------
-stub() { # stub <package> <version>: an empty package, for a dependency outside this essay
+stub() { # stub <package> <version>: an empty package, for a dependency outside this test
   local d=/w/stubs/$1
   install -d "$d/DEBIAN"
-  printf 'Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: essai <essai@exemple.invalid>\nDescription: stub for an essay\n' \
+  printf 'Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: essai <essai@exemple.invalid>\nDescription: stub for a test\n' \
     "$1" "$2" > "$d/DEBIAN/control"
   dpkg-deb -b "$d" "/w/stubs/$1.deb" > /dev/null
 }
-step "paquets de la GA.10 : MariaDB 10.1.25"
+step "GA.10 packages: MariaDB 10.1.25"
 one() { ls "$1"/$2 2> /dev/null | head -n 1; }
 P10=()
 for p in 'libaio1_*.deb' 'zimbra-base_*.deb' 'zimbra-openssl-lib_*.deb' 'zimbra-tcmalloc-lib_*.deb' \
   'zimbra-mariadb-lib_10.1.25-*.deb' 'zimbra-mariadb_10.1.25-*.deb'; do
   f=$(one "$D10" "$p")
   if [ -n "$f" ]; then P10+=("$f")
-  elif [ "$p" != 'libaio1_*.deb' ]; then fatal "pas de $p dans les paquets 10.1"; fi
+  elif [ "$p" != 'libaio1_*.deb' ]; then fatal "no $p in the 10.1 packages"; fi
 done
 install -d /w/stubs
 stub zimbra-store-base 1.0.0-essai; stub zimbra-store 10.1.21-essai
 dpkg -i "${P10[@]}" /w/stubs/zimbra-store-base.deb /w/stubs/zimbra-store.deb > "$O/dpkg-10.1.txt" 2>&1 \
-  || { tail -n 15 "$O/dpkg-10.1.txt"; fatal "dpkg -i des paquets 10.1"; }
+  || { tail -n 15 "$O/dpkg-10.1.txt"; fatal "dpkg -i of the 10.1 packages"; }
 V10=$(dpkg-query -W -f '${Version}' zimbra-mariadb)
-check "zimbra-mariadb $V10 installé" '[[ $V10 == 10.1.25-* ]]'
-check "mysqld 10.1 : aucune bibliothèque introuvable" '! ldd $Z/common/sbin/mysqld | grep -q "not found"'
+check "zimbra-mariadb $V10 installed" '[[ $V10 == 10.1.25-* ]]'
+check "mysqld 10.1: no missing library" '! ldd $Z/common/sbin/mysqld | grep -q "not found"'
 
 # --- A Zimbra node, as far as MariaDB goes ----------------------------------------------------------------------
-step "un nœud Zimbra pour MariaDB : localconfig, mysql.server, zmcontrol"
+step "a Zimbra node, as far as MariaDB goes: localconfig, mysql.server, zmcontrol"
 id zimbra > /dev/null 2>&1 || useradd -r -U -d $Z -s /bin/bash zimbra
 usermod -d $Z -s /bin/bash zimbra 2> /dev/null
 install -d -o zimbra -g zimbra $Z $Z/bin $Z/libexec $Z/conf $Z/db $Z/db/data $Z/data $Z/data/tmp $Z/data/tmp/mysql \
@@ -120,11 +120,11 @@ case ${1:-} in
 esac
 EOF
 chmod 755 $Z/bin/zmlocalconfig $Z/bin/zmcontrol
-# Under Rosetta, binfmt_misc replaces argv[0]: « su - » starts no login shell and never reads .bash_profile.
+# Under Rosetta, binfmt_misc replaces argv[0]: "su -" starts no login shell and never reads .bash_profile.
 # The node's tools go into the default PATH as well (a real server reads zimbra's profile).
 ln -sf $Z/bin/* /usr/local/bin/
 : > $Z/log/mailbox.log; chown zimbra:zimbra $Z/log/mailbox.log
-check "zmlocalconfig en zimbra : mysql_data_directory, mot de passe masqué sans -s" \
+check "zmlocalconfig as zimbra: mysql_data_directory, password masked without -s" \
   '[ "$(as_z "zmlocalconfig -x -m nokey mysql_data_directory")" = $DATA ] && [ "$(as_z "zmlocalconfig -m nokey mysql_root_password")" = "*" ]'
 
 # zmmycnf of 10.1.21, as on a GA.10 node: no sql_mode, no explicit_defaults_for_timestamp.
@@ -187,7 +187,7 @@ chown zimbra:zimbra "$MYCNF"; chmod 640 "$MYCNF"
 cp -p "$MYCNF" /w/my.cnf.origine
 
 # --- The test data directory -------------------------------------------------------------------------------------
-step "le répertoire de données d'essai, comme zmmyinit le crée"
+step "the test data directory, as zmmyinit creates it"
 as_z "$Z/common/share/mysql/scripts/mysql_install_db --basedir=$Z/common --defaults-file=$MYCNF" > "$O/install-db.txt" 2>&1 \
   || { tail -n 5 "$O/install-db.txt"; fatal "mysql_install_db"; }
 install -d -m 700 $G
@@ -196,7 +196,7 @@ sqlq() { local s=${1//\\/\\\\}; printf '%s' "${s//\'/\\\'}"; }
 cnf $G/vide.cnf ""; cnf $G/root.cnf "$RPW"
 gen() { $Z/common/bin/mysql --defaults-extra-file="$1" -S $SOCK -u root -N -B "${@:2}"; }
 as_z "$Z/bin/mysql.server start" > "$O/mysql.server-gen.txt" 2>&1
-check "mysql.server start (10.1, en zimbra)" 'gen $G/vide.cnf -e "SELECT VERSION()" | grep -q "^10\.1\.25"'
+check "mysql.server start (10.1, as zimbra)" 'gen $G/vide.cnf -e "SELECT VERSION()" | grep -q "^10\.1\.25"'
 sed "s|@ZIMBRA_HOME@|$Z/|g" "$IN/zm-db-conf/db.sql" | gen $G/vide.cnf || fatal "db.sql"
 H=$(cat /proc/sys/kernel/hostname)
 {
@@ -205,13 +205,13 @@ H=$(cat /proc/sys/kernel/hostname)
   printf "SET PASSWORD FOR 'zimbra' = PASSWORD('%s');\n" "$ZPW"
   printf "SET PASSWORD FOR 'zimbra'@'localhost' = PASSWORD('%s');\n" "$ZPW"
   printf "SET PASSWORD FOR 'zimbra'@'localhost.localdomain' = PASSWORD('%s');\n" "$ZPW"
-} | gen $G/vide.cnf 2> "$O/mots-de-passe.err" || { cat "$O/mots-de-passe.err"; fatal "mots de passe"; }
-check "root entre avec le mot de passe du localconfig (guillemet, barre oblique, espace, dollar)" \
+} | gen $G/vide.cnf 2> "$O/mots-de-passe.err" || { cat "$O/mots-de-passe.err"; fatal "passwords"; }
+check "root logs in with the localconfig password (quote, backslash, space, dollar)" \
   '[ "$(gen $G/root.cnf -e "SELECT 1")" = 1 ]'
-check "zimbra entre par le wrapper mysql de zm-core-utils" '[ "$(as_z "mysql -N -B -e \"SELECT 1\"")" = 1 ]'
+check "zimbra logs in through the mysql wrapper of zm-core-utils" '[ "$(as_z "mysql -N -B -e \"SELECT 1\"")" = 1 ]'
 
-step "données d'essai : 8 boîtes, chacune dans son groupe"
-gen $G/root.cnf <<'EOF' || fatal "table des nombres"
+step "test data: 8 mailboxes, each in its own group"
+gen $G/root.cnf <<'EOF' || fatal "numbers table"
 CREATE DATABASE essai_tmp; CREATE TABLE essai_tmp.d (i INT);
 INSERT INTO essai_tmp.d VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9);
 CREATE TABLE essai_tmp.n (i INT PRIMARY KEY)
@@ -222,8 +222,8 @@ INSERT INTO zimbra.config (name, value, description) VALUES ('db.version', '120'
 EOF
 for m in 1 2 3 4 5 6 7 8; do
   n=$((400 * m + 600)) c=$(((400 * m + 600) / 4))
-  sed "s/\${DATABASE_NAME}/mboxgroup$m/g" "$IN/zm-db-conf/create_database.sql" | gen $G/root.cnf || fatal "groupe $m"
-  gen $G/root.cnf <<EOF || fatal "données de la boîte $m"
+  sed "s/\${DATABASE_NAME}/mboxgroup$m/g" "$IN/zm-db-conf/create_database.sql" | gen $G/root.cnf || fatal "group $m"
+  gen $G/root.cnf <<EOF || fatal "data of mailbox $m"
 SET NAMES utf8; SET FOREIGN_KEY_CHECKS = 0;
 INSERT INTO zimbra.mailbox (id, group_id, account_id, index_volume_id, item_id_checkpoint, comment, version, last_soap_access)
   VALUES ($m, $m, CONCAT(LPAD($m, 8, '0'), '-0000-4000-8000-', LPAD($m, 12, '0')), 2, 50000,
@@ -265,15 +265,15 @@ EOF
 done
 gen $G/root.cnf -e "DROP DATABASE essai_tmp"
 ITEMS=$(gen $G/root.cnf -e "SELECT SUM(n) FROM (SELECT COUNT(*) n FROM mboxgroup1.mail_item UNION ALL SELECT COUNT(*) FROM mboxgroup2.mail_item UNION ALL SELECT COUNT(*) FROM mboxgroup3.mail_item UNION ALL SELECT COUNT(*) FROM mboxgroup4.mail_item UNION ALL SELECT COUNT(*) FROM mboxgroup5.mail_item UNION ALL SELECT COUNT(*) FROM mboxgroup6.mail_item UNION ALL SELECT COUNT(*) FROM mboxgroup7.mail_item UNION ALL SELECT COUNT(*) FROM mboxgroup8.mail_item) s")
-echo "8 boîtes, $ITEMS éléments, $(du -sm $DATA | cut -f1) Mo"
+echo "8 mailboxes, $ITEMS items, $(du -sm $DATA | cut -f1) MB"
 # What zmsetup (zm-build 0006) or prepare-upgrade writes when the file is missing: the version of mysql_upgrade.
 VUP=$(as_z "$Z/common/bin/mysql_upgrade --version" | sed -n 's/.* Distrib \([0-9][0-9A-Za-z.+~-]*\),.*/\1/p')
 as_z "printf %s '$VUP' > $DATA/mysql_upgrade_info"
-check "mysql_upgrade_info : $VUP, à zimbra" '[ "$(cat $DATA/mysql_upgrade_info)" = 10.1.25-MariaDB ] && [ "$(stat -c %U $DATA/mysql_upgrade_info)" = zimbra ]'
+check "mysql_upgrade_info: $VUP, zimbra's" '[ "$(cat $DATA/mysql_upgrade_info)" = 10.1.25-MariaDB ] && [ "$(stat -c %U $DATA/mysql_upgrade_info)" = zimbra ]'
 
 # --- The installer's check, as upgrade runs it ------------------------------------------------------------------
 # apt's candidate: the 11.4 packages if given, else an empty zimbra-mariadb 11.4.13 (the check reads its version only).
-step "le candidat d'apt et le contrôle de l'installeur"
+step "apt's candidate and the installer's check"
 install -d /w/depot /w/archive/packages
 P11=()
 for p in 'zimbra-mariadb-lib_11.4.*.deb' 'zimbra-mariadb_11.4.*.deb'; do f=$(one "$D11" "$p"); [ -n "$f" ] && P11+=("$f"); done
@@ -286,143 +286,143 @@ fi
 rm -f /etc/apt/sources.list.d/*
 echo 'deb [trusted=yes] file:/w/depot ./' > /etc/apt/sources.list
 apt-get update -q > "$O/apt-update.txt" 2>&1 || { tail -n 5 "$O/apt-update.txt"; fatal "apt-get update"; }
-check "candidat d'apt : zimbra-mariadb $TARGET" \
+check "apt candidate: zimbra-mariadb $TARGET" \
   '[ "$(LC_ALL=C apt-cache policy zimbra-mariadb | awk '"'"'$1 == "Candidate:" {print $2}'"'"')" = "$TARGET" ]'
 GATE=0
-if [ -s "$IN/installeur-fonctions.sh" ]; then GATE=1; else skipped "contrôle de l'installeur : fluid-ng-installer sans mariadb_mark_ok"; fi
-gate() { # gate <name>: the installer's MariaDB check before upgrade; prints PASSE, REFUS, SANS SAUT or ILLISIBLE
+if [ -s "$IN/installeur-fonctions.sh" ]; then GATE=1; else skipped "installer check: fluid-ng-installer without mariadb_mark_ok"; fi
+gate() { # gate <name>: the installer's MariaDB check before upgrade; prints PASS, REFUSED, NO JUMP or UNREADABLE
   (
     ZIMBRA=$Z LOG=$O/installeur.log ARCHIVE_DIR=/w/archive MDB_MARK=$MARK
     . "$IN/installeur-fonctions.sh"
     MYSQL_VERSION="" MYSQL_TABLES="" MYSQL_TABLES_FILE="" MDB_JUMP=""
-    if ! { mysql_state && mariadb_major; }; then echo ILLISIBLE; exit 0; fi
-    [ -n "$MDB_JUMP" ] || { echo "SANS SAUT"; exit 0; }
-    if mariadb_mark_ok "$FERME"; then echo PASSE; else echo REFUS; fi
+    if ! { mysql_state && mariadb_major; }; then echo UNREADABLE; exit 0; fi
+    [ -n "$MDB_JUMP" ] || { echo "NO JUMP"; exit 0; }
+    if mariadb_mark_ok "$FERME"; then echo PASS; else echo REFUSED; fi
   ) > "$O/porte-$1.txt" 2>&1
   sed "s/^/    porte-$1 | /" "$O/porte-$1.txt" >&2
   tail -n 1 "$O/porte-$1.txt"
 }
 
 # --- check, Zimbra running --------------------------------------------------------------------------------------
-step "check, Zimbra en marche"
+step "check, Zimbra running"
 mig check-1 check
-check "check : code 0, « ok check : 0 ALERTE »" '[ $RC = 0 ] && grep -qx "ok check : 0 ALERTE" $O/check-1.out'
-check "check : sql_mode de la 10.1 lu, celui de zmmycnf" 'grep -q "^sql_mode : NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION " $O/check-1.out'
-check "check n'a rien écrit : ni répertoire de travail, ni marque" '[ ! -e $W ] && [ ! -e $MARK ]'
+check "check: code 0, 'ok check : 0 ALERT'" '[ $RC = 0 ] && grep -qx "ok check : 0 ALERT" $O/check-1.out'
+check "check: sql_mode of 10.1 read, zmmycnf's" 'grep -q "^sql_mode : NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION " $O/check-1.out'
+check "check wrote nothing: no work directory, no marker" '[ ! -e $W ] && [ ! -e $MARK ]'
 # Two options zmmycnf does not write, in two sections mysqld reads; the one under [mysqld_safe] is not mysqld's.
 awk '{ print } /^\[mysqld\]/ { print "innodb_additional_mem_pool_size = 8388608" }' /w/my.cnf.origine > "$MYCNF"
 printf '[mariadb]\ninnodb_log_files_in_group = 2\n' >> "$MYCNF"
 printf '[mysqld_safe]\nnice = 0\n' >> "$MYCNF"
 mig check-2 check
-check "check : deux options de my.cnf que zmmycnf n'écrit pas, en ALERTE, celle de [mysqld_safe] non" \
-  'grep -q "^ALERTE my.cnf : « innodb_additional_mem_pool_size »" $O/check-2.out && grep -q "^ALERTE my.cnf : « innodb_log_files_in_group »" $O/check-2.out && ! grep -q "« nice »" $O/check-2.out && grep -qx "ok check : 2 ALERTE" $O/check-2.out'
+check "check: two my.cnf options that zmmycnf does not write, as ALERT, the one under [mysqld_safe] not" \
+  'grep -q "^ALERT my.cnf : innodb_additional_mem_pool_size is not" $O/check-2.out && grep -q "^ALERT my.cnf : innodb_log_files_in_group is not" $O/check-2.out && ! grep -q "my.cnf : nice is not" $O/check-2.out && grep -qx "ok check : 2 ALERT" $O/check-2.out'
 cp -p /w/my.cnf.origine "$MYCNF"
 
 # --- prepare-upgrade: access closed, Zimbra stopped -------------------------------------------------------------
-step "prepare-upgrade (ce qu'il fait pour MariaDB) : fermeture notée, Zimbra arrêté"
+step "prepare-upgrade (what it does for MariaDB): closing noted, Zimbra stopped"
 FERME=$(date '+%F %T'); sleep 1
 as_z "zmcontrol stop" > "$O/zmcontrol-stop-1.txt" 2>&1
-check "Zimbra arrêté : aucun mysqld" '[ -z "$(pgrep -x "mysqld|mariadbd")" ]'
+check "Zimbra stopped: no mysqld" '[ -z "$(pgrep -x "mysqld|mariadbd")" ]'
 if [ $GATE = 1 ]; then
   r=$(gate sans-marque)
-  check "installeur, sans marque : refus" '[ "$r" = REFUS ] && grep -q "pas de marque de la migration" $O/porte-sans-marque.txt'
+  check "installer, without a marker: refusal" '[ "$r" = REFUSED ] && grep -q "no migration marker" $O/porte-sans-marque.txt'
 fi
 mig after-tot after
-check "after avant before : refus, rien d'écrit" '[ $RC != 0 ] && grep -q "pas de relevés de before" $O/after-tot.out && [ ! -e $W/after.fin ]'
+check "after before before: refusal, nothing written" '[ $RC != 0 ] && grep -q "no readings from before" $O/after-tot.out && [ ! -e $W/after.fin ]'
 
 # --- before ------------------------------------------------------------------------------------------------------
 step "before"
 t0=$SECONDS
 mig before-1 before
 echo "before : $((SECONDS - t0)) s"
-check "before : code 0, « ok before »" '[ $RC = 0 ] && grep -q "^ok before : " $W/before.fin'
-check "marque : à root, 0644, pas un lien, MDB_FORMAT=1 en tête" \
+check "before: code 0, 'ok before'" '[ $RC = 0 ] && grep -q "^ok before : " $W/before.fin'
+check "marker: root's, 0644, not a link, MDB_FORMAT=1 first" \
   '[ -f $MARK ] && [ ! -L $MARK ] && [ "$(stat -c "%U %a" $MARK)" = "root 644" ] && [ "$(head -n 1 $MARK)" = MDB_FORMAT=1 ]'
-check "marque : MDB_TABLES, MDB_DATADIR, MDB_COPIE" \
+check "marker: MDB_TABLES, MDB_DATADIR, MDB_COPIE" \
   'grep -qx MDB_TABLES=10.1.25-MariaDB $MARK && grep -qx "MDB_DATADIR=$DATA" $MARK && grep -qx "MDB_COPIE=$W/copie-10.1" $MARK'
-check "marque : MDB_MANIFESTE, le sha256 du manifeste de la copie" \
+check "marker: MDB_MANIFESTE, the sha256 of the copy's manifest" \
   'grep -qx "MDB_MANIFESTE=$(sha256sum < $W/manifeste-copie.txt | cut -d" " -f1)" $MARK'
-check "copie froide : manifeste égal à celui du datadir, et au datadir tel qu'il est" \
+check "cold copy: manifest equal to the datadir's, and to the datadir as it is" \
   'cmp -s $W/manifeste-copie.txt $W/manifeste-datadir.txt && cmp -s $W/manifeste-copie.txt <(cd $DATA && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum)'
-check "arrêt lent : innodb_fast_shutdown = 0, journal sans [ERROR], « Shutdown complete »" \
-  'grep -qx "innodb_fast_shutdown = 0" $O/before-1.out && grep -A1 "^arrêt lent en " $O/before-1.out | grep -q "\[ERROR\] 0, .*« Shutdown complete » 1, « Shutdown completed; log sequence number » 1$"'
-check "my.cnf : sql_mode et explicit_defaults_for_timestamp = 0 écrits, l'original en .pre-mariadb-11.4" \
+check "slow shutdown: innodb_fast_shutdown = 0, log without [ERROR], 'Shutdown complete'" \
+  'grep -qx "innodb_fast_shutdown = 0" $O/before-1.out && grep -A1 "^slow stop in " $O/before-1.out | grep -q "\[ERROR\] 0, .*\"Shutdown complete\" 1, \"Shutdown completed; log sequence number\" 1$"'
+check "my.cnf: sql_mode and explicit_defaults_for_timestamp = 0 written, the original in .pre-mariadb-11.4" \
   'grep -qE "^sql_mode *= *NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION$" $MYCNF && grep -qE "^explicit_defaults_for_timestamp *= *0$" $MYCNF && cmp -s $MYCNF.pre-mariadb-11.4 /w/my.cnf.origine && [ ! -e $MYCNF.migration-11.4 ]'
-check "my.cnf reste à zimbra" '[ "$(stat -c %U $MYCNF)" = zimbra ]'
-check "relevés et empreintes : 10 bases, 8 boîtes" \
+check "my.cnf stays zimbra's" '[ "$(stat -c %U $MYCNF)" = zimbra ]'
+check "readings and checksums: 10 databases, 8 mailboxes" \
   '[ "$(wc -l < $W/bases-avant.txt)" = 10 ] && [ "$(wc -l < $W/mailbox-avant.txt)" = 8 ] && [ -s $W/empreintes-avant.txt ]'
-check "dumps : une par base, le schéma mysql et les droits dans secret/" \
+check "dumps: one per database, the mysql schema and the grants in secret/" \
   '[ "$(ls $W/dumps/*.sql | wc -l)" = 10 ] && [ -s $W/secret/mysql-schema.sql ] && [ -s $W/secret/grants.sql ]'
-check "fichiers d'options effacés : secret/ sans .cnf, pas de répertoire de zimbra" \
+check "options files erased: secret/ without .cnf, no zimbra directory" \
   '[ -z "$(ls $W/secret/*.cnf 2> /dev/null)" ] && [ ! -e $Z/data/tmp/migration-mariadb ]'
-check "aucun serveur ne tourne après before" '[ -z "$(pgrep -x "mysqld|mariadbd")" ]'
+check "no server runs after before" '[ -z "$(pgrep -x "mysqld|mariadbd")" ]'
 if [ $GATE = 1 ]; then
   r=$(gate marque-1)
-  check "installeur, marque valide : passe" '[ "$r" = PASSE ]'
+  check "installer, valid marker: passes" '[ "$r" = PASS ]'
 fi
 h=$(sha256sum < $MARK)
 mig before-2 before
-check "before une seconde fois : refus, marque inchangée" '[ $RC != 0 ] && grep -q "une marque existe déjà" $O/before-2.out && [ "$(sha256sum < $MARK)" = "$h" ]'
+check "before a second time: refusal, marker unchanged" '[ $RC != 0 ] && grep -q "a marker already exists" $O/before-2.out && [ "$(sha256sum < $MARK)" = "$h" ]'
 
 # A passing job of zimbra's crontab (zmstatuslog, a few seconds of java) must not be taken for a running Zimbra:
-# before started while a short-lived java is there waits it out and reaches the next check (the mark, already there),
-# rather than dying on « Zimbra tourne ». The single-glance code died there. The window is cut for the essay.
+# before started while a short-lived java is there waits it out and reaches the next check (the marker, already there),
+# rather than dying on "Zimbra is running". The single-glance code died there. The window is cut for the test.
 cp /bin/sleep $Z/java; chmod 755 $Z/java; chown zimbra:zimbra $Z/java; su zimbra -s /bin/bash -c "$Z/java 4 &"
 export MIGRATION_DOWN_TRIES=30 MIGRATION_DOWN_NAP=1
 mig before-java before
 unset MIGRATION_DOWN_TRIES MIGRATION_DOWN_NAP
-check "before tolère un java passager de la crontab et atteint le contrôle de la marque" \
-  '[ $RC != 0 ] && grep -q "une marque existe déjà" $O/before-java.out && ! grep -q "Zimbra tourne" $O/before-java.out'
+check "before tolerates a passing crontab java and reaches the marker check" \
+  '[ $RC != 0 ] && grep -q "a marker already exists" $O/before-java.out && ! grep -q "Zimbra is running" $O/before-java.out'
 pkill -x -u zimbra java 2> /dev/null; sleep 1; rm -f $Z/java
 
 # --- A restart of the machine between before and upgrade --------------------------------------------------------
-step "un redémarrage entre before et upgrade : Zimbra repart sur la 10.1"
+step "a restart between before and upgrade: Zimbra comes back on 10.1"
 as_z "zmcontrol start" > /dev/null 2>&1; sleep 2; as_z "zmcontrol stop" > /dev/null 2>&1
 if [ $GATE = 1 ]; then
   r=$(gate marque-perimee)
-  check "installeur, marque périmée : refus (« a changé depuis la marque »)" '[ "$r" = REFUS ] && grep -q "a changé depuis la marque" $O/porte-marque-perimee.txt'
+  check "installer, stale marker: refusal ('has changed since the marker')" '[ "$r" = REFUSED ] && grep -q "has changed since the marker" $O/porte-marque-perimee.txt'
 fi
 mig status-1 status
-check "status : marque non valide, le datadir a changé" 'grep -q "^marque : non valide, le datadir a changé depuis la marque" $O/status-1.out'
+check "status: marker not valid, the datadir changed" 'grep -q "^marque : non valide, the datadir has changed since the marker" $O/status-1.out'
 as_z "zmcontrol start" > /dev/null 2>&1
 mig abandon-1 abandon
-check "abandon, la 10.1 en marche : arrêtée, my.cnf remis, marque effacée" \
+check "abandon, 10.1 running: stopped, my.cnf put back, marker erased" \
   '[ $RC = 0 ] && [ -z "$(pgrep -x "mysqld|mariadbd")" ] && cmp -s $MYCNF /w/my.cnf.origine && [ ! -e $MYCNF.pre-mariadb-11.4 ] && [ ! -e $MARK ]'
 mig cleanup-1 cleanup
-check "cleanup sans --force après un abandon : refus" '[ $RC != 0 ] && [ -d $W ]'
+check "cleanup without --force after an abandon: refusal" '[ $RC != 0 ] && [ -d $W ]'
 mig cleanup-2 cleanup --force
-check "cleanup --force : répertoire de travail effacé" '[ $RC = 0 ] && [ ! -e $W ]'
+check "cleanup --force: work directory erased" '[ $RC = 0 ] && [ ! -e $W ]'
 mig before-3 before                             # the same window: prepare-upgrade is not run again
 
-check "before de nouveau : « ok before »" '[ $RC = 0 ] && grep -q "^ok before : " $W/before.fin'
+check "before again: 'ok before'" '[ $RC = 0 ] && grep -q "^ok before : " $W/before.fin'
 if [ $GATE = 1 ]; then
   r=$(gate marque-2)
-  check "installeur, nouvelle marque : passe" '[ "$r" = PASSE ]'
+  check "installer, new marker: passes" '[ "$r" = PASS ]'
 fi
 
 # --- upgrade: the 11.4 packages, then zmupgrade's start and mysql_upgrade (zm-build 0006) ------------------------
 if [ ${#P11[@]} != 2 ]; then
-  skipped "upgrade et after : pas de paquets 11.4"
+  skipped "upgrade and after: no 11.4 packages"
   finish
 fi
-step "upgrade : les paquets 11.4, puis startSql et doMysqlUpgrade de zmupgrade"
+step "upgrade: the 11.4 packages, then startSql and doMysqlUpgrade of zmupgrade"
 # Their dependencies the image lacks, when given: in the same dpkg run, as the GA brings them in one apt transaction.
 D11DEP=()
 for p in 'zimbra-openssl-lib_*.deb' 'libpcre2-posix3_*.deb'; do f=$(one "$D11" "$p"); [ -n "$f" ] && D11DEP+=("$f"); done
-echo "paquets 11.4 : $(printf '%s ' "${P11[@]##*/}")${D11DEP[@]+$(printf '%s ' "${D11DEP[@]##*/}")}"
+echo "11.4 packages: $(printf '%s ' "${P11[@]##*/}")${D11DEP[@]+$(printf '%s ' "${D11DEP[@]##*/}")}"
 dpkg -i ${D11DEP[@]+"${D11DEP[@]}"} "${P11[@]}" > "$O/dpkg-11.4.txt" 2>&1; rc=$?
 if [ $rc != 0 ]; then
   grep -iE 'depends|dépend' "$O/dpkg-11.4.txt" | head -n 10
   dpkg -i --force-depends ${D11DEP[@]+"${D11DEP[@]}"} "${P11[@]}" >> "$O/dpkg-11.4.txt" 2>&1
 fi
-check "dpkg -i des paquets 11.4 : sans dépendance forcée" '[ $rc = 0 ]'
+check "dpkg -i of the 11.4 packages: without a forced dependency" '[ $rc = 0 ]'
 V11=$(dpkg-query -W -f '${Version}' zimbra-mariadb)
-check "zimbra-mariadb $V11 installé" '[[ $V11 == 11.4.* ]]'
-check "mariadbd 11.4 : aucune bibliothèque introuvable" '! ldd $Z/common/sbin/mariadbd 2> /dev/null | grep -q "not found" && [ -x $Z/common/sbin/mariadbd ]'
-check "l'installation du paquet n'a pas démarré la base" '[ -z "$(pgrep -x "mysqld|mariadbd")" ]'
+check "zimbra-mariadb $V11 installed" '[[ $V11 == 11.4.* ]]'
+check "mariadbd 11.4: no missing library" '! ldd $Z/common/sbin/mariadbd 2> /dev/null | grep -q "not found" && [ -x $Z/common/sbin/mariadbd ]'
+check "the package install did not start the database" '[ -z "$(pgrep -x "mysqld|mariadbd")" ]'
 # mysql.server leaves without a word when mysqld_safe is not there, and startSql would then try for 20 minutes.
 for f in common/bin/mysqld_safe common/bin/mysql_upgrade common/bin/mysqladmin common/bin/mysql; do
-  [ -x "$Z/$f" ] || fatal "le paquet 11.4 n'a pas $Z/$f"
+  [ -x "$Z/$f" ] || fatal "the 11.4 package lacks $Z/$f"
 done
 t0=$SECONDS; LOG11=$(stat -c %s "$ERRLOG" 2> /dev/null || echo 0)   # the 11.4's own lines start here
 perl -I "$IN" "$IN/zmupgrade.pl" > "$O/zmupgrade.out" 2>&1; rc=$?
@@ -430,39 +430,39 @@ tail -c +$((LOG11 + 1)) "$ERRLOG" > "$O/journal-11.4-premier.txt"
 cp "$Z/data/tmp/mysql_upgrade.out" "$O/" 2> /dev/null
 sed 's/^/    zmupgrade | /' "$O/zmupgrade.out"
 echo "zmupgrade (startSql, doMysqlUpgrade) : $((SECONDS - t0)) s"
-check "startSql puis doMysqlUpgrade : code 0" '[ $rc = 0 ] && grep -q "Running mysql_upgrade...done" $O/zmupgrade.out'
-check "mariadb_upgrade_info à la version du paquet, à zimbra ; mysql_upgrade_info retiré" \
+check "startSql then doMysqlUpgrade: code 0" '[ $rc = 0 ] && grep -q "Running mysql_upgrade...done" $O/zmupgrade.out'
+check "mariadb_upgrade_info at the package's version, zimbra's; mysql_upgrade_info removed" \
   '[[ "$(cat $DATA/mariadb_upgrade_info 2> /dev/null)" == ${V11%%-*}* ]] && [ "$(stat -c %U $DATA/mariadb_upgrade_info)" = zimbra ] && [ ! -e $DATA/mysql_upgrade_info ]'
-check "premier démarrage de la 11.4 : « Upgrading redo log », sans reprise après incident" \
+check "first start of 11.4: 'Upgrading redo log', without crash recovery" \
   'grep -q "Upgrading redo log" $O/journal-11.4-premier.txt && ! grep -qiE "crash recovery|starting recovery|not shut ?down normally" $O/journal-11.4-premier.txt'
-echo "[ERROR] du premier démarrage :"; grep -E '\[ERROR\]' $O/journal-11.4-premier.txt | sed -E 's/^[0-9-]+ +[0-9:]+ +[0-9]+ +//' | cut -c1-160 | sort | uniq -c | sed 's/^/   /'
+echo "[ERROR] of the first start:"; grep -E '\[ERROR\]' $O/journal-11.4-premier.txt | sed -E 's/^[0-9-]+ +[0-9:]+ +[0-9]+ +//' | cut -c1-160 | sort | uniq -c | sed 's/^/   /'
 as_z "zmcontrol stop" > /dev/null 2>&1; as_z "zmcontrol start" > "$O/zmcontrol-start-11.txt" 2>&1
-check "Zimbra redémarré sur la 11.4 (STARTSERVERS)" 'as_z "zmcontrol status" > /dev/null'
+check "Zimbra restarted on 11.4 (STARTSERVERS)" 'as_z "zmcontrol status" > /dev/null'
 
 # --- after -------------------------------------------------------------------------------------------------------
 step "after"
 t0=$SECONDS
 mig after-1 after
 echo "after : $((SECONDS - t0)) s"
-check "after : code 0, « ok after », 0 ALERTE" '[ $RC = 0 ] && grep -q "^ok after : MariaDB ${V11%%-*}, 0 ALERTE" $W/after.fin'
-check "after : les clients de la 11.4 sous leur nom MariaDB, aucun « Deprecated program name »" '! grep -q "Deprecated program name" $O/after-1.out'
-check "relevés : bases, tables, lignes, boîtes, comptes de base gardés, empreintes identiques" \
+check "after: code 0, 'ok after', 0 ALERT" '[ $RC = 0 ] && grep -q "^ok after : MariaDB ${V11%%-*}, 0 ALERT" $W/after.fin'
+check "after: the 11.4 clients under their MariaDB name, no 'Deprecated program name'" '! grep -q "Deprecated program name" $O/after-1.out'
+check "readings: databases, tables, rows, mailboxes, base accounts kept, identical checksums" \
   'for k in bases tables boites empreintes; do cmp -s $W/$k-avant.txt $W/$k-apres.txt || exit 1; done; [ -z "$(comm -23 $W/comptes-avant.txt $W/comptes-apres.txt)" ]'
-check "comptes : mariadb.sys@localhost ajouté, aucun autre" \
+check "accounts: mariadb.sys@localhost added, no other" \
   '[ "$(comm -13 $W/comptes-avant.txt $W/comptes-apres.txt)" = mariadb.sys@localhost ]'
-check "variables : sql_mode, explicit_defaults_for_timestamp = 0 sur la 11.4" \
+check "variables: sql_mode, explicit_defaults_for_timestamp = 0 on 11.4" \
   'grep -qx "sql_mode	NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION" $W/vars-apres.txt && grep -qx "explicit_defaults_for_timestamp	0" $W/vars-apres.txt'
-check "mariadb-check propre, second mariadb-upgrade « already upgraded », mysql.user une vue" \
-  'grep -q "0 erreurs ou avertissements" $O/after-1.out && grep -q "^second mariadb-upgrade : [1-9]" $O/after-1.out && grep -q "^mysql.user : VIEW" $O/after-1.out'
-check "redémarrage de la 11.4 dans after : aucun [ERROR]" '! grep -q "^ÉCHEC \[ERROR\] au démarrage" $O/after-1.out'
-check "marque effacée, Zimbra en marche" '[ ! -e $MARK ] && as_z "zmcontrol status" > /dev/null'
-check "fichiers d'options effacés, celui de zimbra aussi" '[ -z "$(ls $W/secret/*.cnf 2> /dev/null)" ] && [ ! -e $Z/data/tmp/migration-mariadb ] && [ -z "$(ls $Z/data/tmp/mysql_upgrade.*.cnf 2> /dev/null)" ]'
+check "mariadb-check clean, second mariadb-upgrade 'already upgraded', mysql.user a view" \
+  'grep -q "0 errors or warnings" $O/after-1.out && grep -q "^second mariadb-upgrade: [1-9]" $O/after-1.out && grep -q "^mysql.user: VIEW" $O/after-1.out'
+check "restart of 11.4 in after: no [ERROR]" '! grep -q "^FAIL \[ERROR\] at the start" $O/after-1.out'
+check "marker erased, Zimbra running" '[ ! -e $MARK ] && as_z "zmcontrol status" > /dev/null'
+check "options files erased, zimbra's too" '[ -z "$(ls $W/secret/*.cnf 2> /dev/null)" ] && [ ! -e $Z/data/tmp/migration-mariadb ] && [ -z "$(ls $Z/data/tmp/mysql_upgrade.*.cnf 2> /dev/null)" ]'
 if [ $GATE = 1 ]; then
   r=$(gate apres-migration)
-  check "installeur, après la migration : plus de saut, plus de marque demandée" '[ "$r" = "SANS SAUT" ]'
+  check "installer, after the migration: no more jump, no more marker requested" '[ "$r" = "NO JUMP" ]'
 fi
 keep_work
 mig cleanup-3 cleanup
-check "cleanup : répertoire de travail et copie de my.cnf effacés" '[ $RC = 0 ] && [ ! -e $W ] && [ ! -e $MYCNF.pre-mariadb-11.4 ]'
-check "le mot de passe root n'apparaît dans aucune sortie de l'essai" '! grep -rqF -- "$RPW" $O'
+check "cleanup: work directory and my.cnf copy erased" '[ $RC = 0 ] && [ ! -e $W ] && [ ! -e $MYCNF.pre-mariadb-11.4 ]'
+check "the root password appears in no output of the test" '! grep -rqF -- "$RPW" $O'
 finish

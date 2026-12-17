@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the two generations of version suffixes in fluid-ng-installer (D.2): own_version reads +zcsng<n> and +fluidng<n>
+# Tests of the two generations of version suffixes in fluid-ng-installer (D.2): own_version reads +zcsng<n> and +fluidng<n>
 # and, with a hyphen, -zcsng<n> and -fluidng<n> (zimbra-onlyoffice's 10.0.0.169-zcsng5), and nothing else; text read from the script itself (all before its dispatch).
 #   bash installeur/essais/suffixe-essai.sh ; INST=<another fluid-ng-installer> for the red run on the base.
 set -u

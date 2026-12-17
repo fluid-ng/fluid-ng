@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Compare deux constructions d'un même paquet .deb et CLASSE chaque différence.
+"""Compare two builds of the same .deb package and CLASSIFY every difference.
 
-Lecture seule. Pour chaque paire (construction A, construction B) d'un même nom de fichier, on ouvre
-control.tar et data.tar (ar ou dpkg-deb), on parse les tar en mémoire, et on range chaque écart dans :
-  TAR_ORDER    ordre des membres dans le tar différent (même ensemble de noms)
-  TAR_MTIME    un membre ne diffère que par sa date (mtime)
+Read only. For each pair (build A, build B) of the same file name, we open
+control.tar and data.tar (ar or dpkg-deb), parse the tars in memory, and file every difference under:
+  TAR_ORDER    order of the members in the tar differs (same set of names)
+  TAR_MTIME    a member differs only by its date (mtime)
   TAR_META     mode / uid / gid / uname / gname / type
-  TAR_ABSENT   membre présent d'un seul côté
-  CONTENT      le CONTENU d'un fichier diffère (le cas grave) — pour un zip/jar/war, on DESCEND :
-    ZIP_ORDER / ZIP_MTIME / ZIP_META / ZIP_ABSENT / ZIP_CONTENT (récursif jusqu'à 3 niveaux)
+  TAR_ABSENT   member present on one side only
+  CONTENT      the CONTENT of a file differs (the serious case) -- for a zip/jar/war, we DESCEND:
+    ZIP_ORDER / ZIP_MTIME / ZIP_META / ZIP_ABSENT / ZIP_CONTENT (recursive, up to 3 levels)
 
-Un vrai écart de contenu de fichier (feuille non-zip) est nommé en entier : ce serait un changement
-de source sous un numéro de version inchangé.
+A real file content difference (non-zip leaf) is named in full: it would be a source change under an
+unchanged version number.
 
-Usage : python3 -I comparer-deb.py <dirA> <dirB> <pkg1> [pkg2 ...]
+Usage: python3 -I comparer-deb.py <dirA> <dirB> <pkg1> [pkg2 ...]
 """
 import hashlib, io, shutil, subprocess, sys, tarfile, zipfile
 
@@ -27,14 +27,14 @@ def _have(cmd):
 
 
 def _decompress(blob):
-    """Décompresse un membre tar de .deb d'après ses octets magiques (zstd/gz/xz) ; sinon tel quel."""
+    """Decompress a tar member of a .deb from its magic bytes (zstd/gz/xz); otherwise as is."""
     if blob[:4] == b"\x28\xb5\x2f\xfd":            # zstd
         return subprocess.run(["zstd", "-dc"], input=blob, capture_output=True).stdout
     if blob[:2] == b"\x1f\x8b":                     # gzip
         return subprocess.run(["gzip", "-dc"], input=blob, capture_output=True).stdout
     if blob[:6] == b"\xfd7zXZ\x00":                 # xz
         return subprocess.run(["xz", "-dc"], input=blob, capture_output=True).stdout
-    return blob                                      # déjà un tar
+    return blob                                      # already a tar
 
 
 def _ar_member(deb, prefix):
@@ -45,10 +45,10 @@ def _ar_member(deb, prefix):
 
 
 def tar_bytes(deb, which):
-    """Octets du tar DÉCOMPRESSÉ de la partie « control » ou « data » d'un .deb.
+    """Bytes of the DECOMPRESSED tar of the "control" or "data" part of a .deb.
 
-    Essaie ar (binutils) ; repli sur dpkg-deb (toujours présent sur un hôte Debian) si ar manque.
-    Les deux donnent le même tar (mêmes chemins ./control…, ./usr/…), la comparaison est identique."""
+    Tries ar (binutils); falls back on dpkg-deb (always present on a Debian host) if ar is missing.
+    Both give the same tar (same paths ./control..., ./usr/...), so the comparison is identical."""
     if _have("ar"):
         name = _ar_member(deb, which + ".tar")
         if name:
@@ -56,7 +56,7 @@ def tar_bytes(deb, which):
     if _have("dpkg-deb"):
         flag = "--ctrl-tarfile" if which == "control" else "--fsys-tarfile"
         return sh(["dpkg-deb", flag, deb])
-    sys.exit("ni ar (binutils) ni dpkg-deb pour ouvrir %s" % deb)
+    sys.exit("neither ar (binutils) nor dpkg-deb to open %s" % deb)
 
 
 def sha(b):
@@ -64,7 +64,7 @@ def sha(b):
 
 
 def read_tar(blob):
-    """tar (déjà décompressé) -> (ordre des noms, {nom: (info, sha_contenu|None, octets|None)})."""
+    """tar (already decompressed) -> (order of names, {name: (info, content_sha|None, bytes|None)})."""
     order, d = [], {}
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:") as tf:
         for m in tf:
@@ -88,7 +88,7 @@ def is_zip(name, data):
 
 
 def zip_entries(blob):
-    """zip -> (ordre, {nom: (ZipInfo, sha_contenu, octets)})."""
+    """zip -> (order, {name: (ZipInfo, content_sha, bytes)})."""
     order, d = [], {}
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
         for zi in z.infolist():
@@ -99,14 +99,14 @@ def zip_entries(blob):
 
 
 def compare_zip(a, b, depth, cats, leaves, prefix):
-    """Compare deux blobs zip ; remplit cats (ensemble de catégories) et leaves (vrais écarts)."""
+    """Compare two zip blobs; fills cats (set of categories) and leaves (real differences)."""
     oa, da = zip_entries(a)
     ob, db = zip_entries(b)
     if oa != ob and set(oa) == set(ob):
         cats.add("ZIP_ORDER")
     for n in sorted(set(da) | set(db)):
         if n not in da or n not in db:
-            cats.add("ZIP_ABSENT"); leaves.append("%s!%s (présent d'un seul côté)" % (prefix, n)); continue
+            cats.add("ZIP_ABSENT"); leaves.append("%s!%s (present on one side only)" % (prefix, n)); continue
         za, sa, ca = da[n]; zb, sb, cb = db[n]
         if sa == sb:
             if za.date_time != zb.date_time:
@@ -114,7 +114,7 @@ def compare_zip(a, b, depth, cats, leaves, prefix):
             if (za.external_attr, za.compress_type, za.create_system) != (zb.external_attr, zb.compress_type, zb.create_system):
                 cats.add("ZIP_META")
             continue
-        # contenu différent
+        # content differs
         if is_zip(n, ca) and is_zip(n, cb) and depth > 0:
             compare_zip(ca, cb, depth - 1, cats, leaves, prefix + "!" + n)
         else:
@@ -129,7 +129,7 @@ def compare_tar(label, a_tar, b_tar, report):
         cats.add("TAR_ORDER")
     for n in sorted(set(da) | set(db)):
         if n not in da or n not in db:
-            cats.add("TAR_ABSENT"); leaves.append("%s %s (un seul côté)" % (label, n)); continue
+            cats.add("TAR_ABSENT"); leaves.append("%s %s (one side only)" % (label, n)); continue
         ma, sa, ca = da[n]; mb, sb, cb = db[n]
         if sa != sb or (sa is None and sb is None and ma.type != mb.type):
             if is_zip(n, ca) and is_zip(n, cb):
@@ -145,8 +145,8 @@ def compare_tar(label, a_tar, b_tar, report):
             cats.add("TAR_META")
     report.setdefault("cats", set()).update(cats)
     report.setdefault("leaves", []).extend(leaves)
-    report["lines"].append("  %-11s membres %d/%d ; écarts : %s"
-                           % (label, len(da), len(db), ", ".join(sorted(cats)) or "aucun"))
+    report["lines"].append("  %-11s members %d/%d; differences: %s"
+                           % (label, len(da), len(db), ", ".join(sorted(cats)) or "none"))
 
 
 def find(d, pkg):
@@ -166,12 +166,12 @@ def main():
         rep = {"lines": []}
         print("\n### %s" % pkg)
         if not dA or not dB:
-            print("  introuvable d'un côté"); continue
+            print("  not found on one side"); continue
         ba, bb = open(dA, "rb").read(), open(dB, "rb").read()
-        print("  .deb entier : %d vs %d octets ; sha %s vs %s"
+        print("  whole .deb: %d vs %d bytes ; sha %s vs %s"
               % (len(ba), len(bb), sha(ba)[:12], sha(bb)[:12]))
         if sha(ba) == sha(bb):
-            print("  IDENTIQUE au bit près."); summary.append((pkg, set(), [])); continue
+            print("  BIT-FOR-BIT IDENTICAL."); summary.append((pkg, set(), [])); continue
         for which in ("control", "data"):
             a = tar_bytes(dA, which)
             b = tar_bytes(dB, which)
@@ -180,23 +180,23 @@ def main():
             print(ln)
         cats = rep.get("cats", set())
         leaves = rep.get("leaves", [])
-        print("  catégories : %s" % (", ".join(sorted(cats)) or "aucune"))
-        serious = [l for l in leaves if "présent d'un seul côté" not in l]
+        print("  categories: %s" % (", ".join(sorted(cats)) or "none"))
+        serious = [l for l in leaves if "present on one side only" not in l]
         if serious:
-            print("  CONTENU réellement différent (%d) :" % len(serious))
+            print("  CONTENT really different (%d):" % len(serious))
             for l in serious[:40]:
                 print("     - %s" % l)
             if len(serious) > 40:
                 print("     … (+%d)" % (len(serious) - 40))
         summary.append((pkg, cats, serious))
-    # tableau de synthèse
-    print("\n\n## SYNTHÈSE")
+    # summary table
+    print("\n\n## SUMMARY")
     allcats = ["TAR_ORDER", "TAR_MTIME", "TAR_META", "TAR_ABSENT", "CONTENT",
                "ZIP_ORDER", "ZIP_MTIME", "ZIP_META", "ZIP_ABSENT", "ZIP_CONTENT"]
-    print("%-32s %s" % ("paquet", " ".join(c.replace("TAR_", "T.").replace("ZIP_", "Z.")[:6] for c in allcats)))
+    print("%-32s %s" % ("package", " ".join(c.replace("TAR_", "T.").replace("ZIP_", "Z.")[:6] for c in allcats)))
     for pkg, cats, serious in summary:
         row = " ".join((" x   " if c in cats else "  .  ")[:6] for c in allcats)
-        print("%-32s %s  %s" % (pkg, row, ("(%d feuilles contenu)" % len(serious)) if serious else ""))
+        print("%-32s %s  %s" % (pkg, row, ("(%d content leaves)" % len(serious)) if serious else ""))
 
 
 if __name__ == "__main__":

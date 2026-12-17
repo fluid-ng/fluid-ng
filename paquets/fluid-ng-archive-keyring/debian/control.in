@@ -1,0 +1,17 @@
+Package: fluid-ng-archive-keyring
+Version: {version}
+Architecture: all
+Multi-Arch: foreign
+Maintainer: {mainteneur}
+Installed-Size: {taille_kio}
+Section: misc
+Priority: optional
+Description: Fluid-NG apt repository key
+ OpenPGP public key that signs the Fluid-NG apt repository, in
+ /usr/share/keyrings/fluid-ng-archive-keyring.gpg. Primary key
+ {empreinte}, signing subkey {sous_cle}.
+ .
+ It is trusted only by the sources that name it (Signed-By), never
+ for all: nothing is placed in /etc/apt/trusted.gpg.d. A new
+ version of the package brings the republished key (subkey extended or
+ replaced) by a plain upgrade.

@@ -1,33 +1,33 @@
 #!/usr/bin/env python3
-"""Essai VM de zm-mailbox 0032 : l'admin SOAP rend certains attributs de serveur masqués (VALUE-BLOCKED).
+"""VM test of zm-mailbox 0032: the admin SOAP returns some server attributes masked (VALUE-BLOCKED).
 
-À lancer sur une GA d'essai (jamais publiée). On le joue deux fois : sur la GA AVEC le correctif (l'attribut
-arrive masqué, « VALUE-BLOCKED ») et sur la GA SANS (témoin). Un outil local qui lit LDAP garde la vraie
-valeur. Rien ne sort de la machine : un admin global jetable lit, par l'admin SOAP local, un attribut de la
-configuration globale et un d'un domaine jetable.
+Run on a test GA (never published). It is played twice: on the GA WITH the fix (the attribute
+arrives masked, "VALUE-BLOCKED") and on the GA WITHOUT it (control). A local tool that reads LDAP keeps the real
+value. Nothing leaves the machine: a throwaway global admin reads, through the local admin SOAP, an attribute of the
+global configuration and one of a throwaway domain.
 
   python3 attributs-masques.py
 
-Deux cas (deux attributs du Tier A, par deux appels admin SOAP) :
-  1. GetAllConfig : zimbraDocumentEditingJwtSecret, posé puis remis à sa valeur d'avant ;
-  2. GetDomain : zimbraChatJwtSecret, sur un domaine jetable.
-Dans les deux, avec 0032 la valeur rendue est « VALUE-BLOCKED ».
+Two cases (two Tier A attributes, through two admin SOAP calls):
+  1. GetAllConfig: zimbraDocumentEditingJwtSecret, set then put back to its previous value;
+  2. GetDomain: zimbraChatJwtSecret, on a throwaway domain.
+In both, with 0032 the value returned is "VALUE-BLOCKED".
 
-Inventaire de l'admin SOAP (docs/fabrication.md, 'The R0 tests') : ADMIN est un administrateur jetable
-qui se connecte au seul mot de passe, sur 7071. Avec fluid-ng-2fa, R0 ou non, un « fluid-ng-installer configure »
-passé pendant qu'il existe lui impose le second facteur, et l'essai casse : ne pas le lancer pendant l'essai. Sous R0
-(OPEN_CONSOLE), il met aussi « fluid-ng-installer status » en faute le temps de son passage.
+Admin SOAP inventory (docs/fabrication.md, 'The R0 tests'): ADMIN is a throwaway administrator
+who logs in with a password only, on 7071. With fluid-ng-2fa, R0 or not, a "fluid-ng-installer configure"
+run while it exists forces the second factor on it, and the test breaks: do not run it during the test. Under R0
+(OPEN_CONSOLE), it also puts "fluid-ng-installer status" at fault for as long as it runs.
 
-Correction de la fiche GA 93 (2026-11-10), après son passage sur la GA.9 :
-- la remise du secret global « absent » passait zm(["zmprov", "mcf", attr, ""]) : sudo -i recolle les arguments
-  en une ligne pour le shell de connexion, l'argument vide y disparaît, et zmprov n'effaçait rien. Le cas 3 avait
-  écrasé le secret par le masque : il restait « VALUE-BLOCKED ». La remise passe maintenant par zmprov en lot,
-  où "" est un argument vide (StringUtil.parseLine), et la valeur d'avant y est entre guillemets ;
-- la remise est relue par LDAP et dite (« secret global remis : absent » ou « … : valeur d'avant »). La ligne
-  ÉCART ou CONFORME n'est écrite qu'après une remise vérifiée ; sinon une ligne ARRÊT, sans verdict, code 2 ;
-- une lecture LDAP en échec avant l'essai arrête tout avant le moindre changement (elle aurait fait effacer le
-  secret à la fin) ;
-- zm() refuse un argument vide ou avec un blanc, que sudo -i ne transmettrait pas tel quel.
+Fix of the GA 93 sheet (2026-11-10), after its run on GA.9:
+- putting the global secret back to "absent" went through zm(["zmprov", "mcf", attr, ""]): sudo -i joins the arguments
+  into one line for the login shell, the empty argument vanishes there, and zmprov deleted nothing. Case 3 had
+  overwritten the secret with the mask: it stayed "VALUE-BLOCKED". The restore now goes through zmprov in batch,
+  where "" is an empty argument (StringUtil.parseLine), and the previous value is quoted there;
+- the restore is read back by LDAP and stated ("global secret put back: absent" or "…: previous value"). The DIFF
+  or PASS line is written only after a checked restore; otherwise a STOP line, no verdict, code 2;
+- a failed LDAP read before the test stops everything before any change (it would have made the
+  secret be deleted at the end);
+- zm() refuses an empty argument or one with a blank, which sudo -i would not pass as is.
 """
 import http.client
 import json
@@ -56,7 +56,7 @@ def zm(cmd, timeout=120):
     # sudo -i hands the command to the login shell as one line: an empty argument vanishes and a blank splits one.
     for a in cmd:
         if a == "" or any(c.isspace() for c in a):
-            raise ValueError("zm : argument vide ou avec un blanc, à passer par prov_batch : %r" % (cmd[:2],))
+            raise ValueError("zm: empty argument or one with a blank, to pass through prov_batch: %r" % (cmd[:2],))
     return subprocess.run(["sudo", "-u", "zimbra", "-i"] + cmd, capture_output=True, text=True, timeout=timeout)
 
 
@@ -154,18 +154,18 @@ def safe(v):
     """Describe a value without printing it: no secret value must reach a log we send back, not even a
     test one. Only its length and whether it is the mask."""
     s = "".join(v) if isinstance(v, list) else (v or "")
-    return "longueur %d, =masque %s" % (len(s), s == MASK)
+    return "length %d, =mask %s" % (len(s), s == MASK)
 
 
 def main():
     if root(["true"]).returncode != 0:
-        sys.exit("sudo sans mot de passe est nécessaire")
+        sys.exit("passwordless sudo is required")
     discover()
     # Read the real previous value by LDAP (-l): a plain SOAP gcf would itself be masked on the
     # patched build, so we would capture the placeholder and fail to restore the real value later.
     old_conf = ldap_value(["gcf"], CONF_ATTR)
     if old_conf is None:
-        print("ARRÊT     lecture LDAP de %s impossible : rien n'est changé" % CONF_ATTR, flush=True)
+        print("STOP      LDAP read of %s impossible: nothing is changed" % CONF_ATTR, flush=True)
         sys.exit(2)
 
     ok = False
@@ -181,14 +181,14 @@ def main():
         while not tok and time.time() - t0 < 120:
             tok = admin_auth(ADMIN, PW_ADMIN) or (time.sleep(4) or None)
         if not tok:
-            verdict = "ÉCHEC  authentification admin impossible"
+            verdict = "FAIL      admin authentication impossible"
         else:
             _, b1 = soap("GetAllConfig", {}, token=tok)
             v1 = attr_value(b1.get("GetAllConfigResponse", {}), CONF_ATTR)
             _, b2 = soap("GetDomain", {"domain": {"by": "name", "_content": DOMAIN}}, token=tok)
-            # GetDomainResponse encode le domaine en TABLEAU JSON (élément répétable), à la différence de
-            # GetAllConfig où les <a> sont directement sous la réponse. Sans déballer domain[0], attr_value
-            # reçoit une liste, pas un dict, et rend vide (le défaut relevé en GA 92 : cas 2 « longueur 0 »).
+            # GetDomainResponse encodes the domain as a JSON ARRAY (repeatable element), unlike
+            # GetAllConfig where the <a> are directly under the response. Without unwrapping domain[0], attr_value
+            # gets a list, not a dict, and returns empty (the defect noted in GA 92: case 2 "length 0").
             dom = b2.get("GetDomainResponse", {}).get("domain", {})
             if isinstance(dom, list):
                 dom = dom[0] if dom else {}
@@ -198,40 +198,40 @@ def main():
             dom_masked = v2 == [MASK]
             conf_clear = CONF_TOKEN in v1
             dom_clear = DOM_TOKEN in v2
-            print("cas 1 GetAllConfig %s : %s" % (CONF_ATTR, "MASQUÉ" if conf_masked else ("EN CLAIR" if conf_clear else safe(v1))), flush=True)
-            print("cas 2 GetDomain    %s : %s" % (DOM_ATTR, "MASQUÉ" if dom_masked else ("EN CLAIR" if dom_clear else safe(v2))), flush=True)
+            print("case 1 GetAllConfig %s: %s" % (CONF_ATTR, "MASKED" if conf_masked else ("IN CLEAR" if conf_clear else safe(v1))), flush=True)
+            print("case 2 GetDomain    %s: %s" % (DOM_ATTR, "MASKED" if dom_masked else ("IN CLEAR" if dom_clear else safe(v2))), flush=True)
 
-            # cas 3 : un client renvoie la valeur masquée par ModifyConfig. Le vrai secret (lu par LDAP,
-            # qui ne masque pas) ne doit PAS être écrasé par « VALUE-BLOCKED ».
+            # case 3: a client sends the masked value back through ModifyConfig. The real secret (read by LDAP,
+            # which does not mask) must NOT be overwritten by "VALUE-BLOCKED".
             modify_send("ModifyConfig", {"a": [{"n": CONF_ATTR, "_content": MASK}]}, tok)
             after = ldap_value(["gcf"], CONF_ATTR)
             roundtrip_ok = after == CONF_TOKEN
             clobbered = after == MASK
-            print("cas 3 ModifyConfig renvoie %s puis relecture LDAP : %s"
-                  % (MASK, "VALEUR GARDÉE" if roundtrip_ok else ("ÉCRASÉE par le masque" if clobbered else safe(after))), flush=True)
+            print("case 3 ModifyConfig sends back %s then LDAP read-back: %s"
+                  % (MASK, "VALUE KEPT" if roundtrip_ok else ("OVERWRITTEN by the mask" if clobbered else safe(after))), flush=True)
 
             ok = conf_masked and dom_masked and roundtrip_ok
             if ok:
-                verdict = "CONFORME  secrets masqués en lecture, et le masque renvoyé n'écrase pas la vraie valeur"
+                verdict = "PASS      secrets masked on read, and the mask sent back does not overwrite the real value"
             elif conf_clear or dom_clear:
-                verdict = "ÉCART     un attribut attendu masqué n'était pas « VALUE-BLOCKED »"
+                verdict = "DIFF      an attribute expected masked was not \"VALUE-BLOCKED\""
             elif clobbered:
-                verdict = "ÉCART     le masque renvoyé a écrasé la vraie valeur (pas de garde en écriture)"
+                verdict = "DIFF      the mask sent back overwrote the real value (no write guard)"
             else:
-                verdict = "ÉCART     valeur inattendue"
+                verdict = "DIFF      unexpected value"
     finally:
         # Put the global attribute back as it was, through the batch (the value is never on a command line, and ""
         # is a real empty argument there), read it back by LDAP, then delete the throwaway admin and domain.
         prov_batch(["mcf %s %s" % (CONF_ATTR, batch_word(old_conf))])
         back = ldap_value(["gcf"], CONF_ATTR)
         restored = back == old_conf
-        expected = "valeur d'avant" if old_conf else "absent"
+        expected = "previous value" if old_conf else "absent"
         if restored:
-            print("secret global remis : %s" % expected, flush=True)
+            print("global secret put back: %s" % expected, flush=True)
         else:
-            # Neither ÉCART nor CONFORME: the runner stops on it, whatever the essai showed.
-            print("ARRÊT     secret global NON remis : attendu %s, relu %s"
-                  % (expected, "illisible" if back is None else safe(back)), flush=True)
+            # Neither DIFF nor PASS: the runner stops on it, whatever the test showed.
+            print("STOP      global secret NOT put back: expected %s, read back %s"
+                  % (expected, "unreadable" if back is None else safe(back)), flush=True)
         zm(["zmprov", "da", ADMIN])
         zm(["zmprov", "dd", DOMAIN])
         try:

@@ -1,16 +1,16 @@
 #!/usr/bin/perl
-# Minimal static HTTP server for the essays where python3 is absent (noble build image): GET and HEAD,
+# Minimal static HTTP server for the tests where python3 is absent (noble build image): GET and HEAD,
 # files under one directory (symbolic links followed, but never out of it), 127.0.0.1 only.
-#   perl serveur.pl <répertoire> <port>
+#   perl serveur.pl <directory> <port>
 use strict;
 use warnings;
 use IO::Socket::INET;
 use Cwd qw(realpath);
 
 my ($root, $port) = @ARGV;
-$root = realpath($root) or die "répertoire introuvable\n";
+$root = realpath($root) or die "directory not found\n";
 my $server = IO::Socket::INET->new(LocalAddr => '127.0.0.1', LocalPort => $port, Listen => 16, ReuseAddr => 1)
-    or die "écoute impossible : $!\n";
+    or die "cannot listen: $!\n";
 $SIG{CHLD} = 'IGNORE';
 $| = 1;
 while (my $c = $server->accept) {

@@ -9,6 +9,35 @@ composants tiers (MariaDB, OpenLDAP, nginx…) et des modules, et où la version
 Certains correctifs reprennent des **correctifs de sécurité de l'amont** ; leur détail sera publié plus
 tard. Rien ici ne décrit une faille.
 
+## GA 151 — fabrication `50f2522`, 2026-12-21
+
+Une GA des services et de l'installeur : l'archive Zimbra reste la **2444**, celle des GA 149 et 150.
+
+- **Services.** `fluid-ng-front` **0.10.0 → 0.10.1** (webmail), `fluid-ng-admin` **0.14.0 → 0.14.1** (console), `fluid-ng-eas` **0.2.4 → 0.2.5** (ActiveSync)
+  et `fluid-ng-gateway` **0.5.1 → 0.5.2** (passerelle), révision `fluidng1`, Go 1.27.5, construits depuis le commit public `a92f0c4a` des modules ;
+  chacun garde son paquet vide de transition `zcs-ng-<module>`, à `Pre-Depends` exact, à la version neuve. La passerelle nomme sa
+  commande `fluid-ng-gateway` dans son binaire et envoie les deux noms d'en-tête du nouveau schéma (`Fluid-Ng-…` et l'ancien `Zcs-Ng-Token-Expires`, de même valeur) ;
+  les noms d'onglet du webmail suivent le nouveau nom ; le binaire ActiveSync est le même qu'avant, son paquet porte les textes traduits.
+- **Installeur.** Les marques qui évitent de refaire un réglage TLS s'appellent désormais `fluidng_kex_<nom>_done` ; un serveur monté avant a `zcsng_kex_<nom>_done` : elles sont lues,
+  déplacées sous le nom neuf, puis ôtées. Les fichiers nginx de la console nomment leurs zones `fluidng_admin`, `fluidng_admin_conn`, `fluidng_admin_net` et `fluidng_classic_block`,
+  avec `$fluidng_client_addr` quand le proxy le définit. Un `ARCHIVE` qui nomme une `.tgz` trouve `install.sh` quel que soit le nom de son dossier. Quand
+  `full-upgrade` n'a rien à mettre à jour (même archive), il dit maintenant si des fichiers écrits par l'installeur d'avant le renommage sont encore sous leurs anciens noms ou
+  portent son en-tête, et donne la commande (`configure`) qui les réécrit ; `status` reste rouge d'ici là.
+- **Textes.** L'installeur, ses essais, les outils et la documentation sont en anglais ; la version française de la documentation est gardée sous `docs/fr/`.
+- **Reportés à la prochaine GA d'une archive neuve.** `fluid-ng-convert` (nouvelle classe d'extension `com.fluid_ng.convert`), `fluid-ng-spell`, `fluid-ng-2fa`, `fluid-ng-migrer`, `fluid-ng-office`,
+  `fluid-ng-office-ds`, `zimbra-onlyoffice` (révision `zcsng5`) et le trousseau `zcs-ng-archive-keyring` restent ceux de la GA 150, octet pour octet : sous la même
+  archive Zimbra, la route des services ne met à jour que les quatre services ci-dessus. Les correctifs des sources de Zimbra qui renomment `sources.list.d/zcs-ng.sources`,
+  `preferences.d/zcs-ng` et `keyrings/zcs-ng-apt.asc`, le fichier de version `/opt/zimbra/.zcsng-version` et les noms de construction (images, télécommande, nom d'hôte) attendent
+  aussi cette archive ; d'ici là, les anciens noms restent lus. Viennent avec elle : `zimbra-onlyoffice` en révision `zcsng6`, le trousseau sous son nom neuf `fluid-ng-archive-keyring`, et les octets neufs des six autres.
+
+## GA 150a — 2026-12-20
+
+L'installeur vient avec l'archive : l'archive Zimbra **2444** des GA 149 et 150, réemballée avec l'installeur `fluid-ng-installer`, son exemple de
+réponses et ses essais au-dessus du dossier ; un manifeste (`MANIFEST.sha256`) permet à l'installeur de vérifier chaque fichier, et d'en refuser tout autre. Aucun paquet ne change.
+Les archives sont `fluid-ng-ga150a-ubuntu22-amd64.tgz` et `fluid-ng-ga150a-ubuntu24-amd64.tgz`, listées avec leurs sommes dans le `SHA256SUMS` signé de notre dépôt.
+`fluid-ng-installer init` pose trois questions et écrit le fichier de réponses (`/root/fluid-ng.conf`). La documentation du projet est en anglais, avec sa version
+française sous `docs/fr/`, et tout porte le nom Fluid-NG.
+
 ## GA 150 — fabrication `57946e4`, 2026-12-17
 
 Une GA des modules : l'archive Zimbra reste la **2444**, celle de la GA 149.

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Essay of zm-build 0006 in a throwaway jammy container, against a real MariaDB (jammy's 10.6.7, from universe,
+# Test of zm-build 0006 in a throwaway jammy container, against a real MariaDB (jammy's 10.6.7, from universe,
 # release pocket only): the subs of the patch, extracted as they are from zmupgrade.pm and zmsetup.pl by
 # mysql-upgrade.sh, which runs this script.
 #   /w/essai : the extracted subs and this script (read only), /w/out : results
 set -uo pipefail
 E=/w/essai; O=/w/out
 ok=0; ko=0
-check() { if eval "$2"; then echo "CONFORME  $1"; ok=$((ok+1)); else echo "ÉCART     $1"; ko=$((ko+1)); fi; }
+check() { if eval "$2"; then echo "PASS  $1"; ok=$((ok+1)); else echo "DIFF  $1"; ko=$((ko+1)); fi; }
 
 arch=$(dpkg --print-architecture)
 rm -f /etc/apt/sources.list.d/*
@@ -15,7 +15,7 @@ rm -f /etc/apt/sources.list.d/*
 if [ "$arch" = amd64 ]; then echo 'deb http://fr.archive.ubuntu.com/ubuntu jammy main universe' > /etc/apt/sources.list
 else echo 'deb http://ports.ubuntu.com/ubuntu-ports jammy main universe' > /etc/apt/sources.list; fi
 apt-get update -q > "$O/apt.log" 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
-    mariadb-server mariadb-client procps >> "$O/apt.log" 2>&1 || { echo "apt a échoué"; tail -20 "$O/apt.log"; exit 1; }
+    mariadb-server mariadb-client procps >> "$O/apt.log" 2>&1 || { echo "apt failed"; tail -20 "$O/apt.log"; exit 1; }
 
 # --- A Zimbra-like layout -------------------------------------------------------------------------------------
 useradd -r -d /opt/zimbra -s /bin/bash zimbra
@@ -28,7 +28,7 @@ done
 SOCK=/opt/zimbra/data/tmp/mysql/mysql.sock
 # innodb_use_native_aio = 0: InnoDB uses neither io_uring nor libaio. A container's default seccomp filter may refuse
 # io_uring (rootless podman: io_uring_setup gives ENOSYS, and mariadbd aborts at start-up); this keeps the filter as
-# it is. The essay is about the upgrade subs, not about InnoDB's I/O path.
+# it is. The test is about the upgrade subs, not about InnoDB's I/O path.
 cat > /opt/zimbra/conf/my.cnf <<EOF
 [mysqld]
 basedir = /usr
@@ -60,13 +60,13 @@ start_db() {
 }
 stop_db() { kill "$(cat /opt/zimbra/log/mysql.pid 2>/dev/null)" 2>/dev/null; for _ in $(seq 1 60); do [ -e /opt/zimbra/log/mysql.pid ] || return 0; sleep 1; done; }
 
-mariadb-install-db --defaults-file=/opt/zimbra/conf/my.cnf --user=zimbra > "$O/install-db.log" 2>&1 || { echo "install-db a échoué"; exit 1; }
-echo "install-db : mysql_upgrade_info $( [ -e /opt/zimbra/db/data/mysql_upgrade_info ] && echo présent || echo absent)"
+mariadb-install-db --defaults-file=/opt/zimbra/conf/my.cnf --user=zimbra > "$O/install-db.log" 2>&1 || { echo "install-db failed"; exit 1; }
+echo "install-db : mysql_upgrade_info $( [ -e /opt/zimbra/db/data/mysql_upgrade_info ] && echo present || echo absent)"
 su - zimbra -c "/usr/sbin/mariadbd --defaults-file=/opt/zimbra/conf/my.cnf >> /opt/zimbra/log/mysqld.log 2>&1 &"
 for _ in $(seq 1 60); do [ -S $SOCK ] && break; sleep 1; done
 printf "ALTER USER root@localhost IDENTIFIED VIA mysql_native_password USING PASSWORD('%s');\n" "$MDP" | mariadb -S $SOCK -u root \
-    || { echo "mot de passe root refusé"; exit 1; }
-check "le serveur répond avec le mot de passe (wrapper mysqladmin)" '/opt/zimbra/bin/mysqladmin ping >/dev/null 2>&1'
+    || { echo "root password refused"; exit 1; }
+check "the server answers with the password (mysqladmin wrapper)" '/opt/zimbra/bin/mysqladmin ping >/dev/null 2>&1'
 
 # --- The harness: the subs of the patch, with localconfig and the log as zmsetup has them -----------------------
 H=/w/harnais.pl
@@ -112,37 +112,37 @@ INFO=/opt/zimbra/db/data/mysql_upgrade_info
 # 1. No mysql_upgrade_info (a data directory from zmmyinit before the patch): mysql_upgrade runs in full.
 rm -f $INFO
 run complet upgrade
-check "1. sans mysql_upgrade_info : rend 0, « done. »" '[ $RC = 0 ] && grep -q "Running mysql_upgrade...done\." $O/complet.out'
-check "1. le fichier est écrit par mysql_upgrade" '[ -s $INFO ]'
-check "1. le relevé a vu mysql_upgrade et ses enfants ($(wc -l < $O/cmdlines.complet) lignes relevées)" \
+check "1. without mysql_upgrade_info: returns 0, 'done.'" '[ $RC = 0 ] && grep -q "Running mysql_upgrade...done\." $O/complet.out'
+check "1. the file is written by mysql_upgrade" '[ -s $INFO ]'
+check "1. the sampling saw mysql_upgrade and its children ($(wc -l < $O/cmdlines.complet) lines sampled)" \
     'grep -q "mysql_upgrade --defaults-file=/opt/zimbra/data/tmp/mysql_upgrade\." $O/cmdlines.complet && grep -q -- "--defaults-file=/tmp/mysql_upgrade-" $O/cmdlines.complet'
-check "1. le mot de passe n'apparaît dans aucune ligne de commande" '[ "$(leaks complet)" = 0 ]'
-check "1. ni dans le journal de zmsetup" '! grep -q -F "x#y z" $O/zmsetup.log'
-check "1. le journal porte la commande, sans mot de passe" 'grep -q -- "--defaults-file=/opt/zimbra/data/tmp/mysql_upgrade\..*\.cnf -S" $O/zmsetup.log'
-check "1. le fichier d'options est supprimé" '[ -z "$(ls /opt/zimbra/data/tmp/mysql_upgrade.*.cnf 2>/dev/null)" ]'
-check "1. mysql_upgrade a bien tourné (phases dans sa sortie)" 'grep -q "Phase" /opt/zimbra/data/tmp/mysql_upgrade.out'
+check "1. the password appears in no command line" '[ "$(leaks complet)" = 0 ]'
+check "1. nor in the zmsetup log" '! grep -q -F "x#y z" $O/zmsetup.log'
+check "1. the log holds the command, without the password" 'grep -q -- "--defaults-file=/opt/zimbra/data/tmp/mysql_upgrade\..*\.cnf -S" $O/zmsetup.log'
+check "1. the options file is removed" '[ -z "$(ls /opt/zimbra/data/tmp/mysql_upgrade.*.cnf 2>/dev/null)" ]'
+check "1. mysql_upgrade did run (phases in its output)" 'grep -q "Phase" /opt/zimbra/data/tmp/mysql_upgrade.out'
 
 # 2. Same version: nothing to do.
 run meme upgrade
-check "2. même version : rend 0, « not needed »" '[ $RC = 0 ] && grep -q "not needed, the tables are at $(cat $INFO) already\." $O/meme.out'
+check "2. same version: returns 0, 'not needed'" '[ $RC = 0 ] && grep -q "not needed, the tables are at $(cat $INFO) already\." $O/meme.out'
 
 # 3. markMysqlUpgraded, as after zmmyinit: writes the version that mysql_upgrade compares.
 rm -f $INFO
 run marque mark
-check "3. markMysqlUpgraded écrit $(cat $INFO 2>/dev/null) (zimbra, sans fin de ligne)" '[ "$(stat -c %U $INFO)" = zimbra ] && [ "$(tail -c1 $INFO | od -An -c | tr -d " ")" != "\n" ]'
+check "3. markMysqlUpgraded writes $(cat $INFO 2>/dev/null) (zimbra's, no newline)" '[ "$(stat -c %U $INFO)" = zimbra ] && [ "$(tail -c1 $INFO | od -An -c | tr -d " ")" != "\n" ]'
 run apres-marque upgrade
-check "3. puis mysql_upgrade ne fait rien" '[ $RC = 0 ] && grep -q "not needed" $O/apres-marque.out'
+check "3. then mysql_upgrade does nothing" '[ $RC = 0 ] && grep -q "not needed" $O/apres-marque.out'
 n0=$(wc -l < $O/zmsetup.log); run marque-2 mark
-check "3. un fichier présent n'est pas réécrit" '[ "$(wc -l < $O/zmsetup.log)" = "$n0" ]'
+check "3. a file already there is not written again" '[ "$(wc -l < $O/zmsetup.log)" = "$n0" ]'
 
 # 4. Wrong password: mysql_upgrade fails, the upgrade stops.
 ESSAI_MDP=faux; export ESSAI_MDP; rm -f $INFO
 run faux upgrade
-check "4. mauvais mot de passe : rend 1, « failed (exit status N) »" '[ $RC = 1 ] && grep -q "Running mysql_upgrade...failed (exit status [1-9]" $O/faux.out'
+check "4. wrong password: returns 1, 'failed (exit status N)'" '[ $RC = 1 ] && grep -q "Running mysql_upgrade...failed (exit status [1-9]" $O/faux.out'
 ESSAI_MDP=$MDP; export ESSAI_MDP
 
 # 5. The server stops under mysql_upgrade: a stand-in that stops it and fails like mysql_upgrade does
-#    (« Lost connection », exit 1).
+#    ("Lost connection", exit 1).
 rm /opt/zimbra/common/bin/mysql_upgrade
 cat > /opt/zimbra/common/bin/mysql_upgrade <<'EOF'
 #!/bin/sh
@@ -151,7 +151,7 @@ echo "ERROR 2013 (HY000) at line 657: Lost connection to MySQL server during que
 EOF
 chmod 755 /opt/zimbra/common/bin/mysql_upgrade
 run plante upgrade
-check "5. serveur arrêté sous mysql_upgrade : rend 1, échec annoncé" '[ $RC = 1 ] && grep -q "failed (exit status 1)" $O/plante.out'
+check "5. server stopped under mysql_upgrade: returns 1, failure announced" '[ $RC = 1 ] && grep -q "failed (exit status 1)" $O/plante.out'
 rm -f /opt/zimbra/log/mysql.pid; start_db
 
 # 6. mysql_upgrade says 0 but the server no longer answers: wait two minutes, then stop.
@@ -160,7 +160,7 @@ cat > /opt/zimbra/common/bin/mysql_upgrade <<'EOF'
 kill "$(cat /opt/zimbra/log/mysql.pid)"; sleep 3; exit 0
 EOF
 t0=$(date +%s); run muet upgrade; t1=$(date +%s)
-check "6. rend 0 mais serveur muet : rend 1 après $((t1 - t0)) s" '[ $RC = 1 ] && grep -q "failed: mysqld does not answer after it" $O/muet.out && [ $((t1 - t0)) -ge 120 ]'
+check "6. returns 0 but the server is silent: returns 1 after $((t1 - t0)) s" '[ $RC = 1 ] && grep -q "failed: mysqld does not answer after it" $O/muet.out && [ $((t1 - t0)) -ge 120 ]'
 
 # 7. The server restarts within the wait (as mysqld_safe does): the upgrade goes on.
 cat > /opt/zimbra/common/bin/mysql_upgrade <<'EOF'
@@ -169,18 +169,18 @@ exit 0
 EOF
 stop_db; ( sleep 12; start_db ) & r=$!
 run relance upgrade; wait $r
-check "7. serveur relancé pendant l'attente : rend 0" '[ $RC = 0 ] && grep -q "done\." $O/relance.out'
+check "7. server restarted during the wait: returns 0" '[ $RC = 0 ] && grep -q "done\." $O/relance.out'
 
 # --- zmsetup's log: created 0600, an existing 0644 file restricted, a symbolic link refused -------------------
 L=$(grep -h 'sysopen(LOGFILE' "$E/log-lignes.txt" | sed 's/^[0-9]*://')
 C=$(grep -h 'chmod(0600' "$E/log-lignes.txt" | sed 's/^[0-9]*://')
 journal() { perl -e 'use strict; use Fcntl qw(O_WRONLY O_CREAT O_TRUNC O_NOFOLLOW); my $logfile = $ARGV[0]; '"$L $C"' print LOGFILE "x\n"; close LOGFILE;' "$1" 2>&1; }
 rm -f /tmp/zl1; journal /tmp/zl1
-check "journal : créé en 0600" '[ "$(stat -c %a /tmp/zl1)" = 600 ]'
+check "log: created 0600" '[ "$(stat -c %a /tmp/zl1)" = 600 ]'
 : > /tmp/zl2; chmod 644 /tmp/zl2; journal /tmp/zl2
-check "journal : un fichier 0644 déjà là passe en 0600" '[ "$(stat -c %a /tmp/zl2)" = 600 ]'
+check "log: a 0644 file already there goes to 0600" '[ "$(stat -c %a /tmp/zl2)" = 600 ]'
 ln -s /tmp/cible /tmp/zl3; out=$(journal /tmp/zl3)
-check "journal : un lien symbolique est refusé ($out)" '[ ! -e /tmp/cible ] && grep -q "Can.t open" <<<"$out"'
+check "log: a symbolic link is refused ($out)" '[ ! -e /tmp/cible ] && grep -q "Can.t open" <<<"$out"'
 
-echo "$ok conformes, $ko écarts"
+echo "$ok pass, $ko diff"
 [ $ko = 0 ]

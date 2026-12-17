@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the installer's gestures towards fluid-ng-migrer (D.1, step S7 of the renaming): migrer_prepare, migrer_after,
+# Tests of the installer's gestures towards fluid-ng-migrer (D.1, step S7 of the renaming): migrer_prepare, migrer_after,
 # migrer_back_* of fluid-ng-installer, the text read from the script itself (all before its dispatch), with fakes of the
 # migrator, dpkg-query, apt-cache and apt-get. What is checked:
 #  - the order: the package alone, then « global », and FLUIDNG_MIGRER_FENETRE=mailbox-arrete is in the environment of both;

@@ -4,7 +4,7 @@
 
 The installer's route services (docs/installeur.md, 'The services route') updates only the closed list SERVICES and
 their empty packages of transition; step 0 of full-upgrade refuses any other package that is behind (ours, or of the
-archive), and the route complète refuses an archive that does not change (same_ga_refusal). So a publication that
+archive), and the full route refuses an archive that does not change (same_ga_refusal). So a publication that
 keeps the archive number of the one before it, and moves any package of the repository outside SERVICES (a jar
 mailboxd loads, a module of its own, a third party), cannot be installed by full-upgrade: GA 142's first form did
 (fluid-ng-2fa 0.9.5.2 -> 0.9.5.3 under archive 2441).
@@ -38,7 +38,7 @@ def allowed(name, services):
 def problems(precedent, current, services):
     before, after = archive_number(precedent), archive_number(current)
     if before is None or after is None:
-        return ["numéro d'archive illisible (zimbra-core : avant %s, après %s) : le contrôle ne prouverait rien"
+        return ["unreadable archive number (zimbra-core: before %s, after %s): the check would prove nothing"
                 % (before, after)]
     if before != after:
         return []
@@ -53,18 +53,18 @@ def problems(precedent, current, services):
             continue
         if version not in old.get(name, set()):
             was = ", ".join(sorted(old[name])) if name in old else "absent"
-            out.append("%s %s (avant : %s) change sous l'archive %s, hors de SERVICES : full-upgrade le refusera"
+            out.append("%s %s (before: %s) changes under archive %s, outside SERVICES: full-upgrade will refuse it"
                        % (name, version, was, after))
     return out
 
 
 def same_version_other_bytes(precedent, current):
-    """C8: a package published under the same name, version and architecture as in the publication before, with other
+    """C8: a package published under the same name, version and architecture as in the previous publication, with other
     bytes. apt sees no update, and what the old one pins (a Pre-Depends of a transition package, for one) stays.
     precedent, current: {(package, version, arch): (stanza, sha256, filename)}."""
     out = []
     for key in sorted(set(precedent) & set(current)):
         if precedent[key][1] != current[key][1]:
-            out.append("%s %s %s : mêmes nom, version et architecture que dans la publication d'avant, d'autres "
-                       "octets (%s…, avant %s…)" % (key + (current[key][1][:12], precedent[key][1][:12])))
+            out.append("%s %s %s: same name, version and architecture as in the previous publication, other "
+                       "bytes (%s…, before %s…)" % (key + (current[key][1][:12], precedent[key][1][:12])))
     return out

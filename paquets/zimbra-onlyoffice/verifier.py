@@ -1,14 +1,14 @@
-"""Vérifie un zimbra-onlyoffice zcs-ng construit, indépendamment du constructeur.
+"""Checks a built zimbra-onlyoffice fluid-ng, independently of the builder.
 
-Usage : python3 -I paquets/zimbra-onlyoffice/verifier.py <zimbra-onlyoffice.deb> <onlyoffice-documentserver.deb> [<zimbra-onlyoffice zcsplus.deb>]
+Usage: python3 -I paquets/zimbra-onlyoffice/verifier.py <zimbra-onlyoffice.deb> <onlyoffice-documentserver.deb> [<zimbra-onlyoffice zcsplus.deb>]
 
-Contrôles :
-- tout fichier repris de l'amont est identique au md5 près ;
-- md5sums du paquet conforme au contenu, entrées root:root, parents avant enfants, rien hors périmètre ;
-- aucun script de maintenance ne rend /opt/zimbra/onlyoffice à zimbra, aucun script de bin/ ne
-  rend quoi que ce soit à zimbra (ZS-176) ;
-- liste des fichiers propres à zcs-ng ;
-- avec le paquet zcsplus : écarts d'arborescence par rapport à lui.
+Checks:
+- every file taken from upstream is identical down to the md5;
+- the package's md5sums match the content, entries root:root, parents before children, nothing out of scope;
+- no maintainer script makes zimbra the owner of /opt/zimbra/onlyoffice, no script in bin/
+  makes zimbra the owner of anything (ZS-176);
+- list of the files that are fluid-ng's own;
+- with the zcsplus package: tree differences from it.
 """
 import collections
 import hashlib
@@ -38,7 +38,7 @@ def md5sums(texte):
 
 
 def parcourir(chemin):
-    """Itère sur (nom sans ./, membre, md5 ou None) du data.tar."""
+    """Iterates over (name without ./, member, md5 or None) of data.tar."""
     nom, brut = deb.lire_membre(chemin, "data.tar")
     with tarfile.open(fileobj=deb.decompresseur(nom, brut), mode="r|") as t:
         for m in t:
@@ -52,7 +52,7 @@ def parcourir(chemin):
 
 
 def scripts_de_l_arbre(chemin):
-    """Contenu des scripts sous opt/zimbra/onlyoffice/bin/ (lancés par root, pour la plupart)."""
+    """Content of the scripts under opt/zimbra/onlyoffice/bin/ (run by root, for the most part)."""
     nom, brut = deb.lire_membre(chemin, "data.tar")
     out = {}
     with tarfile.open(fileobj=deb.decompresseur(nom, brut), mode="r|") as t:
@@ -64,37 +64,37 @@ def scripts_de_l_arbre(chemin):
 
 
 def amont_de(nom):
-    """Chemins amont possibles : CONF est sous DS, un fichier de config peut venir de l'un ou de l'autre."""
+    """Possible upstream paths: CONF is under DS, a config file can come from either."""
     return [la + nom[len(ici):] for ici, la in ((CONF, CONF_AMONT), (DS, DS_AMONT), (DOC, DOC_AMONT))
             if nom.startswith(ici)]
 
 
 def main():
-    zcsng, officiel = sys.argv[1], sys.argv[2]
+    fluidng, officiel = sys.argv[1], sys.argv[2]
     zcsplus = sys.argv[3] if len(sys.argv) > 3 else None
     erreurs = []
 
-    # empreintes amont : md5sums officiel, plus les conffiles de configuration (absents de md5sums)
+    # upstream fingerprints: the official md5sums, plus the configuration conffiles (absent from md5sums)
     ref = md5sums(controle(officiel)["md5sums"])
     for nom, m, h in parcourir(officiel):
         if h and nom.startswith(CONF_AMONT):
             ref[nom] = h
 
-    ctl = controle(zcsng)
+    ctl = controle(fluidng)
     declares = md5sums(ctl["md5sums"])
     vus, reps, propres = {}, set(), []
     identiques = 0
-    for nom, m, h in parcourir(zcsng):
+    for nom, m, h in parcourir(fluidng):
         if m.uname != "root" or m.gname != "root" or m.uid or m.gid:
-            erreurs.append(f"propriétaire {m.uname}:{m.gname} : {nom}")
+            erreurs.append(f"owner {m.uname}:{m.gname}: {nom}")
         parent = nom.rsplit("/", 1)[0] if "/" in nom else "."
         if nom != "." and parent not in reps:
-            erreurs.append(f"parent non émis avant : {nom}")
+            erreurs.append(f"parent not emitted before: {nom}")
         if m.isdir():
             reps.add(nom)
             continue
         if not nom.startswith(PREFIXES_ADMIS):
-            erreurs.append(f"hors périmètre : {nom}")
+            erreurs.append(f"out of scope: {nom}")
         if h is None:
             continue
         vus[nom] = h
@@ -104,29 +104,29 @@ def main():
         elif any(ref[s] == h for s in sources):
             identiques += 1
         else:
-            erreurs.append(f"diffère de l'amont : {nom}")
+            erreurs.append(f"differs from upstream: {nom}")
 
-    # ZS-176 : aucun script de maintenance ne rend l'arbre à zimbra (root en exécute les scripts)
+    # ZS-176: no maintainer script makes zimbra the owner of the tree (root runs the scripts)
     zs176 = r"""chown\s+(-\w+\s+)*-\w*R\w*\s+(-\w+\s+)*zimbra\S*\s+["']?/opt/zimbra/onlyoffice/?["']?(\s|[;&|]|$)"""
     for script, texte in ctl.items():
         if re.search(zs176, texte):
-            erreurs.append(f"{script} : chown -R zimbra de /opt/zimbra/onlyoffice (ZS-176)")
+            erreurs.append(f"{script}: chown -R zimbra of /opt/zimbra/onlyoffice (ZS-176)")
 
-    # ZS-176 encore : aucun script de l'arbre ne rend quoi que ce soit à zimbra. Lancés par root, ils
-    # exécutent des binaires de l'arbre (zcsng3 : generate-allfonts rendait server/FileConverter/bin,
-    # chargé par root via LD_LIBRARY_PATH, à zimbra).
-    for n, texte in scripts_de_l_arbre(zcsng).items():
+    # ZS-176 again: no script in the tree makes zimbra the owner of anything. Run by root, they
+    # execute binaries of the tree (zcsng3: generate-allfonts gave server/FileConverter/bin,
+    # loaded by root through LD_LIBRARY_PATH, to zimbra).
+    for n, texte in scripts_de_l_arbre(fluidng).items():
         for ligne in texte.splitlines():
             if not ligne.lstrip().startswith("#") and re.search(r"chown\s+(-\S+\s+)*zimbra\b", ligne):
-                erreurs.append(f"{n} : « {ligne.strip()} » (ZS-176)")
+                erreurs.append(f"{n}: \"{ligne.strip()}\" (ZS-176)")
 
     if vus != declares:
         manquants = sorted(set(vus) ^ set(declares))[:5]
         diff = [n for n in vus if n in declares and vus[n] != declares[n]][:5]
-        erreurs.append(f"md5sums non conforme : présence {manquants}, empreinte {diff}")
+        erreurs.append(f"md5sums do not match: presence {manquants}, fingerprint {diff}")
 
-    print(f"control :\n  " + ctl["control"].strip().replace("\n", "\n  "))
-    print(f"\nfichiers : {len(vus)} ; identiques à l'amont : {identiques} ; propres à zcs-ng : {len(propres)}")
+    print(f"control:\n  " + ctl["control"].strip().replace("\n", "\n  "))
+    print(f"\nfiles: {len(vus)}; identical to upstream: {identiques}; fluid-ng's own: {len(propres)}")
     for n in propres:
         print("  + " + n)
 
@@ -134,14 +134,14 @@ def main():
         theirs = set(md5sums(controle(zcsplus)["md5sums"]))
         ours = set(vus)
         par_rep = lambda noms: collections.Counter("/".join(n.split("/")[:6]) for n in noms)
-        print("\nchez zcsplus 9.4, absents de zcs-ng (par répertoire) :")
+        print("\nin zcsplus 9.4, absent from fluid-ng (by directory):")
         for r, k in par_rep(theirs - ours).most_common(15):
             print(f"  {k:5}  {r}")
-        print("dans zcs-ng, absents de zcsplus 9.4 (par répertoire) :")
+        print("in fluid-ng, absent from zcsplus 9.4 (by directory):")
         for r, k in par_rep(ours - theirs).most_common(15):
             print(f"  {k:5}  {r}")
 
-    print("\nRÉSULTAT : " + ("conforme" if not erreurs else f"{len(erreurs)} anomalie(s)"))
+    print("\nRESULT: " + ("pass" if not erreurs else f"fail, {len(erreurs)} fault(s)"))
     for e in erreurs[:30]:
         print("  ! " + e)
     sys.exit(1 if erreurs else 0)

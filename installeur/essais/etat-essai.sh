@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the installer's state directory (D.1, step S2c of the renaming): state_dir of fluid-ng-installer, the functions
+# Tests of the installer's state directory (D.1, step S2c of the renaming): state_dir of fluid-ng-installer, the functions
 # read from the script itself (all before its dispatch). What is checked, on temporary directories:
 #  - a state left under the old name (/root/zcs-ng-installer) is moved to the new one at the start of a command that changes
 #    something (configure, upgrade, the unit of full-upgrade), with its files intact, and said;
@@ -33,7 +33,7 @@ HAVE_FLOCK=0; command -v flock > /dev/null && HAVE_FLOCK=1
 declare -F state_dir > /dev/null || state_dir() { echo "base : pas de state_dir" >&2; return 9; }
 NEW=$T/neuf; OLD=$T/ancien
 fresh() { rm -rf "${T:?}/neuf" "${T:?}/ancien"; mkdir -p "$OLD/maj"; echo secret > "$OLD/jwt"; : > "$OLD/verrou"; echo etat > "$OLD/maj/etat"; }
-run() { # run <args...>: state_dir in a subshell with the two directories of this essay; prints STATE and the messages
+run() { # run <args...>: state_dir in a subshell with the two directories of this test; prints STATE and the messages
     ( STATE=$NEW; STATE_OLD=$OLD; state_dir "$@"; echo "STATE=$STATE" ) 2>&1
 }
 

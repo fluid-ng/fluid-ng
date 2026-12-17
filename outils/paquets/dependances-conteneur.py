@@ -2,7 +2,7 @@
 """Inside the build container (dependances.py runs it): the versions the recipes build, and the zimbra-* Depends of
 their debian/control, without building.
 
-    python3 /w/outils/dependances-conteneur.py <recette>...      (recipes in build-order, as chaine.order gives them)
+    python3 /w/outils/dependances-conteneur.py <recipe>...       (recipes in build-order, as chaine.order gives them)
 
 For each recipe, in a copy of /w/recettes (make may write while it parses): pvers, PKG_ITERATION, PKG_APPEND,
 PKG_OS_TAG, pname and pname_lc from make (imprimer.mk), then, for each debian/control of the recipe, the version its
@@ -73,7 +73,7 @@ def read_recipe(recette, d):
     line = {"recette": recette, "pvers": fields.get("pvers", ""), "iteration": fields.get("pkg_iteration", ""),
             "paquets": {}, "depends": [], "notes": []}
     if rc:
-        line["notes"].append("make imprimer : code %d" % rc)
+        line["notes"].append("make imprimer: code %d" % rc)
     for control in sorted(glob.glob(os.path.join(d, "**", "debian", "control"), recursive=True)):
         changelog = os.path.join(os.path.dirname(control), "changelog")
         version = ""
@@ -82,7 +82,7 @@ def read_recipe(recette, d):
             m = re.match(r"^\S+ \(([^)]+)\)", first)
             version = replace_tokens(m.group(1), fields) if m else ""
         if not version:
-            line["notes"].append("%s : pas de version lisible dans debian/changelog" % os.path.relpath(control, d))
+            line["notes"].append("%s: no readable version in debian/changelog" % os.path.relpath(control, d))
             continue
         text = replace_tokens(open(control, encoding="utf-8", errors="replace").read(), fields)
         # dpkg's substitution variables for a package of the same source: its version.
@@ -114,7 +114,7 @@ def main():
     for recette in sys.argv[1:]:
         d = os.path.join("/tmp/w/packages", recette)
         if not os.path.isdir(d):
-            lines.append({"recette": recette, "paquets": {}, "depends": [], "notes": ["répertoire absent"]})
+            lines.append({"recette": recette, "paquets": {}, "depends": [], "notes": ["directory missing"]})
             continue
         lines.append(read_recipe(recette, d))
     have = {}
@@ -134,7 +134,7 @@ def main():
                 outside.add(text)
                 continue
             built = "; ".join("%s %s" % (n, "/".join(have[n])) for n, _, _ in alts if n in have)
-            l["non_satisfaites"].append("%s → %s (construit : %s)" % (dep["paquet"], text, built))
+            l["non_satisfaites"].append("%s → %s (built: %s)" % (dep["paquet"], text, built))
             unmet.append(l["non_satisfaites"][-1])
         print(json.dumps(l, ensure_ascii=False), flush=True)
     print(json.dumps({"bilan": {"recettes": len(lines), "paquets": sum(len(l["paquets"]) for l in lines),

@@ -1,9 +1,9 @@
-# fluid-ng — relais TLS d'OnlyOffice pour Zimbra : 7084 (TLS) vers 127.0.0.1:8000 (docservice, HTTP).
-# Le relais vit indépendamment de zmcontrol : docservice arrêté, il répond 502.
-# Le certificat est rechargé par « zmonlyofficeconfig update-certificate », que zmonlyofficectl
-# appelle à chaque démarrage d'OnlyOffice.
+# fluid-ng — OnlyOffice TLS relay for Zimbra: 7084 (TLS) to 127.0.0.1:8000 (docservice, HTTP).
+# The relay lives independently of zmcontrol: with docservice stopped, it answers 502.
+# The certificate is reloaded by "zmonlyofficeconfig update-certificate", which zmonlyofficectl
+# calls at every OnlyOffice start.
 [Unit]
-Description=fluid-ng : relais TLS d'OnlyOffice pour Zimbra (7084 vers 127.0.0.1:8000)
+Description=fluid-ng: OnlyOffice TLS relay for Zimbra (7084 to 127.0.0.1:8000)
 After=network-online.target
 Wants=network-online.target
 

@@ -15,7 +15,7 @@ whatever happens. Passwords (MariaDB, LDAP, Java truststore) go from localconfig
 environment of one command: never on a command line, never printed.
 
 D2 creates a stored procedure. It runs on our build of zimbra-mariadb (packages 0025): when the version has no
-+zcsng, D2 does not run and reports ALERTE, unless --planter.
++zcsng, D2 does not run and reports ALERT, unless --planter.
 """
 
 import argparse
@@ -52,7 +52,7 @@ JAVA_HOME = LIB + "/jvm/java"
 NGINX = COMMON + "/sbin/nginx"
 PERL5LIB = LIB + "/perl5/x86_64-linux-gnu-thread-multi:" + LIB + "/perl5"
 
-suite = Suite("fluid-ng, essais des paquets tiers")
+suite = Suite("fluid-ng, third-party package tests")
 
 # Source package -> versions.def variable: the packages our patches 0008 to 0028 change.
 PACKAGES = {
@@ -78,8 +78,8 @@ NEEDED_VARIABLES = sorted(set(PACKAGES.values()) | {"NSS_CERTDATA_DATE", "NSS_CE
 
 # Sonames that the upgrades replaced: nothing may still ask for them.
 OLD_SONAMES = [
-    (r"libxml2\.so\.2", "libxml2 2.15 (0021) : libxml2.so.16"),
-    (r"libnetsnmp\w*\.so\.35", "net-snmp 5.9.5.2 (0019) : .so.45"),
+    (r"libxml2\.so\.2", "libxml2 2.15 (0021): libxml2.so.16"),
+    (r"libnetsnmp\w*\.so\.35", "net-snmp 5.9.5.2 (0019): .so.45"),
     (r"lib(ldap|ldap_r|lber)-2\.4\.so\.2", "OpenLDAP 2.5"),
     (r"lib(ssl|crypto)\.so\.1\.(0\.0|1)", "OpenSSL 3"),
 ]
@@ -99,9 +99,9 @@ def run(cmd, user=None, stdin=None, env=None, timeout=300):
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env={**os.environ, **(env or {})},
                            start_new_session=True, **feed)
     except FileNotFoundError:
-        return 127, "%s : introuvable" % cmd[0]
+        return 127, "%s: not found" % cmd[0]
     except subprocess.TimeoutExpired:
-        return 124, "%s : pas de réponse en %d s" % (cmd[0], timeout)
+        return 124, "%s: no answer in %d s" % (cmd[0], timeout)
     return p.returncode, p.stdout + p.stderr
 
 
@@ -248,14 +248,14 @@ def resolves(path, info, name, system):
 
 # -- tests: versions and libraries -----------------------------------------------------------------
 
-@suite.test("V1", "versions", "Paquets installés : les versions de versions.def")
+@suite.test("V1", "versions", "Installed packages: the versions of versions.def")
 def installed_versions(ctx):
     code, out = run(["dpkg-query", "-W", "-f", "${Package}\t${source:Package}\t${Version}\t${db:Status-Abbrev}\n",
                      "zimbra-*"])
     rows = [line.split("\t") for line in out.splitlines() if line.count("\t") == 3]
     installed = [(p, s, v) for p, s, v, status in rows if status.startswith("ii")]
     if not installed:
-        raise Skip("aucun paquet zimbra-* installé")
+        raise Skip("no zimbra-* package installed")
     bad, seen = [], set()
     for package, source, version in installed:
         variable = PACKAGES.get(source)
@@ -263,14 +263,14 @@ def installed_versions(ctx):
             continue
         seen.add(source)
         if not version.startswith(ctx.versions[variable] + "-"):
-            bad.append("%s %s (attendu %s)" % (package, version, ctx.versions[variable]))
+            bad.append("%s %s (expected %s)" % (package, version, ctx.versions[variable]))
     if bad:
-        raise Fail(" ; ".join(bad))
+        raise Fail("; ".join(bad))
     absent = sorted(set(PACKAGES) - seen)
-    return "%d sources à la bonne version%s" % (len(seen), ", absentes : " + " ".join(absent) if absent else "")
+    return "%d sources at the right version%s" % (len(seen), ", absent: " + " ".join(absent) if absent else "")
 
 
-@suite.test("B1", "bibliotheques", "Aucun binaire de /opt/zimbra/common ne demande un soname remplacé")
+@suite.test("B1", "bibliotheques", "No binary of /opt/zimbra/common asks for a replaced soname")
 def old_sonames(ctx):
     need(COMMON)
     bad = []
@@ -280,11 +280,11 @@ def old_sonames(ctx):
                 if re.fullmatch(pattern, name):
                     bad.append("%s → %s (%s)" % (path[len(COMMON) + 1:], name, why))
     if bad:
-        raise Fail("%d : %s" % (len(bad), " ; ".join(bad[:12]) + (" …" if len(bad) > 12 else "")))
-    return "%d objets ELF lus" % len(ctx.elf())
+        raise Fail("%d: %s" % (len(bad), "; ".join(bad[:12]) + (" …" if len(bad) > 12 else "")))
+    return "%d ELF objects read" % len(ctx.elf())
 
 
-@suite.test("B2", "bibliotheques", "Toutes les bibliothèques demandées se trouvent")
+@suite.test("B2", "bibliotheques", "Every library asked for is found")
 def unresolved(ctx):
     need(COMMON)
     system = system_libraries()
@@ -301,15 +301,15 @@ def unresolved(ctx):
                 missing.append("%s → %s" % (path[len(COMMON) + 1:], name))
 
     def some(items):
-        return "%d : %s" % (len(items), " ; ".join(items[:12]) + (" …" if len(items) > 12 else ""))
+        return "%d: %s" % (len(items), "; ".join(items[:12]) + (" …" if len(items) > 12 else ""))
     if missing:
-        raise Fail("introuvables " + some(missing))
+        raise Fail("not found " + some(missing))
     if by_environment:
-        raise Warn("dans %s mais sans RUNPATH qui y mène " % LIB + some(by_environment))
-    return "rien d'introuvable%s" % (" (hors %d bibliothèques graphiques du JDK)" % jdk if jdk else "")
+        raise Warn("in %s but with no RUNPATH leading there " % LIB + some(by_environment))
+    return "nothing missing%s" % (" (apart from %d graphical libraries of the JDK)" % jdk if jdk else "")
 
 
-@suite.test("B3", "bibliotheques", "Aucun processus ne garde une bibliothèque remplacée")
+@suite.test("B3", "bibliotheques", "No process keeps a replaced library")
 def mapped_old(ctx):
     old, deleted = [], set()
     for pid, exe, cmdline in processes():
@@ -322,12 +322,12 @@ def mapped_old(ctx):
                 deleted.add(comm)
             base = os.path.basename(path.split(" ")[0])
             if any(re.fullmatch(p + r"(\.\d+)*", base) for p, _ in OLD_SONAMES):
-                old.append("%s (%d) : %s" % (comm, pid, base))
+                old.append("%s (%d): %s" % (comm, pid, base))
     if old:
-        raise Fail(" ; ".join(sorted(set(old))[:10]))
+        raise Fail("; ".join(sorted(set(old))[:10]))
     if deleted:
-        raise Warn("fichiers remplacés encore chargés, redémarrer : " + ", ".join(sorted(deleted)))
-    return "rien d'ancien en mémoire"
+        raise Warn("replaced files still loaded, restart: " + ", ".join(sorted(deleted)))
+    return "nothing old in memory"
 
 
 # -- OpenSSL, curl ---------------------------------------------------------------------------------
@@ -340,7 +340,7 @@ def openssl_version(ctx):
     return out.strip()
 
 
-@suite.test("O2", "openssl", "Poignée de main TLS de notre openssl avec le proxy (443)")
+@suite.test("O2", "openssl", "TLS handshake of our openssl with the proxy (443)")
 def openssl_handshake(ctx):
     binary = need(COMMON + "/bin/openssl")
     need(NGINX, "proxy")
@@ -352,24 +352,24 @@ def openssl_handshake(ctx):
         raise Fail(out.strip()[-300:])
     protocol = re.search(r"Protocol version: (\S+)", out)
     verified = re.search(r"Verification: (.*)", out)
-    detail = "%s, vérification : %s" % (protocol.group(1) if protocol else "?", verified.group(1).strip() if verified else "?")
+    detail = "%s, verification: %s" %(protocol.group(1) if protocol else "?", verified.group(1).strip() if verified else "?")
     if verified and verified.group(1).strip() != "OK":
         raise Warn(detail)
     return detail
 
 
-@suite.test("C1", "curl", "curl --version, lié à notre OpenSSL")
+@suite.test("C1", "curl", "curl --version, linked to our OpenSSL")
 def curl_version(ctx):
     _, out = run([need(COMMON + "/bin/curl"), "--version"])
     first = out.splitlines()[0] if out else ""
     if not first.startswith("curl %s " % ctx.versions["CURL_VERSION"]):
         raise Fail(first)
     if "OpenSSL/%s" % ctx.versions["OPENSSL_VERSION"] not in first:
-        raise Fail("pas lié à OpenSSL %s : %s" % (ctx.versions["OPENSSL_VERSION"], first))
+        raise Fail("not linked to OpenSSL %s: %s" % (ctx.versions["OPENSSL_VERSION"], first))
     return first
 
 
-@suite.test("C2", "curl", "Bundle de racines de curl : celui de NSS versions.def")
+@suite.test("C2", "curl", "curl's root bundle: the one of the NSS in versions.def")
 def curl_bundle(ctx):
     path = need(COMMON + "/share/curl/ca-bundle.crt")
     text = open(path, encoding="utf-8", errors="replace").read()
@@ -378,13 +378,13 @@ def curl_bundle(ctx):
     date = time.asctime(time.gmtime(int(ctx.versions["NSS_CERTDATA_DATE"])))
     if "Certificate data from Mozilla as of: %s GMT" % date not in text:
         found = re.search(r"Certificate data from Mozilla (.*)", text)
-        raise Fail("données datées %r, attendu %s GMT" % (found.group(1) if found else None, date))
+        raise Fail("data dated %r, expected %s GMT" % (found.group(1) if found else None, date))
     if count < 100:
-        raise Fail("%d racines seulement" % count)
-    return "%d racines, NSS %s (%s)" % (count, ctx.versions["NSS_CERTDATA_VERSION"], date)
+        raise Fail("only %d roots" % count)
+    return "%d roots, NSS %s (%s)" % (count, ctx.versions["NSS_CERTDATA_VERSION"], date)
 
 
-@suite.test("C3", "curl", "curl en HTTPS vers le serveur, avec son bundle")
+@suite.test("C3", "curl", "curl over HTTPS to the server, with its bundle")
 def curl_https(ctx):
     binary = need(COMMON + "/bin/curl")
     need(NGINX, "proxy")
@@ -392,12 +392,12 @@ def curl_https(ctx):
             "--connect-to", "%s:443:%s:443" % (ctx.host, ctx.address), "https://%s/" % ctx.host]
     code, out = run(base)
     if code == 0 and out.strip() in ("200", "302"):
-        return "HTTP %s, certificat vérifié par le bundle" % out.strip()
+        return "HTTP %s, certificate verified by the bundle" % out.strip()
     if code == 60 and os.path.exists(CA):  # a certificate of Zimbra's own CA: the bundle cannot know it
         code, out = run(base[:1] + ["--cacert", CA] + base[1:])
         if code == 0 and out.strip() in ("200", "302"):
-            return "HTTP %s, certificat de l'autorité de Zimbra" % out.strip()
-    raise Fail("curl %d : %s" % (code, out.strip()[-200:]))
+            return "HTTP %s, certificate of Zimbra's authority" % out.strip()
+    raise Fail("curl %d: %s" % (code, out.strip()[-200:]))
 
 
 # -- ClamAV ----------------------------------------------------------------------------------------
@@ -412,7 +412,7 @@ def clamd_address():
     if port:
         addr = re.search(r"^\s*TCPAddr\s+(\S+)", text, re.M)
         return socket.AF_INET, (addr.group(1) if addr else "127.0.0.1", int(port.group(1)))
-    raise Skip("clamd n'écoute pas (ni LocalSocket présent ni TCPSocket)")
+    raise Skip("clamd is not listening (no LocalSocket present, no TCPSocket)")
 
 
 def clamd(command, data=None):
@@ -422,7 +422,7 @@ def clamd(command, data=None):
         try:
             s.connect(address)
         except OSError as e:
-            raise Skip("clamd injoignable : %s" % e)
+            raise Skip("clamd unreachable: %s" % e)
         s.sendall(b"z" + command + b"\0")
         if data is not None:
             for i in range(0, len(data), 8192):
@@ -452,7 +452,7 @@ def rar_stored(name, data):
     return marker + main + block(fields + fname) + data + end
 
 
-@suite.test("K1", "clamav", "clamd : version et base de signatures")
+@suite.test("K1", "clamav", "clamd: version and signature database")
 def clamd_version(ctx):
     reply = clamd(b"VERSION")
     if not reply.startswith("ClamAV %s/" % ctx.versions["CLAMAV_VERSION"]):
@@ -460,7 +460,7 @@ def clamd_version(ctx):
     return reply
 
 
-@suite.test("K2", "clamav", "clamd trouve EICAR")
+@suite.test("K2", "clamav", "clamd finds EICAR")
 def clamd_eicar(ctx):
     reply = clamd(b"INSTREAM", EICAR.encode())
     if not reply.endswith("FOUND"):
@@ -468,7 +468,7 @@ def clamd_eicar(ctx):
     return reply
 
 
-@suite.test("K3", "clamav", "clamd trouve EICAR dans un RAR (unrar de libclamav)")
+@suite.test("K3", "clamav", "clamd finds EICAR inside a RAR (libclamav's unrar)")
 def clamd_eicar_rar(ctx):
     reply = clamd(b"INSTREAM", rar_stored("eicar.com", EICAR.encode()))  # sent to clamd, never written
     if not reply.endswith("FOUND"):
@@ -481,7 +481,7 @@ def clamd_eicar_rar(ctx):
 def memcached_address():
     pid, cmdline = process(COMMON + "/bin/memcached")
     if not pid:
-        raise Skip("memcached ne tourne pas")
+        raise Skip("memcached is not running")
     addr, port = "127.0.0.1", 11211
     for i, a in enumerate(cmdline):
         if a == "-l" and i + 1 < len(cmdline):
@@ -504,7 +504,7 @@ def memcached(addr, port, line):
     return reply.decode("utf-8", "replace")
 
 
-@suite.test("M1", "memcached", "memcached : version")
+@suite.test("M1", "memcached", "memcached: version")
 def memcached_version(ctx):
     _, addr, port = memcached_address()
     reply = memcached(addr, port, b"version\r\n").strip()
@@ -513,30 +513,30 @@ def memcached_version(ctx):
     return reply
 
 
-@suite.test("M2", "memcached", "memcached : set, get et delete d'une clé jetable")
+@suite.test("M2", "memcached", "memcached: set, get and delete of a throwaway key")
 def memcached_set_get(ctx):
     _, addr, port = memcached_address()
     key, value = "fluidng-essai-%s" % ctx.run_id, secrets.token_hex(16)
     try:
         stored = memcached(addr, port, ("set %s 0 60 %d\r\n%s\r\n" % (key, len(value), value)).encode())
         if stored.strip() != "STORED":
-            raise Fail("set : " + stored.strip())
+            raise Fail("set: " + stored.strip())
         got = memcached(addr, port, ("get %s\r\n" % key).encode())
         if "\r\n%s\r\nEND" % value not in got:
-            raise Fail("get : " + got.strip()[:100])
+            raise Fail("get: " + got.strip()[:100])
     finally:
         memcached(addr, port, ("delete %s\r\n" % key).encode())
     return "%s:%d" % (addr, port)
 
 
-@suite.test("M3", "memcached", "memcached tourne sur notre libevent")
+@suite.test("M3", "memcached", "memcached runs on our libevent")
 def memcached_libevent(ctx):
     pid, _, _ = memcached_address()
     libs = [p for p in maps(pid) if "libevent" in p]
     if not libs:
-        raise Fail("aucune libevent chargée")
+        raise Fail("no libevent loaded")
     if not all(p.startswith(LIB + "/") for p in libs):
-        raise Fail("libevent du système : " + ", ".join(sorted(libs)))
+        raise Fail("system libevent: " + ", ".join(sorted(libs)))
     return ", ".join(sorted(os.path.basename(p) for p in libs))
 
 
@@ -550,7 +550,7 @@ def dns_query(name, server, port=53):
         reply, _ = s.recvfrom(4096)
     rid, flags, qd, an = struct.unpack_from(">HHHH", reply, 0)
     if rid != qid:
-        raise Fail("réponse DNS d'un autre identifiant")
+        raise Fail("DNS answer with another identifier")
     pos = 12 + len(question) + 4
     addresses = []
     for _ in range(an):
@@ -569,15 +569,15 @@ def dns_query(name, server, port=53):
 def unbound_version(ctx):
     _, out = run([need(COMMON + "/sbin/unbound"), "-V"])
     if "Version %s" % ctx.versions["UNBOUND_VERSION"] not in out:
-        raise Fail(out.strip().splitlines()[0] if out.strip() else "rien")
+        raise Fail(out.strip().splitlines()[0] if out.strip() else "nothing")
     return "Version " + ctx.versions["UNBOUND_VERSION"]
 
 
-@suite.test("U2", "unbound", "Le cache DNS répond (localhost)")
+@suite.test("U2", "unbound", "The DNS cache answers (localhost)")
 def unbound_query(ctx):
     pid, _ = process(COMMON + "/sbin/unbound")
     if not pid:
-        raise Skip("zimbra-dnscache ne tourne pas")
+        raise Skip("zimbra-dnscache is not running")
     conf = open(need(ZIMBRA + "/conf/unbound.conf"), encoding="utf-8", errors="replace").read()
     interfaces = re.findall(r"^\s*interface:\s*(\S+)", conf, re.M) or ["127.0.0.1"]
     port = re.search(r"^\s*port:\s*(\d+)", conf, re.M)
@@ -585,8 +585,8 @@ def unbound_query(ctx):
     server = "127.0.0.1" if server == "0.0.0.0" else server
     rcode, addresses = dns_query("localhost", server, int(port.group(1)) if port else 53)
     if rcode != 0 or "127.0.0.1" not in addresses:
-        raise Fail("rcode %d, réponses %s" % (rcode, addresses))
-    return "localhost → 127.0.0.1 par %s" % server
+        raise Fail("rcode %d, answers %s" % (rcode, addresses))
+    return "localhost → 127.0.0.1 by %s" % server
 
 
 # -- zeromq, rrdtool -------------------------------------------------------------------------------
@@ -595,7 +595,7 @@ def perl(code, *args, timeout=120):
     return run(["/usr/bin/perl", "-e", code, *args], env={"PERL5LIB": PERL5LIB}, timeout=timeout)
 
 
-@suite.test("Z1", "zeromq", "ZMQ::LibZMQ3 (amavis) charge notre libzmq")
+@suite.test("Z1", "zeromq", "ZMQ::LibZMQ3 (amavis) loads our libzmq")
 def zmq_version(ctx):
     code, out = perl('use ZMQ::LibZMQ3; printf "%d.%d.%d", ZMQ::LibZMQ3::zmq_version();')
     if code != 0:
@@ -607,23 +607,23 @@ def zmq_version(ctx):
     return "libzmq " + out.strip()
 
 
-@suite.test("Z2", "zeromq", "amavisd publie son état par ZeroMQ")
+@suite.test("Z2", "zeromq", "amavisd publishes its state through ZeroMQ")
 def zmq_amavis(ctx):
     sock = ZIMBRA + "/data/tmp/amavisd-zmq.sock"
     if not os.path.exists(sock):
-        raise Skip("pas de %s (amavis absent ou sans ZeroMQ)" % sock)
+        raise Skip("no %s (amavis absent or without ZeroMQ)" % sock)
     if not stat.S_ISSOCK(os.stat(sock).st_mode):
-        raise Fail("%s n'est pas une socket" % sock)
+        raise Fail("%s is not a socket" % sock)
     users = [os.path.basename(exe) for pid, exe, cmdline in processes() if any(LIB + "/libzmq" in p for p in maps(pid))]
     if not users:
-        raise Fail("aucun processus ne charge notre libzmq")
-    return "socket présente ; libzmq chargée par %d processus" % len(users)
+        raise Fail("no process loads our libzmq")
+    return "socket present; libzmq loaded by %d processes" % len(users)
 
 
-@suite.test("P1", "rrdtool", "RRDs : create, update, info et fetch, comme zmlogger et zmrrdfetch")
+@suite.test("P1", "rrdtool", "RRDs: create, update, info and fetch, as zmlogger and zmrrdfetch do")
 def rrd_calls(ctx):
     # rrdtool is built without its graph functions (packages 0049): these are the calls Zimbra makes. A gauge and a
-    # counter, one value left out (« U »), as zmlogger writes them; info and fetch as zmrrdfetch reads them.
+    # counter, one value left out ("U"), as zmlogger writes them; info and fetch as zmrrdfetch reads them.
     code, out = perl(r"""
 use RRDs; my ($d) = @ARGV; my $t = 1700000010;
 RRDs::create("$d/e.rrd", "--start", $t - 30, "--step", 30, "DS:g:GAUGE:60:U:U", "DS:c:COUNTER:60:U:U",
@@ -649,10 +649,10 @@ for my $i (0 .. $#$data) { print "row ", $start + $step * $i, " ", join(" ", map
         raise Fail(out.strip()[-200:])
     lines = out.split("\n")
     if "info 30 1" not in lines:
-        raise Fail("info : pas le pas de 30 s ni rra[0].pdp_per_row 1 : " + out.strip()[:150])
+        raise Fail("info: not the 30 s step nor rra[0].pdp_per_row 1: " + out.strip()[:150])
     head = [l for l in lines if l.startswith("fetch ")]
     if not head or head[0].split()[3:] != ["g", "c"]:
-        raise Fail("fetch : pas les sources g et c : " + (head[0] if head else out.strip()[:150]))
+        raise Fail("fetch: not the sources g and c: " + (head[0] if head else out.strip()[:150]))
     rows = {}
     for l in lines:
         if l.startswith("row "):
@@ -665,14 +665,14 @@ for my $i (0 .. $#$data) { print "row ", $start + $step * $i, " ", join(" ", map
     for when, (g, c) in sorted(want.items()):
         got = rows.get(when)
         if got is None:
-            bad.append("%d absente" % when)
+            bad.append("%d missing" % when)
             continue
         gv = got[0] if got[0] == "U" else float(got[0])
         if gv != g or got[1] == "U" or abs(float(got[1]) - c) > 1e-6:
-            bad.append("%d : %s %s, attendu %s %s" % (when, got[0], got[1], g, c))
+            bad.append("%d: %s %s, expected %s %s" % (when, got[0], got[1], g, c))
     if bad:
-        raise Fail("fetch : " + " ; ".join(bad[:3]))
-    return "%d lignes relues : la jauge, la valeur absente et le débit du compteur (10/s)" % len(want)
+        raise Fail("fetch: " + "; ".join(bad[:3]))
+    return "%d rows read back: the gauge, the missing value and the counter's rate (10/s)" % len(want)
 
 
 # -- Mail::DKIM (packages 0109 and 0110) -----------------------------------------------------------
@@ -681,7 +681,7 @@ DKIM_PL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dkim.pl")
 
 
 def dkim(*args):
-    """essais/dkim.pl with the server's Perl modules and OpenSSL configuration: its « label : value » lines."""
+    """essais/dkim.pl with the server's Perl modules and OpenSSL configuration: its "label: value" lines."""
     code, out = run(["/usr/bin/perl", need(DKIM_PL), *args], env={"PERL5LIB": PERL5LIB}, timeout=120)
     if code != 0:
         for module, what in (("Mail/DKIM", "Mail::DKIM"), ("Mail/SpamAssassin.pm", "SpamAssassin")):
@@ -690,8 +690,8 @@ def dkim(*args):
         raise Fail(out.strip()[-200:])
     lines = {}
     for line in out.splitlines():
-        if " : " in line:
-            label, value = line.split(" : ", 1)
+        if ": " in line:
+            label, value = line.split(": ", 1)
             lines[label] = value
     return lines
 
@@ -703,77 +703,77 @@ def dkim_keys(ctx):
     keys = [os.path.join(d, "k%d.pem" % bits) for bits in (1024, 2048)]
     if all(os.path.exists(k) for k in keys):
         return d
-    need("/usr/bin/openssl", "openssl du système")
+    need("/usr/bin/openssl", "the system's openssl")
     os.makedirs(d, mode=0o700, exist_ok=True)
     for bits, key in zip((1024, 2048), keys):
         p = subprocess.run(["/usr/bin/openssl", "genrsa", "-traditional", "-out", key, str(bits)], capture_output=True,
                            text=True, timeout=120, env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL)
         if p.returncode != 0 or not os.path.exists(key):
-            raise Fail("clé RSA de %d bits : %s" % (bits, (p.stdout + p.stderr).strip()[-150:]))
+            raise Fail("RSA key of %d bits: %s" % (bits, (p.stdout + p.stderr).strip()[-150:]))
     return d
 
 
-@suite.test("S1", "dkim", "amavisd charge Mail::DKIM (Amavis::DKIM), sans Crypt::PK")
+@suite.test("S1", "dkim", "amavisd loads Mail::DKIM (Amavis::DKIM), without Crypt::PK")
 def dkim_amavis(ctx):
     r = dkim("amavis")
     if "Can't locate Amavis/DKIM.pm" in r.get("Amavis::DKIM", ""):
         raise Skip("amavisd absent")
-    for label, want in (("use Mail::DKIM d'Amavis::DKIM", "chargés"), ("Amavis::DKIM", "chargé"),
-                        ("Crypt::PK chargés", "aucun")):
+    for label, want in (("Amavis::DKIM's use Mail::DKIM lines", "loaded"), ("Amavis::DKIM", "loaded"),
+                        ("Crypt::PK loaded", "none")):
         if r.get(label) != want:
-            raise Fail("%s : %s" % (label, r.get(label, "pas de réponse")))
-    return "Mail::DKIM::Verifier %s ; Amavis::DKIM chargé ; aucun Crypt::PK" % r.get("Mail::DKIM::Verifier")
+            raise Fail("%s: %s" % (label, r.get(label, "no answer")))
+    return "Mail::DKIM::Verifier %s; Amavis::DKIM loaded; no Crypt::PK" % r.get("Mail::DKIM::Verifier")
 
 
-@suite.test("S2", "dkim", "SpamAssassin : le greffon DKIM est chargé et son service actif")
+@suite.test("S2", "dkim", "SpamAssassin: the DKIM plugin is loaded and its service active")
 def dkim_spamassassin(ctx):
     # the .pre files of SpamAssassin's LOCAL_RULES_DIR, as amavisd loads them (amavisd.conf leaves the paths to it)
     site = need(ZIMBRA + "/data/spamassassin/localrules", "SpamAssassin")
     r = dkim("spamassassin", site, tempfile.mkdtemp(dir=ctx.tmp))
-    if r.get("greffon DKIM") != "chargé":
-        raise Fail("greffon DKIM %s : aucun .pre de %s ne le charge" % (r.get("greffon DKIM", "?"), site))
-    if r.get("service DKIM") != "actif":
-        raise Fail("service DKIM : %s" % r.get("service DKIM", "pas de réponse"))
+    if r.get("DKIM plugin") != "loaded":
+        raise Fail("DKIM plugin %s: no .pre of %s loads it" % (r.get("DKIM plugin", "?"), site))
+    if r.get("DKIM service") != "active":
+        raise Fail("DKIM service: %s" % r.get("DKIM service", "no answer"))
     # shown, not judged: ARC_SIGNED, ARC_VALID and ARC_INVALID hit only when Mail::DKIM::ARC::Verifier loads
-    return "greffon chargé, service actif, ARC %s, Mail::DKIM::Verifier %s" % (
-        r.get("ARC", "pas de réponse"), r.get("Mail::DKIM::Verifier"))
+    return "plugin loaded, service active, ARC %s, Mail::DKIM::Verifier %s" % (
+        r.get("ARC", "no answer"), r.get("Mail::DKIM::Verifier"))
 
 
-@suite.test("S3", "dkim", "Signatures DKIM RSA de 1024 et 2048 bits vérifiées ; corps modifié refusé")
+@suite.test("S3", "dkim", "DKIM RSA signatures of 1024 and 2048 bits verified; altered body refused")
 def dkim_rsa(ctx):
     keys, seen = dkim_keys(ctx), []
     for bits in ("1024", "2048"):
         r = dkim("rsa", keys, bits)
-        signed, altered = r.get("signé", "pas de réponse"), r.get("corps modifié", "pas de réponse")
+        signed, altered = r.get("signed", "no answer"), r.get("body altered", "no answer")
         if not signed.startswith("pass "):
-            raise Fail("%s bits, message signé : %s" % (bits, signed))
+            raise Fail("%s bits, signed message: %s" % (bits, signed))
         if not altered.startswith("fail ") or "body has been altered" not in altered:
-            raise Fail("%s bits, corps modifié : %s" % (bits, altered))
-        if r.get("Crypt::PK chargés") != "aucun":
-            raise Fail("%s bits : Crypt::PK chargés : %s" % (bits, r.get("Crypt::PK chargés")))
+            raise Fail("%s bits, altered body: %s" % (bits, altered))
+        if r.get("Crypt::PK loaded") != "none":
+            raise Fail("%s bits: Crypt::PK loaded: %s" % (bits, r.get("Crypt::PK loaded")))
         seen.append(bits)
-    return "%s bits : pass, puis fail sur le corps modifié" % " et ".join(seen)
+    return "%s bits: pass, then fail on the altered body" % " and ".join(seen)
 
 
-@suite.test("S4", "dkim", "Signature DKIM sans h=, sans From dans h= ou sans bh= : invalide (RFC 6376, 3.5)")
+@suite.test("S4", "dkim", "DKIM signature without h=, without From in h= or without bh=: invalid (RFC 6376, 3.5)")
 def dkim_required_tags(ctx):
     # upstream's t/verifier-required-tags.t, which runs whole at every build, carried to the server's modules
     r = dkim("sans-h", dkim_keys(ctx))
     # the first two cases show the hand-made signature is sound, so the last three fail for the tag alone
-    want = [("h=from:subject, en-tête signé", "pass"), ("h=from:subject, From changé", "fail"),
-            ("sans h=, From changé", "invalid"), ("h=subject sans From, From changé", "invalid"),
-            ("sans bh=, en-tête signé", "invalid")]
-    bad = ["%s : %s (attendu %s)" % (label, r.get(label, "pas de réponse"), result)
+    want = [("h=from:subject, signed header", "pass"), ("h=from:subject, From changed", "fail"),
+            ("no h=, From changed", "invalid"), ("h=subject without From, From changed", "invalid"),
+            ("no bh=, signed header", "invalid")]
+    bad = ["%s: %s (expected %s)" % (label, r.get(label, "no answer"), result)
            for label, result in want if not r.get(label, "").startswith(result + " ")]
     if bad:
-        raise Fail(" ; ".join(bad))
-    return "sans h= : %s ; sans From : %s ; sans bh= : %s" % (
-        r["sans h=, From changé"], r["h=subject sans From, From changé"], r["sans bh=, en-tête signé"])
+        raise Fail("; ".join(bad))
+    return "no h=: %s; no From: %s; no bh=: %s" % (
+        r["no h=, From changed"], r["h=subject without From, From changed"], r["no bh=, signed header"])
 
 
 # -- Java, Jetty -----------------------------------------------------------------------------------
 
-@suite.test("J1", "java", "java -version : Corretto de versions.def")
+@suite.test("J1", "java", "java -version: Corretto of versions.def")
 def java_version(ctx):
     _, out = run([need(JAVA_HOME + "/bin/java"), "-version"])
     if ctx.versions["JDK_VERSION"] not in out:
@@ -781,7 +781,7 @@ def java_version(ctx):
     return out.strip().splitlines()[1] if len(out.strip().splitlines()) > 1 else out.strip()
 
 
-@suite.test("J2", "java", "Truststore de mailboxd : lisible, autant de racines que le bundle de curl")
+@suite.test("J2", "java", "mailboxd's truststore: readable, as many roots as curl's bundle")
 def java_truststore(ctx):
     keytool = need(JAVA_HOME + "/bin/keytool")
     path, password = ctx.localconfig("mailboxd_truststore", "mailboxd_truststore_password")
@@ -795,18 +795,18 @@ def java_truststore(ctx):
     count = int(m.group(1))
     bundle = getattr(ctx, "bundle_count", None)
     if bundle and count != bundle:
-        raise Warn("%d entrées, le bundle de curl en a %d (même NSS attendu)" % (count, bundle))
-    return "%d entrées%s" % (count, ", comme le bundle de curl" if bundle else "")
+        raise Warn("%d entries, curl's bundle has %d (same NSS expected)" % (count, bundle))
+    return "%d entries%s" % (count, ", like curl's bundle" if bundle else "")
 
 
-@suite.test("J3", "java", "Jetty de versions.def, et mailboxd répond")
+@suite.test("J3", "java", "Jetty of versions.def, and mailboxd answers")
 def jetty(ctx):
     jars = glob.glob(COMMON + "/jetty_home/lib/jetty-server-*.jar")
     if not jars:
-        raise Skip("pas de jetty_home")
+        raise Skip("no jetty_home")
     wanted = "jetty-server-%s.jar" % ctx.versions["JETTY_DISTRIBUTION_VERSION"]
     if wanted not in map(os.path.basename, jars):
-        raise Fail("jetty installé : " + ", ".join(map(os.path.basename, jars)))
+        raise Fail("jetty installed: " + ", ".join(map(os.path.basename, jars)))
     port = ctx.server_attr("zimbraMailPort") or "8080"
     try:
         status, _, _ = request("localhost", "127.0.0.1", "/", port=int(port), tls=False, timeout=60)
@@ -816,54 +816,54 @@ def jetty(ctx):
             status, _, _ = request("localhost", "127.0.0.1", "/", port=int(ssl_port), tls=tls_context(verify=False), timeout=60)
             port = ssl_port
         except OSError:
-            raise Fail("mailboxd ne répond ni sur %s ni sur %s : %s" % (port, ssl_port, e))
+            raise Fail("mailboxd answers neither on %s nor on %s: %s" % (port, ssl_port, e))
     if status >= 500:
-        raise Fail("mailboxd : HTTP %d" % status)
-    return "%s ; mailboxd HTTP %d sur %s" % (wanted, status, port)
+        raise Fail("mailboxd: HTTP %d" % status)
+    return "%s; mailboxd HTTP %d on %s" % (wanted, status, port)
 
 
-@suite.test("J4", "java", "mailboxd tourne sur notre JDK")
+@suite.test("J4", "java", "mailboxd runs on our JDK")
 def mailboxd_jdk(ctx):
     for pid, exe, cmdline in processes():
         if os.path.basename(exe) == "java" and any("jetty" in a for a in cmdline):
             if not os.path.realpath(exe).startswith(os.path.realpath(LIB + "/jvm") + "/"):
-                raise Fail("java de mailboxd : " + exe)
+                raise Fail("mailboxd's java: " + exe)
             return exe
-    raise Skip("mailboxd ne tourne pas")
+    raise Skip("mailboxd is not running")
 
 
 # -- net-snmp, libxml2, the spell checker, aspell -------------------------------------------------
 
-@suite.test("N1", "net-snmp", "net-snmp : soname 45, et ses outils le chargent")
+@suite.test("N1", "net-snmp", "net-snmp: soname 45, and its tools load it")
 def netsnmp(ctx):
     libs = glob.glob(LIB + "/libnetsnmp.so.*")
     if not libs:
         raise Skip("zimbra-net-snmp absent")
     if not os.path.exists(LIB + "/libnetsnmp.so.45"):
-        raise Fail("pas de libnetsnmp.so.45 : " + ", ".join(map(os.path.basename, libs)))
+        raise Fail("no libnetsnmp.so.45: " + ", ".join(map(os.path.basename, libs)))
     old = [os.path.basename(p) for p in libs if re.search(r"\.so\.35", p)]
     if old:
-        raise Fail("ancien soname encore là : " + ", ".join(old))
+        raise Fail("old soname still there: " + ", ".join(old))
     tool = COMMON + "/bin/snmpget"
     if not os.path.exists(tool):
-        return "libnetsnmp.so.45 (pas d'outil installé pour le charger)"
+        return "libnetsnmp.so.45 (no tool installed to load it)"
     _, out = run([tool, "-V"])
     if "version: %s" % ctx.versions["SNMP_VERSION"] not in out:
         raise Fail(out.strip())
     return out.strip()
 
 
-@suite.test("X1", "libxml2", "libxml2.so.16 présente, libxml2.so.2 partie")
+@suite.test("X1", "libxml2", "libxml2.so.16 present, libxml2.so.2 gone")
 def libxml2_files(ctx):
     if not glob.glob(LIB + "/libxml2.so*"):
         raise Skip("zimbra-libxml2-lib absent")
     if not os.path.exists(LIB + "/libxml2.so.16"):
-        raise Fail("pas de libxml2.so.16")
+        raise Fail("no libxml2.so.16")
     left = glob.glob(LIB + "/libxml2.so.2*")
     if left:
         code, owner = run(["dpkg", "-S", left[0]])
         raise (Fail if code == 0 else Warn)("%s %s" % (", ".join(map(os.path.basename, left)),
-                                                       "fournie par " + owner.split(":")[0] if code == 0 else "orpheline"))
+                                                       "provided by " + owner.split(":")[0] if code == 0 else "orphaned"))
     return os.path.basename(os.path.realpath(LIB + "/libxml2.so.16"))
 
 
@@ -878,51 +878,51 @@ def installed_package(name):
     return code == 0 and out.startswith("ii")
 
 
-@suite.test("H1", "correcteur", "Pas de reste du correcteur de Zimbra (httpd, PHP, apr) sans zimbra-spell")
+@suite.test("H1", "correcteur", "No leftover of Zimbra's spell checker (httpd, PHP, apr) without zimbra-spell")
 def old_checker(ctx):
     left = [p for p in OLD_CHECKER if installed_package(p)]
     if "zimbra-spell" in left:
-        return "correcteur de Zimbra encore en place : %s" % " ".join(left)
+        return "Zimbra's spell checker still in place: %s" % " ".join(left)
     if left:
-        raise Fail("restés sans zimbra-spell : " + " ".join(left))
-    return "aucun de : " + " ".join(OLD_CHECKER)
+        raise Fail("left without zimbra-spell: " + " ".join(left))
+    return "none of: " + " ".join(OLD_CHECKER)
 
 
 def spell(ctx, dictionary, text):
     urls = [u for u in (ctx.server_attr("zimbraSpellCheckURL", many=True) or []) if u]
     if not urls:
-        raise Skip("pas de zimbraSpellCheckURL")
+        raise Skip("no zimbraSpellCheckURL")
     ours = installed_package("fluid-ng-spell")
     if not ours and not os.path.exists(ZIMBRA + "/data/httpd/htdocs/aspell.php"):
-        raise Skip("ni fluid-ng-spell ni zimbra-spell")
+        raise Skip("neither fluid-ng-spell nor zimbra-spell")
     if ours and not urls[0].startswith("http://127.0.0.1:7780/"):
-        raise Fail("fluid-ng-spell installé, mais zimbraSpellCheckURL vaut %s" % urls[0])
+        raise Fail("fluid-ng-spell installed, but zimbraSpellCheckURL is %s" % urls[0])
     body = urllib.parse.urlencode({"dictionary": dictionary, "text": text}).encode()
     try:
         with urllib.request.urlopen(urllib.request.Request(urls[0], data=body), timeout=60) as r:
             answer = r.read().decode("utf-8", "replace")
             powered = r.headers.get("X-Powered-By", "")
     except OSError as e:
-        raise Fail("%s : %s" % (urls[0], e))
+        raise Fail("%s: %s" % (urls[0], e))
     if ours and powered:
-        raise Fail("fluid-ng-spell installé, mais %s répond avec %s" % (urls[0], powered))
+        raise Fail("fluid-ng-spell installed, but %s answers with %s" % (urls[0], powered))
     found = {line.split(":", 1)[0]: line.split(":", 1)[1].split(",") for line in answer.splitlines() if ":" in line}
-    return found, "fluid-ng-spell" if ours else "httpd et PHP"
+    return found, "fluid-ng-spell" if ours else "httpd and PHP"
 
 
-@suite.test("H3", "correcteur", "Correcteur : français")
+@suite.test("H3", "correcteur", "Spell checker: French")
 def spell_fr(ctx):
     found, by = spell(ctx, "fr", "bonjuor maison")
     if "maison" in found or "bonjour" not in found.get("bonjuor", []):
-        raise Fail("réponse : %r" % found)
+        raise Fail("answer: %r" % found)
     return "bonjuor → %s (%s)" % (", ".join(found["bonjuor"][:3]), by)
 
 
-@suite.test("H4", "correcteur", "Correcteur : allemand")
+@suite.test("H4", "correcteur", "Spell checker: German")
 def spell_de(ctx):
     found, by = spell(ctx, "de", "Hauss Katze")
     if "Katze" in found or "Haus" not in found.get("Hauss", []):
-        raise Fail("réponse : %r" % found)
+        raise Fail("answer: %r" % found)
     return "Hauss → %s (%s)" % (", ".join(found["Hauss"][:3]), by)
 
 
@@ -943,20 +943,20 @@ def postfix_version(ctx):
         raise Fail("mail_version " + out.strip())
     code, check = run([COMMON + "/sbin/postfix", "check"])
     if code != 0:
-        raise Fail("postfix check : " + check.strip()[-200:])
+        raise Fail("postfix check: " + check.strip()[-200:])
     if check.strip():
-        raise Warn("postfix check : " + check.strip()[-200:])
+        raise Warn("postfix check: " + check.strip()[-200:])
     return "mail_version " + out.strip()
 
 
-@suite.test("T2", "postfix", "SMTP sur 25 : STARTTLS")
+@suite.test("T2", "postfix", "SMTP on 25: STARTTLS")
 def postfix_starttls(ctx):
     need(COMMON + "/sbin/postconf")
     try:
         with smtplib.SMTP("127.0.0.1", 25, timeout=30) as s:
             s.ehlo("essai-tiers.invalid")
             if not s.has_extn("starttls"):
-                raise Fail("STARTTLS non annoncé")
+                raise Fail("STARTTLS not announced")
             s.starttls(context=tls_context(verify=False))
             s.ehlo("essai-tiers.invalid")
             version = s.sock.version()
@@ -965,46 +965,46 @@ def postfix_starttls(ctx):
     return version
 
 
-@suite.test("T3", "postfix", "Un envoi local est livré (SMTP, amavis, LMTP)")
+@suite.test("T3", "postfix", "A local send is delivered (SMTP, amavis, LMTP)")
 def postfix_delivery(ctx):
     need(COMMON + "/sbin/postconf")
     account = ctx.account()
     subject = "fluid-ng essai tiers %s" % ctx.run_id
     message = EmailMessage()
     message["From"], message["To"], message["Subject"] = account, account, subject
-    message.set_content("Essai de livraison des paquets tiers.\n")
+    message.set_content("Delivery test of the third-party packages.\n")
     with smtplib.SMTP("127.0.0.1", 25, timeout=60) as s:
         s.send_message(message)
     deadline = time.monotonic() + 240
     while time.monotonic() < deadline:
         code, out = run(["zmmailbox", "-z", "-m", account, "s", "-t", "message", 'subject:"%s"' % subject], user="zimbra")
         if code == 0 and re.search(r"^\s*1\.\s", out, re.M):
-            return "livré à %s" % account
+            return "delivered to %s" % account
         time.sleep(5)
-    raise Fail("pas livré en 240 s")
+    raise Fail("not delivered in 240 s")
 
 
 # -- OpenLDAP, MariaDB -----------------------------------------------------------------------------
 
-@suite.test("L1", "openldap", "slapd et ldapsearch de versions.def")
+@suite.test("L1", "openldap", "slapd and ldapsearch of versions.def")
 def openldap_version(ctx):
     slapd = need(COMMON + "/libexec/slapd", "zimbra-openldap-server")
     _, out = run([slapd, "-VV"])
     if "slapd %s" % ctx.versions["LDAP_VERSION"] not in out:
-        raise Fail(out.strip().splitlines()[0] if out.strip() else "rien")
+        raise Fail(out.strip().splitlines()[0] if out.strip() else "nothing")
     _, client = run([need(COMMON + "/bin/ldapsearch"), "-VV"])
     if "ldapsearch %s" % ctx.versions["LDAP_VERSION"] not in client:
-        raise Fail(client.strip().splitlines()[0] if client.strip() else "ldapsearch : rien")
-    return "slapd et ldapsearch " + ctx.versions["LDAP_VERSION"]
+        raise Fail(client.strip().splitlines()[0] if client.strip() else "ldapsearch: nothing")
+    return "slapd and ldapsearch " + ctx.versions["LDAP_VERSION"]
 
 
-@suite.test("L2", "openldap", "Recherche authentifiée de l'entrée du serveur")
+@suite.test("L2", "openldap", "Authenticated search of the server's entry")
 def openldap_search(ctx):
     ldapsearch = need(COMMON + "/bin/ldapsearch")
     url, dn, password, starttls = ctx.localconfig("ldap_url", "zimbra_ldap_userdn", "zimbra_ldap_password",
                                                   "ldap_starttls_supported")
     if not url or not password:
-        raise Skip("localconfig sans ldap_url ou mot de passe LDAP")
+        raise Skip("localconfig without ldap_url or LDAP password")
     url = url.split()[0]
     pwfile = ctx.secret_file("ldap", password)
     args = [ldapsearch, "-x", "-H", url, "-D", dn, "-y", pwfile, "-LLL", "-b", "cn=servers,cn=zimbra", "-s", "one",
@@ -1014,21 +1014,21 @@ def openldap_search(ctx):
     code, out = run(args, env={"LDAPTLS_CACERT": CA, "LDAPTLS_REQCERT": "demand"}, timeout=60)
     if code != 0 or "dn: cn=%s,cn=servers,cn=zimbra" % ctx.host not in out:
         raise Fail(ctx.clean(out.strip()[-200:]))
-    return "%s%s : cn=%s trouvé" % (url, " (StartTLS)" if "-ZZ" in args else "", ctx.host)
+    return "%s%s: cn=%s found" % (url, " (StartTLS)" if "-ZZ" in args else "", ctx.host)
 
 
 def mysql(ctx, sql, timeout=120):
     client = need(COMMON + "/bin/mysql", "zimbra-mariadb")
     socket_path, user, password = ctx.localconfig("mysql_socket", "zimbra_mysql_user", "zimbra_mysql_password")
     if not password:
-        raise Skip("localconfig sans zimbra_mysql_password")
+        raise Skip("localconfig without zimbra_mysql_password")
     quoted = password.replace("\\", "\\\\").replace('"', '\\"')
     options = ctx.secret_file("mysql", '[client]\nuser="%s"\npassword="%s"\nsocket="%s"\n' % (user or "zimbra", quoted, socket_path))
     code, out = run([client, "--defaults-file=" + options, "-N", "-B"], stdin=sql, timeout=timeout)
     return code, ctx.clean(out)
 
 
-@suite.test("D1", "mariadb", "MariaDB : version")
+@suite.test("D1", "mariadb", "MariaDB: version")
 def mariadb_version(ctx):
     code, out = mysql(ctx, "SELECT VERSION();\n")
     if code != 0 or not out.strip().startswith(ctx.versions["MARIADB_VERSION"] + "-"):
@@ -1043,14 +1043,14 @@ def package_version(name):
     return version.strip() if code == 0 and status.startswith("ii") else None
 
 
-@suite.test("D2", "mariadb", "MariaDB : procédure stockée dans une base jetable (0025)")
+@suite.test("D2", "mariadb", "MariaDB: stored procedure in a throwaway database (0025)")
 def mariadb_procedure(ctx):
     version = package_version("zimbra-mariadb")
     if not version:
-        raise Skip("zimbra-mariadb n'est pas installé")
+        raise Skip("zimbra-mariadb is not installed")
     if "+zcsng" not in version and "+fluidng" not in version and not ctx.planter:
-        raise Warn("pas lancé : zimbra-mariadb %s n'est pas de notre construction (pas de +zcsng). "
-                   "--planter pour le lancer quand même"
+        raise Warn("not run: zimbra-mariadb %s is not our build (no +zcsng). "
+                   "--planter to run it anyway"
                    % version)
     db = "fluidng_essai_%s" % ctx.run_id
     ctx.mysql_db = db
@@ -1059,23 +1059,23 @@ def mariadb_procedure(ctx):
     code, out = mysql(ctx, sql)
     if code != 0:
         if "2013" in out or "2006" in out:
-            raise Fail("le serveur a coupé la connexion (plantage ?) : " + out.strip()[-150:])
+            raise Fail("the server cut the connection (crash?): " + out.strip()[-150:])
         raise Fail(out.strip()[-200:])
     if out.strip().splitlines()[-1:] != ["42"]:
-        raise Fail("CALL rend %r" % out.strip())
+        raise Fail("CALL returns %r" % out.strip())
     ctx.mysql_db = None
-    return "CREATE PROCEDURE, CALL et DROP passent"
+    return "CREATE PROCEDURE, CALL and DROP pass"
 
 
-@suite.test("D3", "mariadb", "mysql_upgrade a laissé sa marque (mysql_upgrade_info)")
+@suite.test("D3", "mariadb", "mysql_upgrade left its marker (mysql_upgrade_info)")
 def mariadb_upgrade_info(ctx):
     datadir, = ctx.localconfig("mysql_data_directory")
     path = os.path.join(datadir or ZIMBRA + "/db/data", "mysql_upgrade_info")
     if not os.path.exists(path):
-        raise Warn("pas de %s : mysql_upgrade n'est jamais allé au bout" % path)
+        raise Warn("no %s: mysql_upgrade never ran to the end" % path)
     mark = open(path, encoding="utf-8", errors="replace").read().strip("\0\n ")
     if not mark.startswith(ctx.versions["MARIADB_VERSION"]):
-        raise Warn("marque %r" % mark)
+        raise Warn("marker %r" % mark)
     return mark
 
 
@@ -1086,11 +1086,11 @@ NGINX_MODULES = ["--with-http_ssl_module", "--with-http_v2_module", "--with-mail
                  "zmmodules/http/upstreamzmauth", "zmmodules/mail/zmauth", "zmmodules/mail/throttle"]
 
 
-@suite.test("G1", "nginx", "nginx -V : version, OpenSSL, modules")
+@suite.test("G1", "nginx", "nginx -V: version, OpenSSL, modules")
 def nginx_build(ctx):
     _, out = run([need(NGINX), "-V"])
     if "nginx version: nginx/%s" % ctx.versions["NGINX_VERSION"] not in out:
-        raise Fail(out.strip().splitlines()[0] if out.strip() else "rien")
+        raise Fail(out.strip().splitlines()[0] if out.strip() else "nothing")
     built = re.search(r"built with OpenSSL (\S+)", out)
     running = re.search(r"running with OpenSSL (\S+)", out)
     openssl = (running or built).group(1) if (running or built) else "?"
@@ -1098,11 +1098,11 @@ def nginx_build(ctx):
         raise Fail("OpenSSL %s" % openssl)
     missing = [m for m in NGINX_MODULES if m not in out]
     if missing:
-        raise Fail("absents de la configuration : " + " ".join(missing))
-    return "nginx %s, OpenSSL %s, %d options attendues" % (ctx.versions["NGINX_VERSION"], openssl, len(NGINX_MODULES))
+        raise Fail("missing from the configuration: " + " ".join(missing))
+    return "nginx %s, OpenSSL %s, %d expected options" % (ctx.versions["NGINX_VERSION"], openssl, len(NGINX_MODULES))
 
 
-@suite.test("G2", "nginx", "443 répond, en HTTP/2 par ALPN")
+@suite.test("G2", "nginx", "443 answers, in HTTP/2 through ALPN")
 def nginx_https(ctx):
     need(NGINX, "proxy")
     context = tls_context(verify=False)  # the protocol is tested here; the certificate just below
@@ -1114,24 +1114,24 @@ def nginx_https(ctx):
     except OSError as e:
         raise Fail(str(e))
     if alpn != "h2":
-        raise Fail("ALPN %r : HTTP/2 non proposé" % alpn)
+        raise Fail("ALPN %r: HTTP/2 not offered" % alpn)
     try:
         status, _, _ = request(ctx.host, ctx.address, "/", tls=tls_context(CA if os.path.exists(CA) else None))
     except ssl.SSLCertVerificationError as e:
-        raise Warn("%s, ALPN h2, mais certificat refusé : %s" % (version, e.verify_message))
+        raise Warn("%s, ALPN h2, but certificate refused: %s" % (version, e.verify_message))
     if status not in (200, 302):
-        raise Fail("GET / : HTTP %d" % status)
-    return "%s, ALPN h2, GET / HTTP %d, certificat vérifié" % (version, status)
+        raise Fail("GET /: HTTP %d" % status)
+    return "%s, ALPN h2, GET / HTTP %d, certificate verified" % (version, status)
 
 
-@suite.test("G3", "nginx", "IMAPS (993) par le proxy mail")
+@suite.test("G3", "nginx", "IMAPS (993) through the mail proxy")
 def nginx_imaps(ctx):
     need(NGINX, "proxy")
     try:
         with imaplib.IMAP4_SSL(ctx.address, 993, ssl_context=tls_context(verify=False), timeout=30) as m:
             welcome = m.welcome.decode("utf-8", "replace")
     except ConnectionRefusedError:
-        raise Skip("rien sur 993")
+        raise Skip("nothing on 993")
     except OSError as e:
         raise Fail(str(e))
     if not welcome.startswith("* OK"):
@@ -1146,7 +1146,7 @@ class Context:
         self.versions = read_versions(args.versions)
         missing = [v for v in NEEDED_VARIABLES if not self.versions.get(v)]
         if missing:
-            fatal("%s : pas de %s (le versions.def de la série packages ?)" % (args.versions, ", ".join(missing)))
+            fatal("%s: no %s (the versions.def of the packages series?)" % (args.versions, ", ".join(missing)))
         self.tmp = tempfile.mkdtemp(prefix="fluidng-tiers-")  # 0700, root's
         self.run_id = "%x" % int(time.time())
         self.with_accounts = not args.sans_comptes
@@ -1179,7 +1179,7 @@ class Context:
         missing = [k for k in keys if k not in self._lc]
         if missing:
             if not self.zimbra:
-                raise Skip("pas d'utilisateur zimbra")
+                raise Skip("no zimbra user")
             _, out = run(["zmlocalconfig", "-s", *missing], user="zimbra")
             for line in out.splitlines():
                 m = re.match(r"^(\S+) = (.*)$", line)
@@ -1216,9 +1216,9 @@ class Context:
 
     def account(self):
         if not self.with_accounts:
-            raise Skip("sans comptes (--sans-comptes)")
+            raise Skip("no accounts (--sans-comptes)")
         if not self.zimbra:
-            raise Skip("pas d'utilisateur zimbra")
+            raise Skip("no zimbra user")
         _, out = run(["zmprov", "-l", "gcf", "zimbraDefaultDomainName"], user="zimbra")
         m = re.search(r"zimbraDefaultDomainName: (\S+)", out)
         name = "essai-tiers-%s@%s" % (self.run_id, m.group(1) if m else self.host)
@@ -1226,7 +1226,7 @@ class Context:
         self.secrets.add(password)
         code, out = run(["zmprov", "-l"], user="zimbra", stdin="ca %s %s displayName 'Essai tiers'\n" % (name, password))
         if code != 0 or "ERROR" in out:
-            raise Fail("compte d'essai refusé : " + self.clean(out)[-200:])
+            raise Fail("test account refused: " + self.clean(out)[-200:])
         self.accounts.append(name)
         return name
 
@@ -1238,27 +1238,27 @@ class Context:
                 pass
         if self.accounts:
             run(["zmprov"], user="zimbra", stdin="".join("da %s\n" % a for a in self.accounts), timeout=600)
-            print("compte d'essai supprimé : " + " ".join(self.accounts))
+            print("test account deleted: " + " ".join(self.accounts))
         shutil.rmtree(self.tmp, ignore_errors=True)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("versions", help="versions.def de la série packages dont l'archive est faite")
-    ap.add_argument("--hote", help="nom public du serveur (zmhostname par défaut)")
-    ap.add_argument("--ip", help="adresse à joindre (celle du nom par défaut)")
-    ap.add_argument("--groupes", help="groupes ou identifiants à lancer, séparés par des virgules")
-    ap.add_argument("--rapport", help="rapport JSON")
-    ap.add_argument("--sans-comptes", action="store_true", help="ne crée aucun compte d'essai (T3 sauté)")
+    ap.add_argument("versions", help="versions.def of the packages series the archive is made from")
+    ap.add_argument("--hote", help="public name of the server (zmhostname by default)")
+    ap.add_argument("--ip", help="address to reach (the name's by default)")
+    ap.add_argument("--groupes", help="groups or identifiers to run, separated by commas")
+    ap.add_argument("--rapport", help="JSON report")
+    ap.add_argument("--sans-comptes", action="store_true", help="creates no test account (T3 skipped)")
     ap.add_argument("--planter", action="store_true",
-                    help="lance D2 même sur un zimbra-mariadb sans +zcsng (celui du dépôt 1010 tombe)")
+                    help="runs D2 even on a zimbra-mariadb without +zcsng (the one of repository 1010 crashes)")
     args = ap.parse_args()
     if os.geteuid() != 0:
-        fatal("à lancer en root, sur le serveur")
+        fatal("to be run as root, on the server")
     if not os.path.isfile(args.versions):
-        fatal("%s : pas de fichier" % args.versions)
+        fatal("%s: no such file" % args.versions)
     ctx = Context(args)
-    print("serveur %s (%s), versions de %s, essai %s\n" % (ctx.host, ctx.address, args.versions, ctx.run_id))
+    print("server %s (%s), versions of %s, test %s\n" % (ctx.host, ctx.address, args.versions, ctx.run_id))
     try:
         suite.run(ctx, set(args.groupes.split(",")) if args.groupes else None)
     finally:

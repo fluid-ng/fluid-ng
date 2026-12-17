@@ -151,7 +151,7 @@ chemin.
 **`APT_KEY`, la clé d'essai : pour les essais, jamais en production.** Un dépôt d'essai est signé par la sous-clé
 d'essai (`4BEB F761…`, [fabrication.md](fabrication.md), « Sous-clé d'essai »), que la clé livrée ne connaît pas : un
 serveur installé avec la clé de l'archive refuse ce dépôt. `APT_KEY=<fichier>` donne une autre copie de notre clé, qui
-porte cette sous-clé (`outils/depot/essais/zcs-ng-apt-essai.asc`). Elle prend la place de la clé livrée partout où
+porte cette sous-clé (`outils/depot/essais/fluid-ng-apt-essai.asc`). Elle prend la place de la clé livrée partout où
 l'une est écrite :
 
 - dans l'archive extraite, `util/zcs-ng-apt.asc`, que lit `install.sh`, à l'installation comme à la mise à jour.
@@ -547,7 +547,7 @@ refuserait les deux routes : l'installation du paquet s'arrêterait alors (code 
 
 `fluid-ng-gateway` sert `/mcp` sur le port 443 : un client MCP y présente le jeton qu'une autorisation lui a donné, et
 cherche et lit le courrier d'une seule boîte, sans rien écrire ni envoyer. Sa documentation est celle du paquet,
-`/usr/share/doc/fluid-ng-gateway/README.fluid-ng`. Elle vient de fluid-ng-front (`cmd/zcs-ng-gateway`), au commit du
+`/usr/share/doc/fluid-ng-gateway/README.fluid-ng`. Elle vient de fluid-ng-front (`cmd/fluid-ng-gateway`), au commit du
 webmail. Avec `fluid-ng-gateway` dans `MODULES` :
 - **`FIREWALL=non`** : `check`, `prepare-upgrade` et `configure` refusent, en le disant, et ne posent rien. Le
   port 7073 de mailboxd doit être filtré par le pare-feu. `fluid-ng-gateway-config install` le vérifie de son côté : il refuse (code 3)
@@ -1186,7 +1186,7 @@ prepare-upgrade » ; `full-upgrade` dit, juste après, que sur cette route c'est
 | 0b, route zcsplus | sur un zcsplus, `ZCSPLUS_ADDONS` et `ORPHAN_ZIMLETS` doivent être au fichier de réponses : aucune question n'est posée | l'une des deux manque |
 | 0c, confirmation | redit les ALERTE du pas 0, demande le nom de l'instantané, attend « oui » au terminal | autre chose que « oui » ; pas de terminal |
 | 1 | `prepare-upgrade` | un code non nul ; une ALERTE absente du pas 0 |
-| 2, si MariaDB change de version majeure | `migration-11.4.sh before` | un code non nul, ou un `before.fin` sans « ok » ; une ALERTE absente du pas 0 |
+| 2, si MariaDB change de version majeure | `migration-11.4.sh before` | un code non nul, ou un `before.fin` sans « ok » ; une ALERT absente du pas 0 |
 | 3 | `upgrade` | un code non nul |
 | 4, si MariaDB change de version majeure | `migration-11.4.sh after` | un code non nul, ou un `after.fin` sans « ok » |
 | 5 | le bilan | — |

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Construction FOSS complète par zm-build. Usage : zmbuild.sh <essai> [options build.pl supplémentaires]
+# Full FOSS build by zm-build. Usage: zmbuild.sh <run> [extra build.pl options]
 set -o pipefail
 essai="$1"; shift
 # Suffix of every Debian version of the build, from sources/revision-zcsng (construire-archives.sh). zm-build,
 # zm-pkg-tool and the bundling scripts append it; a build without it would make packages that apt does not
 # put in place of Zimbra's or zcsplus's of the same version.
-[[ ${ZCSNG_PKG_SUFFIX:-} =~ ^\+zcsng[0-9]+$ ]] || { echo "ZCSNG_PKG_SUFFIX absent ou invalide : +zcsng<n> attendu" >&2; exit 2; }
+[[ ${ZCSNG_PKG_SUFFIX:-} =~ ^\+zcsng[0-9]+$ ]] || { echo "ZCSNG_PKG_SUFFIX missing or invalid: +zcsng<n> expected" >&2; exit 2; }
 export ZCSNG_PKG_SUFFIX
 C=/home/build/w/cache
 mkdir -p $C/ivy2/cache $C/zcs-deps $C/ant/lib $C/m2
@@ -27,21 +27,21 @@ export JAVA_HOME=$(ls -d /usr/lib/jvm/java-8-openjdk-* | head -n 1); export PATH
 if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
   sde=0; sde_repo=
   for r in /home/build/w/src/*.git; do
-    t=$(git -C "$r" log -1 --format=%ct "zcsng/10.1.21" 2>/dev/null) || continue
+    t=$(git -C "$r" log -1 --format=%ct "fluid-ng/10.1.21" 2>/dev/null) || continue
     [ -n "$t" ] && [ "$t" -gt "$sde" ] && { sde=$t; sde_repo=$r; }
   done
   if [ "$sde" -gt 0 ]; then
-    export SOURCE_DATE_EPOCH="$sde"; echo "SOURCE_DATE_EPOCH=$sde (reproductibilité, mécanisme A)"
+    export SOURCE_DATE_EPOCH="$sde"; echo "SOURCE_DATE_EPOCH=$sde (reproducibility, mechanism A)"
   else
-    echo "AVERTISSEMENT reproductibilité : SOURCE_DATE_EPOCH non calculé (branches zcsng/10.1.21 introuvables sous /home/build/w/src) — la construction retombe sur l'horloge et N'EST PAS reproductible" >&2
+    echo "WARNING reproducibility: SOURCE_DATE_EPOCH not computed (fluid-ng/10.1.21 branches not found under /home/build/w/src) -- the build falls back on the clock and is NOT reproducible" >&2
   fi
 fi
-# Un SOURCE_DATE_EPOCH posé de l'extérieur n'est pas validé par le calcul ci-dessus et partirait tel quel
-# dans date, les correctifs amont et les cibles ant. S'il est posé mais n'est pas un entier : arrêt net, une
-# fois pour toutes, plutôt que de le laisser produire des octets faux ou une sortie non reproductible en
-# silence. (Les correctifs A revalident en défense ; les cibles B ne s'activent que sur un entier.)
+# A SOURCE_DATE_EPOCH set from outside is not validated by the computation above and would go as is
+# into date, the upstream patches and the ant targets. If it is set but not an integer: stop at once, for
+# good, rather than let it produce wrong bytes or a non reproducible output in silence. (The A patches
+# revalidate as a defense; the B targets only activate on an integer.)
 if [ -n "${SOURCE_DATE_EPOCH:-}" ] && ! printf '%s' "$SOURCE_DATE_EPOCH" | grep -qE '^[0-9]+$'; then
-  echo "reproductibilité : SOURCE_DATE_EPOCH=« $SOURCE_DATE_EPOCH » n'est pas un entier — arrêt" >&2
+  echo "reproducibility: SOURCE_DATE_EPOCH='$SOURCE_DATE_EPOCH' is not an integer -- stopping" >&2
   exit 2
 fi
 # zcs-ng (reproducibility): SOURCE_DATE_EPOCH must not be in the future. dpkg only clamps the tar mtimes that are
@@ -54,32 +54,32 @@ if [ -n "${SOURCE_DATE_EPOCH:-}" ] && [ "$SOURCE_DATE_EPOCH" -gt "$now" ]; then
   utc() { date -u -d "@$1" '+%Y-%m-%d %H:%M:%S UTC'; }
   if [ -n "${sde_repo:-}" ]; then
     repo=$(basename "$sde_repo" .git)
-    origin="date de commit la plus récente des sources préparées : $repo, branche zcsng/10.1.21, commit $(git -C "$sde_repo" log -1 --format='%h « %s »' zcsng/10.1.21)"
-    todo="donner au patch de sources/$repo/10.1.21 qui fait ce commit une ligne Date: passée (son fichier arbre ne change pas : seul le contenu le fixe), vérifier l'horloge de la machine, ou attendre $(utc "$SOURCE_DATE_EPOCH")"
+    origin="newest commit date of the prepared sources: $repo, branch fluid-ng/10.1.21, commit $(git -C "$sde_repo" log -1 --format='%h "%s"' fluid-ng/10.1.21)"
+    todo="give the patch of sources/$repo/10.1.21 that makes this commit a past Date: line (its tree file does not change: only the content sets it), check the machine clock, or wait until $(utc "$SOURCE_DATE_EPOCH")"
   else
-    origin="posé de l'extérieur"
-    todo="le poser à une heure passée, ou ne pas le poser pour qu'il soit calculé depuis les sources"
+    origin="set from outside"
+    todo="set it to a past time, or leave it unset so that it is computed from the sources"
   fi
-  echo "reproductibilité : SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH ($(utc "$SOURCE_DATE_EPOCH")) est dans le futur, l'horloge dit $(utc "$now")." >&2
-  echo "  Origine : $origin." >&2
-  echo "  dpkg ne ramène à SOURCE_DATE_EPOCH que les dates plus récentes que lui : les fichiers écrits pendant la construction garderaient l'heure de l'horloge, et deux constructions du même arbre différeraient." >&2
-  echo "  À faire : $todo. Arrêt." >&2
+  echo "reproducibility: SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH ($(utc "$SOURCE_DATE_EPOCH")) is in the future, the clock says $(utc "$now")." >&2
+  echo "  Origin: $origin." >&2
+  echo "  dpkg only clamps to SOURCE_DATE_EPOCH the dates newer than it: files written during the build would keep the clock time, and two builds of the same tree would differ." >&2
+  echo "  To do: $todo. Stopping." >&2
   exit 2
 fi
-# Date lisible figée pour le « Generated at » des JSP précompilés (zm-web-client 0002, mécanisme B). Dérivée
-# de SOURCE_DATE_EPOCH, donc déterministe. date GNU dans l'image de construction.
+# Fixed readable date for the "Generated at" of the precompiled JSP (zm-web-client 0002, mechanism B). Derived
+# from SOURCE_DATE_EPOCH, hence deterministic. GNU date in the build image.
 if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
   export SDE_DATE_UTC="$(date -u -d "@$SOURCE_DATE_EPOCH" '+%Y-%m-%d %H:%M:%S UTC')"
 fi
 cd /home/build/w/zm-build
-# Dépôts déjà récupérés : ne pas les « mettre à jour ». build.pl y ferait « git checkout <premier tag> »
-# sans essayer les suivants, et échouerait sur un dépôt sans tag 10.1.21 (ant-tar-patched).
+# Repositories already fetched: do not "update" them. build.pl would run "git checkout <first tag>" there
+# without trying the next ones, and would fail on a repository without a 10.1.21 tag (ant-tar-patched).
 export ENV_GIT_UPDATE_INCLUDE=${ENV_GIT_UPDATE_INCLUDE:-__aucun__}
 # Every Zimbra repository comes from our mirror (static files: no shallow clone, hence full clones).
 ZCSNG_GIT_ZIMBRA=${ZCSNG_GIT_ZIMBRA:-https://miroir.eyona.com/git/Zimbra}
 # junixsocket is the only build repository NOT under Zimbra (remote gh-ks -> github.com/kohlschutter in
 # FOSS_remote_list.pl). Without the override below build.pl clones it from GitHub at every build, GA
-# included: against "tout chez nous", a moving tag and a source we do not control while building. We
+# included: against "everything in-house", a moving tag and a source we do not control while building. We
 # point gh-ks at our mirror too, and pin it by the tag's commit (the base-commit of the patched repos
 # has no equivalent here since junixsocket is cloned by build.pl, not preparer-sources.sh). The tag
 # junixsocket-parent-2.0.4 is from 2014-11-30 -- far past the 8-day supply-chain rule.
@@ -89,7 +89,7 @@ JUNIX_COMMIT=9c9cd3927a4feaa870bfb6d1e2e84b5d1705fee2
 junix_refs=$(git ls-remote "$ZCSNG_GIT_KS/junixsocket.git" "refs/tags/$JUNIX_TAG" "refs/tags/$JUNIX_TAG^{}" 2>/dev/null)
 junix_got=$(printf '%s\n' "$junix_refs" | awk '/\^\{\}$/{print $1; f=1; exit} END{if(!f)print c} {c=$1}')
 if [ "$junix_got" != "$JUNIX_COMMIT" ]; then
-  echo "junixsocket : $ZCSNG_GIT_KS/junixsocket.git tag $JUNIX_TAG -> ${junix_got:-introuvable}, attendu $JUNIX_COMMIT. Le tag a bougé, ou le miroir n'a pas junixsocket (outils/miroir/git.py --isoles kohlschutter/junixsocket). Arrêt." >&2
+  echo "junixsocket : $ZCSNG_GIT_KS/junixsocket.git tag $JUNIX_TAG -> ${junix_got:-not found}, expected $JUNIX_COMMIT. The tag moved, or the mirror does not have junixsocket (outils/miroir/git.py --isoles kohlschutter/junixsocket). Stopping." >&2
   exit 2
 fi
 export ENV_GIT_FULL_CLONE=1
@@ -111,27 +111,27 @@ ENV_CACHE_CLEAR_FLAG=true ./build.pl --ant-options -DskipTests=true \
   --git-default-tag=10.1.21,10.1.20,10.1.19,10.1.18,10.1.17,10.1.16,10.1.15,10.1.14,10.1.13,10.1.12,10.1.11,10.1.10,10.1.9,10.1.8,10.1.7,10.1.6,10.1.5,10.1.4,10.1.3,10.1.2,10.1.1,10.1.0 \
   --build-release-no=10.1.21 --build-type=FOSS --build-release=DAFFODIL --build-release-candidate=GA \
   --build-no=${ZCSNG_BUILD_NO:-1} --build-thirdparty-server=files.zimbra.com --no-interactive \
-  --build-hostname=build.zcs-ng.invalid \
+  --build-hostname=build.fluid-ng.invalid \
   --git-overrides gh-zm.url-prefix="$ZCSNG_GIT_ZIMBRA" \
   --git-overrides gh-ks.url-prefix="$ZCSNG_GIT_KS" \
-  --git-overrides zm-mailbox.remote=zcsng --git-overrides zcsng.url-prefix=/home/build/w/src \
-  --git-overrides zm-mailbox.branch=zcsng/10.1.21 \
-  --git-overrides zm-nginx-conf.remote=zcsng --git-overrides zm-nginx-conf.branch=zcsng/10.1.21 \
-  --git-overrides zm-core-utils.remote=zcsng --git-overrides zm-core-utils.branch=zcsng/10.1.21 \
-  --git-overrides zm-certificate-manager-store.remote=zcsng --git-overrides zm-certificate-manager-store.branch=zcsng/10.1.21 \
-  --git-overrides zm-oauth-social.remote=zcsng --git-overrides zm-oauth-social.branch=zcsng/10.1.21 \
-  --git-overrides zm-ldap-utilities.remote=zcsng --git-overrides zm-ldap-utilities.branch=zcsng/10.1.21 \
-  --git-overrides zm-db-conf.remote=zcsng --git-overrides zm-db-conf.branch=zcsng/10.1.21 \
-  --git-overrides zm-pkg-tool.remote=zcsng --git-overrides zm-pkg-tool.branch=zcsng/10.1.21 \
-  --git-overrides zm-postfix.remote=zcsng --git-overrides zm-postfix.branch=zcsng/10.1.21 \
-  --git-overrides zm-timezones.remote=zcsng --git-overrides zm-timezones.branch=zcsng/10.1.21 \
-  --git-overrides zm-web-client.remote=zcsng --git-overrides zm-web-client.branch=zcsng/10.1.21 \
-  --git-overrides zm-admin-console.remote=zcsng --git-overrides zm-admin-console.branch=zcsng/10.1.21 \
-  --git-overrides zm-ajax.remote=zcsng --git-overrides zm-ajax.branch=zcsng/10.1.21 \
-  --git-overrides zm-admin-ajax.remote=zcsng --git-overrides zm-admin-ajax.branch=zcsng/10.1.21 \
-  --git-overrides zm-zcs.remote=zcsng --git-overrides zm-zcs.branch=zcsng/10.1.21 \
-  --git-overrides zm-launcher.remote=zcsng --git-overrides zm-launcher.branch=zcsng/10.1.21 \
-  --git-overrides zm-zimlets.remote=zcsng --git-overrides zm-zimlets.branch=zcsng/10.1.21 \
+  --git-overrides zm-mailbox.remote=fluid-ng --git-overrides fluid-ng.url-prefix=/home/build/w/src \
+  --git-overrides zm-mailbox.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-nginx-conf.remote=fluid-ng --git-overrides zm-nginx-conf.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-core-utils.remote=fluid-ng --git-overrides zm-core-utils.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-certificate-manager-store.remote=fluid-ng --git-overrides zm-certificate-manager-store.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-oauth-social.remote=fluid-ng --git-overrides zm-oauth-social.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-ldap-utilities.remote=fluid-ng --git-overrides zm-ldap-utilities.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-db-conf.remote=fluid-ng --git-overrides zm-db-conf.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-pkg-tool.remote=fluid-ng --git-overrides zm-pkg-tool.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-postfix.remote=fluid-ng --git-overrides zm-postfix.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-timezones.remote=fluid-ng --git-overrides zm-timezones.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-web-client.remote=fluid-ng --git-overrides zm-web-client.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-admin-console.remote=fluid-ng --git-overrides zm-admin-console.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-ajax.remote=fluid-ng --git-overrides zm-ajax.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-admin-ajax.remote=fluid-ng --git-overrides zm-admin-ajax.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-zcs.remote=fluid-ng --git-overrides zm-zcs.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-launcher.remote=fluid-ng --git-overrides zm-launcher.branch=fluid-ng/10.1.21 \
+  --git-overrides zm-zimlets.remote=fluid-ng --git-overrides zm-zimlets.branch=fluid-ng/10.1.21 \
   "$@" > /home/build/w/$essai.log 2>&1
 rc=$?
 tail -25 /home/build/w/$essai.log

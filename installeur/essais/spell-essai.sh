@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the spell service left in the directory: spell_service_drop and spell_service_status of
+# Tests of the spell service left in the directory: spell_service_drop and spell_service_status of
 # fluid-ng-installer, on fakes (zmprov), the functions read from the script itself (all before its dispatch). What is checked:
 #  - a server whose entry lists spell in both attributes, zmspellctl gone, zcs-ng-spell active with its URL set: the
 #    service is taken out of both, once, and said; a second run changes nothing;

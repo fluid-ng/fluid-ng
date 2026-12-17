@@ -46,9 +46,9 @@ public class Rendu {
         for (String sel : all) {
             Rule x = ra.get(sel), y = rb.get(sel);
             String why = null;
-            if (x == null || y == null) why = "absent d'un côté";
-            else if (!x.layout.equals(y.layout) || x.w != y.w || x.h != y.h) why = "disposition ou taille différente";
-            else if (!Arrays.equals(pixels(x, a, cache), pixels(y, b, cache))) why = "pixels différents";
+            if (x == null || y == null) why = "absent on one side";
+            else if (!x.layout.equals(y.layout) || x.w != y.w || x.h != y.h) why = "different layout or size";
+            else if (!Arrays.equals(pixels(x, a, cache), pixels(y, b, cache))) why = "different pixels";
             if (why == null) { same++; continue; }
             diff++;
             if (diff <= 20) {
@@ -56,7 +56,7 @@ public class Rendu {
                                    + " | " + (y == null ? "-" : y.text));
             }
         }
-        System.out.println(css + " : " + all.size() + " sélecteurs, " + same + " au même rendu, " + diff + " différents");
+        System.out.println(css + ": " + all.size() + " selectors, " + same + " rendered the same, " + diff + " different");
         System.exit(diff == 0 ? 0 : 1);
     }
 
@@ -65,7 +65,7 @@ public class Rendu {
             File f = new File(r, rel);
             if (f.isFile()) return f;
         }
-        throw new IllegalArgumentException("introuvable : " + rel + " dans " + Arrays.toString(roots));
+        throw new IllegalArgumentException("not found: " + rel + " in " + Arrays.toString(roots));
     }
 
     private static Map<String, Rule> rules(File css) throws Exception {
@@ -74,7 +74,7 @@ public class Rendu {
         Matcher m = RULE.matcher(text);
         while (m.find()) {
             Matcher bg = BG.matcher(m.group(2));
-            if (!bg.find()) throw new IllegalArgumentException("règle inattendue : " + m.group(0));
+            if (!bg.find()) throw new IllegalArgumentException("unexpected rule: " + m.group(0));
             Rule r = new Rule();
             r.url = bg.group(1);
             r.x = -Integer.parseInt(bg.group(2));

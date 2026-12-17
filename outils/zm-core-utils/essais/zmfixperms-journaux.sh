@@ -1,39 +1,39 @@
 #!/bin/sh
-# Essai en conteneur (root) : prouve, au niveau de zmfixperms, le renversement du
-# correctif « journaux » sur /var/log/zimbra.log et /var/log/zimbra-stats.log.
+# Container test (root): proves, at the zmfixperms level, the "logs" fix,
+# before and after, on /var/log/zimbra.log and /var/log/zimbra-stats.log.
 #
-# Pourquoi cet essai. Sur la montée GA.9 -> GA 93, l'essai VM journaux-mode.sh a
-# montré que zmfixperms (lancé à chaque mise à jour) tenait le dernier mot sur
-# /var/log/zimbra.log et le reposait en syslog:adm 0644, écrasant zmsyslogsetup et
-# logrotate déjà corrigés. Le correctif corrige CE bloc. Cet essai isole le bloc
-# « if [ -d /var/log/ ]; then ... fi » tel qu'il est RÉELLEMENT dans le zmfixperms
-# de chaque GA, l'exécute sur la branche Ubuntu (syslog_user=syslog, syslog_group=adm,
-# zimbra_group=zimbra) contre des journaux préparés en syslog:adm 0644 — comme rsyslog
-# les recrée après un effacement — puis compare avant (GA.9) et après (GA 93).
+# Why this test. On the GA.9 -> GA 93 upgrade, the VM test journaux-mode.sh
+# showed that zmfixperms (run on every update) had the last word on
+# /var/log/zimbra.log and set it back to syslog:adm 0644, overriding zmsyslogsetup and
+# logrotate, already fixed. The fix corrects THIS block. This test isolates the
+# "if [ -d /var/log/ ]; then ... fi" block as it ACTUALLY is in the zmfixperms
+# of each GA, runs it on the Ubuntu branch (syslog_user=syslog, syslog_group=adm,
+# zimbra_group=zimbra) against logs prepared as syslog:adm 0644 (as rsyslog
+# recreates them after a deletion), then compares before (GA.9) and after (GA 93).
 #
-# C'est le banc unitaire rapide, complémentaire de l'essai VM journaux-mode.sh qui,
-# lui, rejoue le zmfixperms complet de bout en bout sur une GA reconstruite.
+# It is the fast unit test bench, complementing the VM test journaux-mode.sh which,
+# for its part, replays the full zmfixperms end to end on a rebuilt GA.
 #
-# Usage :
+# Usage:
 #   zmfixperms-journaux.sh <zmfixperms-GA.9> <zmfixperms-GA93>
-# Les deux chemins pointent le fichier opt/zimbra/libexec/zmfixperms extrait du
-# paquet zimbra-core de chaque GA (dpkg-deb -x <core>.deb DIR puis DIR/opt/zimbra/
-# libexec/zmfixperms). À lancer en root dans un conteneur jetable : il écrit dans
-# /var/log et crée les comptes syslog/zimbra au besoin.
+# Both paths point to the opt/zimbra/libexec/zmfixperms file extracted from the
+# zimbra-core package of each GA (dpkg-deb -x <core>.deb DIR then DIR/opt/zimbra/
+# libexec/zmfixperms). Run as root in a throwaway container: it writes to
+# /var/log and creates the syslog/zimbra accounts when needed.
 set -u
 
 AVANT="${1:?usage: zmfixperms-journaux.sh <zmfixperms-GA.9> <zmfixperms-GA93>}"
 APRES="${2:?usage: zmfixperms-journaux.sh <zmfixperms-GA.9> <zmfixperms-GA93>}"
 
-fail() { echo "ARRÊT : $*" >&2; exit 2; }
+fail() { echo "STOP: $*" >&2; exit 2; }
 
-[ -r "$AVANT" ] || fail "zmfixperms GA.9 illisible : $AVANT"
-[ -r "$APRES" ] || fail "zmfixperms GA 93 illisible : $APRES"
-[ "$(id -u)" = 0 ] || fail "à lancer en root (chown/chmod réels sur /var/log)"
-[ -d /var/log ] || fail "/var/log absent"
+[ -r "$AVANT" ] || fail "zmfixperms GA.9 unreadable: $AVANT"
+[ -r "$APRES" ] || fail "zmfixperms GA 93 unreadable: $APRES"
+[ "$(id -u)" = 0 ] || fail "run as root (real chown/chmod on /var/log)"
+[ -d /var/log ] || fail "/var/log missing"
 
-# Comptes et groupes attendus sur une base Ubuntu : syslog (rédacteur rsyslog,
-# groupe primaire adm) et zimbra. On ne crée que ce qui manque.
+# Accounts and groups expected on an Ubuntu base: syslog (rsyslog writer,
+# primary group adm) and zimbra. Only what is missing is created.
 ensure_group() { getent group "$1" >/dev/null 2>&1 || groupadd "$1" || fail "groupadd $1"; }
 ensure_user()  { id "$1" >/dev/null 2>&1 || useradd -M -N -s /usr/sbin/nologin -g "$2" "$1" || fail "useradd $1"; }
 ensure_group adm
@@ -41,13 +41,13 @@ ensure_group zimbra
 ensure_user syslog adm
 ensure_user zimbra zimbra
 
-# Le bloc /var/log, depuis « if [ -d /var/log/ ]; then » jusqu'au premier « fi » en
-# colonne 0 (le fi du bloc ; les fi/done internes sont indentés).
+# The /var/log block, from "if [ -d /var/log/ ]; then" to the first "fi" in
+# column 0 (the block's fi; the inner fi/done are indented).
 extract_block() {
   awk '/^if \[ -d \/var\/log\/ \]; then/{f=1} f{print} f&&/^fi$/{exit}' "$1"
 }
 
-# rsyslog recrée les deux journaux en syslog:adm 0644 après un effacement.
+# rsyslog recreates both logs as syslog:adm 0644 after a deletion.
 prepare() {
   for zl in /var/log/zimbra.log /var/log/zimbra-stats.log; do
     rm -f "$zl"
@@ -57,11 +57,11 @@ prepare() {
   done
 }
 
-# Exécute le bloc réel du fichier donné, branche Ubuntu, dans un sous-shell isolé.
+# Runs the real block of the given file, Ubuntu branch, in an isolated subshell.
 run_varlog_block() {
   _file="$1"
   _block=$(extract_block "$_file")
-  [ -n "$_block" ] || fail "bloc /var/log introuvable dans $_file"
+  [ -n "$_block" ] || fail "/var/log block not found in $_file"
   (
     syslog_user=syslog; syslog_group=adm
     zimbra_user=zimbra; zimbra_group=zimbra
@@ -79,35 +79,35 @@ check_phase() {
   _slog=$(state /var/log/zimbra.log)
   _sstats=$(state /var/log/zimbra-stats.log)
   echo "-- $_label"
-  echo "   zimbra.log       = $_slog (attendu $_elog)"
-  echo "   zimbra-stats.log = $_sstats (attendu $_estats)"
+  echo "   zimbra.log       = $_slog (expected $_elog)"
+  echo "   zimbra-stats.log = $_sstats (expected $_estats)"
   [ "$_slog" = "$_elog" ] && [ "$_sstats" = "$_estats" ]
 }
 
-echo "=== Essai zmfixperms journaux : renversement GA.9 -> GA 93 ==="
+echo "=== zmfixperms logs test: before and after, GA.9 -> GA 93 ==="
 AV_OK=0; AP_OK=0
 
-# AVANT (GA.9) : le bloc repose zimbra.log en syslog:adm 0644 et ne touche pas
-# zimbra-stats.log, qui reste donc en syslog:adm 0644. Les deux world-readable.
-if check_phase "AVANT (GA.9)" "$AVANT" "644 syslog:adm" "644 syslog:adm"; then
-  echo "   => world-readable, ÉCART (défaut présent)"
+# BEFORE (GA.9): the block sets zimbra.log back to syslog:adm 0644 and does not touch
+# zimbra-stats.log, which so stays syslog:adm 0644. Both world-readable.
+if check_phase "BEFORE (GA.9)" "$AVANT" "644 syslog:adm" "644 syslog:adm"; then
+  echo "   => world-readable, DIFF (defect present)"
   AV_OK=1
 else
-  echo "   => état AVANT inattendu"
+  echo "   => unexpected BEFORE state"
 fi
 
-# APRES (GA 93) : les deux journaux en syslog:zimbra 0640, fermés au monde.
-if check_phase "APRES (GA 93)" "$APRES" "640 syslog:zimbra" "640 syslog:zimbra"; then
-  echo "   => 0640 syslog:zimbra sur les deux, CONFORME"
+# AFTER (GA 93): both logs as syslog:zimbra 0640, closed to the world.
+if check_phase "AFTER (GA 93)" "$APRES" "640 syslog:zimbra" "640 syslog:zimbra"; then
+  echo "   => 0640 syslog:zimbra on both, PASS"
   AP_OK=1
 else
-  echo "   => état APRES inattendu"
+  echo "   => unexpected AFTER state"
 fi
 
 echo
 if [ "$AV_OK" = 1 ] && [ "$AP_OK" = 1 ]; then
-  echo "RENVERSEMENT PROUVÉ : ÉCART sur la GA.9, CONFORME sur la GA 93."
+  echo "BEFORE/AFTER PROVEN: DIFF on GA.9, PASS on GA 93."
   exit 0
 fi
-echo "ÉCHEC : renversement non prouvé (AVANT=$AV_OK APRES=$AP_OK)."
+echo "FAIL: before/after not proven (BEFORE=$AV_OK AFTER=$AP_OK)."
 exit 1

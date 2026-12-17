@@ -7,8 +7,8 @@ Renders the default and per-domain server blocks of ports 80 and 443 and their m
 of one server (IPv4 only, one virtual host, vhost.exemple.test), and those of the client certificate port (3443).
 These are rendered with their /certauth locations commented out, as when certificate authentication is off: they
 need zm_sso, Zimbra's own module, and are exact locations that take nothing else. Every upstream goes to 127.0.0.1:<upstream port>,
-where the essay puts a fake mailboxd. The OnlyOffice, Docs and Chat includes are left empty: they need upstreams
-that ProxyConfGen writes, and the essay checks apart that none of them has an /ngadmin location. The http context is
+where the test puts a fake mailboxd. The OnlyOffice, Docs and Chat includes are left empty: they need upstreams
+that ProxyConfGen writes, and the test checks apart that none of them has an /ngadmin location. The http context is
 written here, not taken from nginx.conf.web.template, which holds Zimbra's own nginx directives. An unknown
 ${variable} stops the rendering: a template that grew a variable must be looked at, not guessed.
 """
@@ -86,7 +86,7 @@ def render(name):
     text = "".join(line for line in text.splitlines(True) if not line.startswith("!{explode"))
     unknown = sorted({v for v in VAR.findall(text) if v not in VALUES})
     if unknown:
-        sys.exit("%s : variables inconnues %s" % (name, ", ".join(unknown)))
+        sys.exit("%s: unknown variables %s" % (name, ", ".join(unknown)))
     with open(os.path.join(OUT, name), "w", encoding="utf-8") as f:
         f.write(VAR.sub(lambda m: VALUES[m.group(1)], text))
 
@@ -109,4 +109,4 @@ http {
     upstream faux_mailboxd { server 127.0.0.1:%(p)s; }
 %(inc)s}
 """ % {"o": OUT, "p": PORT, "inc": "".join("    include %s/%s;\n" % (OUT, n) for n in SERVERS)})
-print("rendu : %s, mode %s" % (OUT, MODE))
+print("rendered: %s, mode %s" % (OUT, MODE))

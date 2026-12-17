@@ -1,23 +1,23 @@
 #!/bin/bash
-# Essay of the Depends check that chaine.py runs before any build (dependances.py), in a real build container:
+# Test of the Depends check that chaine.py runs before any build (dependances.py), in a real build container:
 # two fake recipes, zimbra-beta asking zimbra-alpha at a release its recipe does not build.
-#   outils/paquets/essais/dependances.sh <travail>
-# MOTEUR: container (macOS) or podman; IMAGE: a build image with make, dpkg and python3 (zcsng-build:jammy-amd64 by
-# default). The builds the chain then tries fail: the fake recipes have no build target, the essay needs none.
+#   outils/paquets/essais/dependances.sh <work directory>
+# MOTEUR: container (macOS) or podman; IMAGE: a build image with make, dpkg and python3 (fluid-ng-build:jammy-amd64 by
+# default). The builds the chain then tries fail: the fake recipes have no build target, the test needs none.
 set -uo pipefail
 [ $# -eq 1 ] || { sed -n '2,6p' "$0" | sed 's/^# *//'; exit 2; }
 E=$(cd "$(dirname "$0")" && pwd); Z=$(cd "$E/../../.." && pwd)
 W=$(mkdir -p "$1" && cd "$1" && pwd); T=$(mktemp -d "$W/dep.XXXX")
 export MOTEUR=${MOTEUR:-$(command -v container > /dev/null && echo container || echo podman)}
-IMAGE=${IMAGE:-zcsng-build:jammy-amd64}
+IMAGE=${IMAGE:-fluid-ng-build:jammy-amd64}
 echec=0
 vrai() { # vrai <label> -- <command>...: the command must succeed
   local label="$1"; shift 2
-  if "$@" > /dev/null 2>&1; then echo "ok    $label"; else echo "ÉCHEC $label"; echec=1; fi
+  if "$@" > /dev/null 2>&1; then echo "ok    $label"; else echo "FAIL $label"; echec=1; fi
 }
 faux() { # faux <label> -- <command>...: the command must fail
   local label="$1"; shift 2
-  if "$@" > /dev/null 2>&1; then echo "ÉCHEC $label"; echec=1; else echo "ok    $label"; fi
+  if "$@" > /dev/null 2>&1; then echo "FAIL $label"; echec=1; else echo "ok    $label"; fi
 }
 R=$T/recettes; P=$R/packages
 recipe() { # recipe <name> <version> <Depends or empty>: a recipe whose control builds zimbra-<name>
@@ -45,46 +45,46 @@ printf 'PKG_ROOT = ../..\n' > "$P/package.def"
 printf '#!/bin/sh\necho UBUNTU22_64\n' > "$R/zimbra-package-stub/bin/get_plat_tag.sh"
 recipe alpha 1.0 ""
 recipe beta 2.5 "zimbra-alpha (>= 1.0-1zimbra8.7b2ZAPPEND), zimbra-ailleurs"
-git -C "$P" init -q && commit "arbre faux"
-MSG="NON SATISFAITE  zimbra-beta → zimbra-alpha (>= 1.0-1zimbra8.7b2) (construit : zimbra-alpha 1.0-1zimbra8.7b1)"
+git -C "$P" init -q && commit "wrong tree"
+MSG="UNMET           zimbra-beta → zimbra-alpha (>= 1.0-1zimbra8.7b2) (built: zimbra-alpha 1.0-1zimbra8.7b1)"
 
-echo "-- arbre faux : beta demande alpha 1zimbra8.7b2, sa recette construit 1zimbra8.7b1"
+echo "-- wrong tree: beta asks alpha 1zimbra8.7b2, its recipe builds 1zimbra8.7b1"
 chaine faux
-vrai "passe entière : code 1" -- code faux 1
-vrai "passe entière : la dépendance nommée, avec ce que la recette construit" -- grep -qF "$MSG" "$T/faux.txt"
-vrai "passe entière : « rien n'est construit », le rapport nommé" -- grep -qF "rien n'est construit ($T/faux/dependances.json)" "$T/faux.txt"
-vrai "passe entière : rien de construit, pas de chaine.jsonl ni de sortie" -- test ! -e "$T/faux/chaine.jsonl" -a ! -e "$T/faux/sorties/thirdparty_alpha"
-vrai "passe entière : dependances.json, une non satisfaite" -- unmet faux 1
+vrai "whole pass: code 1" -- code faux 1
+vrai "whole pass: the dependency named, with what the recipe builds" -- grep -qF "$MSG" "$T/faux.txt"
+vrai "whole pass: \"nothing is built\", the report named" -- grep -qF "nothing is built ($T/faux/dependances.json)" "$T/faux.txt"
+vrai "whole pass: nothing built, no chaine.jsonl nor output" -- test ! -e "$T/faux/chaine.jsonl" -a ! -e "$T/faux/sorties/thirdparty_alpha"
+vrai "whole pass: dependances.json, one unmet" -- unmet faux 1
 chaine depuis --depuis thirdparty/beta
-vrai "--depuis thirdparty/beta : tout build-order contrôlé, code 1, rien de construit" -- \
+vrai "--depuis thirdparty/beta: whole build-order checked, code 1, nothing built" -- \
   bash -c '[ "$(cat "$1.code")" = 1 ] && grep -qF "$2" "$1.txt" && [ ! -e "$1/chaine.jsonl" ]' _ "$T/depuis" "$MSG"
 chaine seulement --seulement thirdparty/alpha
-vrai "--seulement thirdparty/alpha : pas de contrôle, pas de dependances.json" -- \
-  bash -c '! grep -q "dépendance(s) zimbra-\*" "$1.txt" && [ ! -e "$1/dependances.json" ]' _ "$T/seulement"
-vrai "--seulement thirdparty/alpha : la construction tentée, une ligne dans chaine.jsonl" -- lines seulement 1
+vrai "--seulement thirdparty/alpha: no check, no dependances.json" -- \
+  bash -c '! grep -q "unmet zimbra-\* dependency(ies)" "$1.txt" && [ ! -e "$1/dependances.json" ]' _ "$T/seulement"
+vrai "--seulement thirdparty/alpha: the build tried, one line in chaine.jsonl" -- lines seulement 1
 chaine info --info-seulement
-vrai "--info-seulement : code 0, deux lignes dans info.jsonl, pas de contrôle" -- \
+vrai "--info-seulement: code 0, two lines in info.jsonl, no check" -- \
   bash -c '[ "$(cat "$1.code")" = 0 ] && [ "$(grep -c "" "$1/info.jsonl")" = 2 ] && [ ! -e "$1/dependances.json" ]' _ "$T/info"
 
-echo "-- arbre corrigé, et une troisième recette sans debian/control"
+echo "-- fixed tree, and a third recipe without debian/control"
 recipe beta 2.5 "zimbra-alpha (>= 1.0-1zimbra8.7b1ZAPPEND), zimbra-ailleurs"
 mkdir -p "$P/thirdparty/gamma"
 printf 'include ../../package.def\nzname = zimbra-gamma\npvers = 3.0\n' > "$P/thirdparty/gamma/Makefile"
 printf 'thirdparty/alpha\nthirdparty/beta\nthirdparty/gamma\n' > "$P/build-order"
-commit "illisible"
+commit "unreadable"
 chaine illisible
-vrai "recette illisible : code 1, nommée, rien de construit" -- \
-  bash -c '[ "$(cat "$1.code")" = 1 ] && grep -qF "ILLISIBLE       thirdparty/gamma : aucun paquet lu" "$1.txt" && [ ! -e "$1/chaine.jsonl" ]' _ "$T/illisible"
+vrai "unreadable recipe: code 1, named, nothing built" -- \
+  bash -c '[ "$(cat "$1.code")" = 1 ] && grep -qF "UNREADABLE      thirdparty/gamma: no package read" "$1.txt" && [ ! -e "$1/chaine.jsonl" ]' _ "$T/illisible"
 
-echo "-- arbre corrigé, deux recettes"
+echo "-- fixed tree, two recipes"
 printf 'thirdparty/alpha\nthirdparty/beta\n' > "$P/build-order"
-commit "arbre corrigé"
+commit "fixed tree"
 chaine bon
-vrai "arbre corrigé : 0 non satisfaite" -- grep -qF "2 recettes (chaine.order), 2 paquets, 0 dépendance(s) zimbra-* non satisfaite(s)" "$T/bon.txt"
-vrai "arbre corrigé : zimbra-ailleurs dit à part, sans effet" -- grep -qF "sans effet : zimbra-ailleurs" "$T/bon.txt"
-vrai "arbre corrigé : dependances.json, aucune non satisfaite" -- unmet bon 0
-vrai "arbre corrigé : la passe continue, alpha tenté (chaine.jsonl)" -- bash -c 'grep -q "\"recette\": \"thirdparty/alpha\"" "$1"' _ "$T/bon/chaine.jsonl"
-faux "arbre corrigé : pas de « rien n'est construit »" -- grep -qF "rien n'est construit" "$T/bon.txt"
+vrai "fixed tree: 0 unmet" -- grep -qF "2 recipes (chaine.order), 2 packages, 0 unmet zimbra-* dependency(ies)" "$T/bon.txt"
+vrai "fixed tree: zimbra-ailleurs reported separately, no effect" -- grep -qF "no effect: zimbra-ailleurs" "$T/bon.txt"
+vrai "fixed tree: dependances.json, none unmet" -- unmet bon 0
+vrai "fixed tree: the pass goes on, alpha tried (chaine.jsonl)" -- bash -c 'grep -q "\"recette\": \"thirdparty/alpha\"" "$1"' _ "$T/bon/chaine.jsonl"
+faux "fixed tree: no \"nothing is built\"" -- grep -qF "nothing is built" "$T/bon.txt"
 
-[ "$echec" = 0 ] && echo "RÉSULTAT : conforme ($T)" || echo "RÉSULTAT : en échec ($T)"
+[ "$echec" = 0 ] && echo "RESULT: pass ($T)" || echo "RESULT: fail ($T)"
 exit "$echec"

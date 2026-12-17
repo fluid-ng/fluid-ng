@@ -1,10 +1,10 @@
 #!/bin/bash
 # Runs one step for one third-party recipe of Zimbra/packages, in a container without network.
 #
-#   outils/paquets/construire-tiers.sh <image> <recettes> <sources> <depot> <sortie> info|build thirdparty/<recette>
+#   outils/paquets/construire-tiers.sh <image> <recipes> <sources> <repository> <output> info|build thirdparty/<recipe>
 #
-# <recettes> holds packages/ and zimbra-package-stub/ (our branches, from our mirror); <sources> the
-# tarballs the recipe would download, already checked (outils/paquets/source.py); <depot> the packages
+# <recipes> holds packages/ and zimbra-package-stub/ (our branches, from our mirror); <sources> the
+# tarballs the recipe would download, already checked (outils/paquets/source.py); <repository> the packages
 # the chain built before, with a Packages index. All three are mounted read-only.
 # MOTEUR=container (macOS), podman or docker.
 set -euo pipefail
@@ -15,7 +15,7 @@ outils="$(cd "$(dirname "$0")" && pwd)"
 # One suffix for every Debian version, "+zcsng<n>" (docs/fabrication.md, 'Versions'): package.def of our
 # branch of packages appends it (patch 0007).
 rev="$(cat "$outils/../../sources/revision-zcsng" 2>/dev/null)" || rev=
-[[ $rev =~ ^[0-9]+$ ]] || { echo "sources/revision-zcsng : un entier attendu" >&2; exit 2; }
+[[ $rev =~ ^[0-9]+$ ]] || { echo "sources/revision-zcsng: integer expected" >&2; exit 2; }
 moteur="${MOTEUR:-podman}"
 arch=()
 [ "$moteur" = container ] && arch=(--arch amd64)

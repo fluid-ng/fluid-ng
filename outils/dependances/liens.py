@@ -2,8 +2,8 @@
 """The links a package does not declare, and the version bounds that do not hold (docs/dependances-tiers.md,
 section 6).
 
-    python3 -I outils/dependances/liens.py --producteurs <répertoire|.deb>... [--references <répertoire|.deb>...]
-                                           [--cache <fichier>] [--] <.deb>...
+    python3 -I outils/dependances/liens.py --producteurs <directory|.deb>... [--references <directory|.deb>...]
+                                           [--cache <file>] [--] <.deb>...
 
 (--producteurs and --references take several values: end them with -- or with another option.)
 
@@ -67,11 +67,11 @@ import depot  # noqa: E402
 # made in the code, not on the command line. Keyed by (package, producer), for both suites.
 EXCEPTIONS = {
     ("zimbra-clamav", "zimbra-curl-lib"):
-        "clamav se construit contre le libcurl d'Ubuntu et charge le nôtre par son RUNPATH ; "
-        "le construire contre zimbra-curl-dev est différé (docs/dependances-tiers.md, section 4)",
+        "clamav is built against Ubuntu's libcurl and loads ours through its RUNPATH; "
+        "building it against zimbra-curl-dev is deferred (docs/dependances-tiers.md, section 4)",
     ("zimbra-clamav-lib", "zimbra-curl-lib"):
-        "clamav se construit contre le libcurl d'Ubuntu et charge le nôtre par son RUNPATH ; "
-        "le construire contre zimbra-curl-dev est différé (docs/dependances-tiers.md, section 4)",
+        "clamav is built against Ubuntu's libcurl and loads ours through its RUNPATH; "
+        "building it against zimbra-curl-dev is deferred (docs/dependances-tiers.md, section 4)",
 }
 DEBUG = ("-dbg", "-dbgsym")
 CACHE_FORMAT = 2
@@ -84,7 +84,7 @@ def data_tar(path):
     """The data.tar of a .deb, uncompressed, as bytes."""
     with open(path, "rb") as f:
         if f.read(8) != b"!<arch>\n":
-            raise ValueError("%s : pas un paquet Debian" % path)
+            raise ValueError("%s: not a Debian package" % path)
         while True:
             head = f.read(60)
             if len(head) < 60:
@@ -111,12 +111,12 @@ def data_tar(path):
                     try:
                         r = subprocess.run(["dpkg-deb", "--fsys-tarfile", path], capture_output=True)
                     except FileNotFoundError:
-                        raise ValueError("%s : zstd, et ni Python 3.14 ni dpkg-deb" % path)
+                        raise ValueError("%s: zstd, and neither Python 3.14 nor dpkg-deb" % path)
                     if r.returncode:
-                        raise ValueError("%s : dpkg-deb ne lit pas le paquet" % path)
+                        raise ValueError("%s: dpkg-deb cannot read the package" % path)
                     return r.stdout
-            raise ValueError("%s : %s inconnu" % (path, name))
-    raise ValueError("%s : data.tar absent" % path)
+            raise ValueError("%s: unknown %s" % (path, name))
+    raise ValueError("%s: data.tar missing" % path)
 
 
 def members(path):
@@ -501,8 +501,8 @@ def check(checked, producers, cache_path=None, references=()):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--producteurs", nargs="+", required=True, metavar="RÉPERTOIRE|DEB")
-    ap.add_argument("--references", nargs="+", default=[], metavar="RÉPERTOIRE|DEB")
+    ap.add_argument("--producteurs", nargs="+", required=True, metavar="DIRECTORY|DEB")
+    ap.add_argument("--references", nargs="+", default=[], metavar="DIRECTORY|DEB")
     ap.add_argument("--cache")
     ap.add_argument("debs", nargs="+", metavar="DEB")
     args = ap.parse_args()

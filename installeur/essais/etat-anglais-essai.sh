@@ -1,5 +1,5 @@
 #!/bin/bash
-# Essays of the state of an update, in English: the keys and values of $UPG/etat, and the one-time rewrite of a
+# Tests of the state of an update, in English: the keys and values of $UPG/etat, and the one-time rewrite of a
 # state written by the installer of before (ETAT, FERME, PAQUETS ... ; prepare, echec-install ...). What is checked:
 #  - state_translate: each old key and each old value becomes the new one, a line without "=" is kept, the ETAT line that
 #    remains says nouvel-installeur (the installer of before reads any ETAT as an update in progress, and refuses);

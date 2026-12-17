@@ -6,7 +6,7 @@
 # Package, on by default; apt-pkg/depcache.cc, MarkInstall_UpgradeOtherBinaries). Our repository's pin (1001) makes
 # that candidate ours, lower: a request for a component that needs the library takes the kept package down, though no
 # dependency asks for it (VM GA.9 -> GA.10, 2026-11-10). The pin of the kept packages, 00-fluid-ng-above, makes the
-# installed version its candidate, and is what stops it. jammy's apt (2.4) does not do it: there, the same essays
+# installed version its candidate, and is what stops it. jammy's apt (2.4) does not do it: there, the same tests
 # say so. The installer's own functions, loaded from it (everything above its command dispatch), on this apt.
 set -uo pipefail
 I=/w/installeur/fluid-ng-installer

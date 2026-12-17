@@ -173,7 +173,7 @@ path.
 **`APT_KEY`, the test key: for tests, never in production.** A test repository is signed by the test subkey
 (`4BEB F761…`, [fabrication.md](fabrication.md), "Test subkey"), which the delivered key does not know: a
 server installed with the archive's key refuses that repository. `APT_KEY=<file>` gives another copy of our key,
-which carries that subkey (`outils/depot/essais/zcs-ng-apt-essai.asc`). It takes the place of the delivered key everywhere
+which carries that subkey (`outils/depot/essais/fluid-ng-apt-essai.asc`). It takes the place of the delivered key everywhere
 one is written:
 
 - in the extracted archive, `util/zcs-ng-apt.asc`, which `install.sh` reads, at installation as at upgrade.
@@ -552,7 +552,7 @@ A module drops its route there, then runs `zmproxyctl reload` as zimbra: that re
 is enough, without regenerating the templates. A module's `location =` comes ahead of a Zimbra `location ^~`. A `location ^~` identical to Zimbra's
 is a duplicate, and `nginx -t` refuses it.
 
-Why root: `zmfixperms` gives `/opt/zimbra/conf` back to zimbra, whereas the modules' tools
+Why root: `zmfixperms` makes zimbra the owner of `/opt/zimbra/conf`, whereas the modules' tools
 write here as root. nginx's master process, for its part, runs as zimbra and opens the low
 ports thanks to a capability.
 
@@ -565,7 +565,7 @@ would refuse the two routes: the package installation would then stop (code 4).
 
 `fluid-ng-gateway` serves `/mcp` on port 443: an MCP client presents the token that an authorization gave it, and
 searches and reads the mail of a single mailbox, writing and sending nothing. Its documentation is the package's,
-`/usr/share/doc/fluid-ng-gateway/README.fluid-ng`. It comes from fluid-ng-front (`cmd/zcs-ng-gateway`), at the webmail's
+`/usr/share/doc/fluid-ng-gateway/README.fluid-ng`. It comes from fluid-ng-front (`cmd/fluid-ng-gateway`), at the webmail's
 commit. With `fluid-ng-gateway` in `MODULES`:
 - **`FIREWALL=no`**: `check`, `prepare-upgrade` and `configure` refuse, saying so, and set nothing. Mailboxd's
   port 7073 must be filtered by the firewall. `fluid-ng-gateway-config install` checks it on its side: it refuses (code 3)
@@ -641,13 +641,13 @@ that flush adds nothing, but costs nothing either, and stays. `configure`'s line
 "administrators: N account(s) set: second factor required, lockout after 10 wrong codes", a change for
 the Ansible role; nothing when there is nothing to set.
 
-**Only with `fluid-ng-2fa`** (in `MODULES`, or installed): without it, no account can enrol a second
+**Only with `fluid-ng-2fa`** (in `MODULES`, or installed): without it, no account can enroll a second
 factor, and a required second factor would shut every administrator out. `configure` sets nothing. `check`,
 `configure` and `status` say so as an ALERT, with no refusal or fault (choice of 2026-11-21: ALERT only):
 "ALERT administrators: second factor not enforced, fluid-ng-2fa absent (without it, nobody can enrol one)".
 
 On the zcsplus route ([migration-zcsplus.md](migration-zcsplus.md)), `fluid-ng-2fa` may be missing before `upgrade` and
-come all the same. The Network extension enrols until `upgrade`. When accounts are enrolled there, `upgrade` sets
+come all the same. The Network extension enrolls until `upgrade`. When accounts are enrolled there, `upgrade` sets
 `fluid-ng-2fa` from our repository right after `install.sh`, then `configure` enforces the second factor. `check` and
 `status` keep the ALERT, completed with what `upgrade` will do: "ALERT administrators: second factor not enforced,
 fluid-ng-2fa absent; zcsplus route, N enrolled account(s) under Network's extension: upgrade sets fluid-ng-2fa right
@@ -669,7 +669,7 @@ after install.sh, then enforces it by configure".
 - the unenrolled: "administrators: U of N without an enrolled second factor: each enrols it from the webmail; until then,
   anyone with their password can enrol it in their place". Enrolled means `zimbraTwoFactorAuthEnabled` TRUE **and**
   a TOTP secret present. The presence is tested by the LDAP filter (`zimbraTwoFactorAuthSecret=*`), inside the directory:
-  the value, encrypted but reversible (docs/fluid-ng-2fa.md), never leaves it. A secret without activation (an enrolment
+  the value, encrypted but reversible (docs/fluid-ng-2fa.md), never leaves it. A secret without activation (an enrollment
   begun, not finished) counts as unenrolled, and so does an account enrolled by the email code alone;
 - "ALERT administrators: S system account(s) with an administration flag, besides those of Zimbra and
   fluid-ng-exporter: exempt from the second factor, their password alone opens their rights". The exporter's account
@@ -682,11 +682,11 @@ unenrolled, never.
 
 **Enrolling, then opening.** With the second factor required and no secret, the login answers `TWO_FACTOR_SETUP_REQUIRED`,
 and both Zimbra's administration console and the `fluid-ng-admin` console stay closed to the account until it has
-enrolled. Yet the enrolment (`EnableTwoFactorAuthRequest`, on the public 443) is then done with the password alone:
-whoever holds the password of an unenrolled administrator can enrol their own phone in their place. At
+enrolled. Yet the enrollment (`EnableTwoFactorAuthRequest`, on the public 443) is then done with the password alone:
+whoever holds the password of an unenrolled administrator can enroll their own phone in their place. At
 installation, `ADMIN`'s password is known only to root (`/root/fluid-ng-installer/admin-password`): the
-window is negligible, and `ADMIN` enrols through the webmail before anything else. On a migrated fleet, whose administrators
-have old passwords, it is not: each administrator enrols before the console is opened to the network.
+window is negligible, and `ADMIN` enrolls through the webmail before anything else. On a migrated fleet, whose
+administrators have old passwords, it is not: each administrator enrolls before the console is opened to the network.
 
 ### Locking on the second factor
 
@@ -843,14 +843,14 @@ console: the password and the TOTP code are the barrier. Code guessing is bounde
 per account ("Locking on the second factor"), the rate of each address to 10 requests per second ("Console
 rate limit"). Still open to everyone: password guessing, which does not lock the account and which the rate limit
 slows without stopping; the locking of an administrator by whoever has their password; an unenrolled administrator,
-whose password is enough to enrol a phone in their place; with `all`, everything Zimbra serves on 9071
+whose password is enough to enroll a phone in their place; with `all`, everything Zimbra serves on 9071
 before authentication, reachable from everywhere instead of `ADMIN_NETWORKS` alone (with `ngadmin`, `/ngadmin/` alone).
 `no` remains the safe choice; `ngadmin` is better than `all`.
 
 **Enrolling, then opening.** The order, on a new installation as on a migrated fleet:
 1. `OPEN_CONSOLE=no`, the console and `fluid-ng-2fa` in `MODULES`, then `configure`: the second factor is required of
    each administrator ("Second factor for administrators");
-2. each administrator enrols it through the webmail (443); `ADMIN` with the password of
+2. each administrator enrolls it through the webmail (443); `ADMIN` with the password of
    `/root/fluid-ng-installer/admin-password`;
 3. `status`: no more "without an enrolled second factor" line, no administrators or open console ALERT;
 4. `OPEN_CONSOLE=ngadmin`, then `configure`.
@@ -2357,7 +2357,7 @@ The new passwords enter the SQL literals `'…'` through `zmsqlquote` (zmshutil)
 `\` escapes in strings (Zimbra's `my.cnf` sets no `sql_mode`).
 
 Tests: `outils/zm-core-utils/essais/reset-socket.sh` (against the real MariaDB 11.4), in a disposable container.
-`essais/archive.py` (A9 to A12) checks the marks of these files in the archive; `essais/serveur.py` (S5) checks the
+`essais/archive.py` (A9 to A12) checks the markers of these files in the archive; `essais/serveur.py` (S5) checks the
 log of `sqlMigration.log`.
 
 **The function's name (zm-core-utils 0004).** The `zmshutil` function that writes the `[client]` section is called
@@ -2866,8 +2866,9 @@ started with them is finished with them.
     - refusal by the three without `fluid-ng-2fa`, neither in `MODULES` nor installed, without state, without setting, without regeneration;
       no refusal with `fluid-ng-2fa` in `MODULES`, nor with a `fluid-ng-2fa` installed by hand;
     - with `ADMIN_NETWORKS` empty, the `check` line, without refusal;
-    - in GA.4 to GA.5, the gap reported by `prepare-upgrade`. Then `configure` sets `zimbraReverseProxyAdminEnabled`,
-      regenerates and reloads the proxy before installing the console, and `status` sees 9071 listening. The firewall
+    - in GA.4 to GA.5, the difference reported by `prepare-upgrade`. Then `configure` sets
+      `zimbraReverseProxyAdminEnabled`, regenerates and reloads the proxy before installing the console, and `status`
+      sees 9071 listening. The firewall
       opens 7071 and 9071 to `ADMIN_NETWORKS`, in IPv4 and in IPv6, and closes them to the others;
     - then, with `FIREWALL=external`: `configure` installs the console without refusal, removes the table and says the declared
       line, and `status` still sees 9071 listening; `FIREWALL=yes` lays the table and the console rule again;
@@ -2978,7 +2979,7 @@ through the upgrade:
 
 Its simulator also plays it with mailboxd back without the extension: 6 FAIL, and the account is kept.
 
-**zm-build 0006**, `outils/zm-build/essais/mysql-upgrade.sh <arbre zm-build avec la série> <travail>`. It takes as they
+**zm-build 0006**, `outils/zm-build/essais/mysql-upgrade.sh <zm-build tree with the series> <work directory>`. It takes as they
 are, in the tree, `doMysqlUpgrade`, `isSqlRunning`, `runAsZimbra`, `markMysqlUpgraded` and the log opening.
 It plays them in a disposable jammy against a real MariaDB, jammy's 10.6.7 (`jammy` pocket, `universe`), with
 a root password that contains `"`, `#`, a space and `$`. What it checks:

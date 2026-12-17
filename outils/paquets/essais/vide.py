@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Essai des paquets vides de transition (outils/paquet_vide.py), sans dpkg ni réseau.
+"""Test of the empty transition packages (outils/paquet_vide.py), without dpkg or network.
 
-Usage : python3 -I outils/paquets/essais/vide.py [paquets/fluid-ng-<module> ...]   (par défaut : front, gateway, convert, admin, 2fa, office, office-ds, eas, spell)
+Usage: python3 -I outils/paquets/essais/vide.py [paquets/fluid-ng-<module> ...]   (default: front, gateway, convert, admin, 2fa, office, office-ds, eas, spell)
 
-Pour chaque module : deux constructions donnent les mêmes octets ; le paquet porte l'ancien nom, un amont qui ne passe pas au-dessous
-de la dernière GA livrée avec la révision zcsng1, un Pre-Depends exact sur le paquet neuf et aucun script de
-maintenance ; il ne contient que le renvoi de la commande, sa doc et son copyright ; le renvoi appelle la commande neuve ;
-md5sums dit vrai. Rouge : un script de maintenance de plus, ou un Depends au lieu du Pre-Depends, ou une version au-dessous
-de celle de la dernière GA livrée, ou un module en révision autre que fluidng1, fait échouer l'essai.
+For each module: two builds give the same bytes; the package carries the old name, an upstream that does not go below
+the last shipped GA, with revision zcsng1, an exact Pre-Depends on the new package and no maintainer
+script; it holds only the command's redirect, its doc and its copyright; the redirect calls the new command;
+md5sums is right. Red: one more maintainer script, or a Depends instead of the Pre-Depends, or a version below
+that of the last shipped GA, or a module at a revision other than fluidng1, fails the test.
 """
 import hashlib
 import io
@@ -22,9 +22,9 @@ sys.path.insert(0, str(RACINE / "outils"))
 import deb  # noqa: E402
 import paquet_vide  # noqa: E402
 
-# La version de chaque ancien paquet vide dans la dernière GA livrée (la GA 141, dépôt v1-48) : le vide ne passe jamais au-dessous.
-# À mettre à jour à chaque GA livrée. Une version égale est permise : le module n'a pas changé, le vide garde ses octets
-# (C8 de controler.py le vérifie sur le dépôt).
+# The version of each old empty package in the last shipped GA (GA 141, repository v1-48): the empty one never goes below.
+# To update at each shipped GA. An equal version is allowed: the module has not changed, the empty one keeps its bytes
+# (C8 of controler.py checks it on the repository).
 EN_SERVICE = {"zcs-ng-front": "0.6.1-zcsng1", "zcs-ng-gateway": "0.3.1-zcsng1", "zcs-ng-convert": "0.2.2-zcsng1",
               "zcs-ng-admin": "0.10.1-zcsng1", "zcs-ng-2fa": "0.9.5.2-zcsng1", "zcs-ng-office": "0.2.0-zcsng1",
               "zcs-ng-office-ds": "10.0.0.169.1-zcsng1", "zcs-ng-eas": "0.2.2-zcsng1",
@@ -33,7 +33,7 @@ SCRIPTS = {"preinst", "postinst", "prerm", "postrm", "config", "templates", "tri
 
 
 def comparer_parties(a, b):
-    """Algorithme de deb-version(7), pour une partie (amont ou révision) : lettres, puis chiffres, tour à tour."""
+    """Algorithm of deb-version(7), for one part (upstream or revision): letters, then digits, in turn."""
     def poids(c):
         if c == "~":
             return -1
@@ -56,7 +56,7 @@ def comparer_parties(a, b):
 
 
 def plus_haute(v, w):
-    """v > w pour deux versions sans époque, « amont-révision »."""
+    """v > w for two versions without epoch, "upstream-revision"."""
     (ua, _, ra), (uw, _, rw) = v.partition("-"), w.partition("-")
     if (c := comparer_parties(ua, uw)) != 0:
         return c > 0
@@ -98,7 +98,7 @@ def main():
     def ko(m):
         nonlocal echec
         echec = 1
-        print(f"ÉCHEC {m}")
+        print(f"FAIL  {m}")
 
     for module in modules:
         s = paquet_vide.lire_source(module)
@@ -106,53 +106,54 @@ def main():
             a = paquet_vide.construire(module, Path(t) / "a")
             b = paquet_vide.construire(module, Path(t) / "b")
             if a.read_bytes() == b.read_bytes():
-                ok(f"{s['ancien']} : deux constructions, les mêmes octets")
+                ok(f"{s['ancien']}: two builds, the same bytes")
             else:
-                ko(f"{s['ancien']} : deux constructions différentes")
+                ko(f"{s['ancien']}: two different builds")
             controle, scripts, fichiers = lire(a)
         if controle.get("Package") == s["ancien"] and controle.get("Architecture") == "all":
-            ok(f"{s['ancien']} : porte l'ancien nom")
+            ok(f"{s['ancien']}: carries the old name")
         else:
-            ko(f"{s['ancien']} : nom ou architecture : {controle.get('Package')} {controle.get('Architecture')}")
+            ko(f"{s['ancien']}: name or architecture: {controle.get('Package')} {controle.get('Architecture')}")
         v = controle.get("Version", "")
         if v.endswith("-zcsng1") and (v == EN_SERVICE[s["ancien"]] or plus_haute(v, EN_SERVICE[s["ancien"]])):
-            ok(f"{s['ancien']} : {v}, pas au-dessous de {EN_SERVICE[s['ancien']]} (la dernière GA livrée)")
+            ok(f"{s['ancien']}: {v}, not below {EN_SERVICE[s['ancien']]} (the last shipped GA)")
         else:
-            ko(f"{s['ancien']} : version {v}, pas au-dessous de {EN_SERVICE[s['ancien']]} attendue, en zcsng1")
-        # Un module qui a un vide ne change jamais de révision seule : le vide pose un Pre-Depends exact sur sa version,
-        # donc un module en fluidng2 sous la même version amont laisserait deux vides de mêmes nom et version, d'octets
-        # différents. Un changement de binaire ou de paquet monte la version amont, la révision reste fluidng1.
+            ko(f"{s['ancien']}: version {v}, expected not below {EN_SERVICE[s['ancien']]}, at zcsng1")
+        # A module that has an empty package never changes its revision alone: the empty one sets an exact Pre-Depends on
+        # its version, so a module at fluidng2 under the same upstream version would leave two empty packages with the
+        # same name and version, and different bytes. A change of binary or package raises the upstream version, the
+        # revision stays fluidng1.
         if s["version_nouveau"].endswith("-fluidng1"):
-            ok(f"{s['ancien']} : {s['nouveau']} en révision fluidng1")
+            ok(f"{s['ancien']}: {s['nouveau']} at revision fluidng1")
         else:
-            ko(f"{s['ancien']} : {s['nouveau']} {s['version_nouveau']} : révision autre que fluidng1, version amont à monter")
+            ko(f"{s['ancien']}: {s['nouveau']} {s['version_nouveau']}: revision other than fluidng1, raise the upstream version")
         if controle.get("Pre-Depends") == f"{s['nouveau']} (= {s['version_nouveau']})" and "Depends" not in controle:
-            ok(f"{s['ancien']} : Pre-Depends exact sur {s['nouveau']}, pas de Depends")
+            ok(f"{s['ancien']}: exact Pre-Depends on {s['nouveau']}, no Depends")
         else:
-            ko(f"{s['ancien']} : dépendances : {controle.get('Pre-Depends')} / {controle.get('Depends')}")
+            ko(f"{s['ancien']}: dependencies: {controle.get('Pre-Depends')} / {controle.get('Depends')}")
         for rubrique in ("Breaks", "Conflicts", "Replaces", "Provides"):
             if rubrique in controle:
-                ko(f"{s['ancien']} : {rubrique} posé : ferait retirer l'ancien, ou prendre ses fichiers")
+                ko(f"{s['ancien']}: {rubrique} set: would remove the old one, or take its files")
         if not scripts & SCRIPTS:
-            ok(f"{s['ancien']} : aucun script de maintenance")
+            ok(f"{s['ancien']}: no maintainer script")
         else:
-            ko(f"{s['ancien']} : scripts de maintenance : {sorted(scripts & SCRIPTS)}")
+            ko(f"{s['ancien']}: maintainer scripts: {sorted(scripts & SCRIPTS)}")
         voulus = {f"usr/sbin/{s['ancien']}-config", f"usr/share/doc/{s['ancien']}/README", f"usr/share/doc/{s['ancien']}/copyright"}
         if set(fichiers) == voulus:
-            ok(f"{s['ancien']} : seulement le renvoi, sa doc et son copyright")
+            ok(f"{s['ancien']}: only the redirect, its doc and its copyright")
         else:
-            ko(f"{s['ancien']} : fichiers : {sorted(set(fichiers) ^ voulus)}")
+            ko(f"{s['ancien']}: files: {sorted(set(fichiers) ^ voulus)}")
         mode, texte = fichiers.get(f"usr/sbin/{s['ancien']}-config", (0, b""))
         if mode == 0o755 and f"exec /usr/sbin/{s['nouveau']}-config \"$@\"".encode() in texte and b">&2" in texte:
-            ok(f"{s['ancien']} : le renvoi appelle {s['nouveau']}-config, avec un avertissement sur la sortie d'erreur")
+            ok(f"{s['ancien']}: the redirect calls {s['nouveau']}-config, with a warning on standard error")
         else:
-            ko(f"{s['ancien']} : renvoi : mode {oct(mode)}, {texte[:120]!r}")
+            ko(f"{s['ancien']}: redirect: mode {oct(mode)}, {texte[:120]!r}")
         sommes = dict(ligne.split("  ", 1)[::-1] for ligne in controle.get("md5sums", "").splitlines())
         if sommes and all(hashlib.md5(fichiers[n][1]).hexdigest() == h for n, h in sommes.items()) and set(sommes) == set(fichiers):
-            ok(f"{s['ancien']} : md5sums conforme")
+            ok(f"{s['ancien']}: md5sums right")
         else:
-            ko(f"{s['ancien']} : md5sums")
-    print("RÉSULTAT :", "ÉCHEC" if echec else "vert")
+            ko(f"{s['ancien']}: md5sums")
+    print("RESULT:", "FAIL" if echec else "PASS")
     sys.exit(echec)
 
 

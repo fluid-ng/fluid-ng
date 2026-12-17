@@ -1,7 +1,7 @@
 #!/bin/bash
-# Essays of outils/dependances/references.py, on this machine: a fake upstream repository signed by a throwaway
+# Tests of outils/dependances/references.py, on this machine: a fake upstream repository signed by a throwaway
 # key (as in outils/depot/essais/controler.sh), read through file://, packages made by faux-deb.py.
-#   outils/dependances/essais/references.sh <travail>
+#   outils/dependances/essais/references.sh <work directory>
 # PYTHON: the interpreter (python3 by default). GNUPG_SOCKETS: a short directory for the gpg-agent sockets.
 set -uo pipefail
 [ $# -eq 1 ] || { sed -n '2,5p' "$0" | sed 's/^# *//'; exit 2; }
@@ -12,15 +12,15 @@ R=$Z/outils/dependances/references.py; F=$Z/outils/depot/essais/faux-deb.py
 T=$(mktemp -d "$W/essai.XXXX"); K=$T/cles; mkdir -p "$K"
 S=${GNUPG_SOCKETS:-$(mktemp -d /tmp/fluidng-gpg.XXXX)}
 echec=0
-attendu() { # attendu <libellé> <code> <motif> -- commande…
+attendu() { # attendu <label> <code> <pattern> -- command…
   local label=$1 want=$2 pattern=$3; shift 4
   local out rc; out=$("$@" 2>&1); rc=$?
   if [ "$rc" = "$want" ] && grep -qE -- "$pattern" <<<"$out"; then echo "ok    $label"; else
-    echo "ÉCHEC $label (code $rc, attendu $want, motif « $pattern »)"; sed 's/^/        /' <<<"$out" | tail -14; echec=1; fi
+    echo "FAIL $label (code $rc, expected $want, pattern '$pattern')"; sed 's/^/        /' <<<"$out" | tail -14; echec=1; fi
 }
-vrai() { # vrai <libellé> <commande…>: ok when the command succeeds
+vrai() { # vrai <label> <command…>: ok when the command succeeds
   local label=$1; shift
-  if "$@" > /dev/null 2>&1; then echo "ok    $label"; else echo "ÉCHEC $label"; echec=1; fi
+  if "$@" > /dev/null 2>&1; then echo "ok    $label"; else echo "FAIL $label"; echec=1; fi
 }
 home() { # home <name>: a GnuPG home with redirected sockets (a socket path has a length limit)
   local g=$T/gnupg-$1 r; r=$(basename "$T")-$1; mkdir -p "$g" "$S/$r"; chmod 700 "$g" "$S/$r"
@@ -32,7 +32,7 @@ home() { # home <name>: a GnuPG home with redirected sockets (a socket path has 
 G=(--batch --passphrase '' --pinentry-mode loopback)
 AM=$(home amont); AU=$(home autre)
 for h in "$AM" "$AU"; do
-  gpg --homedir "$h" "${G[@]}" --quick-gen-key "amont jetable <amont@localhost>" ed25519 sign 7d 2>/dev/null
+  gpg --homedir "$h" "${G[@]}" --quick-gen-key "throwaway upstream <amont@localhost>" ed25519 sign 7d 2>/dev/null
 done
 gpg --homedir "$AM" --armor --export > "$K/amont.asc" 2>/dev/null
 AMF=$(gpg --homedir "$AM" --with-colons --list-keys 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
@@ -73,43 +73,43 @@ open(top + "/Release", "w").write("Origin: essai\nCodename: jammy\nDate: Sun, 08
 depot "$T/amont" "$AM"
 REF=("$PY" -I "$R" jammy --base "file://$T/amont/" --cle "$K/amont.asc" --empreinte "$AMF")
 
-attendu "les zimbra-* de Section libs, toutes versions : 2 producteurs, 3 fichiers" 0 \
-  "1010 jammy : 2 producteur\(s\) en 3 fichier\(s\), .* ; 3 téléchargé" -- "${REF[@]}" "$T/refs"
-vrai "les trois fichiers, et eux seuls" test "$(cd "$T/refs" && ls *.deb | tr '\n' ' ')" = \
+attendu "the zimbra-* of Section libs, all versions: 2 producers, 3 files" 0 \
+  "1010 jammy: 2 producer\(s\) in 3 file\(s\), .*; 3 downloaded" -- "${REF[@]}" "$T/refs"
+vrai "the three files, and only them" test "$(cd "$T/refs" && ls *.deb | tr '\n' ' ')" = \
   "zimbra-alpha-lib_1.0-1zimbra8.7b1.22.04_amd64.deb zimbra-alpha-lib_2.0-1zimbra8.7b1.22.04_amd64.deb zimbra-gamma-lib_3.1-1zimbra8.7b1.22.04_amd64.deb "
-vrai "les octets du pool" cmp "$T/refs/zimbra-gamma-lib_3.1-1zimbra8.7b1.22.04_amd64.deb" \
+vrai "the pool's bytes" cmp "$T/refs/zimbra-gamma-lib_3.1-1zimbra8.7b1.22.04_amd64.deb" \
   "$T/amont/1010/pool/zimbra/zimbra-gamma-lib_3.1-1zimbra8.7b1.22.04_amd64.deb"
-vrai "references.json : suite, InRelease, règle, empreintes" "$PY" -I -c 'import hashlib, json, os, sys
+vrai "references.json: suite, InRelease, rule, checksums" "$PY" -I -c 'import hashlib, json, os, sys
 d = json.load(open(sys.argv[1] + "/references.json"))
 assert d["suite"] == "jammy" and d["depot"] == "1010" and d["inrelease"]["date"].startswith("Sun, 08 Nov 2026")
 assert d["inrelease"]["sha256"] == hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
 assert "Section libs" in d["regle"] and len(d["fichiers"]) == 3
 for f in d["fichiers"]:
     assert hashlib.sha256(open(os.path.join(sys.argv[1], f["fichier"]), "rb").read()).hexdigest() == f["sha256"]
-    assert f["etat"] == "téléchargé" and f["url"].startswith("file://")' "$T/refs" "$T/amont/1010/dists/jammy/InRelease"
+    assert f["etat"] == "downloaded" and f["url"].startswith("file://")' "$T/refs" "$T/amont/1010/dists/jammy/InRelease"
 
 rm "$T/amont/1010/pool/zimbra/zimbra-alpha-lib_1.0-1zimbra8.7b1.22.04_amd64.deb"
-attendu "reprise : rien de retéléchargé (le fichier du pool a disparu)" 0 "3 déjà là" -- "${REF[@]}" "$T/refs"
+attendu "resume: nothing downloaded again (the pool file is gone)" 0 "3 already there" -- "${REF[@]}" "$T/refs"
 "$PY" -I "$F" "$T/amont/1010/pool/zimbra/zimbra-alpha-lib_1.0-1zimbra8.7b1.22.04_amd64.deb" zimbra-alpha-lib \
   1.0-1zimbra8.7b1.22.04 a1
-printf 'abîmé' >> "$T/refs/zimbra-gamma-lib_3.1-1zimbra8.7b1.22.04_amd64.deb"
-attendu "reprise : une copie abîmée est refaite" 0 "2 déjà là, 1 refait" -- "${REF[@]}" "$T/refs"
-vrai "la copie refaite a les octets du pool" cmp "$T/refs/zimbra-gamma-lib_3.1-1zimbra8.7b1.22.04_amd64.deb" \
+printf 'damaged' >> "$T/refs/zimbra-gamma-lib_3.1-1zimbra8.7b1.22.04_amd64.deb"
+attendu "resume: a damaged copy is redone" 0 "2 already there, 1 redone" -- "${REF[@]}" "$T/refs"
+vrai "the redone copy has the pool's bytes" cmp "$T/refs/zimbra-gamma-lib_3.1-1zimbra8.7b1.22.04_amd64.deb" \
   "$T/amont/1010/pool/zimbra/zimbra-gamma-lib_3.1-1zimbra8.7b1.22.04_amd64.deb"
-attendu "--seulement : un producteur" 0 "1 producteur\(s\) en 1 fichier\(s\), .* ; 1 téléchargé" -- \
+attendu "--seulement: one producer" 0 "1 producer\(s\) in 1 file\(s\), .*; 1 downloaded" -- \
   "${REF[@]}" "$T/refs-gamma" --seulement zimbra-gamma-lib
 
 depot "$T/faux" "$AM" faux
-attendu "un fichier dont l'empreinte diffère de l'index : échec, et rien de gardé" 1 \
-  "zimbra-alpha-lib_2.0-1zimbra8.7b1.22.04_amd64.deb : ÉCHEC" -- \
+attendu "a file whose checksum differs from the index: failure, and nothing kept" 1 \
+  "zimbra-alpha-lib_2.0-1zimbra8.7b1.22.04_amd64.deb: FAIL" -- \
   "$PY" -I "$R" jammy "$T/refs-faux" --base "file://$T/faux/" --cle "$K/amont.asc" --empreinte "$AMF"
-vrai "ni le fichier ni son .part" test ! -e "$T/refs-faux/zimbra-alpha-lib_2.0-1zimbra8.7b1.22.04_amd64.deb" -a \
+vrai "neither the file nor its .part" test ! -e "$T/refs-faux/zimbra-alpha-lib_2.0-1zimbra8.7b1.22.04_amd64.deb" -a \
   ! -e "$T/refs-faux/zimbra-alpha-lib_2.0-1zimbra8.7b1.22.04_amd64.deb.part"
 depot "$T/autre" "$AU"
-attendu "un InRelease signé par une autre clé : refus" 1 "apt.py --index-seuls : échec" -- \
+attendu "an InRelease signed by another key: refusal" 1 "apt.py --index-seuls: failed" -- \
   "$PY" -I "$R" jammy "$T/refs-autre" --base "file://$T/autre/" --cle "$K/amont.asc" --empreinte "$AMF"
-vrai "refus : aucun paquet" test -z "$(ls "$T/refs-autre"/*.deb 2>/dev/null)"
+vrai "refusal: no package" test -z "$(ls "$T/refs-autre"/*.deb 2>/dev/null)"
 
 [ -z "${GNUPG_SOCKETS:-}" ] && rm -rf "$S"
-[ $echec = 0 ] && echo "tout est conforme" || echo "des points en échec"
+[ $echec = 0 ] && echo "all pass" || echo "some points FAIL"
 exit $echec
