@@ -36,7 +36,7 @@ The installer's `check` raises an alert when the key the archive delivers has an
 ## Where to find what
 
 - **[docs/installation.md](docs/installation.md)**: installing Fluid-NG, from a fresh Ubuntu to the first login, in
-  seven steps ([in French](docs/fr/installation.md)).
+  four steps ([in French](docs/fr/installation.md)).
 - **[CHANGELOG.md](CHANGELOG.md)**: what changes in each build (GA), newest first: features, fixes, versions of the
   third-party components and of the modules.
 - **[docs/](docs/)**: the design and the detail: build, installer, maintenance, and one document per component.

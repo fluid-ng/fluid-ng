@@ -33,6 +33,12 @@ server, then applies the settings that the archive does not apply.
   limited to 2 GB of memory: below `MIN_RAM_MB` plus 2,048 MB, `check` says so with an alert, without refusing. The Ansible
   role installs it by default.
 
+## Before the installation: ports, screens, answers file
+
+- **Ports**: ports 25, 80, 110, 143, 389, 443, 465, 587, 993, 995 and 7071 must be free (a fresh server has them free).
+- **Screens**: the installer uses `whiptail`. If it says it is missing: `apt-get install -y whiptail`, then run `./fluid-ng-installer` again.
+- **Answers file**: if an earlier try left `/root/fluid-ng.conf`, the first screen asks "Resume" or "Start again".
+
 ## Usage
 
 From the archive (the GA 150a and after): download it, check its checksum, extract it somewhere apt can read (under
