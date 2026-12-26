@@ -171,6 +171,7 @@ again() { : > "$W/appels"; rm -f "$W/systemd-run.args" "$W/unite.pid"; } # a rel
 # on its standard input; output in $T/out, code in RC. It returns once the fake unit has ended, as at the terminal.
 fu() {
     local a=$1; shift
+    [ "${ESSAI_RETARD_FU:-0}" = 0 ] || sleep "$ESSAI_RETARD_FU" # a loaded machine, played: the checks must not depend on how long a step takes
     printf '%b' "$a" > "$T/reponses"
     env "$@" bash -c '. "$1/fonctions.sh"; . "$1/reglages.sh"; set +e; full_upgrade' "$FAUX" "$T" < "$T/reponses" > "$T/out" 2>&1
     RC=$?
@@ -542,13 +543,16 @@ check "J1 fait, sans saut : le bilan seul, sans question ni terminal" bash -c "[
     check "J1 phrase" has "state 'done': resuming at step 5 (report)" && check "J1 appels" called "status"
 
 # --- the lock, --suivre, the unit's own checks ------------------------------------------------------------------------
-monde; mkdir -p "$S"; flock "$S/verrou" sleep 4 & LK=$!
-sleep 1; fu 'snap-1\noui\n' TTY_ESSAI=1
+# The lock is held until the checks are done (killed below), not for a fixed time: how long fu takes on a loaded machine
+# must not matter (before, « sleep 4 » made K1 and K2 depend on the load).
+monde; mkdir -p "$S"; flock "$S/verrou" sleep 600 & LK=$!
+for _ in $(seq 100); do flock -n "$S/verrou" true || break; sleep 0.1; done # at most 10 s: a lock never taken shows in K1
+fu 'snap-1\noui\n' TTY_ESSAI=1
 check "K1 verrou pris par une autre commande" has "ERROR: another run of fluid-ng-installer is in progress. Nothing has been changed"
 mkdir -p "$S/full-upgrade/20261124-000009"; echo fluid-ng-full-upgrade-20261124-000009 > "$S/full-upgrade/20261124-000009/unite"
 echo active > "$W/etat-unite"; fu 'snap-1\noui\n' TTY_ESSAI=1
 check "K2 verrou pris par full-upgrade : --suivre" has "ERROR: full-upgrade is already running (unit fluid-ng-full-upgrade-20261124-000009): '$FAUX full-upgrade --suivre $CONF' follows it"
-wait "$LK"
+pkill -P "$LK"; wait "$LK" 2>/dev/null # flock runs sleep as its child: the lock goes with it
 monde; fu 'snap-1\noui\n' TTY_ESSAI=1; L=$(last); again; fu '' FU_OPT_ESSAI=--suivre; L2=$(last)
 check "L1 --suivre sans unité en cours : le dernier passage, entier, sans passage neuf" bash -c "[ \"\$(head -n 1 '$T/out')\" = 'no full-upgrade in progress; the last one, $L/sortie.log:' ] && [ \"\$(tail -n +2 '$T/out')\" = \"\$(cat '$L/sortie.log')\" ] && [ '$L2' = '$L' ] && [ ! -s '$W/appels' ]"
 monde; etat "ETAT=prepare" "DIR=$P1" "FERME=hier" "MDB="; d=$S/full-upgrade/20261124-000001; mkdir -p "$d"
@@ -615,17 +619,17 @@ echo failed > "$W/etat-unite"; mkdir -p "$W/scen"; echo refus > "$W/scen/reset-f
 check "R3 reset-failed refusé : une ALERT, la commande à la main" has "ALERT unit $U1: failed for systemd whereas its launch ended (code 0); systemctl reset-failed refused: run 'systemctl reset-failed $U1' by hand"
 
 # --- the guard « archive plus neuve que l'installeur »: at the terminal, before the route is chosen and before 0c (GA 136) ---
-monde; ln -sf "$T/archive.tgz" "$T/zcs-10.1.21_GA_2448.UBUNTU22_64.20261207140000.tgz"
-scen check - 0 "$A0"; fu 'snap-1\noui\n' TTY_ESSAI=1 ARCHIVE_FU_ESSAI="$T/zcs-10.1.21_GA_2448.UBUNTU22_64.20261207140000.tgz"
-check "G1 archive de la GA 2448, installeur écrit pour 2447 : refus au terminal, code 1" bash -c "[ $RC = 1 ]"
-check "G1 le message dit les deux GA et le geste" has "the Zimbra archive is of GA 2448; this installer knows archives only up to GA 2447. Take the installer tree of the target GA (the one in its kit), then rerun from that tree: installeur/fluid-ng-installer full-upgrade <the answers file>"
+monde; ln -sf "$T/archive.tgz" "$T/zcs-10.1.21_GA_2449.UBUNTU22_64.20261207140000.tgz"
+scen check - 0 "$A0"; fu 'snap-1\noui\n' TTY_ESSAI=1 ARCHIVE_FU_ESSAI="$T/zcs-10.1.21_GA_2449.UBUNTU22_64.20261207140000.tgz"
+check "G1 archive de la GA 2449, installeur écrit pour 2448 : refus au terminal, code 1" bash -c "[ $RC = 1 ]"
+check "G1 le message dit les deux GA et le geste" has "the Zimbra archive is of GA 2449; this installer knows archives only up to GA 2448. Take the installer tree of the target GA (the one in its kit), then rerun from that tree: installeur/fluid-ng-installer full-upgrade <the answers file>"
 check "G1 refus dit" has "ERROR: archive newer than the installer, see above. Nothing has been changed"
 check "G1 ni pas 0, ni question, ni unité" bash -c "! grep -qF 'step 0: readings' '$T/out' && ! grep -qF 'Type yes' '$T/out' && ! grep -qF 'Name of this snapshot' '$T/out' && [ ! -e '$W/systemd-run.args' ]"
+rm -f "$T/zcs-10.1.21_GA_2449.UBUNTU22_64.20261207140000.tgz"
+monde; ln -sf "$T/archive.tgz" "$T/zcs-10.1.21_GA_2448.UBUNTU22_64.20261207140000.tgz"
+scen check - 0 "$A0"; fu 'snap-1\nnon\n' TTY_ESSAI=1 ARCHIVE_FU_ESSAI="$T/zcs-10.1.21_GA_2448.UBUNTU22_64.20261207140000.tgz"
+check "G2 archive de la GA 2448 : la garde se tait, le pas 0 et 0c suivent" bash -c "! grep -qF 'newer than' '$T/out' && grep -qF 'step 0: readings' '$T/out' && grep -qF 'Type yes' '$T/out'"
 rm -f "$T/zcs-10.1.21_GA_2448.UBUNTU22_64.20261207140000.tgz"
-monde; ln -sf "$T/archive.tgz" "$T/zcs-10.1.21_GA_2447.UBUNTU22_64.20261207140000.tgz"
-scen check - 0 "$A0"; fu 'snap-1\nnon\n' TTY_ESSAI=1 ARCHIVE_FU_ESSAI="$T/zcs-10.1.21_GA_2447.UBUNTU22_64.20261207140000.tgz"
-check "G2 archive de la GA 2447 : la garde se tait, le pas 0 et 0c suivent" bash -c "! grep -qF 'newer than' '$T/out' && grep -qF 'step 0: readings' '$T/out' && grep -qF 'Type yes' '$T/out'"
-rm -f "$T/zcs-10.1.21_GA_2447.UBUNTU22_64.20261207140000.tgz"
 check "G3 la garde passe avant le choix de la route (sv_step0), pas après" bash -c 'awk "/^fu_terminal\\(\\)/ {f=1} f && /fu_archive_guard/ {a=NR} f && /sv_step0; then sv_confirm/ {b=NR} END {exit !(a && b && a < b)}" "$1"' _ "$INST"
 
 # --- An nft unit and its drop-in of nftables.service, written, rewritten when changed, removed with the unit ----

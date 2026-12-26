@@ -100,6 +100,7 @@ def main():
     if essai != bool(args.version):
         raise SystemExit("--cle and --version go together")
     sortie = Path(args.sortie).resolve()
+    deb.garder_place(sortie)
     sortie.mkdir(parents=True, exist_ok=True)
     version = f"{args.version or CLE['version']}-{CLE['revision']}"
     binaire, empreinte, sous_cles = lire_cle(args.cle or RACINE_DEPOT / CLE["cle"], essai)

@@ -9,8 +9,33 @@ version runs.
 Some fixes take over **upstream security fixes**; their details will be published later. Nothing here
 describes a flaw.
 
-## Upcoming
+## GA 158 — 2026-12-29
 
+- **Changes to distribution lists by anyone but a global administrator are checked against their rights**, and an attribute name that Zimbra does not know is refused (`PERM_DENIED`). Fix in `zm-mailbox` (source series, patches 0086 and 0087); nothing to change.
+- **The installer makes the spam and ham training accounts and the antivirus quarantine in the mail domain.** It names them in the mail domain in the answers it gives to Zimbra's setup, and `configure` makes the ones a server lacks (a setting that is empty, or names an account that does not exist, gets a new one, and mailboxd's cache is flushed), leaving those that exist.
+- **The installer starts the new screens program when the folder has one that can be trusted** (`fluid-ng-installer-screens`, listed in `MANIFEST.sha256`, its `--selftest` returning 0), and the whiptail screens otherwise.
+- **A name that leads to an address the machine does not hold, or nowhere, no longer stops a first installation.** Behind a NAT, or without a DNS, a machine with a single IPv4 address takes it for the hosts file and says so in the check and the summary; the DNS is also read past systemd-resolved's stub, which answered from the hosts file (a cloud image with `127.0.1.1` for its name was refused although the DNS was right).
+- **`init` asks two questions.** It no longer asks about the firewall and the networks of the consoles (`FIREWALL=yes` is written; the networks stay a line of the answers file).
+- **The installer tells a program what it does.** With `FLUIDNG_INSTALLER_EVENTS=<file>`, each command appends JSON Lines events (steps, failure with a stable reason code, end with the addresses); `plan`, `hosts-plan` and `apt-modules` give the plan, the hosts-file change and the apt step to a front end. Without the variable nothing changes.
+- **A first installation on a bare Ubuntu image no longer stops in `install.sh` on the hosts file.** `install.sh` reads the hosts file itself and wants a line
+  « address name » for the server's name; a new image has `127.0.0.1 localhost` only, or the line `127.0.1.1 <name>`, and the check passed (the name is right in the DNS).
+  Now, on a machine without Zimbra, the installation writes that line itself, takes the name off a `127.x` line (the other names of the line stay), keeps a dated copy of
+  the file, and says so: the check says it, and the summary of the screens shows it before « Install ». When the name leads to no address the machine holds, or the
+  `127.0.0.1` line begins with another name than `localhost`, it refuses before any action, with the line to write. cloud-init, which rewrites the file at every start
+  when it manages it (from its template, whatever cloud.cfg.d says when the user data say true), has its template corrected too, with a dated copy. The check also sees, before the install, the other refusals of `install.sh` on a machine without Zimbra (`perl`, `rsyslog`,
+  symbolic links, space, the user `zimbra`).
+- **The screens wrap their texts to the terminal's width.** The progress screen cut its two lines (the step and the note « Do not close this window… »); it now shows the
+  step in plain words and the note, wrapped, with the height computed, and nothing of the log. The failure screen, the check and the summary are wrapped the same way, and the
+  failure screen shows the end of `install.sh`'s output even when it stopped by itself, with no failure line of zmsetup.
+- **The administrators' second factor is optional, as decided.** `configure` required it of every administrator, and the installer's screens put the
+  two-factor module forward and advised to enrol it at once, against the decision "setting, not required by default". Now the screens, the summary and the
+  closing text do not speak of it; `fluid-ng-2fa` goes in with the other modules and stays off (offered to no account, required of none), and Zimbra behaves as
+  without it. `configure` sets nothing on the accounts, but it takes off the administrators the wrong-password threshold of 0 that it had set with the
+  requirement, which left the password without a brake, and it turns on Zimbra's account lockout on each administrator (ten wrong passwords lock the account
+  for an hour; the command that unlocks it and the one that changes the threshold are in the installer reference, "Account lockout of the administrators").
+  A requirement set by an earlier `configure` stays: `status` says so, with the command that lifts it.
+  **For the operator who wants it required**: `ADMIN_SECOND_FACTOR=yes` in the answers file (`fluid-ng.conf.example`, the Ansible variable
+  `fluid_ng_admin_second_factor`). **To turn it on later**: in the console, on an account or a class of service; the user then enrols in the webmail.
 - **The `X-Mailer` header of the messages Zimbra sends is "Fluid-NG", nothing else.** Zimbra wrote "X-Mailer: Zimbra <exact version> (<client>)": the exact
   version of the server and the name of the client went to every recipient. The header is now exactly `X-Mailer: Fluid-NG`, with no version and no client name,
   whatever the client (the front webmail, the classic client, SOAP); a message submitted over SMTP keeps the header its client wrote. The setting
@@ -55,6 +80,38 @@ describes a flaw.
 - **fluid-ng-gateway 0.6.1**: the rendering of the reading is moved into a package of its own (no visible change).
 - **The setting that keeps the address of the user out of the messages now takes effect at once.** The installer set `zimbraSmtpSendAddOriginatingIP` to `FALSE` in the directory, but the mail service kept the value it had read and went on writing `X-Originating-IP` until its cache of the configuration was flushed (seen on a server updated by GA 153: the directory said `FALSE`, the service `TRUE`, 53 minutes later). The installer now flushes that cache after the setting (`zmprov fc config`) and reads the value as the mail service reads it; it lays its mark only when that value is `FALSE`, and says the way out otherwise. **A server already updated by GA 153 and staying on it**: run `zmprov fc config` as `zimbra` once (the update to GA 154 restarts the mail service, which then reads the directory).
 - **The test key `APT_KEY` can be used with the archive as a folder** (no `ARCHIVE` in the answers), which is how the kit is laid. The installer refused it, because `MANIFEST.sha256` checks the key file of the folder; it now leaves the folder as it is, checked whole, and runs `install.sh` from a copy of the tree made of links, in which the key files are the test key's. Tests only; the line « test key APT_KEY=… » is still said.
+- **The Let's Encrypt agent and the webmail's health socket have English names** (`fluid-ng-admin` 0.17.0, `fluid-ng-front` 0.13.0, `fluid-ng-migrer` 0.1.4).
+  The units and sockets `fluid-ng-admin-acme-defi.socket`, `-gestes` and `-relance` (and the two templates) become `-challenge`, `-actions` and `-renewal`, the
+  socket of the HTTP-01 challenge `challenge.sock`, and `fluid-ng-front-sante.socket` becomes `fluid-ng-front-health.socket`. At the update, the migrator
+  carries over what the administrator had: units that ran keep running under their new name (the new socket listens, the proxy route is rewritten and the
+  proxy reloaded, and only then the old socket stops), the enabled units stay enabled, the administrator's drop-ins follow the new names. The store of the
+  agent's operations keeps its directory. A server that skips the GA before this one is carried the same way. Nothing to do, except that a script or a probe
+  that names the old units must move to the new names.
+  When the update cannot finish the move (the configuration install fails, or the old units are not stopped), the message of the package says so and gives the commands to run
+  afterwards, in this order: `fluid-ng-admin-config install` (or `fluid-ng-front-config install`) if it failed, then `/usr/lib/fluid-ng/fluid-ng-migrer interne-fin <package> /usr/lib/fluid-ng/noms-internes.tsv`, with the whole path (`fluid-ng-admin` 0.17.2, `fluid-ng-front` 0.13.2).
+  **Going back to the previous GA** (not a supported route, said here for the administrator who needs it): the agent of the previous GA refuses the state file of this one
+  (`unknown field "window"`, an error 500 on its page) as soon as this GA's agent has written its state: its first write after the update (an issuance, a change of
+  mode, a withdrawal, or its own check, about every twelve hours). Put `etat.json.v2`, the copy kept beside the state file, back in the place of `etat.json`;
+  what the agent wrote after the update is lost in that return. If the update fails and the installer goes back by itself to a GA from before the renaming (a package from before still carries the old unit names; from a GA that already has the new names, nothing is undone), it first undoes the renaming (the migrator of this GA
+  is still there: the new units are stopped, the old links and the administrator's systemd drop-ins (`.d` directories) go back under the old names), then puts the packages back and closes the old
+  socket units before the replay. If that first step fails, the installer says so (`ALERT S4`) and goes on: the drop-ins then stay under the new names, and the units of the previous GA no longer apply them.
+  The migrator's memory, `/var/lib/fluid-ng/migrer/fluid-ng-admin.interne` and `/var/lib/fluid-ng/migrer/fluid-ng-front.interne`, keeps each move it made, a line
+  `d OLD NEW`. For each such line, run `mv -T NEW OLD`, then `systemctl daemon-reload` and restart the units that `.d` directory is on; a file with no `d` line
+  needs nothing.
+- **Two corrections of the webmail and of the Let's Encrypt agent** (`fluid-ng-front` 0.13.2, `fluid-ng-admin` 0.17.2). The title of every error page of the webmail
+  was broken (`{… %!s(bool=false)} — Fluid-NG`): it is the refusal again. And the agent reloads the mail server (postfix) through `zmpostfix`, the only way
+  the sudo rule of the `zimbra` account has allowed since the GA 150: it called `postfix` directly, which the rule refuses. The previous reload is kept when `zmpostfix` is not there. Nothing to do if postfix has restarted since the agent's last issuance; if the
+  agent has issued a certificate since the GA 150, run `postfix reload` once as `zimbra` (it goes through `zmpostfix` itself), or read the certificate served on port 25.
+- **`fluid-ng-gateway` 0.7.0 and `fluid-ng-spell` 0.3.0** are rebuilt from the code of `fluid-ng/modules` of this GA. They share the text catalogue of the
+  webmail: spell changes by its texts only; the gateway also takes the webmail's list of trusted senders (compared by domain, in A-labels), the accounts of an iCalendar import and
+  interfaces for the sources of the core, and a small change of its Zimbra client: no visible change for the gateway's users. `fluid-ng-eas` stays at **0.2.5** (identical binary). `fluid-ng-convert` stays at **0.3.1**: its new build would change texts only, and
+  it is not carried by the services route (it needs the full route); it comes with the next GA of the full route.
+- **Third-party components, in line with the Zimbra packages of 17 December**: `zimbra-core-components` **10.1.8 → 10.1.10** (it asks for OpenJDK 17.0.21.1 or later
+  and `zimbra-openjdk-cacerts` 1.0.14 or later), `zimbra-ldap-components` **10.1.5 → 10.1.7**, `zimbra-openjdk-cacerts` **1.0.13 → 1.0.14**,
+  `zimbra-proxy-components` **1.0.17 → 1.0.18** (nginx stays at 1.30.9) and `zimbra-spell-components` **2.0.24 → 2.0.25**. Source series `packages` (patches 0134 to 0138).
+  A third-party package that changes makes a new archive: this GA is updated by the full route.
+- **The webmail takes a list of addresses pasted at once, and the administration reaches Zimbra under a certificate of several names** (`fluid-ng-front` **0.13.3**, `fluid-ng-admin` **0.17.3**, `fluid-ng-gateway` 0.7.1, `fluid-ng-spell` 0.3.1). Pasting two or more addresses into To, Cc or Bcc gives one recipient each (the field splits on the comma, the semicolon and the line break, outside quotes and angle brackets, and reads `Name <address>` with its name); a list copied from Outlook (`Dupont, Jean <j@example.com>; Martin, Paul <p@example.com>`) splits on the semicolon only, the commas being those of the names; what is not an address stays in the field and is said when other addresses came out of it. With a certificate of several names (or a wildcard), the console, the gateway and the certificate agent now send the server's name in the `Host` header of their requests to Zimbra, with the port, as the name sent in the TLS handshake: Zimbra's web server refuses a `Host` that is the address when the two differ, and those clients could no longer reach it. The console says in plain words that it refuses an administrator account whose attribute `zimbraIsSystemAccount` it cannot read, and the right to ask for, where the refusal wrongly spoke of a required second factor. Nothing to do.
+- **The console and the MCP gateway talk by signed orders** (`fluid-ng-admin` **0.18.0**, `fluid-ng-gateway` **0.8.0**, rebuilt `fluid-ng-front` 0.13.4 and `fluid-ng-spell` 0.3.2). The console signs each order it sends to the gateway (opening and closing the MCP access of an account, a domain closed, an account moved to another domain) with a key pair it makes at each start, and writes its public key in `/run/fluid-ng-admin-keys` (a directory of its own, made by its unit); the gateway's administration socket accepts nothing but that signed order, and the console sends nothing else: no more shared token. The audit logs of both sides carry the same order identifier. `fluid-ng-gateway-config install` writes `order_keys` and `order_keys_owner` in the gateway's configuration, also at an update from a configuration of before (a gateway with no key answers `503 no_key` until the console has started). The two packages go up together: the new console *Breaks* the old gateway, so that apt refuses to update the console without the gateway (with `--no-remove`, which the installer always passes, or when the gateway is held), and goes up with it from the repository. Installing the `.deb` of the console alone with `-y` removes the gateway: go through the repository. The gateway does not break the console: a new gateway beside an old console starts, and refuses the orders of the old console until the console is updated. Closing a domain is no longer refused, and the console says so. Nothing to do.
 
 ## GA 152 — build `18a5341`, 2026-12-21
 

@@ -37,11 +37,12 @@ if [ "$(programme "$G" firewall_closes_7073 | wc -l)" -lt 10 ] \
   echo "ÉCHEC nft_drops_7073 : son programme awk n'est plus celui de firewall_closes_7073 ($G)"; exit 1
 fi
 echo "ok    copies de firewall_closes_7073 : celle de l'essai et le programme de nft_drops_7073 conformes à $G"
-# The keywords of the answers file and the state of an update, in English: bash only, before the containers.
-for e in mots-cles-essai.sh etat-anglais-essai.sh; do
+# The keywords of the answers file and the state of an update, in English, apt's timers across the screens' commands
+# and configure's generation: bash only, before the containers.
+for e in mots-cles-essai.sh etat-anglais-essai.sh minuteries-essai.sh configure-gen-essai.sh messages-anglais-essai.sh services-essai.sh origip-essai.sh proxy-essai.sh releve-comptes-essai.sh comptes-filtre-essai.sh; do
   bash "$E/$e" > "$W/$e.log" 2>&1; r=$?
   tail -n 1 "$W/$e.log"
-  [ $r = 0 ] || { grep -E '^FAIL' "$W/$e.log"; echo "ÉCHEC $e (le journal : $W/$e.log)"; exit 1; }
+  [ $r = 0 ] || { grep -E '^(FAIL|ÉCHEC)' "$W/$e.log"; echo "ÉCHEC $e (le journal : $W/$e.log)"; exit 1; }
 done
 T=$(mktemp -d "$W/maj.XXXX")
 if [ "$MOTEUR" = container ]; then

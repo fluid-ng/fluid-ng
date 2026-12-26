@@ -31,6 +31,7 @@ import os, re, sys
 root = sys.argv[1]
 SKIP_DIRS = {'.git', 'node_modules', '__pycache__'}
 SKIP_TOP = {'paquets', 'sources'}
+SKIP_PATHS = {'installeur/ecrans/vendor'}
 SKIP_FILES = {'CHANGELOG.md', 'doc-titres-essai.sh'}
 
 def norm(s):
@@ -103,7 +104,7 @@ def check(cond, msg):
 # sources: every text file of the tree
 files = []
 for d, ds, fs in os.walk(root):
-    ds[:] = [x for x in ds if x not in SKIP_DIRS and not (d == root and x in SKIP_TOP)]
+    ds[:] = [x for x in ds if x not in SKIP_DIRS and not (d == root and x in SKIP_TOP) and os.path.relpath(os.path.join(d, x), root) not in SKIP_PATHS]
     for f in fs:
         if f in SKIP_FILES or f == '.DS_Store':
             continue

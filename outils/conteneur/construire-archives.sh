@@ -67,6 +67,7 @@ for ancien in ZCSNG_SERIES ZCSNG_SERIES_SEUIL_GIO ZCSNG_MIROIR_GIT \
 done
 [ $# -ge 3 ] || { echo "usage: construire-archives.sh <fluid-ng checkout> <work dir> <build no> [noble|jammy]..." >&2; exit 2; }
 FLUIDNG=$(cd "$1" && pwd) || exit 2; DIR=$2; NO=$3; shift 3
+"$FLUIDNG/outils/garde-place.sh" "$DIR" || exit 1  # before any workspace is created
 [ $# -gt 0 ] || set -- noble jammy
 declare -A seen=()
 for dist in "$@"; do

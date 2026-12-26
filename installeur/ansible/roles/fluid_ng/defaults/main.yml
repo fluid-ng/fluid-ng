@@ -70,6 +70,10 @@ fluid_ng_office_ca: ""
 # tout). 7071 stays with ADMIN_NETWORKS. Quoted, as a bare no is a boolean in YAML: the role writes one as no all
 # the same (templates/fluid-ng.conf.j2).
 fluid_ng_open_console: "no"
+# ADMIN_SECOND_FACTOR (docs/installeur.md, 'Second factor for administrators'): empty, not written, the installer's default:
+# the second factor is required of no administrator. "yes" (oui) requires it of every administrator, with fluid-ng-2fa in
+# fluid_ng_modules. Quoted, as a bare yes is a boolean in YAML.
+fluid_ng_admin_second_factor: ""
 fluid_ng_hsts: ""
 fluid_ng_apt_repository: ""
 fluid_ng_apt_uri: ""

@@ -159,7 +159,7 @@ installed() { return 0; }
 tfa_present() { return 0; }
 TFA_ENROLLED='zimbraTwoFactorAuthEnabled=TRUE'
 BILAN_LDAP_PAUSE=0
-OPEN_CONSOLE=admin; CONSOLE_TCP=9071
+OPEN_CONSOLE=admin; ADMIN_SECOND_FACTOR=yes; CONSOLE_TCP=9071
 # The fake ldap_search: the first LDAP_ECHECS reads fail (the calls are counted in a file, the reads run in $(...)).
 ldap_search() { local c; c=$(cat "$T/appels"); echo $((c + 1)) > "$T/appels"; [ "$c" -lt "${LDAP_ECHECS:-0}" ] && return 1; printf 'dn: uid=a,ou=people,dc=x\nzimbraId: id1\n\ndn: uid=b,ou=people,dc=x\nzimbraId: id2\n\n'; }
 lire() { echo 0 > "$T/appels"; LDAP_ECHECS=$1; "${@:2}" > "$T/out" 2>&1; echo $? > "$T/rc"; }
@@ -179,7 +179,7 @@ vrai "console_open_alert au bilan de fin, une lecture en échec : pas « illisib
 unset BILAN_FIN
 lire 1 console_open_alert
 vrai "console_open_alert ordinaire, une lecture en échec : « LDAP illisible » tout de suite" grep -q "LDAP unreadable" "$T/out"
-for k in 'BILAN_FIN=1 "$FU_SELF" status "$FU_CONF"' 'install_done && BILAN_FIN=1 status' '[ "${1:-}" != mise-a-jour ] || BILAN_FIN=1' 'BILAN_FIN=1 console_open_alert' 'BILAN_FIN=1 console_table_alert'; do
+for k in 'BILAN_FIN=1 "$FU_SELF" status "$FU_CONF"' 'limites_mark && BILAN_FIN=1 status' '[ "${1:-}" != mise-a-jour ] || BILAN_FIN=1' 'BILAN_FIN=1 console_open_alert' 'BILAN_FIN=1 console_table_alert'; do
     vrai "l'installeur porte « $k » (lu)" grep -qF "$k" "$INST"
 done
 

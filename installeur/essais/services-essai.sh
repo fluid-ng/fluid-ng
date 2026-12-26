@@ -42,6 +42,7 @@ STATE=$S; UPG=$S/maj; UPG_STATE=$S/maj/etat; LOG=$T/installeur.log; INSTALL_TIME
 FU_BASE=$S/full-upgrade; FU_MDB_WORK=$W/mdb; MDB_MARK=$W/marque; MAINT_RULES=$W/maintenance.nft; ZIMBRA=$T/zimbra
 FU_SELF=$FAUX; FU_CONF=$CONF; FU_MIG=$MIG; conf=$CONF; FU_OPT=\${FU_OPT_ESSAI:-}
 NGINX_D=$T/nginx.d; SV_SBIN=$T/sbin; SV_LIB=$T/lib; SV_TMP=$T/tmp; APT_ARCHIVES=$T/archives; DPKG_INFO=$T/info
+MIGRER_BIN=$B/migrer-fake; SV_NAMES=$T/noms.tsv; SV_MIGRER_STATE=$T/migrer-etat
 SV_HEALTH_WAIT=2; SV_NAP=1; APT_LOCKS=""; GA_LIST=$S/ga-paquets; ABOVE_PIN=$T/au-dessus.pin
 SV_TRACE=$S/services-en-cours; CONFIGURE_GEN_FILE=$S/configure-gen
 HOSTNAME=mail.example.test; DOMAIN=example.test; ADMIN=admin@example.test; IP=192.0.2.5; TIMEZONE=Europe/Paris
@@ -281,17 +282,23 @@ chmod 700 "$B"/* "$T/zimbra/bin/zmcontrol"
 # one a check of the .deb of the cache: arch (Architecture: all), postinst (another one), prerm (one more member),
 # contenu (a file other than md5sums says), conffile (another conffile), fichier (one file more).
 mkdeb() {
-    local p=$1 v=$2 k=${3:-std} o d a=amd64
-    o=$D/$k/${p}_${v}_amd64.deb
+    local p=$1 v=$2 k=${3:-std} o d a=amd64 suf="" u
+    # $T/avec-anciens/<package>: the .deb carries an old unit name of the table (a package from before the renaming).
+    [ ! -e "$T/avec-anciens/$p" ] || suf=+an
+    o=$D/$k$suf/${p}_${v}_amd64.deb
     if [ ! -e "$o" ]; then
         d=$(mktemp -d "$T/s.XXXXXX")
         (   umask 022
-            mkdir -p "$d/DEBIAN" "$d/etc/$p" "$d/usr/share/$p" "$D/$k"; chmod 755 "$d" "$d/DEBIAN"
+            mkdir -p "$d/DEBIAN" "$d/etc/$p" "$d/usr/share/$p" "$D/$k$suf"; chmod 755 "$d" "$d/DEBIAN"
             echo "version $v" > "$d/usr/share/$p/version"; echo "conf $p" > "$d/etc/$p/$p.conf"
             (cd "$d" && md5sum "usr/share/$p/version") > "$d/DEBIAN/md5sums"
             [ "$k" != contenu ] || echo "autre $v" > "$d/usr/share/$p/version"
             [ "$k" != conffile ] || echo "autre conf" > "$d/etc/$p/$p.conf"
             [ "$k" != fichier ] || echo x > "$d/usr/share/$p/en-plus"
+            if [ -n "$suf" ]; then
+                case $p in fluid-ng-front) u=fluid-ng-front-sante.socket ;; fluid-ng-admin) u=fluid-ng-admin-acme-defi.socket ;; *) u=$p-ancien.socket ;; esac
+                mkdir -p "$d/usr/lib/systemd/system"; echo "[Socket]" > "$d/usr/lib/systemd/system/$u"
+            fi
             echo "/etc/$p/$p.conf" > "$d/DEBIAN/conffiles"
             printf '#!/bin/sh\nexit 0\n' > "$d/DEBIAN/postinst"
             [ "$k" != postinst ] || printf '#!/bin/sh\necho autre\nexit 0\n' > "$d/DEBIAN/postinst"
@@ -394,8 +401,8 @@ complete() { # complete <why>: the route complète, its step 0 run (the fake che
 monde
 t() {
     local f=$S/configure-gen
-    [ "$(head -n 1 "$f")" = "gen $(CMD=configure_gen installer)" ] && [ "$(grep -c '^reponse [A-Z_]* [0-9a-f]\{64\}$' "$f")" = 28 ] \
-        && [ "$(wc -l < "$f")" = 29 ] && [ "$(stat -c %a "$f")" = 600 ] && ! grep -qF mail.example.test "$f" \
+    [ "$(head -n 1 "$f")" = "gen $(CMD=configure_gen installer)" ] && [ "$(grep -c '^reponse [A-Z_]* [0-9a-f]\{64\}$' "$f")" = 29 ] \
+        && [ "$(wc -l < "$f")" = 30 ] && [ "$(stat -c %a "$f")" = 600 ] && ! grep -qF mail.example.test "$f" \
         && ! grep -qE '^reponse ARCHIVE(_SHA256)? ' "$f" && [ ! -e "$f.n" ]
 }
 cp "$S/configure-gen" "$T/out"
@@ -409,7 +416,10 @@ for c in install configure; do
     [ "$(grep -c . <<<"$line")" = 1 ] || echo "$c : pas une ligne seule dans l'aiguillage" >> "$T/g3"
     for r in 0 1; do
         out=$(no_upgrade_window() { true; }; check() { true; }; install_zimbra() { true; }; install_done() { true; }
-              status() { true; }; configure() { return $r; }; configure_gen_write() { echo ecrit; }; eval "$line")
+              status() { true; }; limites_mark() { true; }; limites_begin() { true; }; limites_consume() { true; }
+              configure_ev() { configure; }; status_ev() { true; }; configure_window() { true; }; configure_done() { true; }
+              window_left() { return 1; }
+              configure() { return $r; }; configure_gen_write() { echo ecrit; }; eval "$line")
         if [ "$r" = 0 ]; then want=ecrit; else want=""; fi
         [ "$out" = "$want" ] || echo "$c, configure rend $r : « $out »" >> "$T/g3"
     done
@@ -418,7 +428,7 @@ done
 cp "$T/g3-lignes" "$T/out"; [ ! -e "$T/g3" ] || cat "$T/g3" >> "$T/out"
 check "G3 l'aiguillage : install et configure écrivent configure-gen après configure, jamais après son échec" [ ! -e "$T/g3" ]
 awk '/^upgrade\(\) *\{/ { f = 1 } f && /^}/ { exit } f' "$INST" > "$T/out"
-t() { [ "$(grep -cxF '    configure && configure_gen_write' "$T/out")" = 1 ] \
+t() { [ "$(grep -cxF '    configure && limites_consume && configure_gen_write' "$T/out")" = 1 ] \
     && [ "$(grep -v '^configure_gen_write()' "$INST" | grep -cE '(^|[ &;])configure_gen_write( |$)')" = 3 ]; }
 check "G4 upgrade écrit configure-gen après son configure ; trois appels en tout" t
 
@@ -814,6 +824,34 @@ monde_fluide; depot fluid-ng-front 0.5.0-fluidng1; echo ok > "$W/scen/check"
 fu "non\n"
 t() { has "full route: behind outside the services: zcs-ng-front" && nounit; }
 check "V5 un vide en retard sans son service dans le plan n'est pas masqué : route complète" t
+# The migrator: a script of ours that the services' Pre-Depends ask for (admin 0.17.0, front 0.13.0 want fluid-ng-migrer >= 0.1.3),
+# in SERVICES_SCRIPT. It goes up with the services on the services route: no « hors des services », no route or health of its own,
+# and the return puts it back too.
+monde_migrateur() {
+    monde_fluide
+    installe fluid-ng-migrer 0.1.2-fluidng1; depot fluid-ng-migrer 0.1.2-fluidng1; depot fluid-ng-migrer 0.1.3-fluidng1
+}
+monde_migrateur
+fu "oui\n"
+t() {
+    rcis 0 && part "services route: only services change (" && lacks "full route:" && lacks "behind outside the services" \
+        && has "  fluid-ng-migrer: 0.1.2-fluidng1 -> 0.1.3-fluidng1" && has "S3: services healthy at their new version" \
+        && ver fluid-ng-migrer 0.1.3-fluidng1 && ver fluid-ng-front 0.6.0-fluidng1 && ver fluid-ng-admin 0.10.0-fluidng1
+}
+check "M1 le migrateur monte avec les services : route services, plan et versions, aucun « hors des services »" t
+t() { ! grep -q 'fluid-ng-migrer' "$W/config-appels" 2>/dev/null && ! grep -q 'fluid-ng-migrer' "$W/systemctl-appels" 2>/dev/null; }
+cp "$W/config-appels" "$T/out" 2>/dev/null || : > "$T/out"
+check "M2 le migrateur n'a ni install rejoué, ni santé, ni unité à arrêter" t
+monde_migrateur; echo "fluid-ng-admin 0.10.0-fluidng1" > "$W/casse"
+fu "oui\n"
+t() { rcis 1 && part "S2 or S3: failing after" && has "S4: return done, services healthy at their version from before" \
+    && ver fluid-ng-migrer 0.1.2-fluidng1 && ver fluid-ng-front 0.5.0-fluidng1 && ver fluid-ng-admin 0.9.0-fluidng1; }
+check "M3 santé en défaut : le retour remet aussi le migrateur à sa version d'avant" t
+# A package of ours outside both lists is still refused: the exception is the migrator's, nothing more.
+monde_migrateur; installe fluid-ng-office 0.1.0-fluidng1; depot fluid-ng-office 0.1.0-fluidng1; depot fluid-ng-office 0.2.0-fluidng1
+fu "non\n"
+t() { has "full route: behind outside the services: fluid-ng-office" && nounit; }
+check "M4 un autre paquet de la ligne en retard reste « hors des services » : route complète" t
 # The gateway of a migrated server: fluid-ng-gateway with its state and its three sockets, and beside it the empty
 # zcs-ng-gateway, whose old directory is the link the migrator left to the new one. The route stops, copies and puts back
 # the state of the service, and does nothing for the empty package.
@@ -918,6 +956,87 @@ t() {
         && ! grep -q '^zcs-ng-spell-config' "$W/config-appels" && nozimbra
 }
 check "P7 sous les noms fluid-ng : le vide zcs-ng-spell monte avec fluid-ng-spell, sans install ni santé à lui" t
+unset PREFIXE_ESSAI MODULES_ESSAI
+
+# --- S4 and the internal names: the renaming undone before the packages go back (route 154 -> 156 with the webmail failing) ----
+# The migrator's « interne-retour » is a fake that records, with the version of the package at its call (the new one while the
+# packages have not gone back), and that fails on W/scen/migrer-echec. The table gives the old units of a package; the step acts
+# only when the .deb from before carries one of them ($T/avec-anciens/<package> makes the fake .deb carry it).
+cat > "$B/migrer-fake" <<'EOF'
+#!/bin/bash
+W=$ESSAI_T/w
+[ "$1" = interne-retour ] || exit 2
+v=$(awk -F'\t' -v p="$2" '$1 == p { print $3 }' "$W/dpkg")
+echo "interne-retour $2 $v" >> "$W/migrer-appels"
+[ ! -e "$W/scen/migrer-echec" ] || exit 1
+exit 0
+EOF
+chmod +x "$B/migrer-fake"
+printf 'unité\tfluid-ng-front-sante.socket\tfluid-ng-front-health.socket\nunité\tfluid-ng-admin-acme-defi.socket\tfluid-ng-admin-acme-challenge.socket\nsocket\t/run/fluid-ng-front/sante.sock\t/run/fluid-ng-front/health.sock\n' > "$T/noms.tsv"
+renomme() { mkdir -p "$T/migrer-etat"; for p; do echo "etat avant" > "$T/migrer-etat/$p.interne"; done; : > "$W/migrer-appels"; }
+anciens() { rm -rf "${T:?}/avec-anciens"; [ "${1:-}" = non ] || { mkdir -p "$T/avec-anciens"; : > "$T/avec-anciens/fluid-ng-front"; : > "$T/avec-anciens/fluid-ng-admin"; }; }
+sans_memoire() { rm -rf "${T:?}/migrer-etat"; }
+export PREFIXE_ESSAI=fluid-ng MODULES_ESSAI="fluid-ng-front fluid-ng-admin"
+sans_memoire; anciens; monde_fluide; renomme fluid-ng-front fluid-ng-admin
+echo "fluid-ng-front 0.6.0-fluidng1" > "$W/casse"
+cfg_write MODULES_ESSAI="fluid-ng-front fluid-ng-admin" PREFIXE_ESSAI=fluid-ng
+fu "oui\n"
+t() {
+    rcis 1 && part "S2 or S3: failing after" && has "S4: return done, services healthy at their version from before" \
+        && grep -qxF "interne-retour fluid-ng-front 0.6.0-fluidng1" "$W/migrer-appels" && grep -qxF "interne-retour fluid-ng-admin 0.10.0-fluidng1" "$W/migrer-appels" \
+        && part "S4: internal names of fluid-ng-front put back" && part "S4: old socket units closed before the replay: fluid-ng-front-sante.socket fluid-ng-admin-acme-defi.socket" \
+        && grep -qxF "stop fluid-ng-front-sante.socket" "$W/systemctl-appels" && grep -qxF "stop fluid-ng-admin-acme-defi.socket" "$W/systemctl-appels" \
+        && ver fluid-ng-front 0.5.0-fluidng1 && ver fluid-ng-admin 0.9.0-fluidng1
+}
+check "X1 retour après un échec du webmail : interne-retour de l'admin et du webmail AVANT que les paquets redescendent, puis les anciens sockets fermés" t
+sans_memoire; anciens; monde_fluide; renomme fluid-ng-front fluid-ng-admin
+echo "fluid-ng-front 0.6.0-fluidng1" > "$W/casse"; : > "$W/scen/migrer-echec"
+cfg_write MODULES_ESSAI="fluid-ng-front fluid-ng-admin" PREFIXE_ESSAI=fluid-ng
+fu "oui\n"
+t() {
+    rcis 1 && part "ALERT S4: the way back of the internal names of fluid-ng-front failed" && has "S4: return done, services healthy at their version from before" \
+        && ver fluid-ng-front 0.5.0-fluidng1 && ver fluid-ng-admin 0.9.0-fluidng1
+}
+check "X2 interne-retour en échec : dit en ALERT, le retour va jusqu'au bout et les paquets redescendent" t
+sans_memoire; anciens non; monde_fluide; : > "$W/migrer-appels"
+echo "fluid-ng-front 0.6.0-fluidng1" > "$W/casse"
+cfg_write MODULES_ESSAI="fluid-ng-front fluid-ng-admin" PREFIXE_ESSAI=fluid-ng
+fu "oui\n"
+t() {
+    rcis 1 && has "S4: return done, services healthy at their version from before" && [ ! -s "$W/migrer-appels" ] \
+        && ! grep -qxF "stop fluid-ng-front-sante.socket" "$W/systemctl-appels" && lacks "old socket units closed"
+}
+check "X3 un serveur sans renommage (pas de mémoire du migrateur) : aucun appel du migrateur, aucun ancien socket touché" t
+sans_memoire; anciens non; monde_fluide; renomme fluid-ng-front fluid-ng-admin
+echo "fluid-ng-front 0.6.0-fluidng1" > "$W/casse"
+cfg_write MODULES_ESSAI="fluid-ng-front fluid-ng-admin" PREFIXE_ESSAI=fluid-ng
+fu "oui\n"
+t() {
+    rcis 1 && has "S4: return done, services healthy at their version from before" && [ ! -s "$W/migrer-appels" ] \
+        && ! grep -qxF "stop fluid-ng-front-sante.socket" "$W/systemctl-appels" && ! grep -qxF "stop fluid-ng-admin-acme-defi.socket" "$W/systemctl-appels" \
+        && lacks "S4: internal names of" && lacks "old socket units closed" && ver fluid-ng-front 0.5.0-fluidng1
+}
+check "X5 mémoire du migrateur présente (un serveur passé par la 155) mais le .deb d'avant déjà aux noms neufs : aucun appel, aucun socket fermé, S4 comme avant" t
+rm -f "$B/migrer-fake"
+sans_memoire; anciens; monde_fluide; renomme fluid-ng-front fluid-ng-admin
+echo "fluid-ng-front 0.6.0-fluidng1" > "$W/casse"
+cfg_write MODULES_ESSAI="fluid-ng-front fluid-ng-admin" PREFIXE_ESSAI=fluid-ng
+fu "oui\n"
+t() { rcis 1 && has "S4: return done, services healthy at their version from before" && lacks "S4: internal names of" && ver fluid-ng-front 0.5.0-fluidng1; }
+check "X4 migrateur absent (route depuis une GA sans lui) : S4 passe comme avant" t
+# The return by hand (sv_manual_return): « interne-retour » before the apt-get, under the same condition.
+printf '#!/bin/bash\nexit 0\n' > "$B/migrer-fake"; chmod +x "$B/migrer-fake"
+sans_memoire; anciens; monde_fluide; renomme fluid-ng-front
+LD=$T/lancement; mkdir -p "$LD/paquets-avant"; cp "$(mkdeb fluid-ng-front 0.5.0-fluidng1)" "$LD/paquets-avant/"
+echo "fluid-ng-front 0.5.0-fluidng1 0.6.0-fluidng1 /x/fluid-ng-front_0.5.0-fluidng1_amd64.deb aaaa" > "$LD/services"
+CMD="sv_manual_return $LD" installer > "$T/out" 2>&1; RC=$?
+t() { part "$B/migrer-fake interne-retour fluid-ng-front $T/noms.tsv; apt-get install --allow-downgrades" && part "; systemctl daemon-reload; systemctl stop fluid-ng-front-sante.socket;" ; }
+check "X6 retour à la main : le pas interne-retour est dit avant l'apt-get quand le .deb d'avant porte un ancien nom et que la mémoire est là" t
+anciens non; rm -rf "${LD:?}/paquets-avant"; mkdir -p "$LD/paquets-avant"; cp "$(mkdeb fluid-ng-front 0.5.0-fluidng1)" "$LD/paquets-avant/"
+CMD="sv_manual_return $LD" installer > "$T/out" 2>&1; RC=$?
+t() { part "apt-get install --allow-downgrades" && lacks "interne-retour" && lacks "daemon-reload"; }
+check "X7 retour à la main : rien d'interne-retour quand le .deb d'avant est aux noms neufs" t
+sans_memoire; anciens non
 unset PREFIXE_ESSAI MODULES_ESSAI
 
 echo "services-essai : $ok ok, $ko ÉCHEC"

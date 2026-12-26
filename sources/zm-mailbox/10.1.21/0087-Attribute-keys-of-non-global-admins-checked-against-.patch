@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Mon, 14 Dec 2026 21:35:17 +0000
+Subject: [PATCH] Attribute keys of non-global admins: checked against
+ AttributeManager
+
+When the caller is not a global admin, each key of a modify or create map
+must name an attribute that AttributeManager knows; otherwise the request gets
+PERM_DENIED. Admin SOAP checks it in AllowedAttrs.canSetAttrsWithinConstraints;
+account SOAP, in AccountDocumentHandler.checkKnownAttrNames, called by
+DistributionListAction modify and by CreateDistributionList. A global admin is
+not checked.
+---
+ .../zimbra/cs/account/AttributeManager.java    | 14 ++++++++++++++
+ .../cs/account/accesscontrol/AllowedAttrs.java |  5 +++++
+ .../account/AccountDocumentHandler.java        | 18 ++++++++++++++++++
+ .../account/CreateDistributionList.java        |  3 +++
+ .../account/DistributionListAction.java        |  3 +++
+ 5 files changed, 43 insertions(+)
+
+diff --git a/store/src/java/com/zimbra/cs/account/AttributeManager.java b/store/src/java/com/zimbra/cs/account/AttributeManager.java
+index 4087d7ab0b..bc0089e61f 100644
+--- a/store/src/java/com/zimbra/cs/account/AttributeManager.java
++++ b/store/src/java/com/zimbra/cs/account/AttributeManager.java
+@@ -1384,6 +1384,20 @@ public class AttributeManager {
+             return mAttrs.get(name.toLowerCase());
+     }
+ 
++    /**
++     * Refuses, with PERM_DENIED, a name that is not exactly the name of an attribute this server has an
++     * AttributeInfo for.
++     */
++    public void checkExactAttrName(String name) throws ServiceException {
++        AttributeInfo info = getAttributeInfo(name);
++        if (info == null) {
++            throw ServiceException.PERM_DENIED("unknown attribute " + name);
++        }
++        if (!info.getName().equals(name)) {
++            throw ServiceException.PERM_DENIED("write the exact attribute name " + info.getName() + ", not " + name);
++        }
++    }
++
+     public static void loadLdapSchemaExtensionAttrs(LdapProv prov) {
+         synchronized(AttributeManager.class) {
+             try {
+diff --git a/store/src/java/com/zimbra/cs/account/accesscontrol/AllowedAttrs.java b/store/src/java/com/zimbra/cs/account/accesscontrol/AllowedAttrs.java
+index 24a6e6dc59..98e54d7939 100644
+--- a/store/src/java/com/zimbra/cs/account/accesscontrol/AllowedAttrs.java
++++ b/store/src/java/com/zimbra/cs/account/accesscontrol/AllowedAttrs.java
+@@ -23,6 +23,7 @@ import com.zimbra.common.service.ServiceException;
+ import com.zimbra.common.util.Log;
+ import com.zimbra.common.util.ZimbraLog;
+ import com.zimbra.cs.account.AccessManager;
++import com.zimbra.cs.account.AttributeManager;
+ import com.zimbra.cs.account.Entry;
+ import com.zimbra.cs.account.Provisioning;
+ import com.zimbra.cs.account.accesscontrol.Right.RightType;
+@@ -167,6 +168,10 @@ public class AllowedAttrs implements AccessManager.AttrRightChecker {
+         
+         for (Map.Entry<String, Object> attr : attrsNeeded.entrySet()) {
+             String attrName = getActualAttrName(attr.getKey());
++
++            // Only the exact name of an attribute the server knows passes; any other name gets
++            // PERM_DENIED.
++            AttributeManager.getInstance().checkExactAttrName(attrName);
+             
+             HardRules.checkForbiddenAttr(attrName);
+             
+diff --git a/store/src/java/com/zimbra/cs/service/account/AccountDocumentHandler.java b/store/src/java/com/zimbra/cs/service/account/AccountDocumentHandler.java
+index 7fe4905053..cc08dd2145 100644
+--- a/store/src/java/com/zimbra/cs/service/account/AccountDocumentHandler.java
++++ b/store/src/java/com/zimbra/cs/service/account/AccountDocumentHandler.java
+@@ -26,11 +26,13 @@ import com.zimbra.common.service.ServiceException;
+ import com.zimbra.common.soap.AccountConstants;
+ import com.zimbra.common.soap.Element;
+ import com.zimbra.common.util.ZimbraLog;
++import com.zimbra.cs.account.Account;
+ import com.zimbra.cs.account.AttributeClass;
+ import com.zimbra.cs.account.AttributeManager;
+ import com.zimbra.cs.account.Provisioning;
+ import com.zimbra.cs.account.Provisioning.MailMode;
+ import com.zimbra.cs.account.Server;
++import com.zimbra.cs.account.accesscontrol.AccessControlUtil;
+ import com.zimbra.soap.DocumentHandler;
+ import com.zimbra.soap.SoapServlet;
+ 
+@@ -76,4 +78,20 @@ public abstract class AccountDocumentHandler extends DocumentHandler {
+ 
+         return validAttrs;
+     }
++
++    /**
++     * Refuses, with PERM_DENIED, a key of a modify map that does not name exactly an attribute the server
++     * has an AttributeInfo for (checkExactAttrName).
++     * A global admin is not checked.
++     */
++    protected static void checkKnownAttrNames(Account authedAcct, Map<String, ?> attrs) throws ServiceException {
++        if (AccessControlUtil.isGlobalAdmin(authedAcct, true)) {
++            return;
++        }
++        AttributeManager attrMgr = AttributeManager.getInstance();
++        for (String key : attrs.keySet()) {
++            String name = key.startsWith("+") || key.startsWith("-") ? key.substring(1) : key;
++            attrMgr.checkExactAttrName(name);
++        }
++    }
+ }
+diff --git a/store/src/java/com/zimbra/cs/service/account/CreateDistributionList.java b/store/src/java/com/zimbra/cs/service/account/CreateDistributionList.java
+index 9ff080cb36..19282c8b78 100644
+--- a/store/src/java/com/zimbra/cs/service/account/CreateDistributionList.java
++++ b/store/src/java/com/zimbra/cs/service/account/CreateDistributionList.java
+@@ -56,6 +56,9 @@ public class CreateDistributionList extends AccountDocumentHandler {
+ 
+         boolean dynamic = request.getAttributeBool(AccountConstants.A_DYNAMIC, true);
+ 
++        // The keys: exact names of attributes the server knows.
++        checkKnownAttrNames(acct, attrs);
++
+         // creator of the group will automatically become the first owner of the group
+         Account creator = getAuthenticatedAccount(zsc);
+         Group group = prov.createDelegatedGroup(name, attrs, dynamic, creator);
+diff --git a/store/src/java/com/zimbra/cs/service/account/DistributionListAction.java b/store/src/java/com/zimbra/cs/service/account/DistributionListAction.java
+index e9d80f084e..cd20565056 100644
+--- a/store/src/java/com/zimbra/cs/service/account/DistributionListAction.java
++++ b/store/src/java/com/zimbra/cs/service/account/DistributionListAction.java
+@@ -121,6 +121,9 @@ public class DistributionListAction extends DistributionListDocumentHandler {
+                     handler = new DeleteHandler(eAction, group, prov, acct);
+                     break;
+                 case modify:
++                    // The keys of the attributes to modify: exact names of attributes the server knows.
++                    checkKnownAttrNames(acct, AccountService.getKeyValuePairs(
++                            eAction, AccountConstants.E_A, AccountConstants.A_N));
+                     handler = new ModifyHandler(eAction, group, prov, acct);
+                     break;
+                 case rename:
+-- 
+2.43.0
+

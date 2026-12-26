@@ -1,0 +1,35 @@
+#!/bin/bash
+# A stand-in for fluid-ng-installer, for the tests of the screens: it writes the events the real one writes (docs/installeur.md, "Events").
+# FAKE_ADDR is the address of the hosts line (default 203.0.113.7); FAKE_DIV divides the weights of the plan, so that a short run looks like a long one.
+# FAKE_CHECK_LINES is a number of lines the check prints before its last one; FAKE_NOTE=<step> makes that step write a note of a wait.
+# FAKE_FAIL=<step> makes that step fail with the reason FAKE_REASON (default repo_unreachable); FAKE_SLEEP is the seconds each step lasts.
+ev() { [ -z "${FLUIDNG_INSTALLER_EVENTS:-}" ] || printf '%s\n' "$1" >> "$FLUIDNG_INSTALLER_EVENTS"; }
+now() { date -u +%FT%TZ; }
+# The screens' lock must not reach the installer (nor, through it, install.sh and the daemons): a descriptor on screens.lock fails the run.
+if ls -l /proc/self/fd 2> /dev/null | grep -q "screens.lock"; then echo "the lock of the screens leaked to the installer"; exit 9; fi
+step() { # step <id>
+    ev "{\"v\":1,\"t\":\"$(now)\",\"ev\":\"step\",\"step\":\"$1\",\"state\":\"start\"}"
+    [ "${FAKE_NOTE:-}" != "$1" ] || ev "{\"v\":1,\"t\":\"$(now)\",\"ev\":\"note\",\"note\":\"Waiting for Ubuntu's automatic updates (unattended-upgrades) to end: nothing to do, the installer goes on by itself\"}"
+    # FAKE_CHECK_SLEEP: how long the check step lasts (default none), the others last FAKE_SLEEP.
+    if [ "$1" = check ]; then sleep "${FAKE_CHECK_SLEEP:-0}"; else sleep "${FAKE_SLEEP:-0}"; fi
+    # FAKE_ONCE=<file>: the failure happens only while the file is there, and takes it away (a second run goes through).
+    if [ "${FAKE_FAIL:-}" = "$1" ] && { [ -z "${FAKE_ONCE:-}" ] || rm "$FAKE_ONCE" 2> /dev/null; }; then
+        ev "{\"v\":1,\"t\":\"$(now)\",\"ev\":\"step\",\"step\":\"$1\",\"state\":\"fail\"}"
+        ev "{\"v\":1,\"t\":\"$(now)\",\"ev\":\"fail\",\"step\":\"$1\",\"reason\":\"${FAKE_REASON:-repo_unreachable}\",\"reason_en\":\"the repository does not answer\",\"hint_en\":\"Check the network\",\"detail\":\"last line of the log\",\"resume\":true,\"log\":\"/var/log/fluid-ng-installer.log\"}"
+        echo "$1 failed"; exit 1
+    fi
+    ev "{\"v\":1,\"t\":\"$(now)\",\"ev\":\"step\",\"step\":\"$1\",\"state\":\"ok\"}"
+}
+done_ev() { ev "{\"v\":1,\"t\":\"$(now)\",\"ev\":\"done\",\"urls\":{\"webmail\":\"https://mail.example.org/ng/\",\"console\":\"https://mail.example.org:9071/ngadmin/\"},\"password_file\":\"/root/fluid-ng-installer/admin-password\",\"old_console_closed\":true,\"log\":\"/var/log/fluid-ng-installer.log\"}"; }
+case $1 in
+    check) step check; for ((i = 1; i <= ${FAKE_CHECK_LINES:-0}; i++)); do echo "line $i of the check, as the installer prints them"; done; echo "check: Ubuntu 22.04, 8 GB, 96 GB free" ;;
+    hosts-plan) [ "${FAKE_HOSTS:-}" != refuse ] || { echo "hosts: refused, write ${FAKE_ADDR:-203.0.113.7} mail.example.org mail"; exit 1; }
+        echo "put in: ${FAKE_ADDR:-203.0.113.7} mail.example.org mail" ;;
+    plan) d=${FAKE_DIV:-1}
+        echo "{\"v\":1,\"steps\":[{\"id\":\"check\",\"weight\":$((30 / d))},{\"id\":\"hosts\",\"weight\":$((2 / d + 1))},{\"id\":\"zimbra\",\"weight\":$((1800 / d))},{\"id\":\"modules\",\"weight\":$((240 / d))},{\"id\":\"configure\",\"weight\":$((360 / d))},{\"id\":\"status\",\"weight\":$((60 / d))}]}" ;;
+    install) step check; step hosts; step zimbra; step configure; step status; done_ev ;;
+    apt-modules) step modules ;;
+    configure) step configure ;;
+    status) step status; done_ev ;;
+    *) echo "unknown command: $1"; exit 2 ;;
+esac

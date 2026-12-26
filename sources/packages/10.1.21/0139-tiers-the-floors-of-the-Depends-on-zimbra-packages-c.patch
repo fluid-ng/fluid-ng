@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 25 Dec 2026 17:37:13 +0000
+Subject: [PATCH] tiers: the floors of the Depends on zimbra-* packages carry
+ no +zcsng<n> suffix
+
+The floors of the five components that follow Zimbra (core, ldap, proxy and spell components, openjdk-cacerts) were written with
+ZAPPEND, which carries the suffix "+zcsng<n>" of the build that makes the component. A component built at a new revision then asks
+every package it needs at that same revision (cyrus-sasl, nginx, the aspell dictionaries, osl...), which keep the +zcsng<m> of their own, earlier
+build: the assembler found 27 dependencies with no answer. A floor is "at least the version Zimbra names": without the suffix, every build
+of the package satisfies it, and the version a component asks for stays the one Zimbra's own package asks for.
+---
+ .../zimbra-openjdk-cacerts/debian/control     |  2 +-
+ .../zimbra-core-components/debian/control     | 12 +++----
+ .../zimbra-ldap-components/debian/control     |  2 +-
+ .../zimbra-proxy-components/debian/control    |  2 +-
+ .../zimbra-spell-components/debian/control    | 32 +++++++++----------
+ 5 files changed, 25 insertions(+), 25 deletions(-)
+
+diff --git a/thirdparty/openjdk-cacerts/zimbra-openjdk-cacerts/debian/control b/thirdparty/openjdk-cacerts/zimbra-openjdk-cacerts/debian/control
+index 46eb0ba..8314cd0 100644
+--- a/thirdparty/openjdk-cacerts/zimbra-openjdk-cacerts/debian/control
++++ b/thirdparty/openjdk-cacerts/zimbra-openjdk-cacerts/debian/control
+@@ -8,6 +8,6 @@ Standards-Version: 3.9.5
+ Package: zimbra-openjdk-cacerts
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends},
+- zimbra-base, zimbra-openjdk (>= 17.0.19-1zimbra8.8b1ZAPPEND)
++ zimbra-base, zimbra-openjdk (>= 17.0.19-1zimbra8.8b1)
+ Description: CA Certs keystore for OpenJDK
+  CA certs keystore for use with OpenJDK
+diff --git a/zimbra/core-components/zimbra-core-components/debian/control b/zimbra/core-components/zimbra-core-components/debian/control
+index f79cb85..f82577d 100644
+--- a/zimbra/core-components/zimbra-core-components/debian/control
++++ b/zimbra/core-components/zimbra-core-components/debian/control
+@@ -8,12 +8,12 @@ Standards-Version: 3.9.5
+ Package: zimbra-core-components
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends},
+- zimbra-base, zimbra-os-requirements (>= 1.0.5-1zimbra8.7b1ZAPPEND), zimbra-perl (>= 1.0.9-1zimbra8.7b1ZAPPEND), zimbra-pflogsumm,
+- zimbra-openssl (>= 3.5.1-1zimbra8.8b1ZAPPEND), zimbra-curl (>= 7.49.1-1zimbra8.7b4ZAPPEND), zimbra-cyrus-sasl (>= 2.1.28-1zimbra8.7b4ZAPPEND),
+- zimbra-rsync (>= 3.4.1-1zimbra8.7b2ZAPPEND),
+- zimbra-mariadb-lib (>= 10.1.25-1zimbra8.7b3ZAPPEND), zimbra-openldap-client (>= 2.5.17-1zimbra10.0b2ZAPPEND),
+- zimbra-tcmalloc-lib, zimbra-perl-innotop (>= 1.9.1-1zimbra8.7b4ZAPPEND), zimbra-openjdk (>= 17.0.21.1-1zimbra8.8b1ZAPPEND),
+- zimbra-openjdk-cacerts (>= 1.0.14-1zimbra8.7b1ZAPPEND), zimbra-osl (>= 3.0.0-1zimbra10.0b1ZAPPEND),
++ zimbra-base, zimbra-os-requirements (>= 1.0.5-1zimbra8.7b1), zimbra-perl (>= 1.0.9-1zimbra8.7b1), zimbra-pflogsumm,
++ zimbra-openssl (>= 3.5.1-1zimbra8.8b1), zimbra-curl (>= 7.49.1-1zimbra8.7b4), zimbra-cyrus-sasl (>= 2.1.28-1zimbra8.7b4),
++ zimbra-rsync (>= 3.4.1-1zimbra8.7b2),
++ zimbra-mariadb-lib (>= 10.1.25-1zimbra8.7b3), zimbra-openldap-client (>= 2.5.17-1zimbra10.0b2),
++ zimbra-tcmalloc-lib, zimbra-perl-innotop (>= 1.9.1-1zimbra8.7b4), zimbra-openjdk (>= 17.0.21.1-1zimbra8.8b1),
++ zimbra-openjdk-cacerts (>= 1.0.14-1zimbra8.7b1), zimbra-osl (>= 3.0.0-1zimbra10.0b1),
+  zimbra-rrdtool
+ Description: Zimbra components for core package
+  Zimbra core components pulls in all the packages used by
+diff --git a/zimbra/ldap-components/zimbra-ldap-components/debian/control b/zimbra/ldap-components/zimbra-ldap-components/debian/control
+index fa3ee97..8c0df2b 100644
+--- a/zimbra/ldap-components/zimbra-ldap-components/debian/control
++++ b/zimbra/ldap-components/zimbra-ldap-components/debian/control
+@@ -8,7 +8,7 @@ Standards-Version: 3.9.5
+ Package: zimbra-ldap-components
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends},
+- zimbra-ldap-base, zimbra-lmdb (>= 2.5.17-1zimbra10.0b2ZAPPEND), zimbra-openldap-server (>= 2.5.17-1zimbra10.0b2ZAPPEND), zimbra-openssl (>= 3.5.1-1zimbra8.8b1ZAPPEND), zimbra-openssl-lib (>= 3.5.1-1zimbra8.8b1ZAPPEND), zimbra-core-components (>= 10.1.10-1zimbra10.0b1ZAPPEND)
++ zimbra-ldap-base, zimbra-lmdb (>= 2.5.17-1zimbra10.0b2), zimbra-openldap-server (>= 2.5.17-1zimbra10.0b2), zimbra-openssl (>= 3.5.1-1zimbra8.8b1), zimbra-openssl-lib (>= 3.5.1-1zimbra8.8b1), zimbra-core-components (>= 10.1.10-1zimbra10.0b1)
+ Description: Zimbra components for ldap package
+  Zimbra ldap components pulls in all the packages used by
+  zimbra-ldap
+diff --git a/zimbra/proxy-components/zimbra-proxy-components/debian/control b/zimbra/proxy-components/zimbra-proxy-components/debian/control
+index c287e2f..f4cd30f 100644
+--- a/zimbra/proxy-components/zimbra-proxy-components/debian/control
++++ b/zimbra/proxy-components/zimbra-proxy-components/debian/control
+@@ -8,7 +8,7 @@ Standards-Version: 3.9.5
+ Package: zimbra-proxy-components
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends},
+- zimbra-proxy-base, zimbra-nginx (>= 1.30.9-1zimbra8.8b8ZAPPEND)
++ zimbra-proxy-base, zimbra-nginx (>= 1.30.9-1zimbra8.8b8)
+ Description: Zimbra components for proxy package
+  Zimbra proxy components pulls in all the packages used by
+  zimbra-proxy
+diff --git a/zimbra/spell-components/zimbra-spell-components/debian/control b/zimbra/spell-components/zimbra-spell-components/debian/control
+index 6a5a2d6..7fb4613 100644
+--- a/zimbra/spell-components/zimbra-spell-components/debian/control
++++ b/zimbra/spell-components/zimbra-spell-components/debian/control
+@@ -8,22 +8,22 @@ Standards-Version: 3.9.5
+ Package: zimbra-spell-components
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends},
+- zimbra-spell-base, zimbra-aspell (>= 0.60.8.3-1zimbra8.7b1ZAPPEND),
+- zimbra-aspell-am (>= 0.03.1-1zimbra8.7b1ZAPPEND), zimbra-aspell-ar (>= 1.2.0-1zimbra8.7b2ZAPPEND),
+- zimbra-aspell-ca (>= 2.1.5.1-1zimbra8.7b1ZAPPEND),
+- zimbra-aspell-da (>= 1.4.42.1-1zimbra8.7b2ZAPPEND), zimbra-aspell-de (>= 20030222.1-1zimbra8.7b2ZAPPEND),
+- zimbra-aspell-en (>= 7.1.0-1zimbra8.7b2ZAPPEND), zimbra-aspell-es (>= 1.11.2-1zimbra8.7b2ZAPPEND),
+- zimbra-aspell-fr (>= 0.50.3-1zimbra8.7b2ZAPPEND), zimbra-aspell-hi (>= 0.02.0-1zimbra8.7b2ZAPPEND),
+- zimbra-aspell-hu (>= 0.99.4.2.0-1zimbra8.7b2ZAPPEND), zimbra-aspell-it (>= 2.2.20050523.0-1zimbra8.7b2ZAPPEND),
+- zimbra-aspell-nl (>= 0.50.2-1zimbra8.7b2ZAPPEND), zimbra-aspell-pl (>= 6.0.20061121.0-1zimbra8.7b2ZAPPEND),
+- zimbra-aspell-pt-br (>= 20090702.0-1zimbra8.7b2ZAPPEND), zimbra-aspell-ru (>= 0.99f7.1-1zimbra8.7b2ZAPPEND),
+- zimbra-aspell-sv (>= 0.51.0-1zimbra8.7b2ZAPPEND), zimbra-aspell-sw (>= 0.50.0-1zimbra8.7b1ZAPPEND),
+- zimbra-aspell-zu (>= 0.50.0-1zimbra8.7b1ZAPPEND), zimbra-aspell-af (>= 0.50.0-1zimbra8.7b1ZAPPEND),
+- zimbra-aspell-mg (>= 0.03.0-1zimbra8.7b1ZAPPEND),
+- zimbra-aspell-tn (>= 1.0.1.0-1zimbra8.7b1ZAPPEND),
+- zimbra-aspell-rw (>= 0.50.0-1zimbra8.7b1ZAPPEND),
+- zimbra-aspell-ny (>= 0.01.0-1zimbra8.7b1ZAPPEND),
+- zimbra-aspell-zimbra (>= 1.0.0-1zimbra8.7b2ZAPPEND)
++ zimbra-spell-base, zimbra-aspell (>= 0.60.8.3-1zimbra8.7b1),
++ zimbra-aspell-am (>= 0.03.1-1zimbra8.7b1), zimbra-aspell-ar (>= 1.2.0-1zimbra8.7b2),
++ zimbra-aspell-ca (>= 2.1.5.1-1zimbra8.7b1),
++ zimbra-aspell-da (>= 1.4.42.1-1zimbra8.7b2), zimbra-aspell-de (>= 20030222.1-1zimbra8.7b2),
++ zimbra-aspell-en (>= 7.1.0-1zimbra8.7b2), zimbra-aspell-es (>= 1.11.2-1zimbra8.7b2),
++ zimbra-aspell-fr (>= 0.50.3-1zimbra8.7b2), zimbra-aspell-hi (>= 0.02.0-1zimbra8.7b2),
++ zimbra-aspell-hu (>= 0.99.4.2.0-1zimbra8.7b2), zimbra-aspell-it (>= 2.2.20050523.0-1zimbra8.7b2),
++ zimbra-aspell-nl (>= 0.50.2-1zimbra8.7b2), zimbra-aspell-pl (>= 6.0.20061121.0-1zimbra8.7b2),
++ zimbra-aspell-pt-br (>= 20090702.0-1zimbra8.7b2), zimbra-aspell-ru (>= 0.99f7.1-1zimbra8.7b2),
++ zimbra-aspell-sv (>= 0.51.0-1zimbra8.7b2), zimbra-aspell-sw (>= 0.50.0-1zimbra8.7b1),
++ zimbra-aspell-zu (>= 0.50.0-1zimbra8.7b1), zimbra-aspell-af (>= 0.50.0-1zimbra8.7b1),
++ zimbra-aspell-mg (>= 0.03.0-1zimbra8.7b1),
++ zimbra-aspell-tn (>= 1.0.1.0-1zimbra8.7b1),
++ zimbra-aspell-rw (>= 0.50.0-1zimbra8.7b1),
++ zimbra-aspell-ny (>= 0.01.0-1zimbra8.7b1),
++ zimbra-aspell-zimbra (>= 1.0.0-1zimbra8.7b2)
+ Description: Zimbra components for spell package
+  Zimbra spell components pulls in all the packages used by
+  zimbra-spell
+-- 
+2.43.0
+

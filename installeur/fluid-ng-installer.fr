@@ -14,53 +14,44 @@ need_whiptail|Les écrans demandent whiptail : apt-get install whiptail. Sans lu
 need_term|Les écrans demandent un terminal d'au moins 80 colonnes et 24 lignes, avec un TERM connu. Agrandissez la fenêtre, puis relancez l'installeur.
 need_folder|Les écrans sont pour le dossier de l'archive : lancez ./fluid-ng-installer depuis le dossier de l'archive extraite.
 installed|Zimbra est déjà installé sur ce serveur. Les écrans sont pour une première installation. Commandes : configure, status, full-upgrade (docs/fr/installeur.md).
-running|Une installation est déjà en cours sur ce serveur (le verrou de l'installeur est pris). Son avancement est dans %s.
+running|Une installation est déjà en cours sur ce serveur (le verrou de l'installeur est pris). Son avancement est dans %s.\n\nOù elle en est : %s\n\nPour la suivre : tail -f %s
 t_file|Fichier de réponses
 file_exists|Le fichier de réponses %s existe déjà.\n\nLe reprendre avec ses valeurs, ou recommencer ? Recommencer garde une copie de l'ancien fichier.
 file_resume|Reprendre
 file_again|Recommencer
 file_bad|Le fichier de réponses %s est refusé :\n\n%s\n\nIl reste tel quel jusqu'à l'installation, puis une copie est gardée ; les écrans repartent de zéro.
 t_check|Vérification de la machine
+t_hosts|Fichier des hôtes
+hosts_refuse|L'installation ne peut pas continuer : l'installeur de Zimbra lit lui-même le fichier des hôtes, et cette machine serait refusée.\n\n%s\n\nCorrigez, puis revenez en arrière.
+sum_hosts|Le fichier des hôtes (que l'installeur de Zimbra lit) sera réécrit, une copie datée gardée :\n%s
 check_ok|La vérification est passée. Entrée pour continuer.
-check_ko|La vérification refuse. Ce qu'elle dit est au-dessus.\n\nCorrigez à la main (la page docs/fr/installation.md dit comment pour le nom du serveur), puis réessayez.
+check_ko|La vérification refuse. Ce qu'elle dit est au-dessus.\n\nCorrigez à la main (la page docs/fr/installation.md dit comment), puis réessayez.
 t_name|Nom du serveur
 ask_host|Nom complet de ce serveur, tel que les autres machines l'atteignent (par exemple mail.example.org) :
 ask_domain|Domaine de messagerie. L'administrateur est admin@ suivi de ce domaine :
 bad_host|%s n'est pas un nom de serveur complet (mail.example.org).
 bad_domain|%s n'est pas un nom de domaine (example.org).
-warn_resolve|%s ne mène à aucune adresse que ce serveur porte. La vérification le refusera : corrigez le fichier des hôtes (une adresse et le nom, sur une ligne, à la place de la ligne 127.0.1.1) ou le DNS.
-warn_loopback|Le fichier des hôtes associe %s à 127.0.1.1 : l'installeur refuse cette ligne. Remplacez-la par l'adresse de ce serveur suivie du nom.
+warn_resolve|%s ne mène à aucune adresse, ni dans le fichier des hôtes ni dans le DNS. L'installation le refusera : faites pointer le nom sur ce serveur dans le DNS, ou écrivez pour lui la ligne « adresse nom » dans le fichier des hôtes.
 t_modules|Modules
 ask_modules|Espace pour cocher, Entrée pour continuer :
 m_front|Webmail, sur /ng/
 m_admin|Console d'administration, port 9071
-m_2fa|Double authentification
 m_gateway|Passerelle MCP pour les outils d'IA, en lecture seule
 m_eas|ActiveSync pour les téléphones
 m_spell|Correcteur orthographique du webmail classique
 m_convert|Aperçu et recherche dans les pièces jointes
-dep_admin|La console demande le module de double authentification : cochez-le, ou décochez la console.
-dep_gateway|La passerelle MCP demande le module de double authentification : cochez-le, ou décochez la passerelle.
-t_fw|Pare-feu
-ask_fw|Cet installeur peut fermer au réseau les ports internes de Zimbra :
-fw_yes|Oui : cet installeur les ferme (le choix sûr)
-fw_no|Pas de pare-feu ici
-fw_ext|Un autre pare-feu devant ce serveur s'en charge
-dep_fw|La console et la passerelle MCP refusent la réponse Non : choisissez Oui ou l'autre pare-feu, ou décochez-les.
-ask_nets|Réseaux qui peuvent joindre les consoles d'administration : adresses ou plages, séparées par des espaces. L'adresse d'où vous êtes connecté est proposée. Vide : les consoles ne répondent que sur le serveur lui-même.
-bad_net|%s n'est ni une adresse ni une plage.
-nets_empty|Vide : les consoles ne répondent que sur le serveur lui-même. Le laisser vide ?
 t_sum|Résumé
-sum_text|Nom : %s\nDomaine de messagerie : %s (administrateur admin@%s)\nModules : %s\nPare-feu : %s\nConsoles joignables depuis : %s\n\nL'installation dure 25 à 30 minutes. Les réponses vont dans %s.
+sum_text|Nom : %s\nDomaine de messagerie : %s (administrateur admin@%s)\nModules : %s\n\nL'installation dure environ 40 minutes. Les réponses vont dans %s.
 none|aucun
-server_only|ce serveur seul
 t_run|Installation
 step_install|Installation de Zimbra
 step_modules|Installation des modules
 step_configure|Mise en place
 step_status|Vérification
 run_note|Ne fermez pas cette fenêtre. Si la connexion tombe, l'installation continue : relancez l'installeur pour la suivre.
-done_text|Installé.\n\nWebmail : https://%s/ng/\nConsole : https://%s:9071/ngadmin/\nLe mot de passe de l'administrateur est dans %s (il n'est pas affiché).\n\nMettez en place tout de suite le second facteur de l'administrateur, dans le webmail. Le navigateur avertira du certificat que le serveur a signé lui-même : vérifiez l'adresse, puis acceptez l'exception.
+apt_wait|Les mises à jour automatiques d'Ubuntu sont en cours : l'installeur les attend et reprend seul. Rien à faire.
+done_text|Installé.\n\nWebmail : https://%s/ng/\nConsole : https://%s:9071/ngadmin/\nLe mot de passe de l'administrateur est dans %s (il n'est pas affiché).\n\nLe navigateur avertira du certificat que le serveur a signé lui-même : vérifiez l'adresse, puis acceptez l'exception.
+done_old|L'ancienne console de Zimbra (7071) est installée mais fermée au réseau. Pour l'ouvrir : docs/fr/installeur.md, « Ouvrir l'ancienne console de Zimbra ».
 fail_text|L'installation s'est arrêtée (code %s). Les dernières lignes :\n\n%s\n\nLe journal entier : %s. Relancez %s sans argument : il reprend où il s'est arrêté, et ce qui est fait est laissé tel quel.
 not_written|Le fichier de réponses %s n'a pas pu être écrit, ou il est refusé :\n\n%s
 resume_modules|Zimbra est installé, mais les modules du fichier de réponses ne le sont pas : la première installation a été coupée. Les installer et mettre en place maintenant ?

@@ -29,7 +29,8 @@ cat > "$T/fake" <<'EOF'
 echo "$*" >> "${FAKE_LOG:-/dev/null}"
 case $1 in
     check) echo "fake check: host $(sed -n 's/^HOSTNAME=//p' "$2")"; echo "keys: apt [$(sed -n 's/^APT_URI=//p' "$2")] ip [$(sed -n 's/^IP=//p' "$2")] ram [$(sed -n 's/^MIN_RAM_MB=//p' "$2")]"; echo "mods: [$(sed -n 's/^MODULES=//p' "$2")]"; echo "checks: ok"; [ "${FAKE_CODE_CHECK:-0}" = 0 ] || { echo "ERROR: fake check refuses"; exit "$FAKE_CODE_CHECK"; } ;;
-    install) echo "fake install"; sleep "${FAKE_SLEEP:-1}"; [ -z "${FAKE_MARK:-}" ] || touch "$FAKE_MARK"; [ "${FAKE_CODE_INSTALL:-0}" = 0 ] || exit "$FAKE_CODE_INSTALL" ;;
+    install) grep -E '^(MODULES|OPEN_CONSOLE)=' "$2" > "${FAKE_LOG:-/dev/null}.keys" 2>/dev/null; echo "fake install"; [ -z "${FAKE_LONG:-}" ] || echo "ERROR: install.sh: a refusal whose line is much longer than the screen is wide, and which ends with the reason: END-OF-LINE-MARK"; sleep "${FAKE_SLEEP:-1}"; [ -z "${FAKE_MARK:-}" ] || touch "$FAKE_MARK"; [ "${FAKE_CODE_INSTALL:-0}" = 0 ] || exit "$FAKE_CODE_INSTALL" ;;
+    hosts-plan) [ -z "${FAKE_HOSTS:-}" ] || cat "$FAKE_HOSTS"; exit "${FAKE_HOSTS_CODE:-0}" ;;
     apt-modules) echo "fake apt: $*" ;;
     configure) echo "fake configure: modules $(sed -n 's/^MODULES=//p' "$2")" ;;
     status) echo "fake status" ;;
@@ -60,7 +61,14 @@ expect_screen() { if wait_for "$2" "${3:-8}"; then ok "$1"; else nok "$1 (not on
 fresh() { rm -f "$T/answers" "$T"/answers.before-* "$T/fake.log" "$T/mark" "$T/rc"; rm -rf "$T/tmp" && mkdir -p "$T/tmp"; }
 # The common way up to the summary, with the defaults of the essay: it types the name and the domain.
 to_name() { expect_screen "$1: check shown" "fake check"; keys Enter; }
-to_modules() { wait_for "Full name of this server" 6; type_in "mail.example.org"; keys Enter; wait_for "Mail domain" 4; type_in "example.org"; keys Enter; if wait_for "does not resolve" 8; then keys Enter; fi; }
+to_modules() { wait_for "Full name of this server" 6; type_in "mail.example.org"; keys Enter; wait_for "Mail domain" 4; type_in "example.org"; keys Enter; if wait_for "leads to no address" 8; then keys Enter; fi; }
+
+flat() { tr -d '│┌┐└┘─├┤▒█' | tr '\n' ' ' | tr -s ' '; }
+whole() { # whole <label> <text> [seconds]: the screen holds the text, whatever the wrapping
+    local want i n=$(( ${3:-6} * 5 )); want=$(printf '%s' "$2" | tr '\n' ' ' | tr -s ' ')
+    for ((i = 0; i < n; i++)); do cap | flat > "$T/flat"; grep -qF -- "$want" "$T/flat" && { ok "$1"; return 0; }; sleep 0.2; done
+    nok "$1 (not whole on the screen: $want; the screen: $(head -c 400 "$T/flat"))"
+}
 
 # --- T6: without a terminal, as before (usage, code 2)
 fresh
@@ -94,58 +102,64 @@ fresh
 start SSH_CONNECTION="198.51.100.7\ 51000\ 203.0.113.10\ 22"
 to_name T1
 to_modules
-expect_screen "T1 modules screen" "Two-factor authentication"
+expect_screen "T1 modules screen" "Space to tick"
+# the second factor is not spoken of on any screen: not offered, not asked, not advised
+no_factor() { cap > "$T/last"; if grep -qiE "factor|2fa|authentication" "$T/last"; then nok "$1 (the second factor is on the screen)"; else ok "$1: no word of the second factor"; fi; }
+no_factor "T1 modules"
+grep -qiE "webmail" "$T/last" && grep -qi "console" "$T/last" && ok "T1 the modules screen shows the webmail and the console" || nok "T1 the modules screen lacks the webmail or the console"
 keys Enter
-expect_screen "T1 firewall screen" "closes them"
-keys Enter
-expect_screen "T1 networks screen" "198.51.100.7"
-keys Enter
-expect_screen "T1 summary" "25 to 30 minutes"
+expect_screen "T1 summary, straight after the modules: no firewall screen, no networks screen" "about 40 minutes"
+no_factor "T1 summary"
+check "T1 … no word of the firewall, of the networks, of an address" "$(grep -ciE 'firewall|networks|198\.51\.100|reachable' "$T/last")" 0
 keys Enter
 expect_screen "T1 done" "Installed." 40
+no_factor "T1 done"
+expect_screen "T1 done: Zimbra's old console is said closed, with where to read how to open it" "old administration console (7071)" 2
+check "T1 … no mention of an address" "$(grep -c '198.51.100' "$T/last")" 0
 keys Enter
 check "T1 code 0" "$(wait_rc)" 0
 cat > "$T/expect1" <<'EOF'
 HOSTNAME=mail.example.org
 DOMAIN=example.org
 FIREWALL=yes
-ADMIN_NETWORKS=198.51.100.7
+OPEN_CONSOLE=ngadmin
 SPELL=no
 CONVERT=no
 MODULES=fluid-ng-front fluid-ng-admin fluid-ng-2fa
 EOF
 if diff <(body "$T/answers" | sort) <(sort "$T/expect1") > "$T/diff"; then ok "T1 the answers file is the expected one"; else nok "T1 the answers file differs: $(head -n 4 "$T/diff" | tr '\n' ' ')"; fi
-check "T1 the children ran in order" "$(awk '{print $1}' "$T/fake.log" | tr '\n' ' ')" "check install apt-modules configure status "
+check "T1 the children ran in order" "$(awk '{print $1}' "$T/fake.log" | tr '\n' ' ')" "check hosts-plan install apt-modules configure status "
 check "T1 mode of the file" "$(stat -c %a "$T/answers")" 600
+check "T1 the file given to install has neither MODULES nor OPEN_CONSOLE (the packages and the console are not there yet)" "$(cat "$T/fake.log.keys" 2>/dev/null | wc -l | tr -d ' ')" 0
 
 # --- T2: the modules changed (gateway ticked, convert ticked)
 fresh
 start SSH_CONNECTION="198.51.100.7\ 51000\ 203.0.113.10\ 22"
 to_name T2; to_modules
-expect_screen "T2 modules" "Two-factor"
-keys Down Down Down Space Down Down Down Space Enter
-expect_screen "T2 firewall" "closes them"
-keys Enter; wait_for "198.51.100.7" 4; keys Enter; wait_for "25 to 30" 4; keys Enter; wait_for "Installed." 40; keys Enter
+expect_screen "T2 modules" "Space to tick"
+# webmail, console, gateway, ActiveSync, spell checker, convert: the gateway and convert are ticked
+keys Down Down Space Down Down Down Space Enter
+expect_screen "T2 summary" "about 40" 6
+keys Enter; wait_for "Installed." 40; keys Enter
 wait_rc > /dev/null
 check "T2 MODULES" "$(sed -n 's/^MODULES=//p' "$T/answers")" "fluid-ng-front fluid-ng-admin fluid-ng-2fa fluid-ng-gateway fluid-ng-convert"
 check "T2 SPELL no, CONVERT left to its default" "$(sed -n 's/^\(CONVERT\|SPELL\)=/\1=/p' "$T/answers" | tr '\n' ' ')" "SPELL=no "
 
-# --- T3: the refusals of the screens: the console without the second factor, the firewall No with the console
+# --- T3: what the file already says is respected: the firewall, the networks, the console left closed
 fresh
+printf 'HOSTNAME=keep.example.org\nDOMAIN=example.org\nFIREWALL=external\nOPEN_CONSOLE=no\nADMIN_NETWORKS=192.0.2.0/24\n' > "$T/answers"
 start
-to_name T3; to_modules
-wait_for "Two-factor" 4
-keys Down Down Space Enter
-expect_screen "T3 the console needs the second factor" "needs the two-factor module"
+expect_screen "T3 the file exists" "Resume"
 keys Enter
-expect_screen "T3 back to the modules" "Space to tick"
-keys Down Down Space Enter
-expect_screen "T3 firewall" "closes them"
-keys Down Space Enter
-expect_screen "T3 the firewall No is refused with the console" "refuse the answer No"
-keys Enter
-[ ! -f "$T/answers" ] && ok "T3 nothing written" || nok "T3 a file was written"
-keys Escape; sleep 0.3; tmux kill-server 2> /dev/null
+to_name T3
+wait_for "Full name of this server" 6; keys Enter; wait_for "Mail domain" 4; keys Enter; if wait_for "leads to no address" 8; then keys Enter; fi
+wait_for "Space to tick" 4; keys Enter; wait_for "about 40" 4; keys Enter; wait_for "Installed." 40
+check "T3 done: 7071 is not said closed when ADMIN_NETWORKS names networks" "$(cap | grep -c 'old administration console')" 0
+keys Enter; wait_rc > /dev/null
+check "T3 FIREWALL=external kept" "$(sed -n 's/^FIREWALL=//p' "$T/answers")" external
+check "T3 OPEN_CONSOLE=no kept" "$(sed -n 's/^OPEN_CONSOLE=//p' "$T/answers")" no
+check "T3 ADMIN_NETWORKS kept" "$(sed -n 's/^ADMIN_NETWORKS=//p' "$T/answers")" "192.0.2.0/24"
+tmux kill-server 2> /dev/null
 
 # --- T4: a file of the expert resumed: only the lines of the screens change
 fresh
@@ -165,13 +179,11 @@ start
 expect_screen "T4 the file exists" "Resume"
 keys Enter
 to_name T4
-wait_for "Full name of this server" 6; type_in "new.example.org"; keys Enter; wait_for "Mail domain" 4; keys Enter; if wait_for "does not resolve" 8; then keys Enter; fi
-wait_for "Two-factor" 4; keys Enter; wait_for "closes them" 4; keys Enter
-wait_for "Networks that may" 4; keys Enter
-wait_for "Empty: the consoles" 3 && keys Enter
-wait_for "25 to 30" 4; keys Enter; wait_for "Installed." 40; keys Enter; wait_rc > /dev/null
+wait_for "Full name of this server" 6; type_in "new.example.org"; keys Enter; wait_for "Mail domain" 4; keys Enter; if wait_for "leads to no address" 8; then keys Enter; fi
+wait_for "Space to tick" 4; keys Enter
+wait_for "about 40" 4; keys Enter; wait_for "Installed." 40; keys Enter; wait_rc > /dev/null
 changed=$(diff "$T/before" "$T/answers" | grep -E '^[<>]' | sed 's/^[<>] //' | grep -v '^#' | sed 's/=.*//' | sort -u | tr '\n' ' ')
-check "T4 only the keys of the screens changed" "$changed" "CONVERT HOSTNAME MODULES SPELL "
+check "T4 only the keys of the screens changed" "$changed" "CONVERT HOSTNAME MODULES OPEN_CONSOLE SPELL "
 grep -q "^TRUSTED_PROXIES=192.0.2.2 192.0.2.3$" "$T/answers" && grep -q "^# my own comment, kept$" "$T/answers" && grep -q "^HSTS=auto$" "$T/answers" && ok "T4 the expert lines and the comment are untouched" || nok "T4 an expert line was touched"
 check "T4 the modules are written with the new names" "$(sed -n 's/^MODULES=//p' "$T/answers")" "fluid-ng-front fluid-ng-admin fluid-ng-2fa"
 check "T4 the MODULES line did not move" "$(grep -n '^MODULES=' "$T/before" | cut -d: -f1)" "$(grep -n '^MODULES=' "$T/answers" | cut -d: -f1)"
@@ -214,7 +226,7 @@ check "T8b quit: code 0" "$(wait_rc)" 0
 cmp -s "$T/answers" "$T/before" && ok "T8b the file is as it was" || nok "T8b the file was changed"
 ls "$T"/answers.before-* > /dev/null 2>&1 && nok "T8b a copy was made before Install" || ok "T8b no copy before Install"
 
-# --- T13: the firewall words of the file prefill, a comment after a value is cut, the last line of a key wins
+# --- T13: a comment after a value is cut, the last line of a key wins; the firewall of the file stays, as the screens write it
 fresh
 printf 'HOSTNAME=a.example.org # a comment\nDOMAIN=example.org\nFIREWALL=non\nFIREWALL=externe # last wins\n' > "$T/answers"
 start
@@ -223,24 +235,22 @@ keys Enter
 to_name T13
 wait_for "Full name of this server" 6
 check "T13 the host name without the comment" "$(grep -c 'a.example.org #' "$T/last")" 0
-keys Enter; wait_for "Mail domain" 4; keys Enter; if wait_for "does not resolve" 8; then keys Enter; fi
-wait_for "Two-factor" 4; keys Enter
-expect_screen "T13 the firewall of the file is ticked (external, the last line)" "(*) external"
+keys Enter; wait_for "Mail domain" 4; keys Enter; if wait_for "leads to no address" 8; then keys Enter; fi
+wait_for "Space to tick" 4; keys Enter; wait_for "about 40" 4; keys Enter; wait_for "Installed." 40; keys Enter; wait_rc > /dev/null
+check "T13 the last FIREWALL line is the word the installer reads, external" "$(sed -n 's/^FIREWALL=//p' "$T/answers" | tail -n 1)" external
 tmux kill-server 2> /dev/null
 
-# --- T13b: two active lines of a key and the field emptied: no line is left (load_answers would take the first)
+# --- T13b: two active lines of a key: kept as they are, no screen asks about them
 fresh
 printf 'HOSTNAME=a.example.org\nDOMAIN=example.org\nFIREWALL=yes\nADMIN_NETWORKS=192.0.2.1\n  ADMIN_NETWORKS=192.0.2.2\n' > "$T/answers"
 start SSH_CONNECTION=
 expect_screen "T13b resume" "Resume"
 keys Enter
 to_name T13b
-wait_for "Full name of this server" 6; keys Enter; wait_for "Mail domain" 4; keys Enter; if wait_for "does not resolve" 8; then keys Enter; fi
-wait_for "Two-factor" 4; keys Enter; wait_for "closes them" 4; keys Enter
-wait_for "Networks that may" 4; type_in ""; keys Enter
-wait_for "Empty: the consoles" 4 && keys Enter
-wait_for "25 to 30" 4; keys Enter; wait_for "Installed." 40; keys Enter; wait_rc > /dev/null
-check "T13b no ADMIN_NETWORKS line is left" "$(grep -c 'ADMIN_NETWORKS=' "$T/answers")" 0
+wait_for "Full name of this server" 6; keys Enter; wait_for "Mail domain" 4; keys Enter; if wait_for "leads to no address" 8; then keys Enter; fi
+wait_for "Space to tick" 4; keys Enter
+wait_for "about 40" 4; keys Enter; wait_for "Installed." 40; keys Enter; wait_rc > /dev/null
+check "T13b the ADMIN_NETWORKS lines of the file are kept as they are, no screen asks about them" "$(grep -c 'ADMIN_NETWORKS=' "$T/answers")|$(sed -n 's/^ *ADMIN_NETWORKS=//p' "$T/answers" | tail -n 1)" "2|192.0.2.2"
 
 # --- T14: the keys of the answers file reach the check (the apt source, IP, MIN_RAM_MB): the provisional file carries them
 fresh
@@ -284,17 +294,18 @@ if [ -f "$T/work/fluid-ng-installer.fr" ]; then
     [ "$longest" -le 400 ] && ok "T9 no French text is absurdly long ($longest)" || nok "T9 a French text is too long"
 else nok "T9 fluid-ng-installer.fr is missing"; fi
 
-# --- T10: the host name that does not resolve, the 127.0.1.1 line
+# --- T10: the host name that does not resolve (the 127.0.1.1 line is no longer a warning here: the summary says what the
+# installation does about it, T13)
 fresh
-printf '127.0.0.1 localhost\n127.0.1.1 mail.example.org\n' > "$T/hosts"
-start FLUIDNG_INSTALLER_TUI_HOSTS="$T/hosts"
+start
 to_name T10; to_modules
-expect_screen "T10 the 127.0.1.1 line is said" "127.0.1.1"
+expect_screen "T10 a name known to nobody, a 127.0.1.1 line or not: the modules screen follows the warning" "Space to tick" 10
+check "T10 … no word of 127.0.1.1 on the screens" "$(grep -c '127.0.1.1' "$T/last")" 0
 keys Enter; sleep 0.3; tmux kill-server 2> /dev/null
 fresh
 start
 to_name T10b; wait_for "Full name of this server" 6; type_in "nowhere.invalid"; keys Enter; wait_for "Mail domain" 4; type_in "example.invalid"; keys Enter
-expect_screen "T10 a name that does not resolve is said" "does not resolve"
+expect_screen "T10 a name that does not resolve is said" "leads to no address"
 keys Enter; tmux kill-server 2> /dev/null
 fresh
 start
@@ -305,7 +316,7 @@ keys Enter; tmux kill-server 2> /dev/null
 # --- T11: the session cut during the installation: the child goes on; a lock held is said
 fresh
 start FAKE_SLEEP=4 FAKE_MARK="$T/mark" SSH_CONNECTION="198.51.100.7\ 51000\ 203.0.113.10\ 22"
-to_name T11; to_modules; wait_for "Two-factor" 4; keys Enter; wait_for "closes them" 4; keys Enter; wait_for "198.51.100.7" 4; keys Enter; wait_for "25 to 30" 4; keys Enter
+to_name T11; to_modules; wait_for "Space to tick" 4; keys Enter; wait_for "about 40" 4; keys Enter
 wait_for "Installing Zimbra" 6 && ok "T11 the progress screen" || nok "T11 no progress screen"
 tmux kill-server; sleep 6
 [ -f "$T/mark" ] && ok "T11 the install child went on after the session was cut" || nok "T11 the child stopped with the session"
@@ -313,11 +324,83 @@ tmux kill-server; sleep 6
 # --- the failure of a child: said with the last lines, the code kept
 fresh
 start FAKE_CODE_INSTALL=7 SSH_CONNECTION="198.51.100.7\ 51000\ 203.0.113.10\ 22"
-to_name T12; to_modules; wait_for "Two-factor" 4; keys Enter; wait_for "closes them" 4; keys Enter; wait_for "198.51.100.7" 4; keys Enter; wait_for "25 to 30" 4; keys Enter
+to_name T12; to_modules; wait_for "Space to tick" 4; keys Enter; wait_for "about 40" 4; keys Enter
 expect_screen "T12 the failure is said" "stopped (code" 40
 keys Enter
 check "T12 the code is kept" "$(wait_rc)" 7
 check "T12 configure did not run" "$(grep -c '^configure' "$T/fake.log")" 0
+
+# --- T13: the summary says what the installation writes in the hosts file; T14: a refusal is said, and goes back
+fresh
+printf 'taken out: 127.0.1.1 mail.example.org mail\nput in: 203.0.113.7 mail.example.org mail\n' > "$T/hp"
+start LC_ALL=C.UTF-8 FAKE_HOSTS="$T/hp" SSH_CONNECTION="198.51.100.7\ 51000\ 203.0.113.10\ 22"
+to_name T13; to_modules; wait_for "Space to tick" 4; keys Enter
+expect_screen "T13 the summary says the hosts file is rewritten" "will be rewritten" 6
+expect_screen "T13 … the line taken out" "taken out: 127.0.1.1" 2
+expect_screen "T13 … the line put in" "put in: 203.0.113.7" 2
+tmux kill-server 2> /dev/null
+fresh
+start SSH_CONNECTION="198.51.100.7\ 51000\ 203.0.113.10\ 22"
+to_name T13b; to_modules; wait_for "Space to tick" 4; keys Enter
+expect_screen "T13 nothing to write: the summary does not speak of the hosts file" "about 40" 6
+check "T13 … no word of it" "$(tmux capture-pane -p | grep -ci 'hosts file')" 0
+tmux kill-server 2> /dev/null
+fresh
+printf 'mail.example.org leads to 10.1.1.1, which this machine does not hold. Write in the hosts file the line: 203.0.113.7 mail.example.org mail\n' > "$T/hp"
+start LC_ALL=C.UTF-8 FAKE_HOSTS="$T/hp" FAKE_HOSTS_CODE=1 SSH_CONNECTION="198.51.100.7\ 51000\ 203.0.113.10\ 22"
+to_name T14; to_modules; wait_for "Space to tick" 4; keys Enter
+expect_screen "T14 a hosts file that install.sh would refuse is said before Install" "cannot go on" 6
+whole "T14 … with the exact line, wrapped" "203.0.113.7 mail.example.org mail" 2
+check "T14 … install did not run" "$(grep -c '^install' "$T/fake.log")" 0
+tmux kill-server 2> /dev/null
+
+# --- T15: the end of a failed install.sh is wrapped, not cut at the screen's width
+fresh
+start LC_ALL=C.UTF-8 FAKE_LONG=1 FAKE_CODE_INSTALL=7 SSH_CONNECTION="198.51.100.7\ 51000\ 203.0.113.10\ 22"
+to_name T15; to_modules; wait_for "Space to tick" 4; keys Enter; wait_for "about 40" 4; keys Enter
+expect_screen "T15 the reason at the end of a long line is on the screen" "END-OF-LINE-MARK" 40
+keys Enter
+tmux kill-server 2> /dev/null
+
+# --- T16: no text is cut, at 80, 100 and 200 columns, in English and in French: the progress screen (the step and the note),
+# the failure screen (the end of a long line), the closing screen. The box characters and the line breaks are not the
+# text's: what is on the screen, joined, holds the whole text.
+unset COLS
+for cols in 80 100 200; do
+    for lg in en fr; do
+        COLS=$cols
+        if [ $lg = en ]; then
+            L="LC_ALL=C.UTF-8 FLUIDNG_INSTALLER_LANG=en"; note="Do not close this window. If the connection drops, the installation goes on: run the installer again to follow it."
+            step="Installing Zimbra"; done_end="check the address, then accept the exception."
+        else
+            L="LC_ALL=C.UTF-8 FLUIDNG_INSTALLER_LANG=fr"; note="Ne fermez pas cette fenêtre. Si la connexion tombe, l'installation continue : relancez l'installeur pour la suivre."
+            step="Installation de Zimbra"; done_end="vérifiez l'adresse, puis acceptez l'exception."
+        fi
+        fresh
+        start $L FAKE_SLEEP=6 SSH_CONNECTION="198.51.100.7\ 51000\ 203.0.113.10\ 22"
+        sleep 1; keys Enter; sleep 1
+        wait_for_any() { local i; for ((i = 0; i < 60; i++)); do cap > "$T/last"; grep -qE "$1" "$T/last" && return 0; sleep 0.2; done; return 1; }
+        # name, domain, then the screens in turn: Enter on each until the progress screen (a screen with the percentage)
+        wait_for_any "Full name|Nom complet" && { type_in "mail.example.org"; keys Enter; }
+        wait_for_any "Mail domain|Domaine de messagerie" && { type_in "example.org"; keys Enter; }
+        for ((k = 0; k < 8; k++)); do
+            sleep 1.2; cap > "$T/last"
+            grep -q "%" "$T/last" && break
+            keys Enter
+        done
+        whole "T16 $cols $lg: the step, whole" "$step" 6
+        whole "T16 $cols $lg: the note, whole" "$note" 6
+        grep -qE "setting:|install.sh:|APT_CONFIG" "$T/last" && nok "T16 $cols $lg: an internal line of the log on the progress screen" || ok "T16 $cols $lg: no internal line on the progress screen"
+        wait_for_any "Installed|Installé" && whole "T16 $cols $lg: the closing screen, whole" "$done_end" 10
+        keys Enter; tmux kill-server 2> /dev/null
+    done
+    COLS=$cols; fresh
+    start LC_ALL=C.UTF-8 FLUIDNG_INSTALLER_LANG=en FAKE_LONG=1 FAKE_CODE_INSTALL=7 SSH_CONNECTION="198.51.100.7\ 51000\ 203.0.113.10\ 22"
+    to_name T16; to_modules; wait_for "Space to tick" 4; keys Enter; wait_for "about 40" 4; keys Enter
+    whole "T16 $cols en: the failure, the end of the long line, whole" "a refusal whose line is much longer than the screen is wide, and which ends with the reason: END-OF-LINE-MARK" 40
+    keys Enter; tmux kill-server 2> /dev/null
+done
+unset COLS
 
 echo "ecrans-essai: $nb ok, $ko FAIL" | sed "s/ok, $ko FAIL/ok, $ko FAIL/"
 [ "$ko" = 0 ] && exit 0 || exit 1

@@ -235,6 +235,8 @@ case $filtre in
   *zimbraIsAdminAccount*|*zimbraPreAuthKey*) exec python3 -I /essai/annuaire.py search "$filtre" "${attrs[@]}" ;;
 esac
 c=${filtre#'(objectClass='}; c=${c%)}; [ "$c" = '*' ] && c=total
+# The accounts of the survey, less those the upgrade made, named one by one (survey_filter): the same count file.
+case $filtre in '(&(objectClass=zimbraAccount)(!(|(zimbraMailDeliveryAddress='*) c=zimbraAccount ;; esac
 n=$(cat "$M/ldap.$c" 2>/dev/null || echo 3)
 # The attributes of the first entry, while /essai/monde/<class>.ldif exists (zimbraCOS.ldif: the zimlets a class names).
 for i in $(seq 1 "$n"); do
@@ -270,7 +272,7 @@ L=""; [ "${1:-}" = -l ] && { L=-l; shift; }
 # Without a command, one a line on standard input, as zmprov does in batch: a refused line does not stop the others,
 # and the batch ends with 0.
 if [ $# = 0 ]; then
-  while read -r -a l; do [ ${#l[@]} = 0 ] || "$0" $L "${l[@]}"; done
+  while read -r -a l; do for i in "${!l[@]}"; do [ "${l[$i]}" != '""' ] || l[$i]=; done; [ ${#l[@]} = 0 ] || "$0" $L "${l[@]}"; done
   exit 0
 fi
 cmd=$1; shift
@@ -578,6 +580,17 @@ zmsetup_failed() { echo "Error while running a mysql command for zimbra: essai" 
 # passwords the installer drew, and are not kept. Zimbra comes back, and its proxy with it.
 if grep -qx 'UPGRADE="no"' "$f"; then
   grep -q '^LDAPROOTPASS="[0-9a-f]\{36\}"$' "$f" || { echo "réponses d'installation sans mots de passe tirés"; exit 3; }
+  # install.sh's own refusals (util/utilfunc.sh, checkRequired), as the real one prints them, with no journal of zmsetup:
+  # the hosts file must hold a line for the name, and its 127.0.0.1 line must begin with localhost.
+  if [ -e "$M/hosts-exige" ]; then
+    lo=$(awk '{ sub(/#.*/, ""); if ($1 == "127.0.0.1" && NF >= 2) { print $2; exit } }' /etc/hosts)
+    hl=$(sed -e 's/#.*//' /etc/hosts | awk -v h="$(hostname -f)" '{ for (i = 2; i <= NF; i++) { if ($i == h) { print $0; } } }')
+    if { [ -n "$lo" ] && [ "$lo" != localhost ]; } || [ -z "$hl" ]; then
+      printf '\n  ERROR: Installation can not proceeed.  Please fix your /etc/hosts file\n  to contain:\n\n  <ip> <FQDN> <HN>\n\n  Where <IP> is the ip address of the host, \n  <FQDN> is the FULLY QUALIFIED host name, and\n'
+      exit 1
+    fi
+  fi
+  [ -e "$M/install-refus" ] && { printf '\n  ERROR: Zimbra installation requires something else (essai)\n  line two of the refusal\n\n'; exit 1; }
   [ -e "$M/install-echoue" ] && { echo "échec voulu"; zmsetup_failed; }
   # A failure line in zmsetup's journal, then install.sh does not end (a child under su that never ends). The journal
   # shows a password the installer drew.
@@ -737,6 +750,7 @@ ADMIN_NETWORKS=${2-192.0.2.0/24 2001:db8::/32}
 FIREWALL=oui
 HSTS=non
 APT_REPOSITORY=non
+ADMIN_SECOND_FACTOR=oui
 EOF
 }
 serie "$P/ga3" "$GA3"
@@ -2407,6 +2421,86 @@ attendu "administrators: sans zcs-ng-2fa, status le dit en ALERT, sans faute" 0 
   "$I" status /essai/ga4.conf
 vrai "… la ligne entière" -- dit "administrators: sans zcs-ng-2fa, status" "$SANS_2FA"
 mv /usr/sbin/zcs-ng-2fa-config.garde /usr/sbin/zcs-ng-2fa-config
+# --- The second factor optional (ADMIN_SECOND_FACTOR=non, the default of the installer; the answers of these tests say oui
+# above, to keep what they were written for). Five administrators: one with no lockout setting of its own, one with the
+# policy of an earlier configure (required, threshold 0), one with only the threshold 0 (no requirement: no brake on the
+# password), one with a threshold set by hand, one with the lockout switched off by the operator. configure requires
+# nothing, offers nothing (no Available), turns Zimbra's account lockout on where the account has no value of its own,
+# takes the threshold 0 off the third, and leaves the others as they are. status says the lockout in numbers, what is left
+# of an earlier requirement with the command that lifts it, and the ALERT of a missing brake.
+sed 's|^ADMIN_SECOND_FACTOR=.*|ADMIN_SECOND_FACTOR=non|' /essai/ga4.conf > /essai/sf-non.conf
+cat > "$M/annuaire" <<EOF
+dn: uid=nu,ou=people,dc=essai,dc=lan
+objectClass: zimbraAccount
+zimbraId: $(id_ 21)
+zimbraIsAdminAccount: TRUE
+
+dn: uid=ancien,ou=people,dc=essai,dc=lan
+objectClass: zimbraAccount
+zimbraId: $(id_ 22)
+zimbraIsAdminAccount: TRUE
+zimbraFeatureTwoFactorAuthAvailable: TRUE
+zimbraFeatureTwoFactorAuthRequired: TRUE
+zimbraPasswordLockoutEnabled: TRUE
+zimbraPasswordLockoutMaxFailures: 0
+zimbraTwoFactorAuthLockoutMaxFailures: 10
+
+dn: uid=sansfrein,ou=people,dc=essai,dc=lan
+objectClass: zimbraAccount
+zimbraId: $(id_ 23)
+zimbraIsAdminAccount: TRUE
+zimbraPasswordLockoutEnabled: TRUE
+zimbraPasswordLockoutMaxFailures: 0
+
+dn: uid=main,ou=people,dc=essai,dc=lan
+objectClass: zimbraAccount
+zimbraId: $(id_ 24)
+zimbraIsAdminAccount: TRUE
+zimbraPasswordLockoutEnabled: TRUE
+zimbraPasswordLockoutMaxFailures: 5
+
+dn: uid=coupe,ou=people,dc=essai,dc=lan
+objectClass: zimbraAccount
+zimbraId: $(id_ 25)
+zimbraIsAdminAccount: TRUE
+zimbraPasswordLockoutEnabled: FALSE
+EOF
+chmod 666 "$M/annuaire"
+attendu "optional: status avant, l'ALERT du seuil 0 sans exigence (dite, sans faute)" 0 \
+  "^ALERT administrators: 1 of 5 with a password threshold of 0 and no second factor required: nothing brakes a wrong password; '.* configure .*' takes it off$" -- \
+  "$I" status /essai/sf-non.conf
+vrai "optional: … le verrou en nombres : trois le portent, un est coupé par choix, un n'a pas de réglage" -- bash -c \
+  "s=\$(\"$I\" status /essai/sf-non.conf 2>&1); grep -q \"^administrators: 3 of 5 with Zimbra's account lockout on\" <<<\"\$s\" && grep -q '^administrators: 1 of 5 without a lockout setting of their own' <<<\"\$s\" && grep -q '^administrators: 1 of 5 with the account lockout off, by choice of the operator' <<<\"\$s\""
+vrai "optional: … l'exigence d'un ancien configure, avec la commande qui la lève" -- bash -c \
+  "\"$I\" status /essai/sf-non.conf 2>&1 | grep -q '^administrators: 1 of 5 still have the second factor required, set by an earlier configure; configure does not lift it. To lift it from one: zmprov ma <administrator> zimbraFeatureTwoFactorAuthRequired FALSE'"
+vrai "optional: … pas un mot « optional » ni « not enforced »" -- bash -c \
+  "s=\$(\"$I\" status /essai/sf-non.conf 2>&1); ! grep -qi 'optional\\|not enforced' <<<\"\$s\""
+n_a=$(wc -l < "$M/journal")
+attendu "optional: configure allume le verrou de Zimbra et ôte le seuil 0" 0 \
+  "^administrators: the password threshold of 0, set when the second factor was required, taken off 1 account\(s\): Zimbra's threshold applies$" -- \
+  "$I" configure /essai/sf-non.conf
+vrai "optional: … le verrou allumé sur le seul compte qui n'avait pas de réglage" -- bash -c \
+  "r() { sed -n \"/^zimbraId: \$(printf '00000000-0000-4000-8000-%012d' \$1)\$/,/^\$/p\" $M/annuaire; }; r 21 | grep -qx 'zimbraPasswordLockoutEnabled: TRUE' && r 25 | grep -qx 'zimbraPasswordLockoutEnabled: FALSE'"
+vrai "optional: … Required n'est posé sur aucun compte de plus : un seul reste, l'ancien" -- bash -c \
+  "[ \$(grep -c '^zimbraFeatureTwoFactorAuthRequired: TRUE' $M/annuaire) = 1 ]"
+vrai "optional: … le seuil 0 ôté du compte sans exigence, gardé sur l'ancien, le seuil 5 posé à la main intact" -- bash -c \
+  "r() { sed -n \"/^zimbraId: \$(printf '00000000-0000-4000-8000-%012d' \$1)\$/,/^\$/p\" $M/annuaire; }; ! r 23 | grep -q '^zimbraPasswordLockoutMaxFailures' && r 22 | grep -qx 'zimbraPasswordLockoutMaxFailures: 0' && r 24 | grep -qx 'zimbraPasswordLockoutMaxFailures: 5'"
+vrai "optional: … Available n'est posé nulle part : les deux seuls comptes qui l'avaient le gardent" -- bash -c \
+  "[ \$(grep -c '^zimbraFeatureTwoFactorAuthAvailable: TRUE' $M/annuaire) = 1 ] && ! tail -n +$((n_a + 1)) $M/journal | grep '^zmprov ma ' | grep -q 'FeatureTwoFactorAuthAvailable\\|FeatureTwoFactorAuthRequired\\|TwoFactorAuthLockout'"
+vrai "optional: … deux comptes réglés seulement, par zimbraId : le verrou du premier, le seuil du troisième" -- bash -c \
+  "[ \"\$(tail -n +$((n_a + 1)) $M/journal | grep '^zmprov ma ' | wc -l)\" = 2 ] && tail -n +$((n_a + 1)) $M/journal | grep -q '^zmprov ma $(id_ 21) zimbraPasswordLockoutEnabled TRUE\$' && tail -n +$((n_a + 1)) $M/journal | grep -q '^zmprov ma $(id_ 23) zimbraPasswordLockoutMaxFailures'"
+n_a=$(wc -l < "$M/journal")
+attendu "optional: status après, plus d'ALERT, l'exigence d'avant dite" 0 "^administrators: 1 of 5 still have the second factor required" -- "$I" status /essai/sf-non.conf
+vrai "optional: … le verrou : quatre l'ont, un coupé par choix, plus aucun sans réglage" -- bash -c \
+  "s=\$(\"$I\" status /essai/sf-non.conf 2>&1); grep -q \"^administrators: 4 of 5 with Zimbra's account lockout on\" <<<\"\$s\" && ! grep -q 'without a lockout setting' <<<\"\$s\""
+vrai "optional: … rejouer ne pose rien" -- bash -c \
+  "( \"$I\" configure /essai/sf-non.conf > /dev/null 2>&1 ); ! tail -n +$((n_a + 1)) $M/journal | grep -q '^zmprov ma '"
+mv /usr/sbin/zcs-ng-2fa-config /usr/sbin/zcs-ng-2fa-config.garde
+attendu "optional: sans zcs-ng-2fa, check ne dit rien du second facteur" 0 "checks: ok" -- "$I" check /essai/sf-non.conf
+vrai "optional: … aucune ALERT « second factor not enforced »" -- bash -c "! \"$I\" check /essai/sf-non.conf 2>&1 | grep -q 'second factor not enforced'"
+vrai "optional: … ni status : pas un mot du module absent" -- bash -c \
+  "s=\$(\"$I\" status /essai/sf-non.conf 2>&1); ! grep -q 'second factor not enforced\\|zcs-ng-2fa' <<<\"\$s\""
+mv /usr/sbin/zcs-ng-2fa-config.garde /usr/sbin/zcs-ng-2fa-config
 rm -f "$M/annuaire"
 attendu "administrators: annuaire vide, rien à régler" 0 "^administrators: 0 account\(s\), each with: $POL_SAID$" -- \
   "$I" status /essai/ga4.conf
@@ -2489,7 +2583,7 @@ rm -f "$M/gas-illisible"
 # The console without zcs-ng-2fa, neither in MODULES nor installed: it would open to no one, a refusal before anything.
 mv /usr/sbin/zcs-ng-2fa-config /usr/sbin/zcs-ng-2fa-config.garde
 attendu "console sans zcs-ng-2fa (ni dans MODULES, ni installé) : check refuse" 1 \
-  "the console \(zcs-ng-admin\) requires zcs-ng-2fa in MODULES: it demands a second factor, which only zcs-ng-2fa provides on a FOSS Zimbra; without it, it would open to nobody" -- \
+  "the console \(zcs-ng-admin\) with the administrators' second factor required \(ADMIN_SECOND_FACTOR=yes\) requires zcs-ng-2fa in MODULES: the second factor, which only zcs-ng-2fa provides on a FOSS Zimbra; without it, the console would open to nobody. Leave ADMIN_SECOND_FACTOR at no to install the console without it" -- \
   "$I" check /essai/ga5.conf
 attendu "console sans zcs-ng-2fa : prepare-upgrade refuse" 1 "requires zcs-ng-2fa in MODULES" -- "$I" prepare-upgrade /essai/ga5.conf
 n_pf=$(nb 'systemctl'); n_gen=$(nb 'zmproxyconfgen')
@@ -2497,6 +2591,9 @@ attendu "console sans zcs-ng-2fa : configure refuse, rien n'a été changé" 1 "
   "$I" configure /essai/ga5.conf
 vrai "… ni état, ni réglage, ni proxy régénéré" -- bash -c \
   "[ ! -e $ST/etat ] && ! grep -q '^zimbraReverseProxyAdminEnabled: ' $M/attr.s.$FQDN && [ \$(grep -c systemctl $M/journal) = $n_pf ] && [ \$(grep -c zmproxyconfgen $M/journal) = $n_gen ]"
+sed 's|^ADMIN_SECOND_FACTOR=.*|ADMIN_SECOND_FACTOR=non|' /essai/ga5.conf > /essai/ga5-sf-non.conf
+attendu "console sans zcs-ng-2fa, le second facteur facultatif : check ne refuse pas pour lui" 1 "^0$" -- \
+  bash -c "\"$I\" check /essai/ga5-sf-non.conf 2>&1 | grep -c 'requires zcs-ng-2fa'"
 attendu "console avec zcs-ng-2fa dans MODULES : check ne refuse pas pour elle" 1 "^0$" -- \
   bash -c "\"$I\" check /essai/console-2fa.conf 2>&1 | grep -c 'requires zcs-ng-2fa'"
 mv /usr/sbin/zcs-ng-2fa-config.garde /usr/sbin/zcs-ng-2fa-config
@@ -2563,14 +2660,14 @@ vrai "… avec la règle de la console" -- bash -c \
 # console's bounds as written): held to ADMIN_NETWORKS before, so that a configure stopped half way (nginx -t refusing)
 # leaves it closed; open while one is missing, closed at the start, opened again at the end once it is there.
 # FIREWALL=externe says it upstream. A /0 in ADMIN_NETWORKS: its own ALERT.
-{ cat /essai/ga5.conf; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte.conf
-{ cat /essai/ga5.conf; echo 'OPEN_CONSOLE=tout'; } > /essai/ouverte-tout.conf
-{ cat /essai/ga5.conf; echo 'OPEN_CONSOLE=oui'; } > /essai/ouverte-oui.conf
-{ cat /essai/ga4.conf; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte-sans-console.conf
-{ cat /essai/sans-pare-feu.conf; echo 'OPEN_CONSOLE=all'; } > /essai/ouverte-sans-pare-feu.conf
-{ cat /essai/console-externe.conf; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte-externe.conf
-{ cat /essai/console-2fa.conf; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte-2fa.conf
-{ cat /essai/console-locale.conf; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte-locale.conf
+{ cat /essai/ga5.conf; echo 'ADMIN_SECOND_FACTOR=yes'; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte.conf
+{ cat /essai/ga5.conf; echo 'ADMIN_SECOND_FACTOR=yes'; echo 'OPEN_CONSOLE=tout'; } > /essai/ouverte-tout.conf
+{ cat /essai/ga5.conf; echo 'ADMIN_SECOND_FACTOR=yes'; echo 'OPEN_CONSOLE=oui'; } > /essai/ouverte-oui.conf
+{ cat /essai/ga4.conf; echo 'ADMIN_SECOND_FACTOR=yes'; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte-sans-console.conf
+{ cat /essai/sans-pare-feu.conf; echo 'ADMIN_SECOND_FACTOR=yes'; echo 'OPEN_CONSOLE=all'; } > /essai/ouverte-sans-pare-feu.conf
+{ cat /essai/console-externe.conf; echo 'ADMIN_SECOND_FACTOR=yes'; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte-externe.conf
+{ cat /essai/console-2fa.conf; echo 'ADMIN_SECOND_FACTOR=yes'; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte-2fa.conf
+{ cat /essai/console-locale.conf; echo 'ADMIN_SECOND_FACTOR=yes'; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte-locale.conf
 sed 's|^ADMIN_NETWORKS=.*|ADMIN_NETWORKS=0.0.0.0/0 2001:db8::/32|' /essai/ga5.conf > /essai/tous.conf
 OUVERTE="ALERT console: 9071 open to the whole network (OPEN_CONSOLE=ngadmin), for /ngadmin/ only, Zimbra's administration console reserved for ADMIN_NETWORKS; the administrators' second factor is the only barrier;"
 monde 2fa 0
@@ -2615,9 +2712,15 @@ attendu "console ouverte avec FIREWALL=non : prepare-upgrade refuse" 1 "^OPEN_CO
   "$I" prepare-upgrade /essai/ouverte-sans-pare-feu.conf
 vrai "… sans état de mise à jour" -- test ! -e "$ST/etat"
 mv /usr/sbin/zcs-ng-2fa-config /usr/sbin/zcs-ng-2fa-config.garde
-attendu "console ouverte sans zcs-ng-2fa : check refuse" 1 \
-  "^OPEN_CONSOLE=ngadmin requires zcs-ng-2fa in MODULES: the administrators' second factor is then the only barrier on 9071$" -- \
+attendu "console ouverte, le second facteur exigé (ADMIN_SECOND_FACTOR=yes), sans zcs-ng-2fa : check refuse" 1 \
+  "the administrators' second factor required \(ADMIN_SECOND_FACTOR=yes\) requires zcs-ng-2fa in MODULES" -- \
   "$I" check /essai/ouverte.conf
+# OPEN_CONSOLE no longer requires the second factor: the password and Zimbra's lockout stand in front of 9071.
+{ grep -v '^ADMIN_SECOND_FACTOR=' /essai/ga5.conf; echo 'ADMIN_SECOND_FACTOR=no'; echo 'OPEN_CONSOLE=ngadmin'; } > /essai/ouverte-mdp.conf
+attendu "console ouverte, sans le second facteur et sans zcs-ng-2fa : check l'admet, l'ALERT dit le mot de passe et le verrou" 0 \
+  "^ALERT console: 9071 open to the whole network \(OPEN_CONSOLE=ngadmin\), for /ngadmin/ only, Zimbra's administration console reserved for ADMIN_NETWORKS; the administrators' password is the barrier, with Zimbra's lockout after ten wrong ones$" -- \
+  "$I" check /essai/ouverte-mdp.conf
+vrai "… sans refus du second facteur" -- sans "console ouverte, sans le second facteur et sans zcs-ng-2fa" "requires zcs-ng-2fa"
 mv /usr/sbin/zcs-ng-2fa-config.garde /usr/sbin/zcs-ng-2fa-config
 attendu "console ouverte : check l'admet, avec l'ALERT qui compte les non enrôlés" 0 \
   "^ALERT console: 9071 open to the whole network \(OPEN_CONSOLE=ngadmin\), for /ngadmin/ only, Zimbra's administration console reserved for ADMIN_NETWORKS; the administrators' second factor is the only barrier; 1 administrator\(s\) of 2 without an enrolled second factor: until then, anyone with their password can enrol it in their place$" -- \
@@ -2707,11 +2810,11 @@ EOF
 # ngadmin: still a fault, its reason the reserve of 9071 (/service/preauth answered 403 outside ADMIN_NETWORKS); all:
 # 9071 leads there from the whole network.
 attendu "console ouverte : status, un domaine avec une clé de préauthentification, en défaut" 1 \
-  "^ALERT console open: 1 domain\(s\) with a preauthentication key \(zimbraPreAuthKey\): it gives an administrator token without a second factor\. Outside ADMIN_NETWORKS, 9071 answers /service/preauth with a 403 \(OPEN_CONSOLE=ngadmin\): it passes only from ADMIN_NETWORKS, as long as this reserve holds\. Remove it \(zmprov md <domain> zimbraPreAuthKey ''\)$" -- \
+  "^ALERT console open: 1 domain\(s\) with a preauthentication key \(zimbraPreAuthKey\): it gives an administrator token without the password\. Outside ADMIN_NETWORKS, 9071 answers /service/preauth with a 403 \(OPEN_CONSOLE=ngadmin\): it passes only from ADMIN_NETWORKS, as long as this reserve holds\. Remove it \(zmprov md <domain> zimbraPreAuthKey ''\)$" -- \
   "$I" status /essai/ouverte.conf
 vrai "… sans dire 9071 ouvert à tout le réseau pour elle" -- sans "console ouverte : status, un domaine avec une clé" "through 9071 open to the whole network"
 attendu "console ouverte : status sous all, la même clé, en défaut" 1 \
-  "^ALERT console open: 1 domain\(s\) with a preauthentication key \(zimbraPreAuthKey\): it gives an administrator token without a second factor, through 9071 open to the whole network\. Remove it \(zmprov md <domain> zimbraPreAuthKey ''\) or close the console \(OPEN_CONSOLE=no\)$" -- \
+  "^ALERT console open: 1 domain\(s\) with a preauthentication key \(zimbraPreAuthKey\): it gives an administrator token without the password, through 9071 open to the whole network\. Remove it \(zmprov md <domain> zimbraPreAuthKey ''\) or close the console \(OPEN_CONSOLE=no\)$" -- \
   "$I" status /essai/ouverte-tout.conf
 vrai "… la clé ni demandée à LDAP ni dite" -- bash -c "! grep -q 'secret demandé' $M/journal && ! grep -q 'CLE-ESSAI-PREAUTH' $OUT/sorties.log"
 cat "$OUT/annuaire.ouverte" > "$M/annuaire"
@@ -3333,19 +3436,23 @@ conv_journal() {
 }
 grep -v '^zimbraVersionCheckInterval: ' "$M/attr.cf" > /tmp/acf; { cat /tmp/acf; echo 'zimbraVersionCheckInterval: 1d'; } > "$M/attr.cf"
 echo "zcs-ng-convert-config install (essai : posé sans relance)" >> "$M/journal"
-monde convert-install-echec une
+monde convert-install-echec toujours
 n_c=$(wc -l < "$M/journal")
 CONV_CH="conversion: extension loaded by mailboxd"
 attendu "conversion: l'install en échec, configure échoue, le redémarrage des réglages fait" 1 \
   "ERROR: module zcs-ng-convert: install failed$" -- "$I" configure /essai/ga6-convert-large.conf
 vrai "… l'ERREUR dite, puis le redémarrage des réglages" -- \
   avant "conversion: l'install en échec, configure échoue" "^ERROR: module zcs-ng-convert: install failed$" "$CONV_REG"
-vrai "… au journal : l'install en échec, puis le seul redémarrage" -- conv_journal 1 1 1
+vrai "… au journal : l'install en échec, son second essai, puis le seul redémarrage" -- conv_journal 2 1 2
 rm -f "$M/convert-install-echec"
 attendu "conversion: le passage suivant, l'install réparée, configure passe" 0 "$CONV_CH" -- \
   "$I" configure /essai/ga6-convert-large.conf
 vrai "… sans redémarrage pour les réglages : celui du passage en échec les a pris" -- \
   sans "conversion: le passage suivant, l'install réparée" "setting: mailboxd restart"
+monde convert-install-echec une
+attendu "conversion: un échec passager, le second essai passe, configure passe" 0 \
+  "module zcs-ng-convert: install failed \(code [0-9]+\); waiting for the proxy, then one more try" -- \
+  "$I" configure /essai/ga6-convert-large.conf
 monde convert-ext non
 attendu "conversion: l'extension jamais chargée, une ALERT, configure passe" 0 \
   "ALERT conversion: zcs-ng-convert's extension did not load after the mailboxd restart" -- \
@@ -3606,6 +3713,32 @@ mv /opt/zimbra/bin/zmcontrol /essai/zmcontrol.de-cote
 kill "$WEB_PID"; wait "$WEB_PID" 2> /dev/null
 pkill -f 'admin-9071'; rm -f "$M/nginx.conf.web"
 f=$M/attr.s.$FQDN; grep -v '^zimbraReverseProxyAdminEnabled: ' "$f" > "$f.n"; cat "$f.n" > "$f"; rm -f "$f.n"
+printf '#!/bin/sh\n' | outil /usr/sbin/rsyslogd
+# install.sh stops by itself, with its own refusal and no failure line of zmsetup (a cause the installer does not know): its last lines are said (wrapped on the
+# screens), the cause is named, and what the installation set up (apt's timers) is said to be still suspended.
+echo "IP=$IPADDR" >> /essai/neuve.conf
+monde hosts-exige 1
+touch "$M/install-refus"
+attendu "première installation : install.sh refuse de lui-même (code 1, sans journal de zmsetup)" 1 \
+  "ERROR: install.sh: stopped by itself with code 1; what it said last: " -- \
+  "$I" install /essai/neuve.conf
+section "première installation : install.sh refuse de lui-même" > /tmp/refus
+vrai "… ses dernières lignes dites, mots de passe masqués" -- bash -c \
+  "grep -qF 'last lines of /root/fluid-ng-installer/install.log (passwords masked):' /tmp/refus && grep -qF 'ERROR: Zimbra installation requires something else (essai)' /tmp/refus && grep -qF 'line two of the refusal' /tmp/refus"
+vrai "… les minuteries d'apt dites toujours suspendues, les réponses effacées" -- bash -c \
+  "grep -qF 'still suspended, an installation that succeeds (install) puts them back' /tmp/refus && [ ! -e /root/fluid-ng-installer/zmconfig ]"
+rm -f "$M/install-refus"
+# The hosts file as a fresh Ubuntu image has it, « 127.0.0.1 localhost » only: the name is right (given by IP= here, the DNS
+# of a real machine), install.sh refuses the file; the installation writes the line itself, said, with a dated copy.
+cp /etc/hosts /tmp/hosts.neuve-avant
+# A real machine's DNS gives hostname -f its answer without a line of the hosts file; the container has no DNS: hostname -f answers.
+HOSTNAME_REEL=$(command -v hostname)
+printf '#!/bin/sh\nif [ "$1" = -f ]; then echo %s; else exec %s "$@"; fi\n' "$FQDN" "$HOSTNAME_REEL" > /usr/local/sbin/hostname; chmod 755 /usr/local/sbin/hostname
+grep -vwF -e "$FQDN" /tmp/hosts.neuve-avant > /tmp/hosts.neuve-sans; cat /tmp/hosts.neuve-sans > /etc/hosts
+vrai "avant : le fichier des hôtes n'a plus de ligne pour le nom" -- bash -c "! grep -qwF '$FQDN' /etc/hosts"
+attendu "check : le fichier des hôtes sans la ligne du nom, la ligne qui sera écrite est dite, rien n'est écrit" 0 \
+  "put in: $IPADDR $FQDN $H" -- "$I" check /essai/neuve.conf
+vrai "… le fichier n'a pas bougé" -- cmp -s /tmp/hosts.neuve-sans /etc/hosts
 touch "$M/install-abandon"
 t0=$SECONDS
 attendu "première installation : zmmyinit abandonne, install.sh reste pendu" 1 \
@@ -3619,7 +3752,9 @@ vrai "… les dernières lignes du journal de zmsetup, le mot de passe tiré mas
   "grep -qF 'Error: *** refused' /tmp/abandon && grep -qF 'zmprov createAccount' /tmp/abandon && ! grep -qE '[0-9a-f]{36}' /tmp/abandon && ! grep -qE '[0-9a-f]{36}' /var/log/fluid-ng-installer.log"
 vrai "… ce journal remis en 0600, les réponses effacées, minuteries d'apt toujours suspendues" -- bash -c \
   "[ -n '$J_ABANDON' ] && [ \"\$(stat -c %a '$J_ABANDON')\" = 600 ] && [ ! -e /root/fluid-ng-installer/zmconfig ] && grep -qF 'still suspended, an installation that succeeds (install) puts them back' /tmp/abandon"
-rm -f "$M/install-abandon" "$J_ABANDON"
+vrai "… le fichier des hôtes a reçu la ligne du nom, dite avec sa copie datée, que install.sh a lue (hosts-exige)" -- bash -c \
+  "grep -qx '$IPADDR $FQDN $H' /etc/hosts && ls /etc/hosts.fluid-ng-* > /dev/null && cmp -s \$(ls /etc/hosts.fluid-ng-* | head -n 1) /tmp/hosts.neuve-sans && grep -qE 'hosts file: /etc/hosts rewritten for install.sh, the copy of before is /etc/hosts.fluid-ng-[0-9]{8}-[0-9]{6}' /tmp/abandon"
+rm -f "$M/install-abandon" "$J_ABANDON" /usr/local/sbin/hostname
 touch "$M/install-echoue"
 attendu "première installation : install.sh en échec" 1 "still suspended, an installation that succeeds \(install\) puts them back \(by hand: rm -f /etc/systemd/system/apt-daily\.timer\.d/fluid-ng-installer\.conf /etc/systemd/system/apt-daily-upgrade\.timer\.d/fluid-ng-installer\.conf && systemctl daemon-reload && systemctl start apt-daily.timer apt-daily-upgrade.timer\)" -- \
   "$I" install /essai/neuve.conf

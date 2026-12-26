@@ -1,0 +1,240 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Sun, 13 Dec 2026 17:48:51 +0000
+Subject: [PATCH] Distribution lists: changes by non-global admins checked by
+ HardRules
+
+The SOAP handlers that change a distribution list ask HardRules whether the
+change is allowed when the caller is not a global admin, and answer
+PERM_DENIED when it is not: AddDistributionListMember and
+ModifyDistributionList (admin SOAP); DistributionListAction,
+DistributionListDocumentHandler and CreateDistributionList (account SOAP).
+---
+ .../cs/account/accesscontrol/HardRules.java   | 55 +++++++++++++++++++
+ .../account/CreateDistributionList.java       |  5 ++
+ .../account/DistributionListAction.java       |  9 +++
+ .../DistributionListDocumentHandler.java      |  6 ++
+ .../admin/AddDistributionListMember.java      |  7 ++-
+ .../service/admin/ModifyDistributionList.java |  9 +++
+ 6 files changed, 88 insertions(+), 3 deletions(-)
+
+diff --git a/store/src/java/com/zimbra/cs/account/accesscontrol/HardRules.java b/store/src/java/com/zimbra/cs/account/accesscontrol/HardRules.java
+index 99edda51e9..10aee76cac 100644
+--- a/store/src/java/com/zimbra/cs/account/accesscontrol/HardRules.java
++++ b/store/src/java/com/zimbra/cs/account/accesscontrol/HardRules.java
+@@ -16,16 +16,20 @@
+  */
+ package com.zimbra.cs.account.accesscontrol;
+ 
++import java.util.Arrays;
+ import java.util.Collections;
+ import java.util.HashSet;
+ import java.util.List;
++import java.util.Map;
+ import java.util.Set;
+ 
+ import com.zimbra.common.service.ServiceException;
+ import com.zimbra.common.service.ServiceException.Argument;
+ import com.zimbra.common.service.ServiceException.InternalArgument;
+ import com.zimbra.cs.account.Account;
++import com.zimbra.cs.account.DistributionList;
+ import com.zimbra.cs.account.Entry;
++import com.zimbra.cs.account.Group;
+ import com.zimbra.cs.account.MailTarget;
+ import com.zimbra.cs.account.Provisioning;
+ 
+@@ -44,6 +48,11 @@ public class HardRules {
+         ALWAYS_FORBIDDEN_ATTRS = Collections.unmodifiableSet(forbiddenAttr);
+     }
+ 
++    // The attributes that hold the members of a group.
++    private static final Set<String> GROUP_MEMBER_ATTRS = Collections.unmodifiableSet(new HashSet<String>(
++            Arrays.asList(Provisioning.A_zimbraMailForwardingAddress.toLowerCase(),
++                    Provisioning.A_memberURL.toLowerCase())));
++
+     public static enum HardRule {
+         NOT_EFFECTIVE_DELEGATED_ADMIN_ACCOUNT,
+         DELEGATED_ADMIN_CANNOT_ACCESS_GLOBAL_ADMIN;
+@@ -129,4 +138,50 @@ public class HardRules {
+         return ALWAYS_FORBIDDEN_ATTRS.contains(attrName.toLowerCase());
+     }
+ 
++    /**
++     * Whether the group is guarded: its members are changed by a global admin only, through
++     * admin SOAP.
++     */
++    public static boolean isOrIsInAdminGroup(Provisioning prov, Group group) throws ServiceException {
++        if (group.getBooleanAttr(Provisioning.A_zimbraIsAdminGroup, false)) {
++            return true;
++        }
++        if (group instanceof DistributionList) {
++            for (DistributionList parent : prov.getDistributionLists((DistributionList) group, false, null)) {
++                if (parent.getBooleanAttr(Provisioning.A_zimbraIsAdminGroup, false)) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    /**
++     * Whether a modify map changes the attribute attrName.
++     */
++    public static boolean modifiesAttr(Map<String, ?> attrs, String attrName) {
++        for (String key : attrs.keySet()) {
++            if (attrName.equalsIgnoreCase(attrOfModifyKey(key))) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * Whether a modify map changes an attribute that holds the members of a group.
++     */
++    public static boolean modifiesGroupMembers(Map<String, ?> attrs) {
++        for (String key : attrs.keySet()) {
++            if (GROUP_MEMBER_ATTRS.contains(attrOfModifyKey(key).toLowerCase())) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    private static String attrOfModifyKey(String key) {
++        return key.startsWith("+") || key.startsWith("-") ? key.substring(1) : key;
++    }
++
+ }
+diff --git a/store/src/java/com/zimbra/cs/service/account/CreateDistributionList.java b/store/src/java/com/zimbra/cs/service/account/CreateDistributionList.java
+index 122ac23fc1..9ff080cb36 100644
+--- a/store/src/java/com/zimbra/cs/service/account/CreateDistributionList.java
++++ b/store/src/java/com/zimbra/cs/service/account/CreateDistributionList.java
+@@ -27,6 +27,7 @@ import com.zimbra.cs.account.AccessManager;
+ import com.zimbra.cs.account.Account;
+ import com.zimbra.cs.account.Group;
+ import com.zimbra.cs.account.Provisioning;
++import com.zimbra.cs.account.accesscontrol.HardRules;
+ import com.zimbra.cs.account.ldap.entry.LdapDistributionList;
+ import com.zimbra.cs.account.ldap.entry.LdapDynamicGroup;
+ import com.zimbra.soap.ZimbraSoapContext;
+@@ -48,6 +49,10 @@ public class CreateDistributionList extends AccountDocumentHandler {
+ 
+         Map<String, Object> attrs = AccountService.getKeyValuePairs(
+                 request, AccountConstants.E_A, AccountConstants.A_N);
++        // The admin-group flag is not set through this request.
++        if (HardRules.modifiesAttr(attrs, Provisioning.A_zimbraIsAdminGroup)) {
++            throw ServiceException.PERM_DENIED("cannot set " + Provisioning.A_zimbraIsAdminGroup);
++        }
+ 
+         boolean dynamic = request.getAttributeBool(AccountConstants.A_DYNAMIC, true);
+ 
+diff --git a/store/src/java/com/zimbra/cs/service/account/DistributionListAction.java b/store/src/java/com/zimbra/cs/service/account/DistributionListAction.java
+index 05b8c9e417..e9d80f084e 100644
+--- a/store/src/java/com/zimbra/cs/service/account/DistributionListAction.java
++++ b/store/src/java/com/zimbra/cs/service/account/DistributionListAction.java
+@@ -55,6 +55,7 @@ import com.zimbra.cs.account.Group.GroupOwner;
+ import com.zimbra.cs.account.Provisioning;
+ import com.zimbra.cs.account.accesscontrol.ACLUtil;
+ import com.zimbra.cs.account.accesscontrol.GranteeType;
++import com.zimbra.cs.account.accesscontrol.HardRules;
+ import com.zimbra.cs.account.accesscontrol.Right;
+ import com.zimbra.cs.account.accesscontrol.RightCommand;
+ import com.zimbra.cs.account.accesscontrol.RightManager;
+@@ -226,6 +227,14 @@ public class DistributionListAction extends DistributionListDocumentHandler {
+         void handle() throws ServiceException {
+             Map<String, Object> attrs = AccountService.getKeyValuePairs(
+                     eAction, AccountConstants.E_A, AccountConstants.A_N);
++            // Neither the admin-group flag nor the members of a guarded group change through this request.
++            if (HardRules.modifiesAttr(attrs, Provisioning.A_zimbraIsAdminGroup)) {
++                throw ServiceException.PERM_DENIED("cannot modify " + Provisioning.A_zimbraIsAdminGroup);
++            }
++            if (HardRules.modifiesGroupMembers(attrs) && HardRules.isOrIsInAdminGroup(prov, group)) {
++                throw ServiceException.PERM_DENIED(
++                        "cannot change the members of an admin group or of a list within one");
++            }
+             prov.modifyAttrs(group, attrs, true);
+ 
+             ZimbraLog.security.info(ZimbraLog.encodeAttrs(
+diff --git a/store/src/java/com/zimbra/cs/service/account/DistributionListDocumentHandler.java b/store/src/java/com/zimbra/cs/service/account/DistributionListDocumentHandler.java
+index b265a1bd6d..bd10072b1f 100644
+--- a/store/src/java/com/zimbra/cs/service/account/DistributionListDocumentHandler.java
++++ b/store/src/java/com/zimbra/cs/service/account/DistributionListDocumentHandler.java
+@@ -51,6 +51,7 @@ import com.zimbra.cs.account.Group;
+ import com.zimbra.cs.account.Provisioning;
+ import com.zimbra.cs.account.Server;
+ import com.zimbra.cs.account.Provisioning.CacheEntry;
++import com.zimbra.cs.account.accesscontrol.HardRules;
+ import com.zimbra.cs.account.soap.SoapProvisioning;
+ import com.zimbra.cs.httpclient.URLUtil;
+ import com.zimbra.soap.account.type.DistributionListSubscribeOp;
+@@ -114,6 +115,11 @@ public abstract class DistributionListDocumentHandler extends AccountDocumentHan
+      */
+     protected static void addGroupMembers(Provisioning prov, Group group, String[] members)
+     throws ServiceException {
++        // No member is added here to a guarded group.
++        if (HardRules.isOrIsInAdminGroup(prov, group)) {
++            throw ServiceException.PERM_DENIED(
++                    "members cannot be added here to an admin group or to a list within one");
++        }
+         group = loadFullGroupFromMaster(prov, group);
+         prov.addGroupMembers(group, members);
+ 
+diff --git a/store/src/java/com/zimbra/cs/service/admin/AddDistributionListMember.java b/store/src/java/com/zimbra/cs/service/admin/AddDistributionListMember.java
+index dcf511cdf2..d8134bb1c3 100644
+--- a/store/src/java/com/zimbra/cs/service/admin/AddDistributionListMember.java
++++ b/store/src/java/com/zimbra/cs/service/admin/AddDistributionListMember.java
+@@ -32,6 +32,7 @@ import com.zimbra.cs.account.Provisioning;
+ import com.zimbra.cs.account.ShareInfo;
+ import com.zimbra.cs.account.accesscontrol.AccessControlUtil;
+ import com.zimbra.cs.account.accesscontrol.AdminRight;
++import com.zimbra.cs.account.accesscontrol.HardRules;
+ import com.zimbra.cs.account.accesscontrol.Rights.Admin;
+ import com.zimbra.cs.mailbox.OperationContext;
+ import com.zimbra.soap.ZimbraSoapContext;
+@@ -62,11 +63,11 @@ public class AddDistributionListMember extends ReloadMemberPostProxyHandler {
+         // Only a global admin adds members here to a guarded group: any other caller gets
+         // PERM_DENIED before the members of the request are read. Members of any other
+         // group are added below.
+-        // The guarded groups: those whose zimbraIsAdminGroup flag is set.
+-        if (group.getBooleanAttr(Provisioning.A_zimbraIsAdminGroup, false)
++        // The guarded groups: those for which HardRules.isOrIsInAdminGroup is true.
++        if (HardRules.isOrIsInAdminGroup(prov, group)
+                 && !AccessControlUtil.isGlobalAdmin(getAuthenticatedAccount(zsc), true)) {
+             throw ServiceException.PERM_DENIED(
+-                    "only a global admin may add members to an admin group");
++                    "only a global admin may add members to an admin group or to a list within one");
+         }
+ 
+         List<String> memberList = getMemberList(request, context);
+diff --git a/store/src/java/com/zimbra/cs/service/admin/ModifyDistributionList.java b/store/src/java/com/zimbra/cs/service/admin/ModifyDistributionList.java
+index 07e8de5bd0..5f43b60c7e 100644
+--- a/store/src/java/com/zimbra/cs/service/admin/ModifyDistributionList.java
++++ b/store/src/java/com/zimbra/cs/service/admin/ModifyDistributionList.java
+@@ -27,7 +27,9 @@ import com.zimbra.common.soap.Element;
+ import com.zimbra.common.util.ZimbraLog;
+ import com.zimbra.cs.account.Group;
+ import com.zimbra.cs.account.Provisioning;
++import com.zimbra.cs.account.accesscontrol.AccessControlUtil;
+ import com.zimbra.cs.account.accesscontrol.AdminRight;
++import com.zimbra.cs.account.accesscontrol.HardRules;
+ import com.zimbra.cs.account.accesscontrol.Rights.Admin;
+ import com.zimbra.soap.JaxbUtil;
+ import com.zimbra.soap.ZimbraSoapContext;
+@@ -70,6 +72,13 @@ public class ModifyDistributionList extends DistributionListDocumentHandler {
+         Map<String, Object> attrs = req.getAttrsAsOldMultimap();
+         defendAgainstGroupHarvesting(group, DistributionListBy.id, id, zsc, attrs, attrs);
+ 
++        // The members of a guarded group: changed by a global admin only.
++        if (HardRules.modifiesGroupMembers(attrs) && HardRules.isOrIsInAdminGroup(prov, group)
++                && !AccessControlUtil.isGlobalAdmin(getAuthenticatedAccount(zsc), true)) {
++            throw ServiceException.PERM_DENIED(
++                    "only a global admin may change the members of an admin group or of a list within one");
++        }
++
+         // pass in true to checkImmutable
+         prov.modifyAttrs(group, attrs, true);
+ 
+-- 
+2.43.0
+

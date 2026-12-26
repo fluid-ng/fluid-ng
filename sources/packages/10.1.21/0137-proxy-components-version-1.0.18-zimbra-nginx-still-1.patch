@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 25 Dec 2026 10:30:00 +0000
+Subject: [PATCH] proxy-components: version 1.0.18, zimbra-nginx still 1.30.9
+
+Zimbra's zimbra-proxy-components 1.0.18-1zimbra8.8b1 (PREAPPS-9828) changes only its Depends, to its zimbra-nginx
+1.24.0-1zimbra8.8b10, built with http_sub_module. zcs-ng's takes the version 1.0.18-1zimbra8.8b1, so that it is
+never below Zimbra's, and keeps requiring zimbra-nginx 1.30.9 (its upstream version 1.30.9 is above Zimbra's
+1.24.0): debian/control does not change. The proxy configuration of zcs-ng does not use sub_filter; the nginx of
+zcs-ng is built without http_sub_module. The rpm spec, which is not built here, stays as it is, as with 0111.
+---
+ .../zimbra-proxy-components/debian/changelog               | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/zimbra/proxy-components/zimbra-proxy-components/debian/changelog b/zimbra/proxy-components/zimbra-proxy-components/debian/changelog
+index bf2a62c..d1fef4e 100644
+--- a/zimbra/proxy-components/zimbra-proxy-components/debian/changelog
++++ b/zimbra/proxy-components/zimbra-proxy-components/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-proxy-components (1.0.18-1zimbra8.8b1ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: the version of Zimbra's 1.0.18 (PREAPPS-9828, http_sub_module for the Modern UI CSP nonce);
++    zimbra-nginx stays required at 1.30.9, the release the proxy configuration of zcs-ng is written for
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 25 Dec 2026 10:30:00 +0000
++
+ zimbra-proxy-components (1.0.17-1zimbra8.8b3ZAPPEND) unstable; urgency=high
+ 
+   * zcs-ng: zimbra-nginx is required at 1.30.9, the security release that

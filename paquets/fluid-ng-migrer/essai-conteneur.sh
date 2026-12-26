@@ -43,10 +43,11 @@ fi
 
 echo "== package"
 attendu "installation" 0 dpkg -i "$DEB"
-vrai "the script, its copyright and their parents, nothing else" test \
-  "$(dpkg -L fluid-ng-migrer | LC_ALL=C sort | tr '\n' ' ')" = "/. /usr /usr/lib /usr/lib/fluid-ng $MIG /usr/share \
+vrai "the script, its table, its copyright and their parents, nothing else" test \
+  "$(dpkg -L fluid-ng-migrer | LC_ALL=C sort | tr '\n' ' ')" = "/. /usr /usr/lib /usr/lib/fluid-ng $MIG /usr/lib/fluid-ng/noms-internes.tsv /usr/share \
 /usr/share/doc /usr/share/doc/fluid-ng-migrer /usr/share/doc/fluid-ng-migrer/copyright "
 vrai "the script: root:root, 0755" test "$(stat -c '%U:%G %a' "$MIG")" = "root:root 755"
+vrai "the table of the internal renames: root:root, 0644" test "$(stat -c '%U:%G %a' /usr/lib/fluid-ng/noms-internes.tsv)" = "root:root 644"
 vrai "no maintainer script" test -z "$(cd /var/lib/dpkg/info && ls fluid-ng-migrer.* | grep -vxE \
   'fluid-ng-migrer\.(list|md5sums)')"
 vrai "no dependency" test -z "$(dpkg-query -W -f '${Depends}${Pre-Depends}' fluid-ng-migrer)"

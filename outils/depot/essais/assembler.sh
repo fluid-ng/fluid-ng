@@ -5,6 +5,8 @@
 # package built here; then every rule, and depot.py publier --essai on the result.
 # MOTEUR: container (macOS) or podman; IMAGE_JAMMY: the build image. dpkg-deb here (construire.py).
 set -uo pipefail
+# These essays build in a throwaway work dir: the 25 Go guard of the launchers is not theirs to apply.
+export GARDE_PLACE_MIN_GB=${GARDE_PLACE_MIN_GB:-1}
 [ $# -eq 3 ] || { sed -n '2,6p' "$0" | sed 's/^# *//'; exit 2; }
 E=$(cd "$(dirname "$0")" && pwd); Z=$(cd "$E/../../.." && pwd)
 W=$(mkdir -p "$1" && cd "$1" && pwd); A22=$2; A24=$3

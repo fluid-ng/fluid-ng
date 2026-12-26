@@ -91,6 +91,7 @@ fluid_ng__answers:
   FIREWALL: "{{ fluid_ng_firewall }}"
   ADMIN_NETWORKS: "{{ fluid_ng_admin_networks | join(' ') }}"
   OPEN_CONSOLE: "{{ fluid_ng_open_console }}"
+  ADMIN_SECOND_FACTOR: "{{ fluid_ng_admin_second_factor }}"
   HSTS: "{{ fluid_ng_hsts }}"
   APT_REPOSITORY: "{{ fluid_ng_apt_repository }}"
   APT_URI: "{{ fluid_ng_apt_uri }}"

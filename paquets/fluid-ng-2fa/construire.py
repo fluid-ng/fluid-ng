@@ -259,6 +259,7 @@ def main():
     if len(sys.argv) != 4:
         raise SystemExit(__doc__)
     clone, jars_source, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve()
+    deb.garder_place(out)
     out.mkdir(parents=True, exist_ok=True)
     check_clone(clone)
     version = f"{SOURCE['version']}-{SOURCE['revision']}"

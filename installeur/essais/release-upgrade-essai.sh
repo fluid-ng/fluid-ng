@@ -139,10 +139,10 @@ vrai "prepare-release-upgrade relancé, zimbra-core déjà tenu : code 0" test $
 vrai "dpkg -V du relevé d'avant lit aussi les paquets tenus (hi)" grep -q "awk '[$]1 ~ /^\\[ih\\]i[$]/ {print [$]2}'" "$INST"
 
 echo "== 3b. la garde : une archive plus neuve que l'installeur"
+run '' archive_newer_than_installer 2449; rc=$?
+vrai "archive de la GA 2449, installeur écrit pour 2448 : refus (code 0), dit avec la GA et l'arbre à prendre" bash -c "[ $rc = 0 ] && grep -q \"the Zimbra archive is of GA 2449; this installer knows archives only up to GA 2448\" '$T/dit' && grep -q \"installer tree of the target GA\" '$T/dit'"
 run '' archive_newer_than_installer 2448; rc=$?
-vrai "archive de la GA 2448, installeur écrit pour 2447 : refus (code 0), dit avec la GA et l'arbre à prendre" bash -c "[ $rc = 0 ] && grep -q \"the Zimbra archive is of GA 2448; this installer knows archives only up to GA 2447\" '$T/dit' && grep -q \"installer tree of the target GA\" '$T/dit'"
-run '' archive_newer_than_installer 2447; rc=$?
-vrai "archive de la GA 2447 : rien, rien de dit" bash -c "[ $rc = 1 ] && [ ! -s '$T/dit' ]"
+vrai "archive de la GA 2448 : rien, rien de dit" bash -c "[ $rc = 1 ] && [ ! -s '$T/dit' ]"
 run '' archive_newer_than_installer 2437; rc=$?
 vrai "archive d'une GA plus ancienne : rien, rien de dit" bash -c "[ $rc = 1 ] && [ ! -s '$T/dit' ]"
 vrai "le plus récent n'est pas une variable du script (la somme de configure ne bouge pas avec lui)" bash -c "! grep -q '^INSTALLER_ARCHIVE_GA=' '$INST'"

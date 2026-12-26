@@ -518,6 +518,27 @@ Debian package is empty and the spec has no `Patch0`/`%patch0` line. The tree of
 (recipe without patch).
 - The recipe tree is `cd93a9a6466b969cc7599482720dcbe120222ab2`.
 
+Patch 0134 moves openjdk-cacerts 1.0.14 (`1.0.14-1zimbra8.7b1`, put online by Zimbra on 2026-12-17 08:35:30Z; ZS-191, root store). Only its changelog changes: the store stays the one of a released NSS that 0005 and 0006 lay down, not Zimbra's file; the control file is Zimbra's own, unchanged from 1.0.13.
+- The recipe tree is `b9aab3d7610d5075b88eaf6689c014dc2ee59887`.
+- Tried on 2026-12-25 on the forge, jammy and noble: `outils/paquets/chaine.py` builds it (`1 package(s)` each, `+zcsng4`), it is not below Zimbra's, and every `zimbra-*` dependency is satisfied by the archive of GA 156 and the rebuilt tiers (the `+zcsng<n>` suffix left out: the next pass rebuilds all with one).
+
+Patch 0135 moves core-components 10.1.10 (`10.1.10-1zimbra10.0b1`, put online by Zimbra on 2026-12-17 08:35:29Z jammy, 08:35:30Z noble; ZCICD-231 JDK 17.0.21.1, and 10.1.9 ZS-191). Its Depends raise two floors: `zimbra-openjdk (>= 17.0.21.1)` and `zimbra-openjdk-cacerts (>= 1.0.14)`. `zimbra-prepflog` stays out of the Depends (0047, nothing calls it): Zimbra's only change on that line is the version it names. The archive's zimbra-openjdk (17.0.21.1.2) satisfies the floor.
+- The recipe tree is `fb82ccb2842f12dbca8e7a6dc0b4c2a909cdecbb`.
+- Tried on 2026-12-25 on the forge, jammy and noble: `outils/paquets/chaine.py` builds it (`1 package(s)` each, `+zcsng4`), it is not below Zimbra's, and every `zimbra-*` dependency is satisfied by the archive of GA 156 and the rebuilt tiers (the `+zcsng<n>` suffix left out: the next pass rebuilds all with one).
+
+Patch 0136 moves ldap-components 10.1.7 (`10.1.7-1zimbra10.0b1`, put online by Zimbra on 2026-12-17 08:35:30Z; ZCICD-231, and 10.1.6 ZS-191). Its Depends change in one place: `zimbra-core-components (>= 10.1.10)`, which 0135 builds.
+- The recipe tree is `59aed747b0c628b888d2b1c2ece0dd44417c5d3d`.
+- Tried on 2026-12-25 on the forge, jammy and noble: `outils/paquets/chaine.py` builds it (`1 package(s)` each, `+zcsng4`), it is not below Zimbra's, and every `zimbra-*` dependency is satisfied by the archive of GA 156 and the rebuilt tiers (the `+zcsng<n>` suffix left out: the next pass rebuilds all with one).
+
+Patch 0137 moves proxy-components 1.0.18 (`1.0.18-1zimbra8.8b1`, put online by Zimbra on 2026-12-17 08:35:41Z; PREAPPS-9828, http_sub_module for the Modern UI CSP nonce). Zimbra's change is its Depends, `zimbra-nginx (>= 1.24.0-1zimbra8.8b10)`, built with http_sub_module. zcs-ng's keeps requiring `zimbra-nginx (>= 1.30.9)` (debian/control does not change); the proxy configuration of zcs-ng does not use `sub_filter`, and its nginx is built without http_sub_module (checked on the binary of the published 1.30.9: no `sub_filter` in it). If a later template of Zimbra uses it, the nginx recipe will have to build the module.
+- The recipe tree is `01a5574861af9ad0baaab0414e61e850c03cda48`.
+- Tried on 2026-12-25 on the forge, jammy and noble: `outils/paquets/chaine.py` builds it (`1 package(s)` each, `+zcsng4`), it is not below Zimbra's, and every `zimbra-*` dependency is satisfied by the archive of GA 156 and the rebuilt tiers (the `+zcsng<n>` suffix left out: the next pass rebuilds all with one).
+
+Patch 0138 moves spell-components 2.0.25 (`2.0.25-1zimbra8.8b1`, put online by Zimbra on 2026-12-17 08:35:41Z; ZCICD-233, PHP 8.3.37). Zimbra's change is the PHP floor, `zimbra-php (>= 8.3.37)`. zcs-ng has no zimbra-httpd nor zimbra-php any more (0058: zcs-ng-spell answers in place of aspell.php), so there is no floor to raise: the 24 dictionaries and zimbra-aspell stay as 0059 and 0060 set them. PHP 8.3.37 is not in the archive, and nothing of the archive needs it.
+Patch 0139 takes the suffix `+zcsng<n>` out of the floors of the five components' Depends on other `zimbra-*` packages (it was `ZAPPEND`, which carries the suffix of the component's own build). A component built at the new revision asked cyrus-sasl, osl, nginx and the 24 dictionaries at that same revision, which they do not have: they keep the `+zcsng<m>` of their earlier build, and the assembler found 27 dependencies with no answer. A floor is "at least the version Zimbra names": every build satisfies it.
+- The recipe tree is `d6169e50293cbd8bd29ea54e94418605bac66235` (`25529f5c91a706dbb5b3bad332e4bbadca5719e9` before 0139).
+- Tried on 2026-12-25 on the forge, jammy and noble: `outils/paquets/chaine.py` builds it (`1 package(s)` each, `+zcsng4`), it is not below Zimbra's, and every `zimbra-*` dependency is satisfied by the archive of GA 156 and the rebuilt tiers (the `+zcsng<n>` suffix left out: the next pass rebuilds all with one).
+
 zm-build 0023 removes Zimbra's GraphQL extension, which Fluid-NG does not use.
 - zm-gql is no longer cloned, built or delivered (`FOSS_repo_list.pl`, `FOSS_staging_list.pl`, `zimbra-store.sh`):
   `zimbra-store` no longer carries `lib/ext/zm-gql`, and `/service/extension/graphql` has no extension behind it any
@@ -795,7 +816,7 @@ The mirrors are published read-only, every night for git:
 
 | Address | Content |
 |---|---|
-| `https://miroir.eyona.com/git/Zimbra/<repository>.git` | the git repositories, over "smart" HTTP since 2026-11-08 (read-only, the "dumb" one is still served); the isolated repositories under `git/<owner>/<repository>.git` |
+| `https://miroir.eyona.com/git/Zimbra/<repository>.git` | the git repositories, over "smart" HTTP since 2026-11-08 (read-only: clone with an ordinary git; a file-by-file copy (`wget -r`) or a "dumb" clone gets the address banned for four hours); the isolated repositories under `git/<owner>/<repository>.git` |
 | `https://miroir.eyona.com/apt-zimbra/<repository>/` | Zimbra's apt repository, signed by Zimbra: `deb [arch=amd64 signed-by=…] https://miroir.eyona.com/apt-zimbra/1010 noble zimbra` |
 | `https://miroir.eyona.com/fichiers/` | the pinned isolated files, with `epingles.json` |
 | `https://apt.eyona.com/` | our apt repository, when our packages are signed |

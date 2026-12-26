@@ -143,7 +143,7 @@ out=$(etape pkg=installed st=1 conf:fluid-ng-front,fluid-ng-limites)
 vrai "serveur existant, nommé, état partiel (status 1) : rejoué pour le réparer" grep -q 'OFF=non' <<<"$out"
 out=$(etape mark pkg=installed conf:fluid-ng-front,fluid-ng-limites)
 vrai "fresh, nommé par l'administrateur : la boucle l'allume (actives), first_on ne le refait pas" bash -c "grep -q 'ARGS=--defauts actives OFF=non JOURNAL=\$' <<<\"\$1\"" _ "$out"
-vrai "le dispatch : install laisse la marque, configure la lit (limites_begin) et la termine" bash -c "grep -q '^    install) .*install_done && limites_mark' \"$INST\" && grep -q '^    configure) .*limites_begin && configure && limites_consume' \"$INST\""
+vrai "le dispatch : install laisse la marque, configure la lit (limites_begin) et la termine" bash -c "grep -q '^    install) .*install_done && limites_mark' \"$INST\" && grep -q '^    configure) .*limites_begin && configure_window && { configure_ev || window_left; } && limites_consume' \"$INST\""
 vrai "l'upgrade met fin à la marque après son configure, sans limites_begin" bash -c "[ \$(grep -c '^    configure && limites_consume && configure_gen_write\$' \"$INST\") = 1 ] && [ \$(grep -c 'limites_begin' \"$INST\") = 3 ]"
 vrai "status dit le module allumé hors de MODULES (module_status)" grep -q '|| ! pkg_installed "\$LIMITES_MODULE" || module_status "\$LIMITES_MODULE"' "$INST"
 vrai "la route des services met fin à la marque une fois les services sains" bash -c "grep -A3 'transition_remove \"\$FU_DIR\"; say' \"$INST\" | grep -q '^        limites_consume\$'"

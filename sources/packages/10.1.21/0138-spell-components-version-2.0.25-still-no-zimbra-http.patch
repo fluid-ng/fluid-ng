@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 25 Dec 2026 10:40:00 +0000
+Subject: [PATCH] spell-components: version 2.0.25, still no zimbra-httpd nor
+ zimbra-php
+
+Zimbra's zimbra-spell-components 2.0.25-1zimbra8.8b1 (ZCICD-233) raises the PHP floor to 8.3.37 and changes
+nothing else. zcs-ng's takes the version, so that it is never below Zimbra's, and has no PHP floor to raise: 0058
+took zimbra-httpd and zimbra-php out of the Depends, zcs-ng-spell answers in place of aspell.php. The 24
+dictionaries and zimbra-aspell stay as 0059 and 0060 set them. The rpm spec, which is not built here, stays as it
+is.
+---
+ .../zimbra-spell-components/debian/changelog               | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/zimbra/spell-components/zimbra-spell-components/debian/changelog b/zimbra/spell-components/zimbra-spell-components/debian/changelog
+index 73cfec1..55ec7ef 100644
+--- a/zimbra/spell-components/zimbra-spell-components/debian/changelog
++++ b/zimbra/spell-components/zimbra-spell-components/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-spell-components (2.0.25-1zimbra8.8b1ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: the version of Zimbra's 2.0.25 (ZCICD-233, PHP 8.3.37): zcs-ng has no zimbra-httpd nor zimbra-php
++    any more, so there is no PHP floor to raise; the dictionaries stay as 0059 and 0060 set them
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 25 Dec 2026 10:40:00 +0000
++
+ zimbra-spell-components (2.0.24-1zimbra8.8b2ZAPPEND) unstable; urgency=medium
+ 
+   * zcs-ng: zimbra-aspell is required at 0.60.8.3, and zimbra-aspell-ca at the release its

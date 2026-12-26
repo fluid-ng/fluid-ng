@@ -21,8 +21,8 @@ C5  No package published under a name and a version that upstream has: Zimbra's 
 C6  Nothing that an assembly left out by rule (assembler.py's EXCLUDED, and its own --exclure) in an index or in the
     pool; and every assembly carries EXCLUDED.
 C7  With --precedent, the repository of the previous publication: under the same archive number (zimbra-core), no
-    package of the repository (ours, the archive's, a third party) outside SERVICES changes or arrives
-    (meme_archive.py); a new number allows everything.
+    package of the repository (ours, the archive's, a third party) outside SERVICES (and SERVICES_SCRIPT, the installer's)
+    changes or arrives (meme_archive.py); a new number allows everything.
 C8  With --precedent too: no package under the same name, version and architecture as in the publication
     before with other bytes (meme_archive.same_version_other_bytes).
 Reads, never writes. Exit code 0 only when every check passes. Standard library and gpgv.
@@ -257,6 +257,11 @@ def main():
             if not m:
                 raise ValueError("SERVICES not found in %s" % args.installeur)
             services = m.group(1).replace("$MODULE_PREFIX", "fluid-ng").split()
+            # The packages of ours with no service of their own that ride the services route (the installer's SERVICES_SCRIPT, sv_vide):
+            # allowed to change like the services.
+            m2 = re.search(r'^SERVICES_SCRIPT="([^"]*)"$', text, re.M)
+            if m2:
+                services += m2.group(1).replace("$MODULE_PREFIX", "fluid-ng").split()
             problems7, details7, olds = [], [], {}
             before = os.path.abspath(args.precedent)
             for suite, index in sorted(published.items()):

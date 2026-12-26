@@ -9,6 +9,7 @@
 # MOTEUR=container (macOS), podman or docker.
 set -euo pipefail
 [ $# -eq 7 ] || { sed -n '2,10p' "$0"; exit 2; }
+"$(dirname "$0")/../garde-place.sh" "$4" || exit 1  # before anything is created
 image="$1"; recettes="$(cd "$2" && pwd)"; sources="$(cd "$3" && pwd)"; mkdir -p "$4" "$5"
 depot="$(cd "$4" && pwd)"; sortie="$(cd "$5" && pwd)"; mode="$6"; recette="$7"
 outils="$(cd "$(dirname "$0")" && pwd)"

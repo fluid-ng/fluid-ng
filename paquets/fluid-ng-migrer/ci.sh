@@ -32,4 +32,7 @@ for f in "$CONTENEURS/Containerfile" "$CONTENEURS/Containerfile.noble"; do
   echo "test on $image"
   $LANCER --volume "$ICI:/home/essai" --volume "$SORTIE/a:/home/deb" "$image" \
     /home/essai/essai-conteneur.sh "/home/deb/$DEB" | tail -n 1
+  # The internal renames, on a made-up module, with a systemctl of the test's own.
+  $LANCER --env FLUIDNG_ESSAI_JETABLE=oui --volume "$ICI:/home/essai" "$image" \
+    bash /home/essai/essai-interne.sh /home/essai/racine/usr/lib/fluid-ng/fluid-ng-migrer | tail -n 1
 done

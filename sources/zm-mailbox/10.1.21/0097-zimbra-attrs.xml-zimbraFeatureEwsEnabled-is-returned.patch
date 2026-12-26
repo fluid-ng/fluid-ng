@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Thu, 24 Dec 2026 18:00:00 +0000
+Subject: [PATCH] zimbra-attrs.xml: zimbraFeatureEwsEnabled is returned to the
+ user by GetInfo
+
+The attribute zimbraFeatureEwsEnabled carries the flag accountInfo besides
+accountInherited, so GetInfo returns its value to the user of the account
+(TRUE for an account with the EWS access open, FALSE otherwise) and the EWS
+service reads it there. The user cannot change it: ModifyPrefs refuses it.
+---
+ store/conf/attrs/zimbra-attrs.xml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/store/conf/attrs/zimbra-attrs.xml b/store/conf/attrs/zimbra-attrs.xml
+index 0f632c3ea5..c71a9ca32e 100644
+--- a/store/conf/attrs/zimbra-attrs.xml
++++ b/store/conf/attrs/zimbra-attrs.xml
+@@ -7923,7 +7923,7 @@ TODO: delete them permanently from here
+   <desc>Whether to force devices using Active Sync 2.5</desc>
+ </attr>
+ 
+-<attr id="1574" name="zimbraFeatureEwsEnabled" type="boolean" cardinality="single" optionalIn="account,cos" flags="accountInherited" since="8.5.0">
++<attr id="1574" name="zimbraFeatureEwsEnabled" type="boolean" cardinality="single" optionalIn="account,cos" flags="accountInfo,accountInherited" since="8.5.0">
+   <defaultCOSValue>FALSE</defaultCOSValue>
+   <desc>Whether to allow a user to access EWS service</desc>
+ </attr>
+-- 
+2.43.0
+

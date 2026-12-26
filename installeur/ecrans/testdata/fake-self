@@ -1,0 +1,4 @@
+#!/bin/bash
+# A stand-in for the screens' own binary, for the test of launch: "drive" takes the lock it is handed (descriptor 3) and ends at once.
+exec 3>&-
+exit 0

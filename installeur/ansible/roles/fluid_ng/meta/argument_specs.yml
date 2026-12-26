@@ -160,8 +160,16 @@ argument_specs:
           OPEN_CONSOLE, the console's port (9071): "no" (non) to ADMIN_NETWORKS only, ngadmin to the whole network
           for /ngadmin/ alone (Zimbra's own administration console kept to ADMIN_NETWORKS by the proxy), all (tout)
           to the whole network with Zimbra's own administration console. 7071 stays with ADMIN_NETWORKS.
-          The installer refuses any value but no without zcs-ng-admin and zcs-ng-2fa in fluid_ng_modules, or with
-          fluid_ng_firewall no.
+          The installer refuses any value but no without zcs-ng-admin in fluid_ng_modules, or with fluid_ng_firewall no;
+          the second factor is no condition.
+      fluid_ng_admin_second_factor:
+        type: str
+        default: ""
+        choices: ["", "yes", "no", oui, non]
+        description: >-
+          ADMIN_SECOND_FACTOR: empty (not written) or "no" (non), the second factor is required of no administrator, and
+          the installer sets it on none; "yes" (oui) requires it of every administrator, and the installer then refuses
+          the console and the gateway without fluid-ng-2fa in fluid_ng_modules.
       fluid_ng_hsts:
         type: str
         default: ""

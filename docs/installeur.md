@@ -9,14 +9,15 @@ server, then applies the settings that the archive does not apply.
 - Ubuntu 22.04 or 24.04, amd64, at least 8 GB of memory: `check` requires 7,500 MB, a threshold that `MIN_RAM_MB`
   changes.
 - `hostname -f` returns the full name of the server, and that name resolves (DNS or `/etc/hosts`) to an
-  address held by the machine, outside the loopback. With the webmail in `MODULES`, it must lead to no loopback
-  address other than 127.0.0.1: the `127.0.1.1 <name>` line that Ubuntu writes in `/etc/hosts` is refused by
-  `check`. The webmail calls Zimbra by that name, through the machine's proxy: it would arrive from
-  127.0.1.1, which is not among the proxy's trusted peers, and Zimbra would see that address for all of its
-  users. Without the webmail, `check` reports it with an alert.
+  address held by the machine, outside the loopback. On a machine without Zimbra, the hosts file need not hold the
+  line « address name » that `install.sh` wants: the installation writes it ("The hosts file"). On an installed
+  server with the webmail in `MODULES`, the name must lead to no loopback address other than 127.0.0.1: the
+  `127.0.1.1 <name>` line that Ubuntu writes in `/etc/hosts` is refused by `check`. The webmail calls Zimbra by that name,
+  through the machine's proxy: it would arrive from 127.0.1.1, which is not among the proxy's trusted peers, and
+  Zimbra would see that address for all of its users. Without the webmail, `check` reports it with an alert.
 - A single server: an already installed Zimbra whose directory holds several servers is refused ("A single
   server", under "Upgrading an installation").
-- The archive. Since the GA 150a it comes with the installer: `fluid-ng-ga150a-ubuntu<22|24>-amd64.tgz`, extracted to a
+- The archive. Since the GA 150a it comes with the installer: `fluid-ng-ga158-ubuntu<22|24>-amd64.tgz`, extracted to a
   folder that holds the installer, `install.sh`, `packages/` and `util/` side by side (see "Usage"). Its checksum is the
   one of the file you download, in `https://apt.eyona.com/SHA256SUMS`. The older way still works: the archive
   `zcs-10.1.21_GA_<n>.UBUNTU<22|24>_64.<date>.tgz`, named by `ARCHIVE`, with its SHA-256 in `ARCHIVE_SHA256`.
@@ -45,10 +46,10 @@ From the archive (the GA 150a and after): download it, check its checksum, extra
 `/opt`, not under `/root`: apt reads the packages as `_apt`; and not under `/var/tmp`, which anyone can write and which is cleaned after 30 days), and run the installer from the folder.
 
 ```sh
-tar xzf fluid-ng-ga150a-ubuntu24-amd64.tgz -C /opt && cd /opt/fluid-ng-ga150a-ubuntu24-amd64
-./fluid-ng-installer init                                 # three questions, writes /root/fluid-ng.conf
+tar xzf fluid-ng-ga158-ubuntu24-amd64.tgz -C /opt && cd /opt/fluid-ng-ga158-ubuntu24-amd64
+./fluid-ng-installer init                                 # two questions, writes /root/fluid-ng.conf
 ./fluid-ng-installer check                                # changes nothing
-./fluid-ng-installer install                              # 25 to 30 minutes
+./fluid-ng-installer install                              # about 40 minutes
 ./fluid-ng-installer status
 ```
 
@@ -63,7 +64,7 @@ From a repository checkout (a `.tgz` named by `ARCHIVE`, as before):
 ```sh
 cp installeur/fluid-ng.conf.example /root/fluid-ng.conf    # then fill it in, with ARCHIVE and ARCHIVE_SHA256
 installeur/fluid-ng-installer check   /root/fluid-ng.conf   # changes nothing
-installeur/fluid-ng-installer install /root/fluid-ng.conf   # 25 to 30 minutes
+installeur/fluid-ng-installer install /root/fluid-ng.conf   # about 40 minutes
 installeur/fluid-ng-installer status  /root/fluid-ng.conf
 ```
 
@@ -100,7 +101,7 @@ command line, and runs `check`, `install`, the module packages, `configure` and 
 installer: every screen ends in the answers file, and every command stays available.
 
 ```sh
-cd /opt/fluid-ng-ga150a-ubuntu24-amd64 && ./fluid-ng-installer     # as root, in a terminal of 80 x 24 or more
+cd /opt/fluid-ng-ga158-ubuntu24-amd64 && ./fluid-ng-installer     # as root, in a terminal of 80 x 24 or more
 ```
 
 The screens, in order:
@@ -110,13 +111,14 @@ The screens, in order:
 2. **Check of the machine.** Runs `check` on the answers file (its apt source, `IP`, `MIN_RAM_MB`... included, but not
    `MODULES`: their packages are not installed yet) and shows what it says. If the file is started again, the check
    judges the machine with the defaults only. A refusal can be retried after fixing it by hand.
-3. **Name of the server and mail domain.** It warns when the name resolves to a `127.0.1.1` line of the hosts file or
-   does not resolve at all.
+3. **Name of the server and mail domain.** It warns when the name leads to no address, in the hosts file nor in the DNS.
 4. **Modules.** The modules to install (`fluid-ng-front`, `-admin` and `-2fa` ticked), with their dependencies.
-5. **Firewall.** Yes, no, or external, then the networks that may reach the consoles (the address of the connection
-   is proposed; empty: the consoles answer only on the server itself).
-6. **Summary**, then **Installation** with a progress bar: `install`, the packages of the modules, `configure`,
+5. **Summary**, with what the installation writes in the hosts file when it has to ("The hosts file"), then **Installation** with a progress bar: `install`, the packages of the modules, `configure`,
    `status`. On a failure, the screen says the command to run again.
+
+No question about the firewall nor the networks: the screens write `FIREWALL=yes` (Zimbra's internal ports closed to the
+network) and `OPEN_CONSOLE=ngadmin` (the console of fluid-ng answers everyone), and leave Zimbra's old console (7071) closed
+to the network ("Console open to the network", "Opening Zimbra's old console"). A value already in the file wins.
 
 The answers file is written as a copy, read back by the installer's own reader, then moved into place in one step
 (`/root/fluid-ng.conf.before-<date>` keeps the previous one). Only the keys of the screens change; comments, order
@@ -129,6 +131,56 @@ screens refuse, with a message that says what to do, when `whiptail` is missing,
 speak English, or French when the locale is French (UTF-8); the French texts are the file
 `fluid-ng-installer.fr`, read as data and checked against `MANIFEST.sha256` like the rest of the folder.
 
+## Events
+
+A program that follows the installer (the new screens) reads its events instead of reading its log. With
+`FLUIDNG_INSTALLER_EVENTS=<file>` in the environment, every command adds one line of JSON per event to that file (JSON Lines, UTF-8,
+created with mode 600, appended to, one write per line) and changes nothing else. The installer runs as root and appends to that file, so
+it refuses (once, with a line in its log and its output, and no event is written) a file that is a symbolic link, is not a regular file of the user
+running the installer, or has a mode over 600: give a path in a directory where only root writes (not `/tmp`), or let the installer create the file; without the variable, nothing is written and the output
+is the same. A field or an event that a reader does not know is ignored; an identifier that is documented here is never removed.
+
+| Field | Where | Meaning |
+|---|---|---|
+| `v` | all | `1` |
+| `t` | all | the time, RFC 3339, UTC |
+| `ev` | all | `step`, `note`, `done` or `fail` |
+| `step`, `state` | `step` | the step and its state: `start`, `ok`, `skip` or `fail` (`hosts` and `zimbra` are `skip` when Zimbra is already there); `n` and `of` (rank and total) when known |
+| `step`, `reason`, `reason_en`, `hint_en`, `detail`, `resume`, `log` | `fail` | the step it happened in; a stable code; its English sentence; the gesture to make; the last lines of the log; `true` when running the installer again takes up; the log file |
+| `urls`, `admin`, `password_file`, `old_console_closed`, `log` | `done` | `{"webmail": …, "console": …}`; the administrator's address as the installer takes it (`ADMIN` of the answers file, or `admin@<domain>`); the file of the administrator's password (never its content); `true` when 7071 is closed to the network; the log |
+
+**Steps**, in order (`fluid-ng-installer plan <answers file>` prints them as JSON with a weight in seconds): `check`, `hosts` (the write of the
+hosts file, "The hosts file"), `zimbra` (install.sh), `modules` (the apt step, `fluid-ng-installer apt-modules <answers file> <packages…>`),
+`configure`, `status`. `done` is written by `status` when nothing is at fault. `fluid-ng-installer hosts-plan <answers file>` says
+before installing what will be written in the hosts file (nothing changes).
+
+**Reasons** of a failure: `not_root`, `system_unsupported`, `hostname`, `dns`, `hosts_loopback`, `hosts_refused`, `hosts_loopback_first`,
+`memory`, `archive`, `ports_busy`, `nft_missing`, `python3_missing`, `no_perl`, `no_syslog`, `opt_symlink`, `disk`, `zimbra_user`,
+`installsh_failed` (a failure line of zmsetup), `installsh_stopped` (install.sh stopped by itself), `repo_unsigned` (the repository is not signed by the key of the archive), `package_missing`, `apt_busy`, `disk_full`, `repo_403`, `repo_429`, `repo_<code>` (any other 4xx, `repo_404` for one), `repo_5xx`,
+`repo_unreachable`, `status_faults`; `error` for any other. The French texts belong to the program, by step and by reason; the
+installer sends the identifiers and the English text.
+
+## The screens program
+
+`fluid-ng-installer`, with no argument, in a terminal, on a machine without Zimbra, starts the program `fluid-ng-installer-screens` of the
+folder when there is one that can be trusted, and the whiptail screens otherwise. It runs
+`fluid-ng-installer-screens --installer <this installer> --answers <the answers file>`. It is trusted when it is a regular file (no link)
+of the user running the installer, not writable by group or others, executable, listed in `MANIFEST.sha256` with its sum, and when
+`--selftest` returns 0 within ten seconds. When one of these fails, the reason goes to the installer's log and the whiptail screens
+start. `FLUIDNG_INSTALLER_SCREENS=whiptail` keeps the whiptail screens. The program calls the installer's own commands (`check`,
+`hosts-plan`, `plan`, `install`, `apt-modules`, `configure`, `status`) and reads their events ("Events"); it needs neither whiptail nor the
+terminal checks of the whiptail screens, and on a machine that has Zimbra the whiptail screens stay the way to resume.
+
+## The mail filter's system accounts
+
+The filter has three system accounts: the one a message reported as spam goes to for training (`zimbraSpamIsSpamAccount`), the one for
+a message reported as not spam (`zimbraSpamIsNotSpamAccount`), and the antivirus quarantine. The installer
+names them in the mail domain in the answers it gives to Zimbra's setup (`spam.<random>@<domain>`, `ham.<random>@<domain>`,
+`virus-quarantine.<random>@<domain>`). `configure` checks the three settings: one that names an account that exists is left alone; one that is
+empty, or names an account that does not exist, gets a new account in the mail domain, made as a system account, hidden in the address book,
+with no quota (thirty days of life for the quarantine), and is pointed at it; mailboxd's cache of the global configuration is then flushed.
+The mail filter reads the settings at its next configuration pass.
+
 ## Settings applied
 
 | Setting | Value | Why |
@@ -138,6 +190,7 @@ speak English, or French when the locale is French (UTF-8); the French texts are
 | `zimbraPublicServiceHostname`, `-Port 443`, `-Protocol https` (domain) | the server's name | Autodiscover and the links announce the proxy, not mailboxd on 8443 |
 | trusted peers for `X-Forwarded-For` | this server, then `TRUSTED_PROXIES` | see below |
 | firewall | `FIREWALL`: `yes`, `no` or `external`, with no default value; with `yes`, 7071 and 9071 open to `ADMIN_NETWORKS`, and 9071 to everyone with `OPEN_CONSOLE`; with `external` and the MCP gateway, only 7073 closed on the machine | see "Firewall" and "Console open to the network" |
+| administrators' second factor | `ADMIN_SECOND_FACTOR`: `no` (default) or `yes` | `no`: required of no one and offered to no one; the accounts get Zimbra's account lockout instead ("Account lockout of the administrators"), and lose the wrong-password threshold of 0 that an earlier `configure` gave them; `yes`: required of every administrator ("Second factor for administrators") |
 | `zimbraPrefCalendarFirstDayOfWeek` (class of service `default`) | `FIRST_DAY_OF_WEEK`, `1` (Monday) by default | at the first installation only: an upgrade, `configure` or a replayed `install` leave an existing class as the operator set it |
 | `zimbraVersionCheckInterval` (global) | `0` | no version check: the server does not call zimbra.com |
 | `zimbraReverseProxyResponseHeaders` (global configuration) | `Strict-Transport-Security: max-age=31536000`, the other headers already set kept | only if the certificate is recognised by the system (`HSTS=auto`): otherwise, the browser would then refuse any certificate exception. The attribute is allowed only on the domain or the global configuration, never on the server; the header applies to the whole proxy of the host, inherited by each domain without a value of its own |
@@ -147,7 +200,7 @@ speak English, or French when the locale is French (UTF-8); the French texts are
 | `zimbraMtaSmtpdTlsExcludeCiphers` (global) | `ARIA, CAMELLIA` (before: empty; GA 131 and 132 set `aNULL, ARIA, CAMELLIA`) | neither ARIA nor CAMELLIA on Postfix. Anonymous suites (`aNULL`) are still offered on port 25: a server's MX hosts still propose them to its correspondents. Under two markers: see "The TLS settings and their marker" |
 | `tls_eecdh_auto_curves`, `tls_ffdhe_auto_groups` (Postfix `main.cf`) | empty | Postfix takes OpenSSL's lists, with the hybrid exchange. No marker: see below |
 | `zimbraReverseProxyAdminEnabled` (server) | `TRUE`, when `MODULES` names `fluid-ng-admin` | the console goes through the proxy's administration port (9071); see "Module routes" |
-| modules | `MODULES` | `/usr/sbin/<module>-config install` for each; the console (`fluid-ng-admin`) first, whatever the order of `MODULES`: its package creates the `fluid-ng-admin` group. Two installations need it to open a socket to the console: `fluid-ng-eas-config install`, the socket of EAS's console, and `fluid-ng-front-config install`, the webmail's health socket (`fluid-ng-front-sante.socket`). `configure` replays each module's installation at every pass: a console added later to `MODULES` has its two sockets at the next `configure`. `fluid-ng-convert` comes right after the console, before the webmail that calls it, then `fluid-ng-gateway`, whose socket the webmail takes at its installation (see "fluid-ng-gateway, the MCP gateway"); the others in the order of `MODULES`. The answers file is not rewritten |
+| modules | `MODULES` | `/usr/sbin/<module>-config install` for each; the console (`fluid-ng-admin`) first, whatever the order of `MODULES`: its package creates the `fluid-ng-admin` group. Two installations need it to open a socket to the console: `fluid-ng-eas-config install`, the socket of EAS's console, and `fluid-ng-front-config install`, the webmail's health socket (`fluid-ng-front-health.socket`). `configure` replays each module's installation at every pass: a console added later to `MODULES` has its two sockets at the next `configure`. `fluid-ng-convert` comes right after the console, before the webmail that calls it, then `fluid-ng-gateway`, whose socket the webmail takes at its installation (see "fluid-ng-gateway, the MCP gateway"); the others in the order of `MODULES`. The answers file is not rewritten |
 | `zimbraFeatureTwoFactorAuthAvailable`, `zimbraFeatureTwoFactorAuthRequired`, `zimbraPasswordLockoutEnabled` ; `zimbraPasswordLockoutMaxFailures` ; `zimbraTwoFactorAuthLockoutMaxFailures` (each administration account) | `TRUE` ; `0` ; `10`, with `fluid-ng-2fa` | global, domain or delegated, system accounts excluded; at every pass, after the modules. See "Second factor for administrators" and "Locking on the second factor" |
 | `zimbraWebClientLoginURL`, `zimbraWebClientLogoutURL` (global) | `/ng/` when `MODULES` names `fluid-ng-front`, set after the modules; emptied when it leaves | the webmail is the login page, and opens Classic for whoever chooses it. Only the web client reads them. A value set by the administrator, neither empty nor `/ng/`, is left, with an ALERT. mailboxd restarts once after them, the pass's single restart: Classic's login page takes them at its startup. See [fluid-ng-front.md](fluid-ng-front.md), "Login page" |
 | `/etc/fluid-ng/nginx.d/fluid-ng-console.global.conf`, `fluid-ng-console.admin.conf` | when `MODULES` names `fluid-ng-admin`; removed otherwise | the rate of 9071 limited per client address, at the proxy. See "Console rate limit" |
@@ -193,7 +246,7 @@ come from an apt repository. `install.sh` sets up its source, with the key that 
 | `APT_REPOSITORY` | Source | Key | Pin |
 |---|---|---|---|
 | `fluid-ng` | our repository, `APT_URI` (`https://apt.eyona.com` by default), component `main` | ours (`fluid-ng-apt.asc`) | priority 1001 on the repository's host |
-| `zimbra-mirror` (the default, as long as ours is not online) | Zimbra's FOSS repositories (`87`, `1000`, `1010`) served by our mirror, `APT_URI` (`https://miroir.eyona.com/apt-zimbra` by default) | Zimbra's (`zimbra-apt.asc`), pinned | none, and any existing one is removed |
+| `zimbra-mirror` (not the default: our repository `fluid-ng` is) | Zimbra's FOSS repositories (`87`, `1000`, `1010`) served by a mirror, `APT_URI` (required, no default address; ours is `https://miroir.eyona.com/apt-zimbra`) | Zimbra's (`zimbra-apt.asc`), pinned | none, and any existing one is removed |
 | `no` | nothing is touched, the administrator manages apt themselves | | |
 
 The source is a deb822 file, `/etc/apt/sources.list.d/fluid-ng.sources`, and the key is copied
@@ -670,9 +723,67 @@ What the gateway listens on and reaches: two Unix sockets held by systemd, `/run
 nginx (group zimbra) and `/run/fluid-ng-gateway/front.sock` for the webmail alone. It reaches only the loopback:
 the proxy (443) and mailboxd's port 7073, on 127.0.0.1. It opens no network port.
 
+## Account lockout of the administrators
+
+With the second factor not required (the default), the password alone opens an administrator's account, so `configure`
+puts a brake on wrong passwords: **it turns on Zimbra's account lockout on each administrator**
+(`zimbraPasswordLockoutEnabled` set to `TRUE` on the account), and on administrators only: the users' accounts and the
+class of service are not touched.
+
+- **How many tries, how long.** Zimbra's own values, which `configure` does not change: `zimbraPasswordLockoutMaxFailures`
+  is 10, so the tenth wrong password inside `zimbraPasswordLockoutFailureLifetime` (one hour) locks the account for
+  `zimbraPasswordLockoutDuration` (one hour). On a fresh Zimbra the lockout is off (`zimbraPasswordLockoutEnabled` is
+  FALSE by default): this is what `configure` turns on. Read the values on your server:
+  `su - zimbra -c 'zmprov ga <administrator> zimbraPasswordLockoutEnabled zimbraPasswordLockoutMaxFailures zimbraPasswordLockoutDuration zimbraPasswordLockoutFailureLifetime'`.
+- **The risk.** Whoever knows an administrator's name can lock that account on purpose with ten wrong passwords: the
+  administrator is shut out for an hour, nothing more (no password is guessed that way). The lock holds for the console,
+  the webmail and Zimbra's own administration console alike.
+- **Which paths.** Zimbra applies the lockout inside its authentication, whatever the protocol: the webmail, the console, IMAP, POP and SMTP
+  authentication, and Zimbra's own administration console count the same wrong passwords (played on a server: wrong passwords through the webmail and through IMAP add up to the same ten).
+- **To unlock** at once: `su - zimbra -c 'zmprov ma <administrator> zimbraAccountStatus active'`. The console and IMAP answer right away; the
+  webmail has a pause of its own after repeated wrong passwords (a few minutes, which it announces on the sign-in page), which this command does not lift.
+- **Where the setting lives.** On the account, which wins over the class of service: an account that has none gets `TRUE`, even where the class of service says
+  `FALSE`. To switch the lockout off, set `FALSE` on the account itself (below); a `FALSE` in the class of service alone does not.
+- **To change the threshold**: `su - zimbra -c 'zmprov ma <administrator> zimbraPasswordLockoutMaxFailures <n>'`.
+  **To switch the lockout off** on an account: `su - zimbra -c 'zmprov ma <administrator> zimbraPasswordLockoutEnabled FALSE'`.
+  `configure` does not undo that choice: an account on which the operator has set `zimbraPasswordLockoutEnabled` (to
+  either value) is left as it is, and `status` says it ("with the account lockout off, by choice of the operator").
+  A threshold of 0 is the exception: set when the second factor was required, it is taken off when it is not.
+- **Where it shows.** `status` counts the administrators with the lockout on, and raises an ALERT for those where nothing
+  brakes a wrong password. The screens do not speak of it.
+
 ## Second factor for administrators
 
-**What `configure` sets**, at every pass, at installation as at every upgrade, console open to the network
+**Optional by default** (D147, #409: "setting, not required by default"). `ADMIN_SECOND_FACTOR=no` is the default of the
+answers file: `configure` requires the second factor of no administrator and offers it to no one. `fluid-ng-2fa` goes in
+with the other modules, without a question on the screens, and stays off: the second factor is available to no account and
+required of none, and Zimbra behaves as without it. The screens, `check`, the summary and the closing text do not speak of
+it, and `status` speaks of it only where it is required. The console is never refused for want of it: `fluid-ng-admin` is
+installed with its own switch off (`ADMIN_SECOND_FACTOR=false` in its file). The gateway is refused only if the `fluid-ng-2fa`
+module is missing from `MODULES` (each authorization seals an application password, which only that module provides on a FOSS
+Zimbra, whatever the requirement); the screens always put the module in, so that refusal only meets an answers file that leaves it out.
+
+**Turning it on, afterwards.** In the `fluid-ng-admin` console, on an account or on a class of service (the card of the
+account, above the one of its class): "offered" (`zimbraFeatureTwoFactorAuthAvailable`), then, if wanted, "required"
+(`zimbraFeatureTwoFactorAuthRequired`). The user then enrols in the webmail, Settings, Security: password, QR code, first
+code, backup codes; if it is required, at the next login. Read in the code of the console and of the webmail (GA 156); the
+trial of the installer plays it on a server.
+
+**What `configure` still does** with the second factor optional: it turns on Zimbra's account lockout on each
+administrator (see "Account lockout of the administrators", just below), and takes off each administrator the
+wrong-password threshold of 0 that an earlier `configure` set at the time it required the second factor (see "Locking on
+the second factor"): without the requirement, that threshold leaves the password without any brake. Nothing else is set
+on the accounts. An administrator that still has the requirement from that earlier `configure` keeps it, with all its
+attributes: `configure` lifts nothing. `status` says so, in numbers, with the command that lifts it from one account:
+"administrators: N of M still have the second factor required, set by an earlier configure; configure does not lift it.
+To lift it from one: zmprov ma <administrator> zimbraFeatureTwoFactorAuthRequired FALSE".
+
+**Requiring it of every administrator: `ADMIN_SECOND_FACTOR=yes`** (or `oui`) in the answers file, for the operator who
+wants it; the console open to the network (`OPEN_CONSOLE`) does not ask for it. Everything below applies then. `fluid-ng-2fa` must be in
+`MODULES`, and the console and the gateway are refused without it; the console's own switch goes to true before its
+install.
+
+**What `configure` sets** (with `ADMIN_SECOND_FACTOR=yes`), at every pass, at installation as at every upgrade, console open to the network
 or not, on each administration account: `zimbraFeatureTwoFactorAuthAvailable` and
 `zimbraFeatureTwoFactorAuthRequired` to TRUE; lockout on the second factor alone ("Locking on the second
 factor"). On the account itself, and not through a class of service, which can be reassigned. An administrator created
@@ -795,12 +906,39 @@ requires them):
 The exporter (`fluid-ng-exporter@`) is not concerned: a system account, outside the administrators counted, it keeps
 lockout off, as its design provides (nobody enters a code there).
 
+## Opening Zimbra's old console
+
+Zimbra's own administration console (port 7071) is installed with the server and closed to the network by default (`ADMIN_NETWORKS`
+empty): the console of fluid-ng replaces it ("Console open to the network"). The gestures, step by step (open it for an address, for
+everyone, close it again, what to type, what the old console shows) are on the server page "Opening the old console"
+([serveur/ancienne-console.md](serveur/ancienne-console.md)); the technical detail is here.
+
+- `ADMIN_NETWORKS` of the answers file opens 7071 and, with `OPEN_CONSOLE=ngadmin`, the rest of 9071 (`/zimbraAdmin/`, answered 403 elsewhere by
+  the proxy) to these addresses; `OPEN_CONSOLE` alone says who reaches `/ngadmin/`: the two are set apart. `0.0.0.0/0 ::/0` opens 7071 to everyone,
+  with an ALERT.
+- `configure` takes about three minutes. It rewrites the firewall table (a rule `ip saddr <addresses> tcp dport { 7071, 9071 } accept`) and
+  reloads the proxy; no Zimbra service restarts, mail and the webmail keep working. While it runs, about two minutes, 9071 is held closed except
+  from `ADMIN_NETWORKS`, since the console's bounds (which carry the addresses) are being rewritten: the line "ALERT console: 9071 was open … closed
+  again" is expected, and 9071 answers everyone again at the end.
+- Checked on a new installation (Ubuntu 24.04), from another address than the server's: closed, 7071 does not answer; opened for one address,
+  7071 and `/zimbraAdmin/` answer 200 there and nowhere else, `/ngadmin/` answers everyone; opened to all, 200 from anywhere; closed again,
+  7071 does not answer and `/zimbraAdmin/` on 9071 answers 403. The old console draws the services as running (17 of 17) and accepts the
+  administrator's password. Not checked: its pages one by one; the installer does not set its logout address (`zimbraAdminConsoleLogoutURL`).
+
 ## Console open to the network
 
 The console (`fluid-ng-admin`, 9071) can be opened to the whole network, the Internet included, for administrators with no
 fixed address or VPN: key `OPEN_CONSOLE`. 7071, Zimbra's administration console directly, stays with
 `ADMIN_NETWORKS` whatever the value, and the upgrade closing does not change (9071 closed to the rest of the
 network until `reopen`).
+
+**By default, on a new installation by the screens**, the console answers everyone: the screens write `OPEN_CONSOLE=ngadmin`
+(and `FIREWALL=yes`) into the answers file without a question, when the console is among the modules, and keep a value that
+is already there (`OPEN_CONSOLE=no` included, `FIREWALL`, `ADMIN_NETWORKS`). The password of the administrator and Zimbra's
+lockout after ten wrong ones stand in front of it; the second factor is no condition (it is optional: "Second factor for
+administrators"). Zimbra's old console (7071) stays closed to the network ("Opening Zimbra's old console"). An answers
+file that says nothing about `OPEN_CONSOLE` still means `no`, as before: an upgrade, or the Ansible role, change nothing
+by themselves.
 
 | `OPEN_CONSOLE` | 9071 | 7071 |
 |---|---|---|
@@ -815,7 +953,6 @@ With Ansible: `fluid_ng_open_console` ([installeur/ansible/README.md](../install
 **Refusals.** `check`, `prepare-upgrade` and `configure` refuse, and set nothing, for a value other than `no`:
 - without the console in `MODULES` ("OPEN_CONSOLE=… opens the console's port (fluid-ng-admin) to the network, and it is not in
   MODULES");
-- without `fluid-ng-2fa`, neither in `MODULES` nor installed: the second factor is 9071's only barrier;
 - with `FIREWALL=no`: only a firewall keeps 7071 and the internal ports closed when 9071 opens. `external` is
   allowed: the declared line tells the upstream firewall to open 9071 to everyone and 7071 to `ADMIN_NETWORKS` only
   ("Firewall"), and the installer checks nothing upstream.
@@ -882,13 +1019,15 @@ before any Zimbra `location` on 9071. `nginx -t` settles the syntax at every `co
 **The ALERT**, in `check`, `configure`, `status` and `upgrade`'s summary: a warning, neither a refusal nor a fault.
 
 ```
-ALERT console: 9071 open to the whole network (OPEN_CONSOLE=ngadmin), for /ngadmin/ only, Zimbra's administration console reserved for ADMIN_NETWORKS; the administrators' second factor is the only barrier; 1 administrator(s) of 3 without an enrolled second factor: until then, anyone with their password can enrol it in their place
+ALERT console: 9071 open to the whole network (OPEN_CONSOLE=ngadmin), for /ngadmin/ only, Zimbra's administration console reserved for ADMIN_NETWORKS; the administrators' password is the barrier, with Zimbra's lockout after ten wrong ones
 ```
 
-With `all`, ", Zimbra's administration console included" follows the parenthesis. The administrators are counted
-as in "Second factor for administrators", never named; all enrolled, the end becomes "N administrator(s),
-each with an enrolled second factor". Before the installation, `check` says that `ADMIN` will have no second factor, to be
-enrolled through the webmail before anything else.
+With `all`, ", Zimbra's administration console included" follows the parenthesis. With the second factor required
+(`ADMIN_SECOND_FACTOR=yes`), the end becomes "the administrators' second factor is the only barrier; 1 administrator(s) of 3
+without an enrolled second factor: until then, anyone with their password can enrol it in their place": the administrators
+are counted as in "Second factor for administrators", never named; all enrolled, "N administrator(s), each with an enrolled
+second factor". Before the installation, `check` says that `ADMIN` will have no second factor, to be enrolled through the
+webmail before anything else.
 
 `check` and `configure` say what `configure` does. `status` and `upgrade`'s summary say what the loaded table holds
 (`FIREWALL=yes`), always on an ALERT line, with no further fault:
@@ -904,17 +1043,18 @@ The fault, for its part, comes from the firewall lines (the table is not the one
 With `FIREWALL=external`, the upstream firewall opens 9071: `status` says the line above.
 
 **The accepted risk.** The whole network reaches the console's login page, and with `all` that of Zimbra's administration
-console: the password and the TOTP code are the barrier. Code guessing is bounded to ten
-per account ("Locking on the second factor"), the rate of each address to 10 requests per second ("Console
-rate limit"). Still open to everyone: password guessing, which does not lock the account and which the rate limit
-slows without stopping; the locking of an administrator by whoever has their password; an unenrolled administrator,
-whose password is enough to enroll a phone in their place; with `all`, everything Zimbra serves on 9071
-before authentication, reachable from everywhere instead of `ADMIN_NETWORKS` alone (with `ngadmin`, `/ngadmin/` alone).
-`no` remains the safe choice; `ngadmin` is better than `all`.
+console. By default, the barrier is the administrator's password and Zimbra's lockout: ten wrong passwords lock the
+account for an hour ("Account lockout of the administrators"), the rate of each address is bounded to 10 requests per second
+("Console rate limit"). Still open to everyone: the locking of an administrator by whoever knows their name (ten wrong
+passwords); a password that is weak or reused; with `all`, everything Zimbra serves on 9071 before authentication,
+reachable from everywhere instead of `ADMIN_NETWORKS` alone (with `ngadmin`, `/ngadmin/` alone). To put a second barrier in
+front of it, `ADMIN_SECOND_FACTOR=yes` ("Second factor for administrators"); `OPEN_CONSOLE=no` keeps the console to
+`ADMIN_NETWORKS`; `ngadmin` is better than `all`.
 
-**Enrolling, then opening.** The order, on a new installation as on a migrated fleet:
-1. `OPEN_CONSOLE=no`, the console and `fluid-ng-2fa` in `MODULES`, then `configure`: the second factor is required of
-   each administrator ("Second factor for administrators");
+**With the second factor, enrolling then opening** (`ADMIN_SECOND_FACTOR=yes`). The order, on a new installation as on a
+migrated fleet:
+1. `OPEN_CONSOLE=no`, the console and `fluid-ng-2fa` in `MODULES`, `ADMIN_SECOND_FACTOR=yes`, then `configure`: the second
+   factor is required of each administrator;
 2. each administrator enrolls it through the webmail (443); `ADMIN` with the password of
    `/root/fluid-ng-installer/admin-password`;
 3. `status`: no more "without an enrolled second factor" line, no administrators or open console ALERT;
@@ -931,24 +1071,25 @@ and `status`.
 ALERT ADMIN_NETWORKS: 0.0.0.0/0 ::/0 lets the whole network in on 7071, Zimbra's administration console directly, and on 9071; and, during an upgrade, on every port of Zimbra, 25 included. To open the console alone, OPEN_CONSOLE (docs/installeur.md, 'Console open to the network')
 ```
 
-**What `status` requires in addition, with the console open** (`OPEN_CONSOLE` other than `no`). The second factor is then the
-only barrier on 9071, and whatever bypasses or weakens it is a `status` fault, on an ALERT line:
-- `fluid-ng-2fa` not running (`fluid-ng-2fa-config status` other than 0): without the extension, the password
+**What `status` requires in addition, with the console open** (`OPEN_CONSOLE` other than `no`). The password, with the
+lockout, is the barrier on 9071 (the second factor too, when it is required), and whatever bypasses or weakens it is a
+`status` fault, on an ALERT line:
+- with the second factor required, `fluid-ng-2fa` not running (`fluid-ng-2fa-config status` other than 0): without the extension, the password
   alone opens Zimbra's administration console ("ALERT console open: fluid-ng-2fa is not running …");
   the line says from where, as the firewall holds it at that moment: "to the whole network", or "from ADMIN_NETWORKS; 9071
   kept closed to the rest of the network" when the table `inet fluid_ng` is loaded without the rule that opens 9071; likewise for
   the preauthentication key below; with the console closed, the same failure remains the line "module fluid-ng-2fa: faulty",
   without a fault;
 - a domain that carries a preauthentication key (`zimbraPreAuthKey`): `/service/preauth` with `admin=1` gives
-  an administrator token without a second factor. Domains are counted by an LDAP filter on the key's presence
+  an administrator token without the password. Domains are counted by an LDAP filter on the key's presence
   (`zimbraPreAuthKey=*`, no attribute requested): its value is never read. With `OPEN_CONSOLE=all`, 9071 leads there
   from the whole network: the line says to remove the key (`zmprov md <domain> zimbraPreAuthKey ''`) or to close the
   console. With `ngadmin`, the proxy answers 403 there outside `ADMIN_NETWORKS`: the key remains a fault, since that reserve
   is then all that stops it, and the line says so, with that reason, then says to remove it;
-- an administrator without "second factor required, lockout after 10 wrong codes", or an unknown system account with
-  an administration flag ("Second factor for administrators"): in front of an open 9071, their password alone would be
-  enough, or their codes would be guessed endlessly. Unenrolled administrators are not a fault: the console
-  ALERT counts them;
+- an administrator with nothing to brake a wrong password (the threshold of 0 of an earlier `configure`, no lockout), or,
+  with the second factor required, without "second factor required, lockout after 10 wrong codes"; or an unknown system
+  account with an administration flag ("Second factor for administrators"): in front of an open 9071, their password alone
+  would be guessed endlessly. Unenrolled administrators are not a fault: the console ALERT counts them;
 - the console rate limit files absent or changed ("Console rate limit").
 
 ## Console rate limit
@@ -1013,6 +1154,74 @@ the address of their own client. Without that declaration, the proxy replaced it
 test of 2026-11-07, `fluid-ng-eas` showed the server's address for `oip`, for a client that came
 from elsewhere. Only a local process can present itself with these addresses.
 
+## The hosts file
+
+`install.sh` reads the hosts file itself, not the DNS (`checkRequired` of `util/utilfunc.sh`). It stops, code 1, with
+« Installation can not proceeed. Please fix your /etc/hosts file », on a machine whose file has no line
+« address name » for the server's name, and on a `127.0.0.1` line whose first name is not `localhost` (MySQL grants its
+users to `localhost` only). A new Ubuntu image has `127.0.0.1 localhost` alone, or the line `127.0.1.1 <name>`: the name is
+right in the DNS, `check` passed, and `install.sh` stopped half a minute later. That was the first installation on a bare image.
+
+**What the installation does**, on a machine without Zimbra (a machine with Zimbra keeps its file; the upgrade never
+writes it):
+
+| State of the file | What `install` does |
+|---|---|
+| no line for the name | adds the line `<address> <name> <short name>` at the end |
+| a `127.x` line holds the name (`127.0.1.1 <name> <short name>`, or the `127.0.0.1` line of Debian and Red Hat) | takes the name and the short name out of that line, whatever other names it holds; a line left with no name goes; adds the line above |
+| the line is there, with the machine's address | nothing: the file is not touched, no copy is made |
+| the first line that names the server holds another address | **refuses**, before any action, with the line to write |
+| the `127.0.0.1` line begins with another name than `localhost` | **refuses**, before any action, with the line to write |
+
+The address is the one the name leads to: the resolver's, or, when the hosts file leads to a loopback address, the DNS
+alone (`getent -s dns`); it must be held by the machine. Without it, the refusal is said with the line to write by
+hand (« `<the address> <name> <short name>` »). Nothing else of the file changes: comments and the other lines stay as
+they were.
+
+**Said before it is done.** `check` writes nothing and says what `install` will do: « hosts file: … the installation writes
+it », with the lines taken out and put in. The screens show it on the summary, before « Install », for the name just
+typed. `install` writes it into the log: the dated copy of the file, `/etc/hosts.fluid-ng-<date>-<time>`, the lines taken
+out and put in, and the way back (`cat <copy> > /etc/hosts`). Played twice, it changes nothing the second time.
+
+**cloud-init.** When cloud-init manages the file (`manage_etc_hosts` true or `template`: the last value wins among
+`/etc/cloud/cloud.cfg`, its `cloud.cfg.d` and the configuration cloud-init merged for this instance, user data included), it
+rewrites the file at every start out of its template `/etc/cloud/templates/hosts.debian.tmpl`, whose line
+`127.0.1.1 {{fqdn}} {{hostname}}` would bring the name back to `127.x` and make the next upgrade refused by the installer's check.
+A `manage_etc_hosts: false` in `cloud.cfg.d` does not stop it when the user data say true. The installation therefore
+corrects the template: that line becomes `<address> <name> <short name>`, the rest stays, a dated copy is kept
+(`<template>.fluid-ng-<date>`, to put it back: `cat <copy> > /etc/cloud/templates/hosts.debian.tmpl`), and it is said. `check`
+and the summary of the screens say it before. Without a template, or when it cannot be written, an ALERT gives the line to put in
+it. With `manage_etc_hosts: localhost`, cloud-init does not read the template: it adds `127.0.1.1 <name> <short name>` itself at
+every start (or the names to the `127.0.1.1` line that is there), so nothing the installer writes stays; `check` and `install` say so in an ALERT
+(set `false` where the value that wins is set, or `true`, then the template is corrected), and the template is left alone. cloud-init's configuration is not changed. The template is a configuration file of the `cloud-init` package: when an update of the
+package brings a new one, dpkg asks which to keep (an unattended update then leaves `cloud-init` for you to update by hand; the apt of
+the installer keeps ours, and the new one is taken by hand).
+
+**Behind a NAT, or without a DNS.** The name should lead to the server's address in the DNS. When it leads to an address the machine does not
+hold (a server behind a box or a host's NAT: the DNS says the public address, the machine carries the private one), or to none, and the
+machine has a single IPv4 address, the installation takes that address, writes it in the hosts file, and says it in the check and in the
+summary (« the DNS leads <name> to X, this server holds Y: normal behind a NAT »). Mail and web from outside then reach the server only
+if X is forwarded to it (ports 25, 465, 587, 143, 993, 443, 9071), and, without a DNS, inbound mail waits until the name leads to the
+server. With several addresses, the choice is the administrator's: `IP=<address>` in the answers file, or the line by hand
+(`check` prints it).
+
+**On a server that has Zimbra**, a start of cloud-init can bring the name back on a `127.x` address: the check of an upgrade then
+refuses, changes nothing, and says the commands to paste. The corrected files are prepared in `/root/fluid-ng-installer`; each command
+keeps the file of before beside it (`.before-fluid-ng`), one for the hosts file, and one for cloud-init's template when cloud-init
+manages it. A last line restarts Zimbra (`su - zimbra -c 'zmcontrol restart'`): its daemons listen on the address the name led to when
+they started. Then run the same command again.
+
+**The other refusals of `install.sh`**, on a machine without Zimbra, that `check` now sees too (they were seen after
+half a minute of work): `/usr/bin/perl` absent, neither `rsyslogd` nor `syslog-ng`, `/opt` or `/opt/zimbra` a symbolic
+link, less than 100 MB free in `/tmp` or 5 GB under `/opt/zimbra` (or `/opt`), a user `zimbra` that exists with another home
+or shell than `/opt/zimbra` and `bash`. The refusals of `install.sh` that only an installed Zimbra reaches (an upgrade) are
+those of "Upgrading an installation".
+
+**After a failure.** The screens and the log show the end of `install.sh`'s output, wrapped, with the passwords masked,
+even when `install.sh` stopped by itself with no failure line of zmsetup. Run the installer again, without an argument: it
+takes up where it stopped. Apt's timers and cron stay suspended until the run reaches its end (`configure` and its `status`), the answers drawn for the services
+are gone, and the administrator's password, drawn once, is kept.
+
 ## `install.sh` under watch
 
 `install` and `upgrade` run `install.sh` the same way: in the background, under watch. The installer does not wait
@@ -1030,7 +1239,7 @@ forever for an installation: it watches `install.sh` and stops it at a failure l
   | `failed with exit code: <code>.` | LDAP does not start |
 
   A line found counts as a failure, even if `install.sh` then ends with 0.
-- **Limit.** After 90 minutes, `install.sh` is stopped. It usually takes 25 to 30 minutes, and the Ansible role cuts
+- **Limit.** After 90 minutes, `install.sh` is stopped. It usually takes about 40 minutes, and the Ansible role cuts
   `install` at two hours: the installer's limit falls before it, with its message. The time of
   `mariadb-upgrade` does not count in it (next point).
 - **`mariadb-upgrade`.** In an upgrade, `zmupgrade` runs it (zm-build 0006): "Running mysql_upgrade..." in the
@@ -1159,6 +1368,21 @@ the installer reads what it left. What the new names replace:
 | the inventory group `zcs_ng` (and its `group_vars/zcs_ng/`) | `fluid_ng` |
 
 What the 150a does not change, and an administrator can see: the names of the Zimbra packages, with their `+zcsng` suffix, and of Zimbra's own archive; the apt source and its pin (`sources.list.d/zcs-ng.sources`, `preferences.d/zcs-ng`, origin `zcs-ng`); the key file (`zcs-ng-apt.asc`); the keyring package (`zcs-ng-archive-keyring`, renamed at the next GA).
+
+## Coming from GA 150
+
+A server already in GA 150, brought there by the previous installer, takes the installer of this page (steps 1 to 3). Then
+`./fluid-ng-installer full-upgrade` says "nothing to update", since Zimbra is the same, but `status` stays red (the firewall, the
+console limit) until `configure` has been run: run it with your answers file, `/root/fluid-ng.conf` (or the former
+`/root/zcs-ng.conf`, which the installer still reads when it is alone):
+
+```sh
+./fluid-ng-installer configure
+./fluid-ng-installer status
+```
+
+On the trial server it took 160 seconds, nothing was cut, the firewall stayed active throughout, and `status` was green
+afterwards. With the same answers file as before, the service does not stop (`configure` restarts the mail service only when a setting changes). The rest of the upgrades: [the reference](installeur.md), "Upgrading an installation".
 
 ## Upgrading an installation
 
@@ -1804,7 +2028,9 @@ The state is in `/root/fluid-ng-installer/maj/etat`, and each pass has its direc
    the check is only valid after the last restart.
 8. **Two-factor authentication** (below).
 9. **Comparison** of the survey from before with the one from after: number of domains, accounts, aliases, lists and
-   groups, classes of service, and `db.version`. A difference is a failure. The total number of LDAP entries is
+   groups, classes of service, and `db.version`. A difference is a failure. The mail filter's system accounts that this
+   upgrade's `configure` made (above) are left out of the count, by their names, noted in the state (`TRAIN_MADE`): any
+   other difference, an account lost included, stays a failure. The total number of LDAP entries is
    recorded without being judged (a new zimlet adds some). An attribute of the server, of the global configuration or of the
    domain that has changed, outside version attributes, is reported (`attributs-*.ecart`).
    - The two surveys are compared sorted (`LC_ALL=C sort`): the values of a multi-valued LDAP attribute
@@ -2236,11 +2462,18 @@ would refuse ("Zimbra is running again since prepare-upgrade"). The unit is ther
 The drop-in changes nothing in the MariaDB migration: its first part is still done without a reboot
 ("MariaDB from one major version to the next").
 
-**At installation** (`install`), the timers are suspended from the extraction of the archive to the end of
-`configure`, and the survey is in `/root/fluid-ng-installer/apt-minuteries`. Here, the installer waits for apt to be
-free (`wait_apt`, ten minutes at most) instead of refusing: a new machine runs `apt-daily` right after
-its first boot. If `install.sh` or `configure` fails, they stay suspended, and the line says that an
-installation that succeeds puts them back, or gives the commands to run by hand.
+**At installation**, the timers are suspended from the extraction of the archive to the end of `configure`, after the
+last step that calls apt, and the survey is in `/root/fluid-ng-installer/apt-minuteries`. `install` typed alone runs
+`configure` itself and gives them back at its end. The screens run `install`, the modules' step (`apt-modules`) and
+`configure`, then `status`: they stay suspended from the first to the end of the last, and a resumed modules' step
+suspends them again. If `install.sh`, the modules' step or `configure` fails, they stay suspended, and the line says
+what puts them back, or gives the commands to run by hand.
+
+Here, the installer waits for apt instead of refusing: a new machine runs `apt-daily` right after its first boot, and
+a timer that is late starts as soon as it is given back. **Ubuntu's automatic updates** (`apt-daily`,
+`apt-daily-upgrade`, `unattended-upgrades`) are named, waited for as long as they run (two hours at most), said once a
+minute, and the installer goes on by itself when they end: there is nothing to do. Any other holder of apt is waited
+for ten minutes, as is `status` for both.
 
 **`configure` also waits for apt to be free** (`wait_apt`), before setting the apt source: `zcsngConfigureApt` runs
 `apt-get update`, which fails at once on a held lock. This is true of `configure` run alone, where the timers are

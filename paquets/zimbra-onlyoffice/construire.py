@@ -175,6 +175,7 @@ def compresseur(chemin):
 
 def main():
     source, sortie = Path(sys.argv[1]), Path(sys.argv[2])
+    deb.garder_place(sortie)
     sortie.mkdir(parents=True, exist_ok=True)
 
     empreinte = deb.sha256(source)

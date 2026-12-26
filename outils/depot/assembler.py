@@ -647,6 +647,11 @@ def main():
     if os.path.exists(out) and os.listdir(out):
         print("REFUSED: %s is not empty" % out, file=sys.stderr)
         return 1
+    room = subprocess.run(["sh", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "garde-place.sh"), out],
+                          capture_output=True, text=True)  # not "place": that is the function that copies a .deb
+    if room.returncode:  # before anything is written
+        print(room.stderr.strip(), file=sys.stderr)
+        return 1
     os.makedirs(out, exist_ok=True)
     staging = os.path.join(out, ".travail")
     os.makedirs(staging)

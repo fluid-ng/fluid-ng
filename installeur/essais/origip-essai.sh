@@ -136,7 +136,7 @@ echo "== 10. le vidage réussit mais mailboxd lit encore autre chose que FALSE :
 reset TRUE
 FC_SANS_EFFET=1 smtp_origip_setting > "$T/out" 2>&1
 vrai "mailboxd lit encore TRUE" test "$(vue zimbraSmtpSendAddOriginatingIP)" = TRUE
-vrai "la seconde alerte est dite (la valeur lue après le vidage)" grep -q 'mailboxd reads zimbraSmtpSendAddOriginatingIP as « TRUE » after the flush' "$T/out"
+vrai "la seconde alerte est dite (la valeur lue après le vidage)" grep -q "mailboxd reads zimbraSmtpSendAddOriginatingIP as 'TRUE' after the flush" "$T/out"
 vrai "pas de marque" test ! -e "$M/$MARQUE"
 
 echo

@@ -9,6 +9,8 @@
 # (a socket path has a length limit). Packages from paquets.sh, in <work>/debs.
 #   publier.sh <work>     writes <work>/essai.XXXX/{cles,depot}, its path in <work>/dernier-essai.txt
 set -uo pipefail
+# These essays build in a throwaway work dir: the 25 Go guard of the launchers is not theirs to apply.
+export GARDE_PLACE_MIN_GB=${GARDE_PLACE_MIN_GB:-1}
 L=$(cd "$1" && pwd); D=$L/debs; DEPOT=$(cd "$(dirname "$0")/.." && pwd)/depot.py
 S=${GNUPG_SOCKETS:-$(mktemp -d /tmp/fluidng-gpg.XXXX)}
 RUN=$(mktemp -d "$L/essai.XXXX"); echo "$RUN" > "$L/dernier-essai.txt"

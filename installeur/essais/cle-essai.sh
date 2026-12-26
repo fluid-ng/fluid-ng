@@ -169,7 +169,7 @@ printf 'un paquet\n' > "$F/packages/zimbra-essai_1.0_amd64.deb"; printf '2447\n'
 (cd "$F" && find . -type f ! -name MANIFEST.sha256 | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum > MANIFEST.sha256)
 FSHA=$(cd "$F" && sha256sum util/fluid-ng-apt.asc util/zcs-ng-apt.asc | sha256sum | cut -d' ' -f1)
 rm -f "$T/posee.asc" "$T/posee-neuf.asc" "$T/mydir"
-run 'load_answers "$T/m.conf"; INSTALLER_DIR=$F; FOLDER_MODE=1; extract_archive installation
+run 'load_answers "$T/m.conf"; INSTALLER_DIR=$F; ZDIR=$F; FOLDER_MODE=1; extract_archive installation
   [ "$ARCHIVE_DIR" != "$INSTALLER_DIR" ] && echo AUTRE_DOSSIER
   cmp "$ARCHIVE_DIR/util/fluid-ng-apt.asc" "$APT_KEY" && cmp "$ARCHIVE_DIR/util/zcs-ng-apt.asc" "$APT_KEY" && echo CLES_SUBSTITUEES
   [ -e "$ARCHIVE_DIR/packages/zimbra-essai_1.0_amd64.deb" ] && [ -x "$ARCHIVE_DIR/install.sh" ] && [ -e "$ARCHIVE_DIR/.BUILD_NUM" ] && echo LIENS_OK
@@ -181,10 +181,10 @@ check "dossier + APT_KEY : dit (le dossier, MANIFEST.sha256, APT_KEY, essais seu
   eval 'has "the archive is the folder $F, checked by MANIFEST.sha256; install.sh runs from links to it, with util/fluid-ng-apt.asc and util/zcs-ng-apt.asc replaced by APT_KEY" && has "tests only, never in production" && has DOSSIER_INTACT'
 check "dossier + APT_KEY : la vérification du dossier par MANIFEST.sha256 passe toujours, aucun fichier du dossier n'a bougé" \
   eval '(cd "$F" && sha256sum --check --quiet MANIFEST.sha256) && [ "$(cd "$F" && sha256sum util/fluid-ng-apt.asc util/zcs-ng-apt.asc | sha256sum | cut -d" " -f1)" = "$FSHA" ]'
-run 'load_answers "$T/s.conf"; INSTALLER_DIR=$F; FOLDER_MODE=1; extract_archive installation; [ "$ARCHIVE_DIR" = "$INSTALLER_DIR" ] && echo LE_DOSSIER_MEME'
+run 'load_answers "$T/s.conf"; INSTALLER_DIR=$F; ZDIR=$F; FOLDER_MODE=1; extract_archive installation; [ "$ARCHIVE_DIR" = "$INSTALLER_DIR" ] && echo LE_DOSSIER_MEME'
 check "dossier sans APT_KEY : le dossier est l'archive, tel quel" eval '[ "$RC" = 0 ] && has LE_DOSSIER_MEME && has "the archive is the folder $F"'
 F2=$T/dossier2/fluid-ng-ga154-ubuntu22-amd64; mkdir -p "$F2/packages" "$F2/util"; printf '#!/bin/bash\n' > "$F2/install.sh"; chmod 755 "$F2/install.sh"
-run 'load_answers "$T/m.conf"; INSTALLER_DIR=$F2; FOLDER_MODE=1; extract_archive installation'
+run 'load_answers "$T/m.conf"; INSTALLER_DIR=$F2; ZDIR=$F2; FOLDER_MODE=1; extract_archive installation'
 check "dossier sans fichier de clé dans util/, avec APT_KEY : refus, rien à remplacer" eval '[ "$RC" = 1 ] && has "nothing to replace"'
 
 rm -f "$T/posee.asc" "$T/posee-neuf.asc" "$T/mydir"

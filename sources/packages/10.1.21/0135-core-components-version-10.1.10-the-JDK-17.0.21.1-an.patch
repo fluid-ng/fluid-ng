@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 25 Dec 2026 10:10:00 +0000
+Subject: [PATCH] core-components: version 10.1.10, the JDK 17.0.21.1 and the
+ 1.0.14 root store
+
+Zimbra's zimbra-core-components 10.1.10-1zimbra10.0b1 (ZCICD-231, and 10.1.9, ZS-191) raises two floors in its
+Depends: zimbra-openjdk to 17.0.21.1 and zimbra-openjdk-cacerts to 1.0.14. zcs-ng's does the same and takes the
+version, so that it is never below Zimbra's. zimbra-prepflog stays out of the Depends (0047, nothing calls it):
+Zimbra's only change on that line is the version it names, which zcs-ng's already does not require. The
+archive's zimbra-openjdk (17.0.21.1.2) and the new cacerts satisfy both floors. The rpm spec, which is not built
+here, stays as it is.
+---
+ .../zimbra-core-components/debian/changelog               | 8 ++++++++
+ .../core-components/zimbra-core-components/debian/control | 4 ++--
+ 2 files changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/zimbra/core-components/zimbra-core-components/debian/changelog b/zimbra/core-components/zimbra-core-components/debian/changelog
+index a2d6fb7..bfeab5f 100644
+--- a/zimbra/core-components/zimbra-core-components/debian/changelog
++++ b/zimbra/core-components/zimbra-core-components/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-core-components (10.1.10-1zimbra10.0b1ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: the version of Zimbra's 10.1.10 (ZCICD-231, Upgrade Openjdk to 17.0.21.1), which also carries 10.1.9
++    (ZS-191, zimbra-openjdk-cacerts root store): zimbra-openjdk is required at 17.0.21.1 and
++    zimbra-openjdk-cacerts at 1.0.14. zimbra-prepflog stays out of the Depends (0047)
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 25 Dec 2026 10:10:00 +0000
++
+ zimbra-core-components (10.1.8-1zimbra10.0b1ZAPPEND) unstable; urgency=medium
+ 
+   * ZCS-19953, Upgrade Openjdk to 17.0.19
+diff --git a/zimbra/core-components/zimbra-core-components/debian/control b/zimbra/core-components/zimbra-core-components/debian/control
+index ba4f2fb..f79cb85 100644
+--- a/zimbra/core-components/zimbra-core-components/debian/control
++++ b/zimbra/core-components/zimbra-core-components/debian/control
+@@ -12,8 +12,8 @@ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends},
+  zimbra-openssl (>= 3.5.1-1zimbra8.8b1ZAPPEND), zimbra-curl (>= 7.49.1-1zimbra8.7b4ZAPPEND), zimbra-cyrus-sasl (>= 2.1.28-1zimbra8.7b4ZAPPEND),
+  zimbra-rsync (>= 3.4.1-1zimbra8.7b2ZAPPEND),
+  zimbra-mariadb-lib (>= 10.1.25-1zimbra8.7b3ZAPPEND), zimbra-openldap-client (>= 2.5.17-1zimbra10.0b2ZAPPEND),
+- zimbra-tcmalloc-lib, zimbra-perl-innotop (>= 1.9.1-1zimbra8.7b4ZAPPEND), zimbra-openjdk (>= 17.0.19-1zimbra8.8b1ZAPPEND),
+- zimbra-openjdk-cacerts (>= 1.0.13-1zimbra8.7b1ZAPPEND), zimbra-osl (>= 3.0.0-1zimbra10.0b1ZAPPEND),
++ zimbra-tcmalloc-lib, zimbra-perl-innotop (>= 1.9.1-1zimbra8.7b4ZAPPEND), zimbra-openjdk (>= 17.0.21.1-1zimbra8.8b1ZAPPEND),
++ zimbra-openjdk-cacerts (>= 1.0.14-1zimbra8.7b1ZAPPEND), zimbra-osl (>= 3.0.0-1zimbra10.0b1ZAPPEND),
+  zimbra-rrdtool
+ Description: Zimbra components for core package
+  Zimbra core components pulls in all the packages used by

@@ -535,6 +535,27 @@ fichier de patch s'en va, la série du paquet Debian est vide et la spec n'a plu
 devient `9ea883ee7d86d5d7d69b57dd2b55a8a1fd96b700`. Le paquet construit dessus est vérifié par
 `outils/paquets/essais/net-server-ecoute.sh` (recette sans patch).
 
+Le patch 0134 passe openjdk-cacerts 1.0.14 (`1.0.14-1zimbra8.7b1`, mise en ligne par Zimbra le 2026-12-17 08:35:30Z ; ZS-191, magasin d'autorités). Seul son changelog change : le magasin reste celui d'un NSS publié que posent 0005 et 0006, non le fichier de Zimbra ; le fichier de contrôle est celui de Zimbra, inchangé depuis la 1.0.13.
+- L'arbre des recettes est `b9aab3d7610d5075b88eaf6689c014dc2ee59887`.
+- Essayé le 2026-12-25 sur la forge, jammy et noble : `outils/paquets/chaine.py` le construit (`1 package(s)` chacune, `+zcsng4`), il n'est pas sous celui de Zimbra, et chaque dépendance `zimbra-*` est satisfaite par l'archive de la GA 156 et les tiers refaits (le suffixe `+zcsng<n>` mis de côté : la passe suivante refait tout avec un seul).
+
+Le patch 0135 passe core-components 10.1.10 (`10.1.10-1zimbra10.0b1`, mise en ligne par Zimbra le 2026-12-17 08:35:29Z jammy, 08:35:30Z noble ; ZCICD-231 JDK 17.0.21.1, et la 10.1.9 ZS-191). Son Depends monte deux planchers : `zimbra-openjdk (>= 17.0.21.1)` et `zimbra-openjdk-cacerts (>= 1.0.14)`. `zimbra-prepflog` reste hors des Depends (0047, rien ne l'appelle) : le seul changement de Zimbra sur cette ligne est la version qu'il nomme. Le zimbra-openjdk de l'archive (17.0.21.1.2) satisfait le plancher.
+- L'arbre des recettes est `fb82ccb2842f12dbca8e7a6dc0b4c2a909cdecbb`.
+- Essayé le 2026-12-25 sur la forge, jammy et noble : `outils/paquets/chaine.py` le construit (`1 package(s)` chacune, `+zcsng4`), il n'est pas sous celui de Zimbra, et chaque dépendance `zimbra-*` est satisfaite par l'archive de la GA 156 et les tiers refaits (le suffixe `+zcsng<n>` mis de côté : la passe suivante refait tout avec un seul).
+
+Le patch 0136 passe ldap-components 10.1.7 (`10.1.7-1zimbra10.0b1`, mise en ligne par Zimbra le 2026-12-17 08:35:30Z ; ZCICD-231, et la 10.1.6 ZS-191). Son Depends change en un point : `zimbra-core-components (>= 10.1.10)`, que construit le 0135.
+- L'arbre des recettes est `59aed747b0c628b888d2b1c2ece0dd44417c5d3d`.
+- Essayé le 2026-12-25 sur la forge, jammy et noble : `outils/paquets/chaine.py` le construit (`1 package(s)` chacune, `+zcsng4`), il n'est pas sous celui de Zimbra, et chaque dépendance `zimbra-*` est satisfaite par l'archive de la GA 156 et les tiers refaits (le suffixe `+zcsng<n>` mis de côté : la passe suivante refait tout avec un seul).
+
+Le patch 0137 passe proxy-components 1.0.18 (`1.0.18-1zimbra8.8b1`, mise en ligne par Zimbra le 2026-12-17 08:35:41Z ; PREAPPS-9828, http_sub_module pour le nonce CSP de la Modern UI). Le changement de Zimbra est son Depends, `zimbra-nginx (>= 1.24.0-1zimbra8.8b10)`, construit avec http_sub_module. Celui de zcs-ng garde `zimbra-nginx (>= 1.30.9)` (debian/control ne change pas) ; la configuration du proxy de zcs-ng n'emploie pas `sub_filter`, et son nginx est construit sans http_sub_module (vérifié sur le binaire du 1.30.9 publié : aucun `sub_filter`). Si un gabarit ultérieur de Zimbra l'emploie, la recette de nginx devra construire le module.
+- L'arbre des recettes est `01a5574861af9ad0baaab0414e61e850c03cda48`.
+- Essayé le 2026-12-25 sur la forge, jammy et noble : `outils/paquets/chaine.py` le construit (`1 package(s)` chacune, `+zcsng4`), il n'est pas sous celui de Zimbra, et chaque dépendance `zimbra-*` est satisfaite par l'archive de la GA 156 et les tiers refaits (le suffixe `+zcsng<n>` mis de côté : la passe suivante refait tout avec un seul).
+
+Le patch 0138 passe spell-components 2.0.25 (`2.0.25-1zimbra8.8b1`, mise en ligne par Zimbra le 2026-12-17 08:35:41Z ; ZCICD-233, PHP 8.3.37). Le changement de Zimbra est le plancher de PHP, `zimbra-php (>= 8.3.37)`. Fluid-NG n'a plus ni zimbra-httpd ni zimbra-php (0058 : zcs-ng-spell répond à la place d'aspell.php) : il n'y a pas de plancher à monter, les 24 dictionnaires et zimbra-aspell restent comme les posent 0059 et 0060. PHP 8.3.37 n'est pas dans l'archive, et rien de l'archive n'en a besoin.
+Le patch 0139 ôte le suffixe `+zcsng<n>` des planchers des Depends des cinq composants vers d'autres paquets `zimbra-*` (c'était `ZAPPEND`, qui porte le suffixe de la construction du composant lui-même). Un composant construit à la révision neuve demandait cyrus-sasl, osl, nginx et les 24 dictionnaires à cette même révision, qu'ils n'ont pas : ils gardent le `+zcsng<m>` de leur construction d'avant, et l'assembleur trouvait 27 dépendances sans réponse. Un plancher dit « au moins la version que Zimbra nomme » : toute construction le satisfait.
+- L'arbre des recettes est `d6169e50293cbd8bd29ea54e94418605bac66235` (`25529f5c91a706dbb5b3bad332e4bbadca5719e9` avant 0139).
+- Essayé le 2026-12-25 sur la forge, jammy et noble : `outils/paquets/chaine.py` le construit (`1 package(s)` chacune, `+zcsng4`), il n'est pas sous celui de Zimbra, et chaque dépendance `zimbra-*` est satisfaite par l'archive de la GA 156 et les tiers refaits (le suffixe `+zcsng<n>` mis de côté : la passe suivante refait tout avec un seul).
+
 zm-build 0023 retire l'extension GraphQL de Zimbra, que Fluid-NG n'emploie pas.
 - zm-gql n'est plus cloné, construit ni livré (`FOSS_repo_list.pl`, `FOSS_staging_list.pl`, `zimbra-store.sh`) :
   `zimbra-store` ne porte plus `lib/ext/zm-gql`, et `/service/extension/graphql` n'a plus d'extension derrière lui.
@@ -813,7 +834,7 @@ Les miroirs sont publiés en lecture seule, chaque nuit pour git :
 
 | Adresse | Contenu |
 |---|---|
-| `https://miroir.eyona.com/git/Zimbra/<dépôt>.git` | les dépôts git, en HTTP « smart » depuis le 2026-11-08 (lecture seule, le « dumb » reste servi) ; les dépôts isolés sous `git/<propriétaire>/<dépôt>.git` |
+| `https://miroir.eyona.com/git/Zimbra/<dépôt>.git` | les dépôts git, en HTTP « smart » depuis le 2026-11-08 (lecture seule : clonez avec un git ordinaire, en HTTP « smart » ; une copie fichier par fichier (`wget -r`) ou un clone « dumb » fait bannir l'adresse quatre heures) ; les dépôts isolés sous `git/<propriétaire>/<dépôt>.git` |
 | `https://miroir.eyona.com/apt-zimbra/<dépôt>/` | le dépôt apt de Zimbra, signé par Zimbra : `deb [arch=amd64 signed-by=…] https://miroir.eyona.com/apt-zimbra/1010 noble zimbra` |
 | `https://miroir.eyona.com/fichiers/` | les fichiers isolés épinglés, avec `epingles.json` |
 | `https://apt.eyona.com/` | notre dépôt apt, quand nos paquets seront signés |
@@ -1673,16 +1694,14 @@ python3.14 -I paquets/zimbra-onlyoffice/verifier.py <zimbra-onlyoffice.deb> <onl
 #    registre vient de l'auteur, dans le commit de son ff ou de sa poussée, sous le nom de branche que la relecture donne dans son
 #    verdict (l'assemblage la pose à la jonction si l'auteur ne l'a pas fait). L'outil refuse tant qu'une branche du registre a des commits
 #    (`git log --cherry-pick --right-only <ligne>...<branche>`) que la ligne n'a pas, et tant qu'une « set aside » n'a pas sa raison.
-#    Récupérer d'abord tous les dépôts distants (les branches du dépôt open-source arrivent en `os/<branche>`). Rien ne s'assemble
-#    avant que cela passe. L'essai : outils/depot/essais/branches-non-jointes.sh.
+#    Récupérer d'abord tous les dépôts distants (les branches du dépôt open-source arrivent en `os/<branche>`). Rien ne s'assemble avant que cela passe. L'essai : outils/depot/essais/branches-non-jointes.sh.
 python3 -I outils/depot/branches-non-jointes.py <ligne, par exemple origin/fluid-ng/ga153> outils/depot/branches-conformes.txt --remote os
 
 # 0d. Les versions contre l'archive de la GA précédente, pour chaque série : aucun paquet de l'archive neuve sous son homonyme de la
 #    précédente, comme `dpkg --compare-versions` le lit. Le suffixe `+zcsng<n>` ne montre pas une rétrogradation : les cinq paquets qui portent
 #    la date du dernier patch de zm-mailbox descendaient à la première construction de l'archive 2446 (dernier patch daté du 14-12,
 #    celui de la 2445 du 21-12), sous un +zcsng3 plus haut. À lancer sur l'archive de la construction, avant le réemballage ;
-#    l'assembleur fait la même chose sur ce qu'il garde (`--precedente`, étape 1). Le code 1 refuse, avec les deux versions dites.
-#    L'essai : outils/depot/essais/precedente.sh.
+#    l'assembleur fait la même chose sur ce qu'il garde (`--precedente`, étape 1). Le code 1 refuse, avec les deux versions dites. L'essai : outils/depot/essais/precedente.sh.
 python3 -I outils/depot/versions-archive.py jammy <zcs-10.1.21_GA_<n>.UBUNTU22_64.<date>.tgz> <archive de la GA précédente, même série>
 python3 -I outils/depot/versions-archive.py noble <zcs-10.1.21_GA_<n>.UBUNTU24_64.<date>.tgz> <archive de la GA précédente, même série>
 

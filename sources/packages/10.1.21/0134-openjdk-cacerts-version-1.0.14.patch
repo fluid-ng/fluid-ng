@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: zcs-ng <zcs-ng@localhost>
+Date: Fri, 25 Dec 2026 10:00:00 +0000
+Subject: [PATCH] openjdk-cacerts: version 1.0.14
+
+Zimbra's zimbra-openjdk-cacerts 1.0.14-1zimbra8.7b1 (ZS-191) updates its root store and nothing else: the
+control file is the same as 1.0.13. zcs-ng's takes the version, so that it is never below Zimbra's and that
+zimbra-core-components 10.1.10, which requires >= 1.0.14, is satisfied. The store stays the one of a released
+NSS that 0005 and 0006 lay down: only the changelog changes. The rpm spec, which is not built here, stays as it
+is.
+---
+ .../zimbra-openjdk-cacerts/debian/changelog                | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/thirdparty/openjdk-cacerts/zimbra-openjdk-cacerts/debian/changelog b/thirdparty/openjdk-cacerts/zimbra-openjdk-cacerts/debian/changelog
+index 4a50025..cb86b62 100644
+--- a/thirdparty/openjdk-cacerts/zimbra-openjdk-cacerts/debian/changelog
++++ b/thirdparty/openjdk-cacerts/zimbra-openjdk-cacerts/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-openjdk-cacerts (1.0.14-1zimbra8.7b1ZAPPEND) unstable; urgency=low
++
++  * zcs-ng: the version of Zimbra's 1.0.14 (ZS-191, root store of 2026-11-03), so that this package is never
++    below Zimbra's; the store stays the one of a released NSS (0005, 0006), not Zimbra's file
++
++ -- zcs-ng <zcs-ng@localhost>  Fri, 25 Dec 2026 10:00:00 +0000
++
+ zimbra-openjdk-cacerts (1.0.13-1zimbra8.7b1ZAPPEND) unstable; urgency=low
+ 
+   * ZCS-19953, Updated zimbra-openjdk-cacerts CA root store

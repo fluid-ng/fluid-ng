@@ -57,8 +57,8 @@ vrai "avant : l'ancien répertoire ; après le renouvellement : le neuf, avec se
 
 echo "== 2c. configure recalcule la génération avant tout, sur chaque route (une installation neuve : le proxy vient de l'archive)"
 n=$(grep -n '^configure() {$' "$INST" | cut -d: -f1)
-sed -n "$((n + 1)),\$p" "$INST" | grep -v '^[[:space:]]*#' | sed -n '1,2p' > "$T/debut-configure"
-vrai "configure commence par installed, puis par module_generation_refresh" bash -c "sed -n 1p '$T/debut-configure' | grep -q '^[[:space:]]*installed ||' && sed -n 2p '$T/debut-configure' | grep -qx '[[:space:]]*module_generation_refresh'"
+sed -n "$((n + 1)),\$p" "$INST" | grep -v '^[[:space:]]*#' | sed -n '1,3p' > "$T/debut-configure"
+vrai "configure commence par installed, la suspension réparée, puis module_generation_refresh" bash -c "sed -n 1p '$T/debut-configure' | grep -q '^[[:space:]]*installed ||' && sed -n 2p '$T/debut-configure' | grep -qx '[[:space:]]*suspension_repair' && sed -n 3p '$T/debut-configure' | grep -qx '[[:space:]]*module_generation_refresh'"
 
 echo "== 3. les anciens fichiers"
 declare -F nginx_old_files_drop > /dev/null || nginx_old_files_drop() { return 9; }

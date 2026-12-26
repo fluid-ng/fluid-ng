@@ -16,10 +16,10 @@ For Ubuntu 22.04 or 24.04, amd64, a single server with at least 8 GB of memory:
 
 1. Take the archive for your Ubuntu, and check its SHA-256 (the sums are also in the signed list
    <https://apt.eyona.com/SHA256SUMS>, with its signature <https://apt.eyona.com/SHA256SUMS.asc>):
-   - Ubuntu 22.04: <https://apt.eyona.com/archives/fluid-ng-ga150a-ubuntu22-amd64.tgz>,
-     SHA-256 `2f88786fc22ff55708ad7c6ba51b9026523bb05014d5e85b2ce673fb4cb87179`;
-   - Ubuntu 24.04: <https://apt.eyona.com/archives/fluid-ng-ga150a-ubuntu24-amd64.tgz>,
-     SHA-256 `f67a1f8f37316b75926160c147ffb81acaab09e221883ffbfa4574757997d453`.
+   - Ubuntu 22.04: <https://apt.eyona.com/archives/fluid-ng-ga158-ubuntu22-amd64.tgz>,
+     SHA-256 `f9926c366b1015c9d1e09d3053b2a7516b546cc794ecce1e8979ddde10ac11b9`;
+   - Ubuntu 24.04: <https://apt.eyona.com/archives/fluid-ng-ga158-ubuntu24-amd64.tgz>,
+     SHA-256 `a6bb57d5287ea4eb28da44652898261b4780c57a24258a553cdc0a4b3c25702a`.
 2. Extract the archive under `/opt` and run the installer, `fluid-ng-installer`, from the folder it makes: it checks the machine (`check`), installs the archive without
    interaction and applies the settings the archive does not apply. The steps, the settings and the upgrade path are
    in [docs/installeur.md](docs/installeur.md).
