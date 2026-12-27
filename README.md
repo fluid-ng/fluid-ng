@@ -58,6 +58,12 @@ Contributions and bug reports: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SE
   standard library are enough.
 - **Deployment is not here.** This repository builds and installs; running a fleet is up to each operator.
 
+## Authors
+
+Copyright (C) 2026 Christophe BAILLON <cb@eyona.com> and <dev@fluid-ng.com>
+
+Site: <https://fluid-ng.com>. Security: see [SECURITY.md](SECURITY.md). See also [AUTHORS](AUTHORS).
+
 ## Licence
 
 What we wrote for Fluid-NG (installer, tools, tests, the packages of our modules, documentation) is under
