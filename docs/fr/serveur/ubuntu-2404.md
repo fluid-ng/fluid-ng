@@ -7,9 +7,9 @@ On monte d'abord Ubuntu, avec Fluid-NG en place, puis on pose la version de Flui
 | Votre serveur, sous Ubuntu 22.04 | Quand monter |
 |---|---|
 | GA 154 ou plus ancienne | maintenant : Ubuntu 24.04, puis la GA 158 |
-| GA 158 | à partir de la prochaine GA |
+| GA 158 | pas encore : attendre la GA qui annoncera une archive Zimbra neuve ; la prochaine GA ne suffit pas |
 
-> **Déjà en GA 158 sous 22.04 ? Attendez la prochaine GA, et ne forcez rien.** Une fois Ubuntu monté, l'installeur refuserait de poser la 158 par-dessus la 158, et forcer ferait perdre le courrier.
+> **Déjà en GA 158 sous 22.04 ? Restez sous 22.04, et ne forcez rien.** Attendez la GA qui annoncera une archive Zimbra neuve ; la prochaine GA ne suffit pas. Une fois Ubuntu monté, l'installeur refuserait de poser la même archive par-dessus elle-même, et forcer ferait perdre le courrier.
 
 Tout se tape en `root`.
 

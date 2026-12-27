@@ -4,7 +4,7 @@ Pour passer à une nouvelle version (une « GA »), une seule commande : `full-u
 
 Pendant la mise à jour, personne ne se connecte. Le courrier qui arrive n'est pas perdu : les serveurs qui l'envoient le gardent et réessaient.
 
-> **En GA 154 sous Ubuntu 22.04, et vous voulez passer à 24.04 ?** Ne posez pas la 158 d'abord : suivez [la page dédiée](ubuntu-2404.md), qui fait les deux. Sinon, il faudra attendre la GA suivante.
+> **En GA 154 sous Ubuntu 22.04, et vous voulez passer à 24.04 ?** Ne posez pas la 158 d'abord : suivez [la page dédiée](ubuntu-2404.md), qui fait les deux. **Déjà en GA 158 ?** Restez sous 22.04 : attendez la GA qui annoncera une archive Zimbra neuve ; la prochaine GA ne suffit pas.
 
 ## 1. Télécharger la nouvelle version
 

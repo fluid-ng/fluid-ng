@@ -4,7 +4,7 @@ To go to a new version (a "GA"), a single command: `full-upgrade`. You then chec
 
 During the update, nobody can sign in. The mail that arrives is not lost: the servers that send it keep it and try again.
 
-> **On GA 154 with Ubuntu 22.04, and you want to go to 24.04?** Do not install 158 first: follow [its own page](ubuntu-2404.md), which does both. Otherwise, you will have to wait for the next GA.
+> **On GA 154 with Ubuntu 22.04, and you want to go to 24.04?** Do not install 158 first: follow [its own page](ubuntu-2404.md), which does both. **Already on GA 158?** Stay on 22.04: wait for the GA that will announce a new Zimbra archive; the next GA is not enough.
 
 ## 1. Download the new version
 

@@ -7,9 +7,9 @@ You first upgrade Ubuntu, with Fluid-NG in place, then install the version of Fl
 | Your server, on Ubuntu 22.04 | When to upgrade |
 |---|---|
 | GA 154 or older | now: Ubuntu 24.04, then GA 158 |
-| GA 158 | from the next GA on |
+| GA 158 | not yet: wait for the GA that will announce a new Zimbra archive; the next GA is not enough |
 
-> **Already on GA 158 with 22.04? Wait for the next GA, and do not force anything.** Once Ubuntu is upgraded, the installer would refuse to install 158 over 158, and forcing it would lose the mail.
+> **Already on GA 158 with 22.04? Stay on 22.04, and do not force anything.** Wait for the GA that will announce a new Zimbra archive; the next GA is not enough. Once Ubuntu is upgraded, the installer would refuse to install the same archive over itself, and forcing it would lose the mail.
 
 Everything is typed as `root`.
 
