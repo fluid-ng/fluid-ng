@@ -11,6 +11,11 @@ tard. Rien ici ne décrit une faille.
 
 ## GA 158 — 2026-12-29
 
+- **Les composants tiers qui lisent le courrier reçu passent à leurs versions de sécurité.**
+  - ClamAV 1.4.7 : CVE-2026-76411, CVE-2026-76414 à CVE-2026-76417, CVE-2026-76421, CVE-2026-76422, CVE-2026-76430, CVE-2026-76515 et CVE-2026-76516, toutes atteignables par un message analysé.
+  - SpamAssassin 4.0.3 et ses règles, avec les correctifs de sécurité de la 4.0.2 et de la 4.0.3 ; le greffon neuf de la 4.0.3 (ARC) reste éteint.
+  - MIME-tools 5.524 (déni de service dans la lecture des paramètres MIME), Archive-Zip 1.70 (une archive forgée pouvait écrire hors du dossier d'extraction), Net::DNS 1.58 (CVE-2026-101340).
+  - OpenSSL 3.5.10 (l'amont classe « Low » la plus grave de ses corrections) et XML-Parser 2.61.
 - **Les changements d'une liste de distribution par quiconque n'est pas administrateur global sont contrôlés selon ses droits**, et un nom d'attribut que Zimbra ne connaît pas est refusé (`PERM_DENIED`). Correctif dans `zm-mailbox` (série de sources, patchs 0086 et 0087) ; rien à changer.
 - **L'installeur crée les comptes d'apprentissage du spam et du non-spam et la quarantaine antivirus dans le domaine de messagerie.** Il les nomme dans le domaine de messagerie dans les réponses qu'il donne à l'installation de Zimbra, et `configure` crée ceux qui manquent à un serveur (un réglage vide, ou qui nomme un compte qui n'existe pas, en reçoit un neuf, et le cache de mailboxd est vidé), sans toucher à ceux qui existent.
 - **L'installeur lance le programme d'écrans neuf quand le dossier en a un de confiance** (`fluid-ng-installer-screens`, listé dans `MANIFEST.sha256`, son `--selftest` rendant 0), et les écrans whiptail sinon.

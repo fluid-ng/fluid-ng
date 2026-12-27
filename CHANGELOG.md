@@ -11,6 +11,11 @@ describes a flaw.
 
 ## GA 158 — 2026-12-29
 
+- **The third-party components that read incoming mail are brought up to their security releases.**
+  - ClamAV 1.4.7: CVE-2026-76411, CVE-2026-76414 to CVE-2026-76417, CVE-2026-76421, CVE-2026-76422, CVE-2026-76430, CVE-2026-76515 and CVE-2026-76516, all reachable through a scanned message.
+  - SpamAssassin 4.0.3 and its rules, with the security fixes of 4.0.2 and 4.0.3; the plugin new in 4.0.3 (ARC) stays off.
+  - MIME-tools 5.524 (denial of service in MIME parameter parsing), Archive-Zip 1.70 (a crafted archive could write outside the extraction folder), Net::DNS 1.58 (CVE-2026-101340).
+  - OpenSSL 3.5.10 (upstream rates the most severe of its fixes Low), and XML-Parser 2.61.
 - **Changes to distribution lists by anyone but a global administrator are checked against their rights**, and an attribute name that Zimbra does not know is refused (`PERM_DENIED`). Fix in `zm-mailbox` (source series, patches 0086 and 0087); nothing to change.
 - **The installer makes the spam and ham training accounts and the antivirus quarantine in the mail domain.** It names them in the mail domain in the answers it gives to Zimbra's setup, and `configure` makes the ones a server lacks (a setting that is empty, or names an account that does not exist, gets a new one, and mailboxd's cache is flushed), leaving those that exist.
 - **The installer starts the new screens program when the folder has one that can be trusted** (`fluid-ng-installer-screens`, listed in `MANIFEST.sha256`, its `--selftest` returning 0), and the whiptail screens otherwise.

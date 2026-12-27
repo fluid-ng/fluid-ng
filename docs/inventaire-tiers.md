@@ -10,6 +10,9 @@ A recipe fix is not counted here: aspell 0.60.8 shows as vulnerable, although 00
 The tool is `outils/faille/inventaire.py`, and its table is `outils/faille/composants.json`. It is the first building
 block of the investigation module planned in `docs/maintenance.md` ("Reacting to a vulnerability").
 
+**Update of 2026-12-27 (GA 158).** ClamAV 1.4.7, SpamAssassin 4.0.3, MIME-tools 5.524, Archive-Zip 1.70,
+Net-DNS 1.58, OpenSSL 3.5.10 and XML-Parser 2.61 replace the versions this study names (patches 0140 to 0146).
+
 ## Summary
 
 - **174 recipes** in the SBOM: 48 components, 102 Perl modules, 24 aspell dictionaries. 43 are exposed on input

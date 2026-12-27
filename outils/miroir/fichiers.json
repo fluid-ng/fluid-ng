@@ -318,18 +318,18 @@
    "epingle": "2026-11-07: valid .sig signature (gnu-keyring.gpg from ftp.gnu.org), Kevin Atkinson 31A768B0808E4BA619B48F81B6D9D0CC38B327D7; same SHA-256 as zimbra-aspell_0.60.8.orig.tar.gz in Zimbra's signed source index (1010, jammy and noble); 3486448 bytes"
   },
   {
-   "chemin": "github.com/openssl/openssl/releases/openssl-3.5.9/openssl-3.5.9.tar.gz",
-   "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
-   "sert": "packages, thirdparty/openssl: main source (OPENSSL_VERSION 3.5.9), upgraded by our patch 0010",
-   "sha256": "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a",
-   "epingle": "2026-11-08: published 2026-09-29; valid .asc, subkey C46ED3F2CBEFDA1FDAADA44264ED7B1DCCE71CB2 of the OpenSSL certificate B146647E45A7B33947AB226B2A2C87D161692D40 (fingerprint published on openssl-library.org/source, key from its pubkeys.asc, the same on keys.openpgp.org); same SHA-256 in the release's .sha256 and in the GitHub asset's checksum; 53279637 bytes"
+   "chemin": "github.com/openssl/openssl/releases/openssl-3.5.10/openssl-3.5.10.tar.gz",
+   "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz",
+   "sert": "packages, thirdparty/openssl: main source (OPENSSL_VERSION 3.5.10), upgraded by our patch 0145",
+   "sha256": "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03",
+   "epingle": "2026-12-27: published 2026-12-01; valid .asc, subkey C46ED3F2CBEFDA1FDAADA44264ED7B1DCCE71CB2 of the OpenSSL certificate B146647E45A7B33947AB226B2A2C87D161692D40; same SHA-256 as the release's .sha256; 53337293 bytes"
   },
   {
-   "chemin": "www.clamav.net/downloads/production/clamav-1.4.6.tar.gz",
-   "url": "http://www.clamav.net/downloads/production/clamav-1.4.6.tar.gz",
-   "sert": "packages, thirdparty/clamav: main source (CLAMAV_VERSION 1.4.6), upgraded by our patch 0011",
-   "sha256": "06dbc7adf96e2f6a27c548a841ce83c95360d1e121b106a6f7cf56f282a3c61b",
-   "epingle": "2026-11-08: published 2026-08-07; valid .sig (GitHub release), Talos key 5BADCA2665EF59DCF8A23D8B707F0DB480836771 (the same on keys.openpgp.org and keyserver.ubuntu.com, and it also signs 1.4.3); same SHA-256 on GitHub and on clamav.net (served from clamav-site.s3.amazonaws.com); 45990124 bytes"
+   "chemin": "www.clamav.net/downloads/production/clamav-1.4.7.tar.gz",
+   "url": "http://www.clamav.net/downloads/production/clamav-1.4.7.tar.gz",
+   "sert": "packages, thirdparty/clamav: main source (CLAMAV_VERSION 1.4.7), upgraded by our patch 0140",
+   "sha256": "3f93bf28b193677d09427a19602bf07af30629edbce93fd7f92b92a64e75c027",
+   "epingle": "2026-12-27: published 2026-11-18; valid .sig (clamav.net), Talos key 5BADCA2665EF59DCF8A23D8B707F0DB480836771 (the same on keys.openpgp.org and keyserver.ubuntu.com); 46034197 bytes"
   },
   {
    "chemin": "www.unbound.net/downloads/unbound-1.26.2.tar.gz",
@@ -430,11 +430,11 @@
    "epingle": "2026-11-08: published 2025-05-22; good signature from the OpenLDAP project key 3CE269B5398BC8B785645E987F67D5FD1CE1CBCE (gpg-pubkey.txt of openldap.org, keyserver.ubuntu.com); 6462390 bytes"
   },
   {
-   "chemin": "cpan.metacpan.org/authors/id/D/DS/DSKOLL/MIME-tools-5.522.tar.gz",
-   "url": "https://cpan.metacpan.org/authors/id/D/DS/DSKOLL/MIME-tools-5.522.tar.gz",
-   "sert": "packages, thirdparty/perl-mime-tools: main source (MIME_TOOLS 5.522, perl-versions.def), upgraded by our patch 0032",
-   "sha256": "cd07b53d481d198696c02c62f034bc10468eab157440515de0025e80b0f4933f",
-   "epingle": "2026-11-08: published 2026-10-27; sha256 equal to the one in the CHECKSUMS of DSKOLL on CPAN, signed by the PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (subkey 4584D789E682F9F53B392F1837D079412CC9032E; same fingerprint on keyserver.ubuntu.com and keys.openpgp.org), and to the checksum_sha256 of MetaCPAN; 441525 bytes"
+   "chemin": "cpan.metacpan.org/authors/id/D/DS/DSKOLL/MIME-tools-5.524.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/D/DS/DSKOLL/MIME-tools-5.524.tar.gz",
+   "sert": "packages, thirdparty/perl-mime-tools: main source (MIME_TOOLS 5.524), upgraded by our patch 0142",
+   "sha256": "c6f40e1682fa600e8aa8d0a97d89b05bd3a83fca653dd9b63e8857ad85481eb5",
+   "epingle": "2026-12-27: published 2026-12-10; sha256 and size of the author's CHECKSUMS on CPAN; 450680 bytes"
   },
   {
    "chemin": "cpan.metacpan.org/authors/id/H/HM/HMBRAND/DBI-1.656.tgz",
@@ -451,11 +451,11 @@
    "epingle": "2026-11-08: published 2026-09-19; sha256 equal to the one in the CHECKSUMS of OALDERS on CPAN, signed by the PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (subkey 4584D789E682F9F53B392F1837D079412CC9032E), and to the checksum_sha256 of MetaCPAN; 152999 bytes"
   },
   {
-   "chemin": "cpan.metacpan.org/authors/id/N/NL/NLNETLABS/Net-DNS-1.57.tar.gz",
-   "url": "https://cpan.metacpan.org/authors/id/N/NL/NLNETLABS/Net-DNS-1.57.tar.gz",
-   "sert": "packages, thirdparty/perl-net-dns: main source (NET_DNS 1.57, perl-versions.def), upgraded by our patch 0052",
-   "sha256": "7c98de329cb5d6a99abbb03aaad2866cb041092ed9936a7246908e170005b058",
-   "epingle": "2026-11-08: published 2026-09-01; sha256 equal to the one in the CHECKSUMS of NLNETLABS on CPAN, signed by the PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (subkey 4584D789E682F9F53B392F1837D079412CC9032E), and to the checksum_sha256 of MetaCPAN; 267831 bytes"
+   "chemin": "cpan.metacpan.org/authors/id/N/NL/NLNETLABS/Net-DNS-1.58.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/N/NL/NLNETLABS/Net-DNS-1.58.tar.gz",
+   "sert": "packages, thirdparty/perl-net-dns: main source (NET_DNS 1.58), upgraded by our patch 0144",
+   "sha256": "6335e9e253bc457c7f7e26aaef673c613f62bde26ab8d1cbdd3ddfeb402871a7",
+   "epingle": "2026-12-27: published 2026-11-20; sha256 and size of the author's CHECKSUMS on CPAN; 268477 bytes"
   },
   {
    "chemin": "cpan.metacpan.org/authors/id/L/LE/LEONT/Crypt-SysRandom-0.007.tar.gz",
@@ -493,11 +493,18 @@
    "epingle": "2026-11-08: sha256 and size equal to those in the jammy Sources of Zimbra's 1010 repository (zimbra component), under an InRelease signed by the repository key (254F9170B966D193D6BAD300D5CEF8BF9BE6ED79, outils/miroir/zimbra-apt.asc). Upstream is archived, and the address the recipe cloned no longer serves the project. Tree: the 163 policyd files at commit cf484f1b (2015-08-10) and the five awitpt files at the head of its v0.0.x branch (b725a9da, 2017-03-28), blob for blob and mode for mode, compared with the git trees of their GitHub mirrors; only .gitmodules is missing, which dpkg-source drops; debian/ and rpm/ are the recipe's after substitution, which the build replaces. The 24.04 file of the same index (63fd24b9…, 98472 bytes) differs only by debian/changelog; 98480 bytes"
   },
   {
-   "chemin": "archive.apache.org/dist/spamassassin/source/Mail-SpamAssassin-rules-4.0.1.r1916528.tgz",
-   "url": "https://archive.apache.org/dist/spamassassin/source/Mail-SpamAssassin-rules-4.0.1.r1916528.tgz",
-   "sert": "packages, thirdparty/spamassassin-rules: the rules published with SpamAssassin 4.0.1 (MAIL_SPAMASSASSIN), source declared by our patch 0045",
-   "sha256": "381eadfc7e513e5f735389b78173de5af471f3d06fe6ab8f129634a6644b4bf4",
-   "epingle": "2026-11-08: published 2024-03-29 with SpamAssassin 4.0.1; valid .asc, signed on 2024-03-26 by subkey 0C2B1D7175B852C64B3CDC716C55397824F434CE of the \"updates.spamassassin.org Signing Key\" 5E541DC959CB8BAC7C78DFDC4056A61A5244EC45 (KEYS of downloads.apache.org/spamassassin), the two fingerprints that the sa-update of 4.0.1 accepts (sa-update.raw); sha256 and sha512 equal to the published .sha256 and .sha512; 362781 bytes; same files, but for two, as the update channel's revision (1939780, 2026-11-07: 25_arc.cf and 25_url_redirectors.cf in addition)"
+   "chemin": "archive.apache.org/dist/spamassassin/source/Mail-SpamAssassin-4.0.3.tar.gz",
+   "url": "https://archive.apache.org/dist/spamassassin/source/Mail-SpamAssassin-4.0.3.tar.gz",
+   "sert": "packages, thirdparty/perl-mail-spamassassin: main source (MAIL_SPAMASSASSIN 4.0.3), upgraded by our patch 0141",
+   "sha256": "b741c964bc2a821d887cb6e18ea50f1c97756b8e28b51b92ccb50f8dc17e46fd",
+   "epingle": "2026-12-27: published 2026-12-17; valid .asc, D8099BC79E17D7E49BC21E31FDE52F40F7D39814 (the project's KEYS); 7215053 bytes"
+  },
+  {
+   "chemin": "archive.apache.org/dist/spamassassin/source/Mail-SpamAssassin-rules-4.0.3.r1941940.tgz",
+   "url": "https://archive.apache.org/dist/spamassassin/source/Mail-SpamAssassin-rules-4.0.3.r1941940.tgz",
+   "sert": "packages, thirdparty/spamassassin-rules: the rules published with SpamAssassin 4.0.1 (rules of 4.0.3, r1941940), source declared by our patch 0141",
+   "sha256": "5297f4e032973e76c278971b3c93a3fcec37da15b82ee32622eab0aa5b4dda24",
+   "epingle": "2026-12-27: published 2026-12-17; valid .asc, sa-update key 5E541DC959CB8BAC7C78DFDC4056A61A5244EC45; 379590 bytes"
   },
   {
    "chemin": "cpan.metacpan.org/authors/id/P/PM/PMQS/Compress-Raw-Zlib-2.225.tar.gz",
@@ -565,11 +572,11 @@
    "epingle": "2026-11-13: published 2026-11-03 (Last-Modified from download.samba.org 21:09:11 UTC; GitHub release v3.5.2 21:20:37 UTC, same SHA-256 as the digest of its attached file); 1977884 bytes; good .asc signature, made on 2026-11-03, from subkey 8EDF88F4731A1E8B45D67FBE6909546B2C52EC2D of Zen Dodd C0E1054505704F757D925AB26A64E8AA2EFBCF5D, the key that rsync.samba.org/download.html gives for releases since 3.5.1 (the same on keys.openpgp.org and keyserver.ubuntu.com); tag v3.5.2 signed with the same subkey (verified by GitHub)"
   },
   {
-   "chemin": "cpan.metacpan.org/authors/id/P/PH/PHRED/Archive-Zip-1.68.tar.gz",
-   "url": "https://cpan.metacpan.org/authors/id/P/PH/PHRED/Archive-Zip-1.68.tar.gz",
-   "sert": "packages, thirdparty/perl-archive-zip: main source (ARCHIVE_ZIP 1.68, perl-versions.def), upgraded by our patch 0082",
-   "sha256": "984e185d785baf6129c6e75f8eb44411745ac00bf6122fb1c8e822a3861ec650",
-   "epingle": "2026-11-13: published 2020-03-12; sha256 equal to the one in the CHECKSUMS of PHRED on CPAN, signed by the PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (subkey 33EAEF6DBA3865943BEE9D5BB6A1739063760CCA, signature dated 2021-11-21, made while it was valid: it expired on 2022-07-01), and to the checksum_sha256 of MetaCPAN; 163490 bytes"
+   "chemin": "cpan.metacpan.org/authors/id/P/PH/PHRED/Archive-Zip-1.70.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/P/PH/PHRED/Archive-Zip-1.70.tar.gz",
+   "sert": "packages, thirdparty/perl-archive-zip: main source (ARCHIVE_ZIP 1.70), upgraded by our patch 0143",
+   "sha256": "8ac866983d05205f83ff44900d6aac9ca627b23d02a3caed519f7911e4f9c858",
+   "epingle": "2026-12-27: published 2026-12-17; sha256 and size of the author's CHECKSUMS on CPAN; 175582 bytes"
   },
   {
    "chemin": "cpan.metacpan.org/authors/id/T/TI/TIMLEGGE/Convert-ASN1-0.34.tar.gz",
@@ -705,11 +712,11 @@
    "epingle": "2026-11-13: published 2020-10-21; sha256 equal to the one in the CHECKSUMS of REHSACK on CPAN, signed by the PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (subkey 071B468507812067912B951258FDA3CBB759E5C4, signature dated 2026-05-05, made while it was valid: it expired on 2026-07-02), and to the checksum_sha256 of MetaCPAN; 29631 bytes"
   },
   {
-   "chemin": "cpan.metacpan.org/authors/id/T/TO/TODDR/XML-Parser-2.59.tar.gz",
-   "url": "https://cpan.metacpan.org/authors/id/T/TO/TODDR/XML-Parser-2.59.tar.gz",
-   "sert": "packages, thirdparty/perl-xml-parser: main source (XML_PARSER 2.59, perl-versions.def), upgraded by our patch 0102",
-   "sha256": "a358fd7c49f5e27717a644a9102bd21dc7fc25a415983279c59b1580e2b62a58",
-   "epingle": "2026-11-13: published 2026-05-20; sha256 equal to the one in the CHECKSUMS of TODDR on CPAN, signed by the PAUSE Batch Signing Key 2E66557AB97C19C791AF8E20328DA867450F89EC (subkey 4584D789E682F9F53B392F1837D079412CC9032E), and to the checksum_sha256 of MetaCPAN; 472643 bytes"
+   "chemin": "cpan.metacpan.org/authors/id/T/TO/TODDR/XML-Parser-2.61.tar.gz",
+   "url": "https://cpan.metacpan.org/authors/id/T/TO/TODDR/XML-Parser-2.61.tar.gz",
+   "sert": "packages, thirdparty/perl-xml-parser: main source (XML_PARSER 2.61), upgraded by our patch 0146",
+   "sha256": "d9ff14ec95b1437c28e98767a5999d294f5e37f07447b72c0932d30ab1e74311",
+   "epingle": "2026-12-27: published 2026-11-29; sha256 and size of the author's CHECKSUMS on CPAN; 484123 bytes"
   },
   {
    "chemin": "cpan.metacpan.org/authors/id/S/SB/SBECK/Date-Manip-7.00.tar.gz",

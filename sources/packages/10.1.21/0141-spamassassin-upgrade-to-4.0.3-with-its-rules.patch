@@ -1,0 +1,103 @@
+From 22cbe928bd1d7bb6423a87c1c331cacb888e59fc Mon Sep 17 00:00:00 2001
+From: Christophe BAILLON <cb@eyona.com>
+Date: Sun, 27 Dec 2026 13:13:23 +0000
+Subject: [PATCH 141/146] spamassassin: upgrade to 4.0.3, with its rules
+
+4.0.3 (2026-12-17) has many security fixes (4.0.2 too). No new required module: HTML::Parser >= 3.72 and
+Mail::DKIM >= 0.40, both below ours. The rules of the release (r1941940) are the declared source of
+zimbra-spamassassin-rules, whose iteration goes up since its own version does not change. The new ARC
+plugin, loaded by v403.pre, stays off.
+
+Signatures good: the release by D8099BC79E17D7E49BC21E31FDE52F40F7D39814, the rules by the sa-update key.
+
+Co-Authored-By: Fluid-NG <dev@fluid-ng.com>
+---
+ perl-versions.def                                          | 2 +-
+ .../zimbra-perl-mail-spamassassin/debian/changelog         | 7 +++++++
+ .../zimbra-perl-mail-spamassassin/debian/rules             | 3 +++
+ thirdparty/spamassassin-rules/Makefile                     | 2 +-
+ .../zimbra-spamassassin-rules/debian/changelog             | 6 ++++++
+ .../zimbra-spamassassin-rules/debian/control               | 2 +-
+ 6 files changed, 19 insertions(+), 3 deletions(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index cc7e1df..fe7e50e 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -61,7 +61,7 @@ LIST_MOREUTILS			:= 0.428
+ LWP_MEDIATYPES			:= 6.02
+ LWP_PROTOCOL_HTTPS		:= 6.10
+ MAIL_DKIM			:= 1.20261116
+-MAIL_SPAMASSASSIN		:= 4.0.1
++MAIL_SPAMASSASSIN		:= 4.0.3
+ MAIL_SPF			:= 3.20261105
+ MAILTOOLS			:= 2.14
+ MATH_BIGINT			:= 1.999708
+diff --git a/thirdparty/perl-mail-spamassassin/zimbra-perl-mail-spamassassin/debian/changelog b/thirdparty/perl-mail-spamassassin/zimbra-perl-mail-spamassassin/debian/changelog
+index 8780150..8ba4a11 100644
+--- a/thirdparty/perl-mail-spamassassin/zimbra-perl-mail-spamassassin/debian/changelog
++++ b/thirdparty/perl-mail-spamassassin/zimbra-perl-mail-spamassassin/debian/changelog
+@@ -1,3 +1,10 @@
++zimbra-perl-MODNORMNAME (VERSION-1zimbra8.8b5ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded SpamAssassin to 4.0.3 (security fixes of 4.0.2 and 4.0.3).
++    The new ARC plugin stays off.
++
++ -- Christophe BAILLON <cb@eyona.com>  Sun, 27 Dec 2026 13:13:23 -0000
++
+ zimbra-perl-MODNORMNAME (VERSION-1zimbra8.8b5ZAPPEND) unstable; urgency=low
+ 
+   * Upgraded spamassassin to 4.0.1
+diff --git a/thirdparty/perl-mail-spamassassin/zimbra-perl-mail-spamassassin/debian/rules b/thirdparty/perl-mail-spamassassin/zimbra-perl-mail-spamassassin/debian/rules
+index 4205c72..e048e17 100644
+--- a/thirdparty/perl-mail-spamassassin/zimbra-perl-mail-spamassassin/debian/rules
++++ b/thirdparty/perl-mail-spamassassin/zimbra-perl-mail-spamassassin/debian/rules
+@@ -32,3 +32,6 @@ override_dh_auto_install:
+ 	 $(CURDIR)/debian/$(shell dh_listpackages)/opt/zimbra/data/spamassassin/localrules/v310.pre
+ 	sed -i -e 's/^# loadplugin Mail::SpamAssassin::Plugin::Rule2XSBody/loadplugin Mail::SpamAssassin::Plugin::Rule2XSBody/' \
+ 	 $(CURDIR)/debian/$(shell dh_listpackages)/opt/zimbra/data/spamassassin/localrules/v320.pre
++# zcs-ng: a plugin that is new in a release stays off (ARC, 4.0.3)
++	sed -i -e 's/^loadplugin Mail::SpamAssassin::Plugin::ARC/# loadplugin Mail::SpamAssassin::Plugin::ARC/' \
++	 $(CURDIR)/debian/$(shell dh_listpackages)/opt/zimbra/data/spamassassin/localrules/v403.pre
+diff --git a/thirdparty/spamassassin-rules/Makefile b/thirdparty/spamassassin-rules/Makefile
+index f89836a..aead13c 100644
+--- a/thirdparty/spamassassin-rules/Makefile
++++ b/thirdparty/spamassassin-rules/Makefile
+@@ -11,7 +11,7 @@ zspec := $(pname_lc).spec
+ # network at every build: an offline build could not work, nothing could be pinned, and the package changed with
+ # the day it was built. A server updates its rules afterwards with sa-update (zmsaupdate). The rules of another
+ # release have another revision: rules_rev goes with MAIL_SPAMASSASSIN.
+-rules_rev := r1916528
++rules_rev := r1941940
+ pfile := Mail-SpamAssassin-rules-$(MAIL_SPAMASSASSIN).$(rules_rev).tgz
+ psrc_file := $(SRC_DIR)/$(pfile)
+ purl := https://archive.apache.org/dist/spamassassin/source/$(pfile)
+diff --git a/thirdparty/spamassassin-rules/zimbra-spamassassin-rules/debian/changelog b/thirdparty/spamassassin-rules/zimbra-spamassassin-rules/debian/changelog
+index 6f54bd2..1651caf 100644
+--- a/thirdparty/spamassassin-rules/zimbra-spamassassin-rules/debian/changelog
++++ b/thirdparty/spamassassin-rules/zimbra-spamassassin-rules/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-spamassassin-rules (1.0.0-1zimbra8.8b9ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: The rules of SpamAssassin 4.0.3 (r1941940).
++
++ -- Christophe BAILLON <cb@eyona.com>  Sun, 27 Dec 2026 13:13:23 -0000
++
+ zimbra-spamassassin-rules (1.0.0-1zimbra8.8b8ZAPPEND) unstable; urgency=low
+ 
+   * Upgraded spamassassin to 4.0.1
+diff --git a/thirdparty/spamassassin-rules/zimbra-spamassassin-rules/debian/control b/thirdparty/spamassassin-rules/zimbra-spamassassin-rules/debian/control
+index a7fdf0e..298dc75 100644
+--- a/thirdparty/spamassassin-rules/zimbra-spamassassin-rules/debian/control
++++ b/thirdparty/spamassassin-rules/zimbra-spamassassin-rules/debian/control
+@@ -8,6 +8,6 @@ Standards-Version: 3.9.5
+ Package: zimbra-spamassassin-rules
+ Architecture: all
+ Depends: ${misc:Depends}, ${perl:Depends}, ${shlibs:Depends},
+- zimbra-mta-base, zimbra-perl-mail-spamassassin (>= 4.0.1-1zimbra8.8b5ZAPPEND)
++ zimbra-mta-base, zimbra-perl-mail-spamassassin (>= 4.0.3-1zimbra8.8b5ZAPPEND)
+ Description: Default ruleset for SpamAssassin
+  Default ruleset for SpamAssassin
+-- 
+2.43.0
+

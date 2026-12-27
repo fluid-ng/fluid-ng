@@ -1,0 +1,50 @@
+From f5b4afa5dc7377e93ef050a79ef7c94be10afa3b Mon Sep 17 00:00:00 2001
+From: Christophe BAILLON <cb@eyona.com>
+Date: Sun, 27 Dec 2026 13:13:23 +0000
+Subject: [PATCH 140/146] clamav: upgrade to 1.4.7
+
+Ten flaws reachable through a scanned message: CVE-2026-76411, CVE-2026-76414 to CVE-2026-76417,
+CVE-2026-76421, CVE-2026-76422, CVE-2026-76430, CVE-2026-76515 and CVE-2026-76516. 1.4.7 (2026-11-18),
+same branch, same sonames (libclamav.so.12, libfreshclam.so.3). The crates of the tarball ask at most
+rustc 1.87; the image has 1.89. clamav-db does not change.
+
+Tarball of clamav.net, signature good, Talos key 5BADCA2665EF59DCF8A23D8B707F0DB480836771.
+
+Co-Authored-By: Fluid-NG <dev@fluid-ng.com>
+---
+ thirdparty/clamav/zimbra-clamav/debian/changelog | 8 ++++++++
+ versions.def                                     | 2 +-
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/thirdparty/clamav/zimbra-clamav/debian/changelog b/thirdparty/clamav/zimbra-clamav/debian/changelog
+index 51f2915..24b937b 100644
+--- a/thirdparty/clamav/zimbra-clamav/debian/changelog
++++ b/thirdparty/clamav/zimbra-clamav/debian/changelog
+@@ -1,3 +1,11 @@
++zimbra-clamav (VERSION-1zimbra8.8b4ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded ClamAV to 1.4.7 (CVE-2026-76411, CVE-2026-76414 to
++    CVE-2026-76417, CVE-2026-76421, CVE-2026-76422, CVE-2026-76430,
++    CVE-2026-76515, CVE-2026-76516)
++
++ -- Christophe BAILLON <cb@eyona.com>  Sun, 27 Dec 2026 13:13:23 -0000
++
+ zimbra-clamav (VERSION-1zimbra8.8b4ZAPPEND) unstable; urgency=medium
+ 
+   * zcs-ng: Rebuilt against libxml2 2.15.4 (libxml2.so.16)
+diff --git a/versions.def b/versions.def
+index 666f840..88df07f 100644
+--- a/versions.def
++++ b/versions.def
+@@ -60,7 +60,7 @@ BSD_VERSION		:= 0.11.7
+ 
+ CBPOLICYD_VERSION	:= 2.1.0-beta
+ 
+-CLAMAV_VERSION		:= 1.4.6
++CLAMAV_VERSION		:= 1.4.7
+ # zcs-ng: version of the initial signature database of clamav-db, kept apart: files.zimbra.com has it for 1.4.3
+ # (clamav-database/1.4.3/*.cvd, pinned in outils/miroir/fichiers.json), not for later releases.
+ CLAMAV_DB_VERSION	:= 1.4.3
+-- 
+2.43.0
+

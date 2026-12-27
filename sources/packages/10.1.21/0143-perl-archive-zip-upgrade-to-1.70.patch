@@ -1,0 +1,41 @@
+From 464eb79f1c58979afc0fdfed77d895c330cfa2eb Mon Sep 17 00:00:00 2001
+From: Christophe BAILLON <cb@eyona.com>
+Date: Sun, 27 Dec 2026 13:13:24 +0000
+Subject: [PATCH 143/146] perl-archive-zip: upgrade to 1.70
+
+1.70 (2026-12-17). Security release; the required modules do not change. sha256 equal to the one of the author's
+CHECKSUMS file on CPAN.
+
+Co-Authored-By: Fluid-NG <dev@fluid-ng.com>
+---
+ perl-versions.def                                           | 2 +-
+ .../zimbra-perl-archive-zip/debian/changelog                | 6 ++++++
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/perl-versions.def b/perl-versions.def
+index d7c2309..ddca32d 100644
+--- a/perl-versions.def
++++ b/perl-versions.def
+@@ -1,4 +1,4 @@
+-ARCHIVE_ZIP			:= 1.68
++ARCHIVE_ZIP			:= 1.70
+ BERKELEYDB			:= 0.55
+ BIT_VECTOR			:= 7.4
+ CACHE_FASTMMAP			:= 1.67
+diff --git a/thirdparty/perl-archive-zip/zimbra-perl-archive-zip/debian/changelog b/thirdparty/perl-archive-zip/zimbra-perl-archive-zip/debian/changelog
+index 41112c0..1847540 100644
+--- a/thirdparty/perl-archive-zip/zimbra-perl-archive-zip/debian/changelog
++++ b/thirdparty/perl-archive-zip/zimbra-perl-archive-zip/debian/changelog
+@@ -1,3 +1,9 @@
++zimbra-perl-MODNORMNAME (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=medium
++
++  * zcs-ng: Upgraded Archive-Zip to 1.70 (security release)
++
++ -- Christophe BAILLON <cb@eyona.com>  Sun, 27 Dec 2026 13:13:23 -0000
++
+ zimbra-perl-MODNORMNAME (VERSION-1zimbra8.7b2ZAPPEND) unstable; urgency=low
+ 
+   * zcs-ng: Upgraded Archive-Zip to 1.68
+-- 
+2.43.0
+

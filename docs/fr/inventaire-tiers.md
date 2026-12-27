@@ -10,6 +10,9 @@ Un correctif de recette n'est pas compté ici : aspell 0.60.8 apparaît vulnéra
 L'outil est `outils/faille/inventaire.py`, et sa table `outils/faille/composants.json`. C'est la première brique du
 module d'investigation prévu par `docs/maintenance.md` (« Réagir à une faille »).
 
+**Mise à jour du 2026-12-27 (GA 158).** ClamAV 1.4.7, SpamAssassin 4.0.3, MIME-tools 5.524, Archive-Zip 1.70,
+Net-DNS 1.58, OpenSSL 3.5.10 et XML-Parser 2.61 remplacent les versions que cette étude nomme (patchs 0140 à 0146).
+
 ## Résumé
 
 - **174 recettes** dans la SBOM : 48 composants, 102 modules Perl, 24 dictionnaires aspell. 43 sont exposées en
