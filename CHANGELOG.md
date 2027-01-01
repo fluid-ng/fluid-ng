@@ -1,10 +1,10 @@
-# zcs-ng release log
+# Fluid-NG release log
 
-What changes in each built version of zcs-ng (our Zimbra 10.1.21 FOSS distribution, rebuilt entirely
-in-house), from newest to oldest. Each version has a number `10.1.21_GA_<n>`, called "GA <n>" here; it is
-shown in "About" in the console and in `/opt/zimbra/.zcsng-version`. We note what you can see in use: features,
-fixes, versions of the third-party components (MariaDB, OpenLDAP, nginx…) and of the modules, and where the
-version runs.
+What changes in each built version of Fluid-NG (formerly zcs-ng), our distribution of Zimbra 10.1.21 FOSS
+rebuilt entirely in-house, from newest to oldest. Each version has a number `10.1.21_GA_<n>`, called
+"GA <n>" here; it is shown in "About" in the console and in `/opt/zimbra/.fluidng-version`. We note what you
+can see in use: features, fixes, versions of the third-party components (MariaDB, OpenLDAP, nginx…) and of
+the modules, and where the version runs.
 
 Some fixes take over **upstream security fixes**; their details will be published later. Nothing here
 describes a flaw.

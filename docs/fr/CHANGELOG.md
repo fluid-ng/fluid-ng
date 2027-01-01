@@ -1,9 +1,9 @@
-# Journal des livraisons de zcs-ng
+# Journal des versions de Fluid-NG
 
-Ce qui change à chaque version construite de zcs-ng (notre distribution Zimbra 10.1.21 FOSS,
-reconstruite entièrement chez nous), du plus récent au plus ancien. Chaque version porte un numéro
-`10.1.21_GA_<n>`, qu'on appelle ici « GA <n> » ; il est visible dans « À propos » de la console et dans
-`/opt/zimbra/.zcsng-version`. On note ce qui se voit à l'usage : fonctions, corrections, versions des
+Ce qui change à chaque version construite de Fluid-NG (anciennement zcs-ng), notre distribution de
+Zimbra 10.1.21 FOSS reconstruite entièrement chez nous, du plus récent au plus ancien. Chaque version porte un
+numéro `10.1.21_GA_<n>`, qu'on appelle ici « GA <n> » ; il est visible dans « À propos » de la console et dans
+`/opt/zimbra/.fluidng-version`. On note ce qui se voit à l'usage : fonctions, corrections, versions des
 composants tiers (MariaDB, OpenLDAP, nginx…) et des modules, et où la version tourne.
 
 Certains correctifs reprennent des **correctifs de sécurité de l'amont** ; leur détail sera publié plus
