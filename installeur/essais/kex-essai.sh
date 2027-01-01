@@ -34,6 +34,7 @@ LOG=$T/installeur.log; : > "$LOG"
 # absent from the base installer: the red run then fails check by check
 : "${KEX_PROXY_CIPHERS_OLD:=base}" "${KEX_MTA_PROTOCOLS_OLD:=base}" "${KEX_MTA_PROTOCOLS_NEW:=base}" "${KEX_MTA_EXCLUDE_131:=aNULL, ARIA, CAMELLIA}"
 ZIMBRA=$T/zimbra
+MTA_LOCK=$T/verrou-zmpostconf; MTA_LOCK_WAIT=3
 A=$T/attrs; M=$T/marques; J=$T/journal; MC=$ZIMBRA/common/conf/main.cf
 mkdir -p "$A" "$M" "$ZIMBRA/common/sbin" "$ZIMBRA/common/conf"
 # The fakes. as_zimbra runs its command string with them, as su - zimbra would with the real ones.
@@ -166,5 +167,19 @@ kex_settings > "$T/out" 2>&1
 vrai "une seule écriture de zimbraMtaSmtpdTlsExcludeCiphers" test "$(grep -c 'mcf zimbraMtaSmtpdTlsExcludeCiphers' "$J")" = 1
 vrai "… et la seconde marque dit « déjà à jour »" grep -q 'zimbraMtaSmtpdTlsExcludeCiphers already up to date' "$T/out"
 
+echo "== 12. main.cf se change sous le verrou de zmpostconf"
+set_defaults; regen_proxy=0; rm -f "$MTA_LOCK"
+kex_settings > "$T/out" 2>&1
+vrai "le fichier de verrou est posé, à lui seul en 600" bash -c "[ \"\$(stat -c %a '$MTA_LOCK')\" = 600 ]"
+set_defaults; regen_proxy=0
+flock -x "$MTA_LOCK" sleep 2 & lockpid=$!
+sleep 0.3; t0=$SECONDS; MTA_LOCK_WAIT=10 kex_settings > "$T/out" 2>&1; dt=$((SECONDS - t0)); wait "$lockpid"
+vrai "verrou tenu 2 s : l'écriture attend, puis se fait (les deux clés)" bash -c "[ $dt -ge 1 ] && grep -qx 'tls_eecdh_auto_curves =' '$MC' && grep -qx 'tls_ffdhe_auto_groups =' '$MC'"
+set_defaults; regen_proxy=0
+flock -x "$MTA_LOCK" sleep 4 & lockpid=$!
+sleep 0.3; MTA_LOCK_WAIT=1 kex_settings > "$T/out" 2>&1; kill "$lockpid" 2>/dev/null; wait "$lockpid" 2>/dev/null
+vrai "verrou tenu au-delà du délai : dit, rien d'écrit dans main.cf" bash -c "grep -q 'ALERT TLS: the lock of main.cf' '$T/out' && ! grep -q tls_ '$MC'"
+
+vrai "le contrôle de fin de configure et celui de status ne font jamais échouer (alerte seulement)" bash -c "grep -q '^    kex_final_check || true\$' '$INST' && grep -q '^    kex_check || true ' '$INST'"
 echo "kex-essai : $((nb - ko)) ok, $ko ÉCHEC"
 [ "$ko" = 0 ]

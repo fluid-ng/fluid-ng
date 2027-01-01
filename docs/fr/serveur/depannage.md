@@ -8,7 +8,7 @@ Les problèmes vraiment rencontrés, chacun avec sa solution. Les commandes se t
 ./fluid-ng-installer status
 ```
 
-Il ne change rien. Lisez les lignes `ALERT` : elles disent ce qui ne va pas et, souvent, la commande qui le règle. Une seule est normale : celle qui rappelle que la console (9071) est ouverte à tout le réseau.
+Il ne change rien. Lisez les lignes `ALERT` : elles disent ce qui ne va pas et, souvent, la commande qui le règle. Une seule est normale : celle qui rappelle que la console (9071) est ouverte à tout le réseau. Juste après l'installation, `GA pin: not checked, apt is busy` peut s'y ajouter : Ubuntu se met à jour. Relancez `status` quand il a fini.
 
 Le journal de l'installeur est dans `/var/log/fluid-ng-installer.log`.
 

@@ -6,10 +6,10 @@ You first upgrade Ubuntu, with Fluid-NG in place, then install the version of Fl
 
 | Your server, on Ubuntu 22.04 | When to upgrade |
 |---|---|
-| GA 154 or older | now: Ubuntu 24.04, then GA 158 |
-| GA 158 | not yet: wait for the GA that will announce a new Zimbra archive; the next GA is not enough |
+| GA 154 or older | now: Ubuntu 24.04, then GA 159 |
+| GA 158 or newer | not yet: from the next rebuilt Zimbra archive on, announced here |
 
-> **Already on GA 158 with 22.04? Stay on 22.04, and do not force anything.** Wait for the GA that will announce a new Zimbra archive; the next GA is not enough. Once Ubuntu is upgraded, the installer would refuse to install the same archive over itself, and forcing it would lose the mail.
+> **Already on GA 158 with 22.04? Do not try now: stay on 22.04.** Wait for the next rebuilt Zimbra archive, announced here. A new GA is not enough: it may keep the same archive. Once Ubuntu is upgraded, the installer would refuse to install this archive over itself, and forcing it would lose the mail.
 
 Everything is typed as `root`.
 
@@ -65,11 +65,11 @@ Everything is typed as `root`.
   systemctl reboot
   ```
 
-- Download GA 158 for 24.04. The last command must print `OK`:
+- Download GA 159 for 24.04. The last command must print `OK`:
 
   ```sh
   cd /opt
-  A=fluid-ng-ga158-ubuntu24-amd64
+  A=fluid-ng-ga159-ubuntu24-amd64
   wget https://apt.eyona.com/archives/$A.tgz
   wget -qO- https://apt.eyona.com/SHA256SUMS | grep "archives/$A.tgz$" | sed "s#archives/##" | sha256sum -c
   ```
@@ -83,14 +83,16 @@ Everything is typed as `root`.
 
 ## 2. Hold the Fluid-NG packages
 
-Without this, Ubuntu would offer to remove them. Go to the installer folder of your **current** version (here GA 154), then run the preparation. It takes a minute, and shows nothing at first:
+Without this, Ubuntu would offer to remove them. Run the preparation from the folder of the **new** version, the one for 24.04, extracted in step 1. It takes a minute, and shows nothing at first:
 
 ```sh
-cd /opt/fluid-ng-ga154-ubuntu22-amd64
+cd /opt/fluid-ng-ga159-ubuntu24-amd64
 ./fluid-ng-installer prepare-release-upgrade
 ```
 
-It gives the number of packages `held`.
+Do not run it from the folder of your current version: that one does not check whether the upgrade is possible.
+
+It gives the number of packages `held`. If it prints `ERROR`, stop and read the line. `Stay on this Ubuntu`: the upgrade is not possible yet for your server. Nothing has changed, stay on 22.04.
 
 ## 3. Stop the mail server, take the snapshot
 
@@ -153,7 +155,7 @@ Fluid-NG already runs on 24.04 and receives mail. Go on without waiting.
 The archive is already downloaded:
 
 ```sh
-cd /opt/fluid-ng-ga158-ubuntu24-amd64
+cd /opt/fluid-ng-ga159-ubuntu24-amd64
 ./fluid-ng-installer full-upgrade
 ```
 

@@ -146,5 +146,11 @@ check "whiptail screens, no MODULES: later" "$(MODULES= EV_FILE= FLUIDNG_INSTALL
 check "command line, no MODULES: told" "$(MODULES= EV_FILE= later)" no
 check "MODULES chosen: told" "$(MODULES=fluid-ng-front EV_FILE=/x later)" no
 check "both messages ask modules_later" "$(grep -c '\[ "\$\(SPELL\|CONVERT\)" = yes \] && ! modules_later; then' "$I")" 2
+echo "-- the log a failure points to: install.sh's once it exists, the installer's own before"
+t=$(sed -n '/^ev_log() /p' "$I"); eval "$t"
+STATE=$T/before-after; mkdir -p "$STATE"
+check "before install.sh: the installer's log" "$(ev_log 2> /dev/null)" "$LOG"
+echo x > "$STATE/install.log"; check "after: install.sh's" "$(ev_log 2> /dev/null)" "$STATE/install.log"
+RUN_START=$(date +%s); touch -d '2 days ago' "$STATE/install.log"; check "one of an earlier run: the installer's log" "$(ev_log 2> /dev/null)" "$LOG"
 echo "evenements-essai: $((n - bad)) ok, $bad FAIL"
 [ "$bad" = 0 ]

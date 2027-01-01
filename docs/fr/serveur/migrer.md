@@ -9,11 +9,15 @@
 | domaines, comptes, mots de passe, alias, listes | réglages globaux, zimlets |
 | courrier, contacts, agendas, dossiers et étiquettes | certificats, DNS, pare-feu, relais |
 
+> Si vous posez un certificat sur le serveur neuf, il doit aussi porter le nom de ce serveur, sinon ses services ne démarrent plus. Pour revenir à un certificat d'origine, en `zimbra` : `zmcertmgr createcrt -new -days 365 && zmcertmgr deploycrt self && zmcontrol restart`
+
 - **Versions de départ** : Zimbra 8.8.7, 8.8.12 ou 8.8.15, correctifs compris. Une autre version est refusée, avec la raison.
 - **Arrivée** : un serveur Fluid-NG [installé à neuf](../installation.md), GA 158 ou plus, sans rien d'utile dessus.
 - **Durée** : elle dépend surtout de la taille des boîtes pour la première copie, faite en service, et de leur nombre pour la coupure. Sur nos essais à dix petites boîtes, les usagers sont coupés moins de quatre minutes ; comptez bien plus sur un vrai serveur.
 - **Retour** : possible, avant comme après l'ouverture du nouveau serveur. Après l'ouverture, ce qui a été fait sur le neuf est perdu, et les logiciels de courrier en IMAP se resynchronisent.
 - **Téléphones en ActiveSync** : pas encore essayés avec un vrai appareil.
+
+> **Après la bascule, ne redémarrez pas l'ancien serveur** : il relancerait ses boîtes, donc ses envois différés et ses relèves externes, et le courrier partirait ou arriverait en double. S'il a redémarré, débranchez-le du réseau, ou arrêtez aussitôt ses boîtes : `su - zimbra -c 'zmmailboxdctl stop'`
 
 ## 2. Télécharger et vérifier
 
@@ -32,6 +36,8 @@ Il faut lire `Good signature`, puis `OK` sur chaque ligne. Sinon, arrêtez-vous.
 ## 3. Suivre le pas à pas
 
 L'archive contient le pas à pas complet, `step-by-step.fr.md`, avec chaque commande, ce qu'on doit voir et comment revenir en arrière. Dans l'ordre :
+
+> **Après la bascule, ne redémarrez pas l'ancien serveur** : il relancerait ses boîtes, donc ses envois différés et ses relèves externes, et le courrier partirait ou arriverait en double. S'il a redémarré, débranchez-le du réseau, ou arrêtez aussitôt ses boîtes : `su - zimbra -c 'zmmailboxdctl stop'`
 
 1. un accès SSH de l'ancien vers le neuf, fait pour ce seul déménagement ;
 2. le **contrôle préalable**, qui ne change rien au courrier : ce qui fait obstacle, et ce que ça prendrait ;

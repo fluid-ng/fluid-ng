@@ -18,7 +18,7 @@ check() { if [ "$2" = "$3" ]; then ok "$1"; else ko "$1 (got '$2', expected '$3'
 has() { if grep -qE -- "$3" <<<"$2"; then ok "$1"; else ko "$1 (no /$3/ in: $(head -c 300 <<<"$2" | tr '\n' '|'))"; fi; }
 hasnt() { if grep -qE -- "$3" <<<"$2"; then ko "$1 (found /$3/)"; else ok "$1"; fi; }
 for f in hosts_short machine_ips hosts_dns_ip host_ip host_ip_resolve host_ip_note hosts_exact_line hosts_render hosts_verdict hosts_plan_done hosts_plan \
-         hosts_refusal hosts_changes hosts_repair_address hosts_repair_advice directory_listens_elsewhere cloud_hosts_value cloud_hosts_localhost cloud_hosts_managed cloud_tmpl_render cloud_hosts_note cloud_hosts_alert hosts_report hosts_apply hosts_plan_print install_sh_refusals; do
+         hosts_refusal hosts_changes hosts_repair_address hosts_repair_advice directory_listens_elsewhere hosts_cloud_ahead cloud_hosts_value cloud_hosts_localhost cloud_hosts_managed cloud_tmpl_render cloud_hosts_note cloud_hosts_alert hosts_report hosts_apply hosts_plan_print install_sh_refusals; do
     t=$(grep -E "^$f\(\) \{.*\}\$" "$I" | head -n 1); [ -n "$t" ] || t=$(sed -n "/^$f() {/,/^}\$/p" "$I")
     [ -n "$t" ] && eval "$t" || { ko "$f is not in the installer"; exit 1; }
 done
@@ -292,7 +292,7 @@ machine_ips() { echo 10.0.0.5; }; DNSIP=203.0.113.7   # behind a NAT
 pasted() { sed -n 's/^    \(cp -p .*\)$/\1/p' "$SAID"; }
 booted() { sed -e "s/{{fqdn}}/$HOSTNAME/g" -e "s/{{hostname}}/mail/g" "$CLOUD_TMPL"; }   # what cloud-init writes at a start
 for how in plain cloud; do
-    : > "$SAID"; { base; echo "127.0.1.1 mail.example.org mail"; } > "$HOSTS_FILE"; cp "$HOSTS_FILE" "$T/avant"
+    : > "$SAID"; HOSTS_FILE=$T/hosts-$how; { base; echo "127.0.1.1 mail.example.org mail"; } > "$HOSTS_FILE"; cp "$HOSTS_FILE" "$T/avant"
     CLOUD_TMPL=$T/cloud/$how.tmpl; mkdir -p "$T/cloud"; printf '127.0.1.1 {{fqdn}} {{hostname}}\n127.0.0.1 localhost\n' > "$CLOUD_TMPL"
     if [ "$how" = cloud ]; then printf 'manage_etc_hosts: true\n' > "$T/cloud/$how.cfg"; CLOUD_CFG=$T/cloud/$how.cfg; else CLOUD_CFG=$T/cloud/none; fi
     cp "$CLOUD_TMPL" "$T/tmpl-avant"
@@ -304,27 +304,46 @@ for how in plain cloud; do
     has "$how: the machine's own address, behind a NAT" "$(cat "$SAID")" "put in: 10.0.0.5 mail.example.org mail"
     bash -c "$(pasted)"
     installsh_checkrequired "$HOSTS_FILE" && ok "$how: after the paste, install.sh takes the file" || ko "$how: the file is refused after the paste"
-    check "$how: the old file is kept" "$(cmp -s "$HOSTS_FILE.before-fluid-ng" "$T/avant" && echo kept)" kept
+    check "$how: the old file is kept" "$(cmp -s "$(ls "$HOSTS_FILE".before-fluid-ng-* | head -n 1)" "$T/avant" && echo kept)" kept
+    command sleep 1.1; bash -c "$(pasted)"
+    check "$how: pasted twice, the first copy is still there" "$(cmp -s "$(ls "$HOSTS_FILE".before-fluid-ng-* | head -n 1)" "$T/avant" && echo kept)" kept
     has "$how: localhost stays" "$(cat "$HOSTS_FILE")" "^127.0.0.1 localhost$"
     if [ "$how" = cloud ]; then
         base > "$T/demarre"; booted >> "$T/demarre"
         installsh_checkrequired "$T/demarre" && ok "cloud: after a start, the line holds" || ko "cloud: the name is back on 127.x after a start: $(tr '\n' '|' < "$T/demarre")"
     fi
 done
+HOSTS_FILE=$T/hosts
+printf 'manage_etc_hosts: true\n' > "$T/cloud/nt.cfg"; CLOUD_CFG=$T/cloud/nt.cfg; CLOUD_TMPL=$T/cloud/absent.tmpl
+: > "$SAID"; { base; echo "127.0.1.1 mail.example.org mail"; } > "$HOSTS_FILE"; hosts_repair_advice
+has "cloud-init without its template: said" "$(cat "$SAID")" "its template $CLOUD_TMPL is not there"
+echo "-- corrected by hand, never restarted: the template would undo it at the next start"
+CLOUD_TMPL=$T/cloud/ahead.tmpl; printf '127.0.1.1 {{fqdn}} {{hostname}}\n127.0.0.1 localhost\n' > "$CLOUD_TMPL"; CLOUD_CFG=$T/cloud/nt.cfg
+: > "$SAID"; ( IP=10.0.0.5; hosts_cloud_ahead )
+has "an ALERT before the restart" "$(cat "$SAID")" "ALERT hosts file: cloud-init rewrites it at every start"
+bash -c "$(pasted)"; base > "$T/demarre"; booted >> "$T/demarre"
+installsh_checkrequired "$T/demarre" && ok "after the paste and a start, the line holds" || ko "the name is back on 127.x: $(tr '\n' '|' < "$T/demarre")"
+: > "$SAID"; ( IP=10.0.0.5; hosts_cloud_ahead ); check "then nothing said" "$(wc -c < "$SAID" | tr -d ' ')" 0
+CLOUD_CFG=$T/cloud/none; : > "$SAID"; ( IP=10.0.0.5; hosts_cloud_ahead ); check "without cloud-init: nothing said" "$(wc -c < "$SAID" | tr -d ' ')" 0
+grep -qx '        ! installed || hosts_cloud_ahead' "$I" && ok "the check asks it for a server that has Zimbra" || ko "check does not call hosts_cloud_ahead"
 CLOUD_CFG=$T/cloud/none
 machine_ips() { printf '10.0.0.5\n10.0.0.6\n'; }; DNSIP=203.0.113.7
 : > "$SAID"; { base; echo "127.0.1.1 mail.example.org mail"; } > "$HOSTS_FILE"; hosts_repair_advice
 check "several addresses and a DNS elsewhere: no command" "$(pasted | wc -l | tr -d ' ')" 0
 has "… the line to write is said" "$(cat "$SAID")" "<the address of this server> mail.example.org mail"
 echo "-- the line corrected, Zimbra not restarted: the directory listens where the name led at its start"
-ss() { printf 'LISTEN 0 1024 %s 0.0.0.0:*\n' $LISTEN; }
+as_zimbra() { :; }; ss() { printf 'LISTEN 0 1024 %s 0.0.0.0:*\n' $LISTEN; }
 LISTEN=127.0.1.1:389; directory_listens_elsewhere 10.0.0.5 && ok "seen" || ko "not seen: the check would say ok"
 for LISTEN in 10.0.0.5:389 0.0.0.0:389 '*:389' '[::]:389' "127.0.0.1:389 10.0.0.5:389"; do
     directory_listens_elsewhere 10.0.0.5 && ko "$LISTEN: refused" || ok "$LISTEN: fine"
 done
+as_zimbra() { echo "ldap://10.9.9.9:389"; }; ss() { printf 'LISTEN 0 1024 10.9.9.9:389 0.0.0.0:*\n'; }
+directory_listens_elsewhere 10.0.0.5 && ko "a directory bound on purpose elsewhere: refused" || ok "ldap_bind_url set: left alone"
+as_zimbra() { :; }
 ss() { :; }; directory_listens_elsewhere 10.0.0.5 && ko "Zimbra stopped: refused" || ok "Zimbra stopped: nothing said"
 grep -qF 'elif installed && directory_listens_elsewhere "$IP"; then' "$I" && ok "the check refuses it" || ko "check does not call directory_listens_elsewhere"
 grep -qx '        ! installed || hosts_repair_advice' "$I" && ok "the check says it for a server that has Zimbra" || ko "check does not call hosts_repair_advice"
 machine_ips() { echo 203.0.113.7; }; installed() { return 1; }
+grep -F 'is not held by this machine$(installed' "$I" | grep -qF 'hosts_exact_line' && ok "12 an address the machine does not hold: the line to write is said" || ko "12 the check names no line to write"
 echo "hosts-essai: $((n - bad)) ok, $bad FAIL"
 [ "$bad" = 0 ]

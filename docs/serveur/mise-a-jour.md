@@ -4,7 +4,7 @@ To go to a new version (a "GA"), a single command: `full-upgrade`. You then chec
 
 During the update, nobody can sign in. The mail that arrives is not lost: the servers that send it keep it and try again.
 
-> **On GA 154 with Ubuntu 22.04, and you want to go to 24.04?** Do not install 158 first: follow [its own page](ubuntu-2404.md), which does both. **Already on GA 158?** Stay on 22.04: wait for the GA that will announce a new Zimbra archive; the next GA is not enough.
+> **On GA 154 with Ubuntu 22.04, and you want to go to 24.04?** Do not install 158 or 159 first: follow [its own page](ubuntu-2404.md), which does both. **Already on GA 158 with 22.04? Do not upgrade Ubuntu now**: it will be possible from the next rebuilt Zimbra archive on, announced on that page.
 
 ## 1. Download the new version
 
@@ -12,7 +12,7 @@ As `root`. On the second line, put the number of the new version, and `ubuntu22`
 
 ```sh
 cd /opt
-A=fluid-ng-ga158-ubuntu24-amd64
+A=fluid-ng-ga159-ubuntu24-amd64
 wget https://apt.eyona.com/archives/$A.tgz
 wget -qO- https://apt.eyona.com/SHA256SUMS | grep "archives/$A.tgz$" | sed "s#archives/##" | sha256sum -c
 ```
@@ -56,6 +56,8 @@ Your connection drops? The update goes on. Connect again, go back to the folder 
 ```
 
 It stops on the way? It says why, and what to type. Most often, you fix the cause and run the same command again.
+
+If it answers `services route refused … configure … then … full-upgrade`: nothing has been changed. Type the two commands it shows, in order; `configure` may restart a few services, without closing access.
 
 ## 5. Check, then reopen
 

@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (C) 2026 Christophe BAILLON <cb@eyona.com> and <dev@fluid-ng.com>
 # The system accounts of the mail filter: the answers given to zmsetup name them in the mail domain (write_answers), and configure
 # makes the ones a server lacks (train_account_make, train_accounts_repair). The functions are read from the installer (everything before its
 # dispatch) and played with a fake zmprov. What is checked: the three lines in the answers file are in the mail domain, not the server's; an
@@ -89,6 +90,21 @@ reset; : > "$Z/hold"; echo spam.ghost@mail.example.org > "$Z/cf.zimbraSpamIsSpam
 as_zimbra() { echo "$1" >> "$Z/calls"; case $1 in "zmprov -l gcf "*) a=${1#zmprov -l gcf }; [ -f "$Z/cf.$a" ] && echo "$a: $(cat "$Z/cf.$a")" ;; "zmprov -l ga "*) return 0 ;; "zmprov -l") cat > /dev/null ;; esac; }
 train_account_make zimbraSpamIsSpamAccount spam "System account for spam training."
 has "a batch that says nothing and an account that is not there: no « set », an ALERT" "$(cat "$SAID")" "ALERT mail filter: the account .* could not be made"
+echo "-- the quarantine account: the only one whose change restarts the mail filter"
+as_zimbra() {
+    case $1 in
+        "zmprov -l gcf "*) a=${1#zmprov -l gcf }; [ -f "$Z/cf.$a" ] && echo "$a: $(cat "$Z/cf.$a")" ;;
+        "zmprov -l mcf "*) set -- $1; echo "$5" > "$Z/cf.$4" ;;
+        "zmprov -l ga "*) set -- $1; [ -f "$Z/acct.$4" ] && echo "zimbraId: id-$4" ;;
+        "zmprov -l") while read -r l; do set -- $l; [ "$1" != ca ] || : > "$Z/acct.$2"; done ;;
+    esac
+}
+reset; QUARANTINE_CHANGED=; TRAIN_CHANGED=; train_accounts_repair
+check "made: noted" "$QUARANTINE_CHANGED" 1
+QUARANTINE_CHANGED=; TRAIN_CHANGED=; train_accounts_repair
+check "there already: not noted" "$QUARANTINE_CHANGED" ""
+rm -f "$Z/cf.zimbraSpamIsSpamAccount"; QUARANTINE_CHANGED=; TRAIN_CHANGED=; train_accounts_repair
+check "only a training account made: not noted" "$QUARANTINE_CHANGED|$TRAIN_CHANGED" "|1"
 echo "-- the wiring"
 grep -q '^    train_accounts_repair$' "$I" && ok "configure calls train_accounts_repair" || ko "configure does not call it"
 echo "comptes-filtre-essai: $((n - bad)) ok, $bad FAIL"

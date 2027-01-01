@@ -17,7 +17,7 @@ server, then applies the settings that the archive does not apply.
   Zimbra would see that address for all of its users. Without the webmail, `check` reports it with an alert.
 - A single server: an already installed Zimbra whose directory holds several servers is refused ("A single
   server", under "Upgrading an installation").
-- The archive. Since the GA 150a it comes with the installer: `fluid-ng-ga158-ubuntu<22|24>-amd64.tgz`, extracted to a
+- The archive. Since the GA 150a it comes with the installer: `fluid-ng-ga159-ubuntu<22|24>-amd64.tgz`, extracted to a
   folder that holds the installer, `install.sh`, `packages/` and `util/` side by side (see "Usage"). Its checksum is the
   one of the file you download, in `https://apt.eyona.com/SHA256SUMS`. The older way still works: the archive
   `zcs-10.1.21_GA_<n>.UBUNTU<22|24>_64.<date>.tgz`, named by `ARCHIVE`, with its SHA-256 in `ARCHIVE_SHA256`.
@@ -46,7 +46,7 @@ From the archive (the GA 150a and after): download it, check its checksum, extra
 `/opt`, not under `/root`: apt reads the packages as `_apt`; and not under `/var/tmp`, which anyone can write and which is cleaned after 30 days), and run the installer from the folder.
 
 ```sh
-tar xzf fluid-ng-ga158-ubuntu24-amd64.tgz -C /opt && cd /opt/fluid-ng-ga158-ubuntu24-amd64
+tar xzf fluid-ng-ga159-ubuntu24-amd64.tgz -C /opt && cd /opt/fluid-ng-ga159-ubuntu24-amd64
 ./fluid-ng-installer init                                 # two questions, writes /root/fluid-ng.conf
 ./fluid-ng-installer check                                # changes nothing
 ./fluid-ng-installer install                              # about 40 minutes
@@ -101,7 +101,7 @@ command line, and runs `check`, `install`, the module packages, `configure` and 
 installer: every screen ends in the answers file, and every command stays available.
 
 ```sh
-cd /opt/fluid-ng-ga158-ubuntu24-amd64 && ./fluid-ng-installer     # as root, in a terminal of 80 x 24 or more
+cd /opt/fluid-ng-ga159-ubuntu24-amd64 && ./fluid-ng-installer     # as root, in a terminal of 80 x 24 or more
 ```
 
 The screens, in order:
@@ -179,7 +179,8 @@ names them in the mail domain in the answers it gives to Zimbra's setup (`spam.<
 `virus-quarantine.<random>@<domain>`). `configure` checks the three settings: one that names an account that exists is left alone; one that is
 empty, or names an account that does not exist, gets a new account in the mail domain, made as a system account, hidden in the address book,
 with no quota (thirty days of life for the quarantine), and is pointed at it; mailboxd's cache of the global configuration is then flushed.
-The mail filter reads the settings at its next configuration pass.
+The mail filter reads the settings at its next configuration pass. A new quarantine account makes Zimbra's configuration daemon
+restart the antivirus, amavis and the MTA: `configure` waits for that restart, three minutes at most, before it ends.
 
 ## Settings applied
 
@@ -378,7 +379,8 @@ The installer therefore holds each package of the installed archive at its versi
   each of which must have its installed version as candidate, at 1002. Otherwise, an `ALERT` names the packages and the
   preferences files read before `00-fluid-ng-ga` that have an entry for them. `install`, `configure` and
   `upgrade` end with `status`, hence with this reading, the repository's index read again.
-- This reading waits for apt to be free (`wait_apt`, ten minutes at most, once per pass): a working dpkg
+- This reading waits for apt to be free (`wait_apt`, once per pass: ten minutes at most at the end of `install`, `configure`
+  and `upgrade`, thirty seconds for `status` typed on its own, which only reads): a working dpkg
   rewrites its state, and `apt-cache` then no longer gives the installed version of some packages (GA 107, on
   2026-11-19: 22 packages "candidate ?, priority ?", an unattended-upgrade catching up). What cannot be
   read is "not checked", never "no effect": apt still busy, `apt-cache policy` in error (with its
@@ -1207,7 +1209,7 @@ server. With several addresses, the choice is the administrator's: `IP=<address>
 
 **On a server that has Zimbra**, a start of cloud-init can bring the name back on a `127.x` address: the check of an upgrade then
 refuses, changes nothing, and says the commands to paste. The corrected files are prepared in `/root/fluid-ng-installer`; each command
-keeps the file of before beside it (`.before-fluid-ng`), one for the hosts file, and one for cloud-init's template when cloud-init
+keeps the file of before beside it (`.before-fluid-ng-<time>`), one for the hosts file, and one for cloud-init's template when cloud-init
 manages it. A last line restarts Zimbra (`su - zimbra -c 'zmcontrol restart'`): its daemons listen on the address the name led to when
 they started. Then run the same command again.
 
@@ -1455,7 +1457,7 @@ name it); a name that does not say it passes, and `upgrade_checks` then reads th
 step 1). The message says the GA of the archive and the latest one the installer knows: you then need to take the tree of the
 installer of the target GA (that of its kit). The latest known number is a constant of
 `archive_newer_than_installer`, raised at each GA with the number of the kit's archive (building the kit checks
-that they are equal; the constant is inside the function: the generation of `configure` does not move with it).
+that they agree (equal for the 24.04 kit; from the next rebuilt Zimbra archive on, the 22.04 one is one below); the constant is inside the function: the generation of `configure` does not move with it).
 
 ### A single command: `full-upgrade`
 
@@ -1519,6 +1521,9 @@ it is (its whole output is in `pas-<n>.log`), then the resumption to type.
 | after step 4 | `done`, `after` finished | the rerun gives the summary again, without a question |
 | restart of the machine | the one from before | nothing restarts by itself; the rerun says the state and the next step |
 | after `reopen` | `etat` empty | new run, the snapshot asked for again; same GA: `prepare-upgrade` refuses, and the rerun says it again |
+
+A defect of the installer itself: from `failed-check`, `failed-packages`, `failed-configure` or `failed-2fa`, `install.sh` has run and is
+not run again, so a corrected archive is taken to finish, of the same Zimbra version, the same GA or a later one, for the same system.
 
 At step 2, `before` refuses if it finds the marker, the cold copy, `my.cnf.pre-mariadb-11.4` or a running MariaDB.
 On the rerun:
@@ -1608,13 +1613,19 @@ the GA for 24.04 is installed.
    that there are at least 3 GB free under `/` (the upgrade took about 2); holds all the installed zimbra-*, fluid-ng-* and zcs-ng-* (the old name)
    packages; keeps their list in the state (`montee-systeme`, key `TENUS`); says the next two actions. A package already held
    otherwise stays held, and it is said. Nothing else changes: neither Zimbra, nor the apt sources.
+   It is run **from the folder of the new version for the next series** (download and extract it first), with the same
+   answers file. It refuses, before anything changes, unless that folder's Zimbra archive is for the next series and
+   carries a higher number than the installed one: without it nothing could be installed once Ubuntu is upgraded, with
+   Zimbra stopped. The installers of GA 158 and earlier do not make this check.
 2. **By hand**, with Zimbra stopped: `zmcontrol stop`, `systemctl stop zimbra`, then `do-release-upgrade` (keep the local
    configuration files; refuse the removal of obsolete packages), then the restart it asks for. The installer does not get
    involved. `do-release-upgrade` rewrites `sources.list` and disables the third-party sources, ours included: `prepare-upgrade` takes it back
    (`apt_repository`) before its simulations.
-3. **`full-upgrade` with the kit of a GA whose archive has a new number, for the system's series** (the same GA, from an archive of the
-   next series, stays refused: `install.sh` only upgrades in place if the build number changes, otherwise it purges
-   zimbra-* and the modules). At the check, the holds of `prepare-release-upgrade` are said and accepted; `prepare-upgrade`
+3. **`full-upgrade` with a kit for the system's series whose archive has a higher number than the installed one.** From the next
+   rebuilt Zimbra archive on, the 24.04 one is numbered one above the 22.04 one, so the installed GA itself does; with the
+   archive of 158 or an earlier one (a later GA that keeps it included), the two share a number and a GA with a new archive
+   is needed. An archive of the same number stays refused: `install.sh` only upgrades in place
+   if the build number changes, otherwise it purges zimbra-* and the modules. At the check, the holds of `prepare-release-upgrade` are said and accepted; `prepare-upgrade`
    lifts them after its checks and before its apt simulations (they would stop them), and only them: the hold of
    another on a package that the upgrade changes is refused, as on any upgrade; on another, it is said and
    left. This lifting is not undone if a later check refuses: the GA pin then still holds the packages of the
@@ -2473,7 +2484,7 @@ Here, the installer waits for apt instead of refusing: a new machine runs `apt-d
 a timer that is late starts as soon as it is given back. **Ubuntu's automatic updates** (`apt-daily`,
 `apt-daily-upgrade`, `unattended-upgrades`) are named, waited for as long as they run (two hours at most), said once a
 minute, and the installer goes on by itself when they end: there is nothing to do. Any other holder of apt is waited
-for ten minutes, as is `status` for both.
+for ten minutes. `status` typed on its own waits thirty seconds for either, then says "not checked".
 
 **`configure` also waits for apt to be free** (`wait_apt`), before setting the apt source: `zcsngConfigureApt` runs
 `apt-get update`, which fails at once on a held lock. This is true of `configure` run alone, where the timers are

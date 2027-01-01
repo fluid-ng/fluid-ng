@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (C) 2026 Christophe BAILLON <cb@eyona.com> and <dev@fluid-ng.com>
 # apt's timers come back only after the LAST apt step (install alone; install, apt-modules, configure from the screens), and
 # apt held by Ubuntu's automatic updates is named, waited for and resumed from without anything to do. The functions and the
 # dispatch lines are read from the installer and played with fake systemctl, apt and steps.
@@ -26,6 +27,7 @@ for f in kv_get kv_set kv_del timers_suspend timers_restore timers_commands time
 
 STATE=$T/state; SAID=$T/said; ORDER=$T/order; INSTALL_TIMERS=$STATE/apt-minuteries; UPG_STATE=$T/upg
 APT_TIMERS="apt-daily.timer apt-daily-upgrade.timer"; APT_AUTO_ROUNDS=1440
+eval "$(grep '^APT_DIRE_ROUNDS=\|^APT_READ_ROUNDS=' "$I")"
 say() { echo "$*" >> "$SAID"; }
 ev() { echo "$*" >> "$T/events"; }
 fail() { say "ERROR: $*"; [ -z "${ON_FAIL:-}" ] || "$ON_FAIL"; exit 1; }
@@ -52,7 +54,7 @@ configure_gen_write() { :; }
 install_zimbra() { ON_FAIL=install_failed; timers_suspend "$INSTALL_TIMERS"; echo "apt: install.sh" >> "$ORDER"; }
 configure_ev() { echo "apt: configure" >> "$ORDER"; return "${CONFIGURE_RC:-0}"; }
 apt_modules_step() { echo "apt: modules" >> "$ORDER"; return "${MODULES_RC:-0}"; }
-status_ev() { echo "status" >> "$ORDER"; return "${STATUS_RC:-0}"; }
+status_ev() { echo "status" >> "$ORDER"; echo "${APT_DIRE_ROUNDS:-}" > "$T/dire"; return "${STATUS_RC:-0}"; }
 # The dispatch lines of the installer itself, in a function.
 eval "command_() { local cmd=\$1; case \$cmd in
 $(sed -n '/^    apt-modules) /p; /^    install)   no_upgrade_window/p; /^    configure) no_upgrade_window/p; /^    status) /p' "$I")
@@ -160,6 +162,19 @@ reset; busy_for 100000 "$UU"
 has "… after two hours, the holder named" "$(cat "$SAID")" "apt is still busy after 120 minutes: unattended-upgrade running"
 reset; busy_for 100000 "$UU"
 ( wait_apt --dire ) > /dev/null 2>&1; check "--dire (status) does not wait two hours" "$(( $(wc -l < "$T/calls") < 200 ))|$?" "1|0"
+
+echo "-- status typed alone only reads: thirty seconds at most on apt, then « not checked »"
+reset; busy_for 100000 "$UU"
+( APT_DIRE_ROUNDS=$APT_READ_ROUNDS; wait_apt --dire ) > /dev/null 2>&1; check "returns 1" "$?" 1
+check "… at the 6th look, 30 s at most" "$(wc -l < "$T/calls" | tr -d ' ')" 6
+has "… the wait said as it is" "$(cat "$SAID")" "waiting 30 seconds at most"
+has "… and what is given up, in seconds" "$(cat "$SAID")" "apt is still busy after 30 seconds: unattended-upgrade running"
+reset; busy_for 100000 "lock /var/lib/dpkg/lock-frontend held by 99 apt-get install x"
+( APT_DIRE_ROUNDS=$APT_READ_ROUNDS; wait_apt --dire ) > /dev/null 2>&1; check "another holder: 30 s too" "$(wc -l < "$T/calls" | tr -d ' ')" 6
+reset; busy_for 100000 "$UU"
+( wait_apt --dire ) > /dev/null 2>&1; check "at the end of configure and in the services route: ten minutes, as before" "$(wc -l < "$T/calls" | tr -d ' ')" 120
+reset; busy_for 0 ""; rm -f "$T/dire"; run status; check "the command « status » takes the short wait" "$(cat "$T/dire" 2> /dev/null)" 6
+reset; busy_for 0 ""; rm -f "$T/dire"; run configure answers; check "… the status at the end of configure does not" "$(cat "$T/dire" 2> /dev/null)" 120
 
 echo "$n checks, $bad FAIL"
 [ "$bad" = 0 ]

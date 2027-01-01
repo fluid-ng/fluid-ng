@@ -9,6 +9,32 @@ version runs.
 Some fixes take over **upstream security fixes**; their details will be published later. Nothing here
 describes a flaw.
 
+## GA 159 — 2027-01-01
+
+- **ActiveSync: an appointment changed from a phone keeps its attached file.** (`fluid-ng-eas` 0.2.6)
+- **ActiveSync: the time or the repetition of a series that has a changed date is not changed from a phone**, so that the changed dates and their files stay: the phone takes back the server's version. Change it in the webmail or on a computer. Nor does a series with a removed date move to another day from a phone: the date would come back.
+- **Console: a domain's page says whether its mail is well received, and creates the DKIM key.** It checks the DKIM signature, SPF, DMARC and the reverse name of the server's address, each with the thing to do and the record to publish. A domain without a DKIM key can get one there; the button also asks for the right to change the domain.
+- **Console: the certificate agent's log has one row per operation** (time, action, result, who asked, one sentence when something failed), its steps unfolding in the row.
+- **Webmail: a `tel:` link written by the sender can be called**, in a strict form (digits, a leading `+`, `- . ( )`); a link that shows one number and dials another is flagged. Other call links stay text.
+- **Webmail: a draft closed after an automatic save keeps its attachments**, and leaving the page asks first while a file is not yet saved.
+- **Webmail: during an outage of the mail server** a page says to try again in a moment (503 with `Retry-After`), a draft that could not be written is retried by itself, and a suspended address reads the time to wait.
+- **Webmail: a cancelled meeting shows as such in the calendar** and no longer takes an answer; it offers to be removed.
+- **Webmail: a sorting rule action reaches the rule the page showed**, also when two rules share a name.
+- **Webmail: accessibility and small screens**: a « skip to content » link, stronger field borders and contrasts, targets of 24 pixels, the list's chips and the phone tab bar on narrow screens.
+- **German, Spanish and Italian** now have every text French has (webmail, console, gateway, commands). They stay hidden: first drafts that nobody who speaks them has reviewed.
+- **MCP gateway: a certificate installed later is followed** (a public one, or Zimbra's own again), without running `configure` again.
+- **Known limit, iPhone with ActiveSync**: the profile also switches Contacts and Reminders on, and our ActiveSync module does not synchronise them yet. In the iPhone's Exchange account, switch Contacts and Reminders off: a contact or a reminder put in that account does not reach the server.
+- **Installer**
+  - Port 25 offers the key exchange groups of OpenSSL (X25519, prime256v1): the installer writes `main.cf` under the lock that Zimbra takes for it, `configure` writes back one of the two
+    lines (`tls_eecdh_auto_curves`, `tls_ffdhe_auto_groups`) when it is missing, on a server already installed too, and `configure` and `status` try both groups on port 25 and say a refusal as an alert.
+    Without `tls_ffdhe_auto_groups`, port 25 offers only the FFDHE groups, in TLS 1.3: a sender that has no FFDHE group, or speaks TLS 1.2 only, cannot start TLS, and then sends in clear or waits,
+    by its own setting. To check a server installed before GA 159: `grep -cE '^tls_(eecdh_auto_curves|ffdhe_auto_groups) *=' /opt/zimbra/common/conf/main.cf`
+    prints 2; when it prints less, run `configure` of GA 159, which writes the line back.
+  - `configure` waits for the mail filter's restart (three minutes at most) before it reads the state; `status` alone waits thirty seconds for apt, then says « not checked ».
+  - A stopped upgrade can take a corrected archive of the same or a later Zimbra GA, for the same system; a resumption refuses another Zimbra version.
+  - `prepare-release-upgrade` is run from the new version's folder and refuses, before anything is held, an archive that does not carry the next series with a higher Zimbra number.
+  - A line of the hosts file that cloud-init would undo at the next start is said before it happens.
+
 ## GA 158 — 2026-12-29
 
 - **The third-party components that read incoming mail are brought up to their security releases.**

@@ -9,6 +9,32 @@ composants tiers (MariaDB, OpenLDAP, nginx…) et des modules, et où la version
 Certains correctifs reprennent des **correctifs de sécurité de l'amont** ; leur détail sera publié plus
 tard. Rien ici ne décrit une faille.
 
+## GA 159 — 2027-01-01
+
+- **ActiveSync : un rendez-vous changé depuis un téléphone garde son fichier joint.** (`fluid-ng-eas` 0.2.6)
+- **ActiveSync : l'heure ou le rythme d'une série dont une date a été modifiée ne se change pas depuis un téléphone**, pour que les dates modifiées et leurs fichiers restent : le téléphone reprend la version du serveur. À faire au webmail ou sur l'ordinateur. Une série dont une date a été retirée ne change pas non plus de jour depuis un téléphone : la date reviendrait.
+- **Console : la page d'un domaine dit si son courrier est bien reçu, et crée la clé DKIM.** Elle vérifie la signature DKIM, SPF, DMARC et le nom inverse de l'adresse du serveur, chacun avec le geste à faire et l'enregistrement à publier. Un domaine sans clé DKIM peut en recevoir une là ; le bouton demande aussi le droit de modifier le domaine.
+- **Console : le journal de l'agent des certificats tient une opération par ligne** (heure, action, résultat, demandeur, une phrase quand quelque chose a échoué), les étapes se dépliant dans la ligne.
+- **Webmail : un lien `tel:` écrit par l'expéditeur s'appelle**, sous une forme stricte (des chiffres, un `+` en tête, `- . ( )`) ; un lien qui affiche un numéro et en compose un autre est signalé. Les autres liens d'appel restent du texte.
+- **Webmail : un brouillon fermé après un enregistrement automatique garde ses pièces jointes**, et quitter la page demande d'abord confirmation tant qu'un fichier n'est pas enregistré.
+- **Webmail : pendant une coupure du serveur de messagerie**, une page dit de réessayer dans un instant (503 avec `Retry-After`), un brouillon qui n'a pas pu être écrit est retenté tout seul, et une adresse suspendue lit le temps à attendre.
+- **Webmail : une réunion annulée se voit comme telle dans l'agenda** et ne reçoit plus de réponse ; elle propose d'être retirée.
+- **Webmail : un geste sur une règle de tri vise la règle montrée**, même quand deux règles ont le même nom.
+- **Webmail : accessibilité et petits écrans** : un lien « Aller au contenu », des bordures et des contrastes plus marqués, des cibles de 24 pixels, les pastilles de la liste et la barre d'onglets du téléphone sur les écrans étroits.
+- **L'allemand, l'espagnol et l'italien** ont maintenant tous les textes que le français a (webmail, console, passerelle, commandes). Ils restent cachés : des premiers jets qu'aucune personne dont c'est la langue n'a relus.
+- **Passerelle MCP : un certificat posé après l'installation est suivi** (public, ou de nouveau celui de Zimbra), sans relancer `configure`.
+- **Limite connue, iPhone en ActiveSync** : le profil allume aussi Contacts et Rappels, que notre module ActiveSync ne synchronise pas encore. Dans le compte Exchange de l'iPhone, éteignez Contacts et Rappels : un contact ou un rappel rangé dans ce compte n'arrive pas au serveur.
+- **Installeur**
+  - Le port 25 propose les groupes d'échange de clés d'OpenSSL (X25519, prime256v1) : l'installeur écrit `main.cf` sous le verrou que Zimbra prend pour lui, `configure` réécrit l'une des deux
+    lignes (`tls_eecdh_auto_curves`, `tls_ffdhe_auto_groups`) quand elle manque, sur un serveur déjà installé aussi, et `configure` et `status` essaient les deux groupes sur le port 25 et disent un refus en alerte.
+    Sans `tls_ffdhe_auto_groups`, le port 25 ne propose que les groupes FFDHE, en TLS 1.3 : un expéditeur sans groupe FFDHE, ou limité à TLS 1.2, ne peut pas chiffrer, et envoie alors en clair
+    ou attend, selon son réglage. Pour vérifier un serveur installé avant la GA 159 : `grep -cE '^tls_(eecdh_auto_curves|ffdhe_auto_groups) *=' /opt/zimbra/common/conf/main.cf`
+    rend 2 ; s'il rend moins, lancer le `configure` de la GA 159, qui réécrit la ligne.
+  - `configure` attend le redémarrage du filtre de courrier (trois minutes au plus) avant de lire l'état ; `status` seul attend apt trente secondes, puis dit « non vérifié ».
+  - Une montée arrêtée peut recevoir une archive corrigée de la même GA de Zimbra ou d'une plus récente, pour le même système ; une reprise refuse une autre version de Zimbra.
+  - `prepare-release-upgrade` se lance depuis le dossier de la nouvelle version et refuse, avant de rien retenir, une archive qui ne porte pas la série suivante avec un numéro de Zimbra plus grand.
+  - Une ligne du fichier hosts que cloud-init déferait au prochain démarrage est dite avant.
+
 ## GA 158 — 2026-12-29
 
 - **Les composants tiers qui lisent le courrier reçu passent à leurs versions de sécurité.**

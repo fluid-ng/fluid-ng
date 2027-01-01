@@ -43,7 +43,7 @@ Depuis l'archive (la GA 150a et après) : la télécharger, vérifier son emprei
 `/opt`, pas sous `/root` : apt lit les paquets sous le compte `_apt` ; ni sous `/var/tmp`, que tout le monde peut écrire et qui est nettoyé après 30 jours), puis lancer l'installeur depuis le dossier.
 
 ```sh
-tar xzf fluid-ng-ga158-ubuntu24-amd64.tgz -C /opt && cd /opt/fluid-ng-ga158-ubuntu24-amd64
+tar xzf fluid-ng-ga159-ubuntu24-amd64.tgz -C /opt && cd /opt/fluid-ng-ga159-ubuntu24-amd64
 ./fluid-ng-installer init                                 # deux questions, écrit /root/fluid-ng.conf
 ./fluid-ng-installer check                                # ne change rien
 ./fluid-ng-installer install                              # environ 40 minutes
@@ -98,7 +98,7 @@ commande, et lance lui-même `check`, `install`, les paquets des modules, `confi
 installeur : chaque écran aboutit au fichier de réponses, et toutes les commandes restent disponibles.
 
 ```sh
-cd /opt/fluid-ng-ga158-ubuntu24-amd64 && ./fluid-ng-installer     # en root, dans un terminal d'au moins 80 x 24
+cd /opt/fluid-ng-ga159-ubuntu24-amd64 && ./fluid-ng-installer     # en root, dans un terminal d'au moins 80 x 24
 ```
 
 Les écrans, dans l'ordre :
@@ -180,7 +180,9 @@ nomme dans le domaine de messagerie dans les réponses qu'il donne à l'installa
 `ham.<hasard>@<domaine>`, `virus-quarantine.<hasard>@<domaine>`). `configure` contrôle les trois réglages : un qui nomme un compte qui existe est
 laissé ; un qui est vide, ou qui nomme un compte qui n'existe pas, reçoit un compte neuf dans le domaine de messagerie, fait comme compte système,
 caché dans le carnet d'adresses, sans quota (trente jours de vie pour la quarantaine), et y est pointé ; le cache de mailboxd pour la configuration
-globale est alors vidé. Le filtre de courrier relit les réglages à son prochain passage de configuration.
+globale est alors vidé. Le filtre de courrier relit les réglages à son prochain passage de configuration. Un compte de
+quarantaine neuf fait redémarrer l'antivirus, amavis et le MTA par le démon de configuration de Zimbra : `configure` attend ce
+redémarrage, trois minutes au plus, avant de finir.
 
 ## Réglages posés
 
@@ -380,7 +382,8 @@ L'installeur tient donc chaque paquet de l'archive installée à sa version :
   dont chacun doit avoir sa version installée pour candidat, en 1002. Sinon, une `ALERT` nomme les paquets et les
   fichiers de preferences lus avant `00-fluid-ng-ga` qui ont une entrée pour eux. `install`, `configure` et
   `upgrade` finissent par `status`, donc par cette lecture, l'index du dépôt relu.
-- Cette lecture attend qu'apt soit libre (`wait_apt`, dix minutes au plus, une seule fois par passage) : un dpkg au
+- Cette lecture attend qu'apt soit libre (`wait_apt`, une seule fois par passage : dix minutes au plus à la fin d'`install`,
+  `configure` et `upgrade`, trente secondes pour `status` lancé seul, qui ne fait que lire) : un dpkg au
   travail réécrit son état, et `apt-cache` ne donne plus alors la version installée de certains paquets (GA 107, le
   2026-11-19 : 22 paquets « candidat ?, priorité ? », un unattended-upgrade qui rattrapait son retard). Ce qui ne se
   lit pas est « non vérifié », jamais « sans effet » : apt toujours occupé, `apt-cache policy` en erreur (avec son
@@ -609,7 +612,7 @@ avec `externe`, avec les mêmes lignes (« 7073 est OUVERT au réseau »).
 
 `status` relit la table pendant dix secondes avant de conclure, comme il attend que le proxy écoute. En 22.04 (nft
 1.0.2, noyau 5.15), pendant une mise à jour par le rôle, une lecture a vu la règle de la console absente alors qu'elle
-était là depuis le démarrage, et la mise à jour s'est arrêtée en `echec-controle` ; la cause n'est pas établie. Ce que
+était là depuis le démarrage, et la mise à jour s'est arrêtée en `failed-check` ; la cause n'est pas établie. Ce que
 dit la première lecture ratée, l'erreur de nft ou l'écart, est écrit dans la ligne de `status`. Une table conforme
 seulement après plusieurs lectures le dit aussi (« conforme à la lecture N seulement »), sans échec. La machine office
 (`ROLE=office`) a la même réparation par `configure` ; son `status` y cherche toujours la seule règle de 443.
@@ -1216,7 +1219,7 @@ la ligne à la main (`check` l'imprime).
 
 **Sur un serveur qui a déjà Zimbra**, un démarrage de cloud-init peut ramener le nom sur une adresse `127.x` : le contrôle d'une mise à
 jour refuse alors, ne change rien, et dit les commandes à coller. Les fichiers corrigés sont préparés dans
-`/root/fluid-ng-installer` ; chaque commande garde l'ancien fichier à côté (`.before-fluid-ng`), une pour le fichier des hôtes, et une
+`/root/fluid-ng-installer` ; chaque commande garde l'ancien fichier à côté (`.before-fluid-ng-<heure>`), une pour le fichier des hôtes, et une
 pour le modèle de cloud-init quand cloud-init gère le fichier. Une dernière ligne redémarre Zimbra (`su - zimbra -c 'zmcontrol restart'`) : ses services écoutent sur
 l'adresse où menait le nom à leur démarrage. Relancez ensuite la même commande.
 
@@ -1265,16 +1268,16 @@ sans fin une installation : il surveille `install.sh` et l'arrête à une ligne 
   - sa borne à lui est `MARIADB_UPGRADE_MAX_MIN`, 720 minutes par défaut. À cette borne non plus, rien n'est tué :
     l'installeur cesse d'attendre et échoue, en disant que `mariadb-upgrade` tourne encore, qu'il n'a pas été arrêté,
     où est son journal, et que l'instantané pris après `prepare-upgrade` reste le retour. Il en va de même d'une ligne
-    d'échec ou d'un `INT` ou d'un `TERM` reçus pendant `mariadb-upgrade`. `upgrade` passe alors en `attente-install`,
+    d'échec ou d'un `INT` ou d'un `TERM` reçus pendant `mariadb-upgrade`. `upgrade` passe alors en `waiting-install`,
     sans `zmcontrol stop`. `install.sh` fait la suite de la mise à jour après `mariadb-upgrade`, seul et sans
     surveillance, derrière la fermeture : arrêter zmsetup laisserait un Zimbra à moitié monté, ce qui est pire ;
-  - **la reprise** : relancer `upgrade` sur `attente-install` attend la fin d'`install.sh` s'il tourne encore (le même
+  - **la reprise** : relancer `upgrade` sur `waiting-install` attend la fin d'`install.sh` s'il tourne encore (le même
     processus, retrouvé par son numéro et son heure de départ), `MARIADB_UPGRADE_MAX_MIN` au plus, sans rien arrêter,
     avec une ligne de vie. Puis il le juge comme un `install.sh` surveillé : une ligne d'échec dans sa sortie ou dans
-    les journaux de zmsetup de ce passage donne `echec-install`, et l'instantané. Sinon viennent les contrôles d'après
+    les journaux de zmsetup de ce passage donne `failed-install`, et l'instantané. Sinon viennent les contrôles d'après
     `install.sh` (« Déroulé », étape 5, avec le fichier d'état de MariaDB) et la suite de la mise à jour. `upgrade`
     ne rouvre jamais. L'archive extraite, d'où `install.sh` tourne, est gardée jusqu'à la reprise. Une attente
-    abandonnée de nouveau garde `attente-install`, et `reopen` refuse cet état.
+    abandonnée de nouveau garde `waiting-install`, et `reopen` refuse cet état.
 
   Le rôle Ansible compte les deux bornes dans son délai d'`upgrade` : 90 minutes, plus `MARIADB_UPGRADE_MAX_MIN`,
   plus une demi-heure.
@@ -1293,7 +1296,7 @@ sans fin une installation : il surveille `install.sh` et l'arrête à une ligne 
     `zimbra.config`. Son mot de passe, lu dans `localconfig`, passe au client par un fichier d'options lu dans un
     tube, jamais en argument.
 
-  Un échec de l'un ou de l'autre arrête `install`, ou `upgrade` en `echec-controle`.
+  Un échec de l'un ou de l'autre arrête `install`, ou `upgrade` en `failed-check`.
 
 L'essai `installeur/essais/install-sh-conteneur.sh` joue tout cela en conteneur, sur noble et sur jammy, avec un
 faux `install.sh` : une ligne d'échec puis un enfant sous `su` qui ne finit jamais, la borne, les autres lignes, un
@@ -1301,10 +1304,10 @@ faux `install.sh` : une ligne d'échec puis un enfant sous `su` qui ne finit jam
 borne d'`install.sh` et non arrêté, avec ses lignes de vie ; qui ne finit pas, laissé en marche à sa propre borne ;
 une ligne d'échec et un `TERM` pendant qu'il tourne, sans rien tuer ; un échec de `mariadb-upgrade`, après lequel
 l'arrêt habituel reprend ; la borne de 90 minutes, après lui, sans son temps ; l'échec d'`upgrade` en
-`attente-install`, sans `zmcontrol stop`, tant qu'il tourne ; et le fichier d'état de MariaDB après `install.sh`.
+`waiting-install`, sans `zmcontrol stop`, tant qu'il tourne ; et le fichier d'état de MariaDB après `install.sh`.
 `mise-a-jour-conteneur.sh` joue la reprise par la commande même : l'attente abandonnée à la borne de
 `mariadb-upgrade` (une minute), `reopen` et `configure` refusés, `install.sh` qui finit seul, puis la reprise qui
-le juge, une fois sur une ligne d'échec (`echec-install`), une fois pendant qu'il tourne encore, jusqu'à la mise à
+le juge, une fois sur une ligne d'échec (`failed-install`), une fois pendant qu'il tourne encore, jusqu'à la mise à
 jour faite. `mise-a-jour.sh` le lance après les autres essais. Le cas de la ligne d'échec
 passe aussi en entier par `fluid-ng-installer install`, dans `mise-a-jour-conteneur.sh`.
 
@@ -1467,7 +1470,7 @@ le nomment) ; un nom qui ne le dit pas passe, et `upgrade_checks` lit alors le `
 pas 1). Le message dit la GA de l'archive et la dernière que l'installeur connaît : il faut alors prendre l'arbre de
 l'installeur de la GA visée (celui de son kit). Le plus récent numéro connu est une constante de
 `archive_newer_than_installer`, relevée à chaque GA avec le numéro de l'archive du kit (la construction du kit vérifie
-qu'ils sont égaux ; la constante est dans la fonction : la génération de `configure` ne bouge pas avec elle).
+qu'ils s'accordent (égaux pour le kit 24.04 ; à partir de la prochaine archive Zimbra reconstruite, celui de 22.04 est un en dessous) ; la constante est dans la fonction : la génération de `configure` ne bouge pas avec elle).
 
 ### Une seule commande : `full-upgrade`
 
@@ -1523,14 +1526,18 @@ quel (sa sortie entière est dans `pas-<n>.log`), puis la reprise à taper.
 |---|---|---|
 | pas 0, 0b ou 0c | rien de fermé | corriger, relancer |
 | pas 1, avant la fermeture | `etat` vide | le dernier message de `prepare-upgrade` dit ce qu'il a pu changer (source apt, pin, minuteries) ; corriger, relancer |
-| pas 1, fermeture posée | `preparation` | l'accès est fermé ; `reopen` abandonne et rouvre |
-| pas 2 | `prepare`, MDB, `migration-11.4.sh status` et `before.fin` | trois cas, ci-dessous |
-| pas 3, reprenable | `attente-install`, `echec-retrait`, `echec-controle`, `echec-paquets`, `echec-configure`, `echec-2fa` | corriger, relancer : reprise au pas 3 |
-| pas 3, non reprenable | `echec-install`, `en-cours` (arrêt brutal) | revenir à l'instantané nommé, rien d'autre |
-| pas 4 | `fait` | ne pas rouvrir ; l'instantané, ou corriger et relancer, qui rejoue `after` |
-| après le pas 4 | `fait`, `after` fini | la relance redonne le bilan, sans question |
+| pas 1, fermeture posée | `preparing` | l'accès est fermé ; `reopen` abandonne et rouvre |
+| pas 2 | `prepared`, MDB, `migration-11.4.sh status` et `before.fin` | trois cas, ci-dessous |
+| pas 3, reprenable | `waiting-install`, `failed-removal`, `failed-check`, `failed-packages`, `failed-configure`, `failed-2fa` | corriger, relancer : reprise au pas 3 |
+| pas 3, non reprenable | `failed-install`, `in-progress` (arrêt brutal) | revenir à l'instantané nommé, rien d'autre |
+| pas 4 | `done` | ne pas rouvrir ; l'instantané, ou corriger et relancer, qui rejoue `after` |
+| après le pas 4 | `done`, `after` fini | la relance redonne le bilan, sans question |
 | redémarrage de la machine | celui d'avant | rien ne repart seul ; la relance dit l'état et le pas suivant |
 | après `reopen` | `etat` vide | nouveau passage, l'instantané redemandé ; même GA : `prepare-upgrade` refuse, et la relance le redit |
+
+Un défaut de l'installeur lui-même : depuis `failed-check`, `failed-packages`, `failed-configure` ou `failed-2fa`, `install.sh` a
+tourné et n'est pas rejoué ; une archive corrigée est donc prise pour finir, de la même version de Zimbra, de la même GA ou d'une suivante,
+pour le même système.
 
 Au pas 2, `before` refuse s'il trouve la marque, la copie froide, `my.cnf.pre-mariadb-11.4` ou un MariaDB en marche.
 À la relance :
@@ -1555,12 +1562,12 @@ le dit, et les fichiers de ces lancements restent (`rc`, `arret`, `sortie.log`),
 code (tuée, refusée au verrou) n'est pas touchée. Si `reset-failed` est refusé, c'est une ALERT, redite au bilan.
 
 À une relance au pas 3, la ligne « Ensuite » du pas 0c dit ce que fera `upgrade` selon l'état : après
-`attente-install`, l'attente d'`install.sh` puis son jugement ; après `echec-retrait`, le retrait rejoué puis
+`waiting-install`, l'attente d'`install.sh` puis son jugement ; après `failed-removal`, le retrait rejoué puis
 `install.sh` ; après les quatre autres, une reprise où `install.sh` n'est pas rejoué.
 
 **Tourner seule sur le serveur.** Les pas 0 à 0c tournent au terminal. Après « oui », la commande se relance dans une
 unité systemd transitoire, `fluid-ng-full-upgrade-<AAAAMMJJ-HHMMSS>` : `--service-type=exec`, `KillMode=process`
-(`attente-install` laisse `install.sh` tourner après son pas), entrée fermée, PATH, LANG et HOME fixés.
+(`waiting-install` laisse `install.sh` tourner après son pas), entrée fermée, PATH, LANG et HOME fixés.
 - L'unité tient le verrou de l'installeur du pas 1 au pas 4. Les commandes qu'elle lance passent
   (FLUIDNG_INSTALLER_VERROU=1) ; un `configure` à côté est refusé.
 - Au pas 3, `upgrade` reçoit aussi FLUIDNG_INSTALLER_ROUTE=full-upgrade, qu'il retire de l'environnement dès sa
@@ -1620,13 +1627,20 @@ que la GA pour 24.04 soit posée.
    qu'il y a au moins 3 Go libres sous `/` (la montée en a pris environ 2) ; tient tous les zimbra-*, fluid-ng-* et zcs-ng-* (l'ancien nom)
    posés ; garde leur liste dans l'état (`montee-systeme`, clé `TENUS`) ; dit les deux gestes suivants. Un paquet déjà tenu par
    ailleurs reste tenu, et il est dit. Rien d'autre ne change : ni Zimbra, ni les sources d'apt.
+   Elle se lance **depuis le dossier de la nouvelle version pour la série suivante** (téléchargé et extrait d'abord), avec
+   le même fichier de réponses. Elle refuse, avant tout changement, si l'archive Zimbra de ce dossier n'est pas pour la
+   série suivante avec un numéro plus haut que celle installée : sans cela rien ne pourrait être posé une fois Ubuntu
+   monté, Zimbra arrêté. Les installeurs des GA 158 et antérieures ne font pas ce contrôle.
 2. **À la main**, Zimbra arrêtée : `zmcontrol stop`, `systemctl stop zimbra`, puis `do-release-upgrade` (garder les fichiers de
    configuration locaux ; refuser le retrait des paquets obsolètes), puis le redémarrage qu'il demande. L'installeur ne s'en mêle
    pas. `do-release-upgrade` récrit `sources.list` et coupe les sources tierces, la nôtre comprise : `prepare-upgrade` la reprend
    (`apt_repository`) avant ses simulations.
-3. **`full-upgrade` avec le kit d'une GA d'archive à numéro neuf, pour la série du système** (la même GA, d'une archive de la
-   série suivante, reste refusée : `install.sh` ne fait la mise à jour sur place que si le numéro de build change, sinon il purge
-   zimbra-* et les modules). Au contrôle, les tenues de `prepare-release-upgrade` sont dites et acceptées ; `prepare-upgrade`
+3. **`full-upgrade` avec un kit pour la série du système dont l'archive a un numéro plus haut que celle installée.** À partir de
+   la prochaine archive Zimbra reconstruite, celle de 24.04 est numérotée un au-dessus de celle de 22.04, donc la GA
+   installée elle-même convient ; avec l'archive de la 158 ou une plus ancienne (une GA suivante qui la garde comprise), les
+   deux ont le même numéro et il faut une GA à archive neuve. Une archive de même numéro reste
+   refusée : `install.sh` ne fait la mise à jour sur place que si le numéro de build change, sinon il purge zimbra-* et les
+   modules. Au contrôle, les tenues de `prepare-release-upgrade` sont dites et acceptées ; `prepare-upgrade`
    les lève après ses vérifications et avant ses simulations d'apt (elles les arrêteraient), et elles seules : la tenue d'un
    autre sur un paquet que la mise à jour change est refusée, comme sur toute mise à jour ; sur un autre, elle est dite et
    laissée. Ce levage n'est pas défait si une vérification suivante refuse : le pin de la GA tient alors encore les paquets de la
@@ -1891,7 +1905,7 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
   en lâchant le verrou sous un passage qui continue.
 
 **Pendant la fenêtre**, de `prepare-upgrade` à `reopen`, `install` et `configure` refusent avant de rien toucher :
-- tant que `etat` porte une étape, quelle qu'elle soit (`prepare`, `en-cours`, `echec-*`, `fait`). Le message renvoie
+- tant que `etat` porte une étape, quelle qu'elle soit (`prepared`, `in-progress`, `failed-*`, `done`). Le message renvoie
   à `upgrade` ou à `reopen` ;
 - ou quand l'accès est fermé sans état connu ;
 - parce que `configure` poserait la source apt du `zimbra-core` en place par-dessus celle de la nouvelle archive, et
@@ -1972,18 +1986,18 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
      simulations (« Au-dessus de notre dépôt », plus bas) ;
    - **les paquets obsolètes** que `upgrade` purgera, avec leur version, et ceux qu'il gardera, avec la raison
      (« Les paquets obsolètes », plus bas). Le relevé est gardé dans `paquets-obsoletes`.
-5. `etat` passe à `preparation`, avec l'empreinte de l'archive, les deux versions, les paquets, l'état de la
+5. `etat` passe à `preparing`, avec l'empreinte de l'archive, les deux versions, les paquets, l'état de la
    double authentification et le saut de MariaDB s'il y en a un (`MDB`). Puis viennent la **fermeture** et le relevé (lisible, sinon refus), les **sauvegardes**,
    `mysql_upgrade_info` s'il manque, `zimbra.service` sautée au démarrage (« `zimbra.service` pendant la fenêtre »,
    plus bas), et `zmcontrol stop`. On vérifie ensuite que slapd, MariaDB, mailboxd, nginx, memcached, clamd et opendkim sont
    bien arrêtés.
-6. `etat` passe à `prepare`. Le message invite à prendre l'instantané, puis donne la commande d'`upgrade` et celle
+6. `etat` passe à `prepared`. Le message invite à prendre l'instantané, puis donne la commande d'`upgrade` et celle
    qui abandonne (`reopen`). Avec un saut de MariaDB, il dit l'ordre : l'instantané, la première partie de la
    migration sans redémarrer, puis `upgrade`.
 
 **`upgrade <réponses>`** :
 
-1. `etat` doit valoir `prepare`, pour la même archive, avec la fermeture en place et aucun démon de Zimbra en
+1. `etat` doit valoir `prepared`, pour la même archive, avec la fermeture en place et aucun démon de Zimbra en
    marche. Ce dernier point se confirme sur une fenêtre bornée, non d'un seul coup d'œil : un travail de la crontab de
    zimbra (`zmstatuslog` toutes les deux minutes, et d'autres) lance un `java` de quelques secondes même Zimbra
    arrêté, qu'une seule lecture prendrait pour un redémarrage ; un vrai redémarrage, lui, garde ses démons en marche
@@ -1992,10 +2006,10 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
    `upgrade` le refuse. Avec un saut
    de MariaDB noté par `prepare-upgrade`, la marque de la première partie de la migration doit être valide
    (« MariaDB d'une version majeure à l'autre »). Sinon, refus, sans rien changer. Ces contrôles passés, depuis
-   `prepare` seulement (`echec-retrait` compris), le drop-in de `zimbra.service` est reposé, si on l'avait retiré.
+   `prepared` seulement (`failed-removal` compris), le drop-in de `zimbra.service` est reposé, si on l'avait retiré.
 2. Les déconnexions du terminal (`HUP`) sont ignorées, par `install.sh` aussi : une session SSH perdue ne coupe
    pas la mise à jour en deux. `tmux` ou `screen` restent conseillés, pour en suivre la fin. `etat` passe à
-   `en-cours`. L'archive est vérifiée de nouveau, puis extraite.
+   `in-progress`. L'archive est vérifiée de nouveau, puis extraite.
 3. On attend qu'apt soit libre (`wait_apt`). Nos `zimbra-*` en retard sur le dépôt, hors de l'archive, montent
    d'abord, et ceux qui sont au-dessus, à la même version amont, s'alignent sur lui. Zimbra est arrêté depuis
    `prepare-upgrade` (« Nos paquets à jour » et « Au-dessus de notre dépôt », plus bas). Puis le drop-in de
@@ -2011,7 +2025,7 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
    Tout le reste (mode HTTP, proxy, mots de passe, réseaux du MTA) vient de l'installation en place.
 4. `install.sh` est surveillé (« `install.sh` surveillé ») : une ligne d'échec de zmsetup ou la borne de 90 minutes
    l'arrêtent, avec un message nommé, sauf pendant `mariadb-upgrade`, que rien n'arrête. Quel que soit le résultat, les journaux de `zmsetup` restés dans `/tmp` passent
-   en 0600. Si `install.sh` échoue : `zmcontrol stop`, `etat` passe à `echec-install`, l'accès
+   en 0600. Si `install.sh` échoue : `zmcontrol stop`, `etat` passe à `failed-install`, l'accès
    reste fermé, et le message renvoie à l'instantané. Un échec plus tôt, avant `install.sh` (extraction de l'archive,
    fichier de réponses, attente d'apt, montée de nos paquets du dépôt, garde, retrait du drop-in de `zimbra.service`),
    mène par prudence au même état et au même retour arrière ; le message nomme l'étape et dit qu'`install.sh` n'a pas
@@ -2023,7 +2037,7 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
    rien n'a changé, et la mise à jour s'arrête à cette étape, Zimbra toujours sauté au démarrage. Relancer
    `install.sh` sur une mise à jour à moitié faite, c'est le terrain de
    « Recovering from upgrade failure » de l'amont : l'installeur ne le tente pas. Laissé en marche pendant
-   `mariadb-upgrade`, `install.sh` mène à `attente-install`, et `upgrade` relancé le reprend (« `install.sh`
+   `mariadb-upgrade`, `install.sh` mène à `waiting-install`, et `upgrade` relancé le reprend (« `install.sh`
    surveillé »).
 5. Contrôles : version de `zimbra-core`, `zmcontrol -v` (« Release 10.1.21.GA.4.UBUNTU22.64+zcsng1 UBUNTU22_64 FOSS
    edition. », avec des points), et `CONFIG SESSION COMPLETE` après le dernier
@@ -2036,7 +2050,7 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
    rester en retard, sauf un paquet tenu par l'administrateur (« Nos paquets à jour », plus bas). Aucun ne doit
    rester au-dessus du dépôt à la même version amont ; ceux qui sont gardés sont redits en ALERT et comptés dans
    le résumé (« Au-dessus de notre dépôt », plus bas). Un échec donne
-   `echec-paquets`. Puis les **paquets obsolètes**, jugés de nouveau, sont purgés un à un (« Les paquets obsolètes »,
+   `failed-packages`. Puis les **paquets obsolètes**, jugés de nouveau, sont purgés un à un (« Les paquets obsolètes »,
    plus bas) ; une purge refusée est une ALERT, pas un échec.
 7. `configure` : source apt (prise cette fois dans le `zimbra-core` installé), pare-feu, réglages, routes, modules,
    chacun à sa nouvelle version. Il vient avant la double authentification, parce qu'il peut relancer mailboxd :
@@ -2060,28 +2074,28 @@ L'état est dans `/root/fluid-ng-installer/maj/etat`, et chaque passage a son r�
      relevé.
 10. `status`, avec le contrôle HTTP répété (plus bas). Les jars de `lib/ext` qu'aucun paquet ne possède sont redits
    en ALERT dans les contrôles, comme `prepare-upgrade` les dit : un module retiré par la route de zcsplus peut en
-   laisser, posés par ses scripts hors de son paquet, et mailboxd vient de les charger. `etat` passe à `fait`.
+   laisser, posés par ses scripts hors de son paquet, et mailboxd vient de les charger. `etat` passe à `done`.
    L'accès s'ouvre à `ADMIN_NETWORKS` seulement, le temps des essais (`essais/apt.py`, `essais/serveur.py`,
    `essais/exterieur.py`) ; avec un `/0`, à toute adresse de sa famille, et le résumé le dit (« Fermeture pendant la
    mise à jour », plus bas). Le message résume les contrôles et donne la commande exacte de `reopen`.
 
-Après `echec-paquets`, `echec-configure`, `echec-2fa` ou `echec-controle`, la cause corrigée, `upgrade` reprend sans
-relancer `install.sh`. Il démarre Zimbra derrière la fermeture, puis repasse les étapes 5 à 10. Après `echec-retrait`
-(route de zcsplus : le retrait de ses paquets a échoué, avant `install.sh`), il reprend comme après `prepare` : le
+Après `failed-packages`, `failed-configure`, `failed-2fa` ou `failed-check`, la cause corrigée, `upgrade` reprend sans
+relancer `install.sh`. Il démarre Zimbra derrière la fermeture, puis repasse les étapes 5 à 10. Après `failed-removal`
+(route de zcsplus : le retrait de ses paquets a échoué, avant `install.sh`), il reprend comme après `prepared` : le
 retrait rejoué, puis `install.sh`.
 
 **`reopen <réponses>`** : l'ouverture est une décision humaine, après relecture du résumé et les essais.
-- après `fait` : vérifie les services et la double authentification, puis retire la fermeture et remet les
+- après `done` : vérifie les services et la double authentification, puis retire la fermeture et remet les
   minuteries d'apt ;
-- après `prepare` ou `preparation` (abandon avant `upgrade`) : le drop-in de `zimbra.service` retiré, puis
+- après `prepared` ou `preparing` (abandon avant `upgrade`) : le drop-in de `zimbra.service` retiré, puis
   `zmcontrol start`, les mêmes vérifications, puis la fermeture est retirée et les minuteries remises. Sur la route de zcsplus, apt est d'abord remis comme avant
   `prepare-upgrade` (« zcsplus vers Fluid-NG ») ;
-- après `attente-install` : refus ; le message dit de relancer `upgrade`, qui attend `install.sh` et le juge ;
-- après `en-cours` ou `echec-*` : refus, voir « Retour arrière ». Le message dit la suite : après `echec-retrait`,
-  relancer `upgrade`, qui rejoue le retrait des paquets de zcsplus, ou l'instantané ; après `echec-controle`,
-  `echec-paquets`, `echec-configure` ou `echec-2fa`, « Après correction, relancez <upgrade> : install.sh ne sera pas rejoué » ; après
-  `echec-install`, qu'`install.sh` a échoué, ou l'étape d'avant lui qui a échoué, et qu'il faut revenir à
-  l'instantané ; après `en-cours`, qu'une mise à jour s'est interrompue en route, et la même chose. `upgrade_failed`
+- après `waiting-install` : refus ; le message dit de relancer `upgrade`, qui attend `install.sh` et le juge ;
+- après `in-progress` ou `failed-*` : refus, voir « Retour arrière ». Le message dit la suite : après `failed-removal`,
+  relancer `upgrade`, qui rejoue le retrait des paquets de zcsplus, ou l'instantané ; après `failed-check`,
+  `failed-packages`, `failed-configure` ou `failed-2fa`, « Après correction, relancez <upgrade> : install.sh ne sera pas rejoué » ; après
+  `failed-install`, qu'`install.sh` a échoué, ou l'étape d'avant lui qui a échoué, et qu'il faut revenir à
+  l'instantané ; après `in-progress`, qu'une mise à jour s'est interrompue en route, et la même chose. `upgrade_failed`
   dit de même au moment de l'échec.
 
 `etat` rejoint alors le répertoire du passage. `status` indique la fermeture tant qu'elle est en place, et la
@@ -2098,14 +2112,14 @@ la copie d'une installation zcsplus en `https` a échoué au contrôle, qui voul
 `install`, `configure` et `upgrade`. Un `zmcontrol status` qui ne répond rien compte lui aussi comme un défaut :
 avant, il passait pour « tous en marche ».
 
-**Dans la fenêtre, sans sondes web.** Avant `install.sh`, Zimbra est arrêté exprès, et `etat` le dit : `prepare`,
-`echec-retrait`, ou `echec-install` à une étape d'avant `install.sh` (`FAILED_STEP`). Dans ces états, et un service
+**Dans la fenêtre, sans sondes web.** Avant `install.sh`, Zimbra est arrêté exprès, et `etat` le dit : `prepared`,
+`failed-removal`, ou `failed-install` à une étape d'avant `install.sh` (`FAILED_STEP`). Dans ces états, et un service
 au moins arrêté, `status` ne sonde ni HTTPS ni HTTP. Il le dit : « fenêtre de mise à jour : Zimbra arrêté, sondes web
 sautées ». Avant, il attendait 180 s sur chacun un proxy arrêté lui aussi : plus de six minutes sur une VM d'essai, le
 2026-11-22, après un démarrage de la machine dans la fenêtre.
 - Le code de retour ne change pas : 1, pour les services arrêtés et pour la fermeture.
 - Zimbra démarré à la main dans la fenêtre, tous les services en marche : les sondes, comme ailleurs.
-- Hors de ces états, rien ne change, `preparation` compris : `prepare-upgrade` y a échoué, le plus souvent avant son
+- Hors de ces états, rien ne change, `preparing` compris : `prepare-upgrade` y a échoué, le plus souvent avant son
   `zmcontrol stop`.
 
 ### Nos paquets à jour
@@ -2138,7 +2152,7 @@ la voie d'Ubuntu (`unattended-upgrades`, ou l'administrateur).
 - chaque montée est simulée d'abord, refusée sur une descente ou un retrait, et faite par `apt-get install
   --only-upgrade`, sans question (`--force-confdef --force-confold`). Le journal est `paquets-depot.log`, dans le
   répertoire du passage ;
-- puis un recomptage : il doit tomber à zéro, les paquets tenus mis à part. Sinon, `echec-paquets`. Une ligne dit
+- puis un recomptage : il doit tomber à zéro, les paquets tenus mis à part. Sinon, `failed-packages`. Une ligne dit
   combien de paquets ont monté.
 
 `status` dit une ALERT, sans en faire un défaut, quand un de nos paquets est en retard : le compte et les cinq
@@ -2177,7 +2191,7 @@ pin de notre dépôt (1001) le désigne quand même : `apt-get upgrade` le desce
   (`apt-get install --allow-downgrades`, sans question). Les deux simulations passent avant. Une ligne nomme les
   paquets alignés, avec les deux versions ;
 - après `install.sh`, le recomptage de `repo_up` vaut aussi pour eux : un paquet encore au-dessus à la même version
-  amont donne `echec-paquets`, et les paquets gardés sont redits. La ligne du résumé ajoute « N aligné(s) sur le
+  amont donne `failed-packages`, et les paquets gardés sont redits. La ligne du résumé ajoute « N aligné(s) sur le
   dépôt » et « G gardé(s) au-dessus (ALERT plus haut) » ;
 - `configure` n'aligne rien, mais réécrit le pin des gardés ;
 - `status` dit une ALERT qui compte et nomme les paquets au-dessus qu'`apt-get upgrade` descendrait, avec les deux
@@ -2403,11 +2417,11 @@ lequel, et sans rien avoir changé. Il suffit de le relancer quand apt a fini.
   apt-daily-upgrade.timer:enabled:active`, avec `APT_TIMERS_HOW=drop-in`. Une reprise d'`upgrade`, un second passage
   ou un retour à un instantané pris pendant la fenêtre gardent ce premier relevé ;
 - `prepare-upgrade` les suspend avant la source apt et la simulation (étape 4), puis attend qu'apt soit libre. S'il
-  échoue avant que `etat` passe à `preparation`, rien n'est fermé ni arrêté : elles sont remises aussitôt. Après,
+  échoue avant que `etat` passe à `preparing`, rien n'est fermé ni arrêté : elles sont remises aussitôt. Après,
   elles restent suspendues, et une ligne le dit ;
 - `upgrade` les suspend de nouveau en partant, si un redémarrage ou une main les avait rendues. Un échec les laisse
   suspendues, avec la ligne qui le dit et les commandes pour les remettre à la main ;
-- `reopen` les remet comme elles étaient, après `fait` comme après un abandon : il retire les drop-ins, et relance
+- `reopen` les remet comme elles étaient, après `done` comme après un abandon : il retire les drop-ins, et relance
   celles qui tournaient. Une minuterie que l'administrateur avait masquée ou arrêtée avant le relevé le reste. Une
   minuterie qu'il a masquée ou désactivée pendant la fenêtre aussi : `reopen` relit `is-enabled` avant de relancer,
   et le dit (« laissé arrêté »). Le relevé est alors effacé, avant que `etat` rejoigne le répertoire du passage. Un
@@ -2427,7 +2441,7 @@ démon est donc suspendu avec les minuteries d'apt, sur le même modèle :
 - **aucune tâche cron du système ne tourne pendant la fenêtre**, pas seulement celles de zimbra. Les minuteries de
   systemd autres que celles d'apt (logrotate, man-db, e2scrub…) ne sont pas touchées ;
 - `prepare-upgrade` la suspend avec les minuteries ; **`upgrade` ne remet rien** : cron reste arrêtée de `prepare-upgrade`
-  à `reopen`, lectures d'avant la réouverture comprises. `reopen` la remet, après `fait` comme après un abandon, au même
+  à `reopen`, lectures d'avant la réouverture comprises. `reopen` la remet, après `done` comme après un abandon, au même
   endroit que les minuteries : drop-in retiré, cron relancée si elle tournait et si l'administrateur ne l'a pas masquée
   ou désactivée pendant la fenêtre (elle reste alors arrêtée, et c'est dit). `install` la remet à sa fin
   (`install_done`) ;
@@ -2464,14 +2478,14 @@ refuserait (« tourne de nouveau »). L'unité est donc sautée pendant ce temps
   oui ». Sans mise à jour en cours, le même drop-in est une ALERT, et un défaut pour `status` : Zimbra ne
   démarrerait pas avec la machine. La ligne donne `reopen`, ou les deux commandes à passer à la main ;
 - le drop-in est retiré par `upgrade`, juste avant `install.sh` : c'est une étape nommée, dont l'échec donne
-  `echec-install` et le retour à l'instantané. Il l'est aussi par `reopen` après `prepare` ou `preparation`, avant
+  `failed-install` et le retour à l'instantané. Il l'est aussi par `reopen` après `prepared` ou `preparing`, avant
   `zmcontrol start`, et par `reopen` sans état, s'il en reste un. À la main :
   `rm -f /etc/systemd/system/zimbra.service.d/fluid-ng-installer.conf && systemctl daemon-reload`. `upgrade` ne le
-  repose que depuis `prepare` (`echec-retrait` compris) : ses reprises d'après `install.sh` n'y touchent plus, et
+  repose que depuis `prepared` (`failed-removal` compris) : ses reprises d'après `install.sh` n'y touchent plus, et
   Zimbra doit revenir avec la machine ;
 - une unité sautée à un démarrage reste inactive, même une fois Zimbra lancé hors d'elle, par `install.sh` ou
   `zmcontrol start`, et l'arrêt de la machine ne jouerait pas son `stop`. Quand le relevé dit `active`, que le
-  drop-in est parti et que l'unité est inactive, `upgrade`, Zimbra contrôlé en marche juste avant `fait`, et
+  drop-in est parti et que l'unité est inactive, `upgrade`, Zimbra contrôlé en marche juste avant `done`, et
   `reopen`, après le contrôle des services, la relancent par `systemctl start zimbra` (un `zmcontrol start` sur un
   Zimbra qui tourne), et le disent : « zimbra.service : remise active, comme avant la mise à jour ». Un refus est une
   ALERT, avec la commande, sans échec : le service tourne, seul le `stop` de l'unité au prochain arrêt de la machine
@@ -2491,7 +2505,7 @@ Ici, l'installeur attend apt au lieu de refuser : une machine neuve fait tourner
 démarrage, et une minuterie en retard part dès qu'on la remet. **Les mises à jour automatiques d'Ubuntu**
 (`apt-daily`, `apt-daily-upgrade`, `unattended-upgrades`) sont dites par leur nom, attendues tant qu'elles tournent
 (deux heures au plus), rappelées une fois par minute, et l'installeur reprend seul à leur fin : il n'y a rien à faire.
-Tout autre détenteur d'apt est attendu dix minutes, de même que `status` pour les deux.
+Tout autre détenteur d'apt est attendu dix minutes. `status` lancé seul attend trente secondes dans les deux cas, puis dit « non vérifié ».
 
 **`configure` attend aussi qu'apt soit libre** (`wait_apt`), avant de poser la source apt : `zcsngConfigureApt` lance
 `apt-get update`, qui échoue aussitôt sur un verrou tenu. C'est vrai de `configure` lancé seul, où les minuteries sont
@@ -2515,7 +2529,7 @@ change (docs/fluid-ng-2fa.md). L'extension doit être en place avant que mailbox
 - **Contrôle** après `install.sh`, si `prepare-upgrade` l'a relevée active : `fluid-ng-2fa-config status` doit
   rendre `0` (la sonde SOAP de 7071, sur la boucle locale). Sinon :
   1. `fluid-ng-2fa-config install`, qui repose le lien, relance mailboxd et sonde de nouveau ;
-  2. toujours pas `0` : `zmmailboxdctl stop`, `etat` passe à `echec-2fa`, et la fermeture reste en place.
+  2. toujours pas `0` : `zmmailboxdctl stop`, `etat` passe à `failed-2fa`, et la fermeture reste en place.
   C'est un échec fermé : personne n'entre sans second facteur, pas même depuis `ADMIN_NETWORKS`.
 - **Changement de version de base** (10.1.21 vers 10.1.22) : le jar de Maldua devra être reconstruit. `fluid-ng-2fa`
   déclare la base pour laquelle il est construit, `Depends: zimbra-store (>= 10.1.21~), zimbra-store (<< 10.1.22~)`
@@ -2544,7 +2558,7 @@ sans être réinstallés.
 - **Services** : unités systemd et sockets ouverts au groupe zimbra. Ils tournent pendant la mise à jour, hors de
   Zimbra, puis retrouvent mailboxd après son redémarrage. La fermeture couvre la fenêtre où ils ne joignent rien.
 - **`configure`**, rejoué par `upgrade`, relance `<module>-config install` pour chaque module de `MODULES`. La route
-  est reposée, nginx vérifié, le service redémarré et sondé. Un échec donne `echec-configure`, l'accès restant fermé.
+  est reposée, nginx vérifié, le service redémarré et sondé. Un échec donne `failed-configure`, l'accès restant fermé.
   - Un module installé hors de `MODULES` n'est pas revérifié. `prepare-upgrade` le signale par une alerte
     (`fluid-ng-2fa` a son propre contrôle, plus haut).
 - **`status`** dit, pour chaque module de `MODULES`, « module <module> : en marche » ou « en défaut », d'après
@@ -2697,11 +2711,11 @@ données suit [migration-mariadb-11.4.md](migration-mariadb-11.4.md), en deux pa
 3. **La première partie de la migration**, à la main, **sans redémarrer** la machine ensuite : arrêt lent de la
    10.x, copie froide du répertoire des données, puis la **marque**. Aucun paquet n'est posé.
 4. **`upgrade`** exige la marque valide avant tout geste : avant la montée de nos paquets (qui pose la 11.4) et avant
-   `install.sh`. Sans elle, il refuse et l'état reste `prepare`. Puis `install.sh` démarre la 11.4 sur les tables de
+   `install.sh`. Sans elle, il refuse et l'état reste `prepared`. Puis `install.sh` démarre la 11.4 sur les tables de
    la 10.x et lance `mariadb-upgrade` (zm-build 0006), sous sa propre borne, sans jamais l'arrêter (« `install.sh`
    surveillé »).
 5. **La seconde partie de la migration** : ses contrôles, puis l'effacement de la marque. Tant que quoi que ce soit
-   est à son chemin (un lien cassé compris), `reopen` refuse l'état `fait`, sans rien changer : on joue `after`, ou
+   est à son chemin (un lien cassé compris), `reopen` refuse l'état `done`, sans rien changer : on joue `after`, ou
    l'on revient à l'instantané pris après `prepare-upgrade`.
 
 **La marque** est `/opt/zimbra/db/mariadb-11.marque`. Elle est écrite d'un bloc (un fichier temporaire, puis `mv`),
@@ -2783,9 +2797,9 @@ zcsplus (des paquets Network, tous dans la liste de la route, ou un module de zc
   avant la tenue levée et avant tout retrait ; la tenue de `zimbra-onlyoffice` levée, puis le retrait en une
   transaction apt. Ce que dpkg garde ensuite en « rc » (config-files), parmi les paquets de la route, est purgé
   (`dpkg --purge`), pour qu'aucun paquet de la route ne reste connu de dpkg quand `install.sh` tourne :
-  `zimbra-onlyoffice` y reste par son `postrm`. La reprise après `echec-retrait` refait cette purge, même quand il n'y
+  `zimbra-onlyoffice` y reste par son `postrm`. La reprise après `failed-removal` refait cette purge, même quand il n'y
   a plus rien à retirer. Il pose ensuite les deux paquets que zcsplus a construits au-dessus des nôtres à la version
-  de l'archive (`dpkg -i`). Un échec jusque-là, ce `dpkg -i` compris, donne `echec-retrait`, avant `install.sh` :
+  de l'archive (`dpkg -i`). Un échec jusque-là, ce `dpkg -i` compris, donne `failed-removal`, avant `install.sh` :
   `upgrade` relancé rejoue le retrait, les paquets déjà partis sautés ; sinon, l'instantané. Le message dit si
   l'annuaire a déjà changé alors que le paquet reste. Puis il lance `install.sh`, pose `fluid-ng-2fa` aussitôt après,
   puis les autres modules. Il corrige ensuite ce que ces paquets laissent derrière eux (client par défaut `modern`,
@@ -2898,7 +2912,7 @@ jour commencée par elles se finit par elles.
     ; trois réponses inconnues, « externe » compris : refus, le fichier inchangé ;
   - les refus : même GA, GA plus basse, archive 24.04 sur 22.04, empreinte, base 10.1.22 qui retirerait
     `fluid-ng-2fa` (simulation apt), double authentification dans un état partiel, `mysql_upgrade_info` d'une autre
-    version que le serveur, Zimbra relancé depuis `prepare`. Aucun ne laisse d'état ni de fermeture ;
+    version que le serveur, Zimbra relancé depuis `prepared`. Aucun ne laisse d'état ni de fermeture ;
   - les composants, contre un dépôt en fichiers épinglé à 1001 comme le nôtre :
     - refus d'un composant plus bas que l'installé (« descendrait zimbra-store-components (2.0 → 1.0+zcsng1) »),
       d'un composant qui en retire un autre, d'un composant que ni l'archive ni le dépôt n'ont. Chacun avant la
@@ -2914,7 +2928,7 @@ jour commencée par elles se finit par elles.
     `install.sh` échoue comme la VM sans ce fichier ;
   - MariaDB d'une version majeure à l'autre, `zimbra-mariadb` venu d'un dépôt en fichiers épinglé à 1001 :
     - la même version majeure au dépôt : rien de plus, les listes d'apt relues ;
-    - 10.1 vers 11.4 : `prepare-upgrade` note le saut et dit l'ordre ; `upgrade` refuse, l'état restant `prepare`
+    - 10.1 vers 11.4 : `prepare-upgrade` note le saut et dit l'ordre ; `upgrade` refuse, l'état restant `prepared`
       et rien n'étant lancé, sans marque, puis avec une marque d'un autre format, à zimbra, qui est un lien, d'autres
       tables, d'avant la fenêtre, sans sa copie, avec des données changées depuis, ou une MariaDB en marche ; avec
       la marque valide, il monte la 11.4 et lance `install.sh` ;
@@ -2965,7 +2979,7 @@ jour commencée par elles se finit par elles.
     - aucun zimlet lu dans l'annuaire, avec `retirer` : l'ALERT dit qu'`upgrade` n'en retirera aucun sans paquet,
       sans refus, et l'état n'a ni choix ni liste ;
     - `retirer`, pris pour `remove` sans question, puis huit `upgrade` arrêtés dans le retrait, chacun laissant
-      `echec-retrait`, que le suivant reprend depuis le début :
+      `failed-removal`, que le suivant reprend depuis le début :
       - `ldap start` qui échoue : `ldap stop` joué, rien de retiré, la tenue intacte, et `reopen` refuse l'état ;
       - les services du serveur illisibles avant tout changement : l'échec vient après `ldap stop`, rien de retiré ;
       - `zmprov -l ms` refusé, puis les services relus vides : l'échec le dit, avec le code de `zmprov` gardé dans
@@ -3057,14 +3071,14 @@ jour commencée par elles se finit par elles.
   - `zimbra.service` : `prepare-upgrade` pose le drop-in avant `zmcontrol stop`, note `ZIMBRA_UNIT=active` et le
     dit ; `status` le dit dans la fenêtre, sans ALERT ; un démarrage simulé laisse l'unité inactive et Zimbra
     arrêté ; l'abandon retire le drop-in avant `zmcontrol start` (l'ordre du journal), puis remet l'unité active.
-    `upgrade` repose depuis `prepare` un drop-in retiré à la main, le retire juste avant `install.sh`, ne remet pas
-    l'unité après un échec (`echec-2fa`), puis la remet active à la reprise, sans rien reposer. La reprise
-    d'`echec-controle` ne pose ni ne retire rien, et `reopen` après `fait` n'en dit rien. Un drop-in sans mise à
+    `upgrade` repose depuis `prepared` un drop-in retiré à la main, le retire juste avant `install.sh`, ne remet pas
+    l'unité après un échec (`failed-2fa`), puis la remet active à la reprise, sans rien reposer. La reprise
+    de `failed-check` ne pose ni ne retire rien, et `reopen` après `done` n'en dit rien. Un drop-in sans mise à
     jour : ALERT de `status` (en défaut) et de `check`, puis retiré par `reopen` sans état. L'unité absente de
     systemd : notée `absente`, rien posé par `prepare-upgrade` ni par `upgrade`, rien démarré ;
-  - `status` dans la fenêtre, le faux proxy en 504 tout du long : en `prepare`, après l'échec de l'extraction
-    (`echec-install`) et en `echec-retrait`, la ligne « sondes web sautées », aucune ligne de sonde, code 1, en moins
-    d'une minute ; en `prepare`, Zimbra démarré à la main, les sondes HTTPS et HTTP, sans cette ligne ;
+  - `status` dans la fenêtre, le faux proxy en 504 tout du long : en `prepared`, après l'échec de l'extraction
+    (`failed-install`) et en `failed-removal`, la ligne « sondes web sautées », aucune ligne de sonde, code 1, en moins
+    d'une minute ; en `prepared`, Zimbra démarré à la main, les sondes HTTPS et HTTP, sans cette ligne ;
   - la lecture du pare-feu par `status`, contre une doublure de `nft` placée avant le vrai dans le `PATH` :
     - une lecture en erreur, puis la vraie : conforme à la deuxième, et l'erreur de nft dite ;
     - deux lectures sans la règle de la console : conforme à la troisième ;
@@ -3225,7 +3239,7 @@ jour commencée par elles se finit par elles.
     - en retard : une bibliothèque, un module qui en dépend, un paquet tenu (`hold`) et un vieux paquet. `status`
       nomme les deux en retard, et le paquet tenu à part. `prepare-upgrade` refuse une montée qui retirerait le
       vieux paquet, sans rien fermer. `upgrade` monte la bibliothèque avant `install.sh`, Zimbra arrêté, puis
-      refuse le module qui retirerait le vieux paquet (`echec-paquets`). Une fois corrigé, il reprend : Zimbra
+      refuse le module qui retirerait le vieux paquet (`failed-packages`). Une fois corrigé, il reprend : Zimbra
       arrêté le temps de la bibliothèque, relancé, puis le module. Le paquet tenu reste en retard. Un second module
       demande le `zimbra-core` de la nouvelle archive, que le dépôt a aussi et que le pin de la GA tient à
       l'ancienne : `prepare-upgrade` passe, la simulation des modules le montrant sur le cœur de l'archive, et
@@ -3248,20 +3262,20 @@ jour commencée par elles se finit par elles.
       rendu au dépôt à la main, met le pin en dérive (`status`), et `configure` le réécrit autour de l'autre. Quand
       le dépôt dépasse le dernier, il est en retard, le pin en dérive. `configure` le fait sortir, et le fichier
       disparaît ;
-  - les messages de reprise : après `echec-install`, l'instantané ; après `echec-2fa`, relancer `upgrade` sans
+  - les messages de reprise : après `failed-install`, l'instantané ; après `failed-2fa`, relancer `upgrade` sans
     `install.sh` ;
   - une étape d'avant `install.sh` en échec, l'extraction de l'archive (un `tar` factice, premier dans le `PATH`, qui
-    refuse tant que `tar-refus` existe) : `echec-install` avec `FAILED_STEP`, Zimbra arrêté par prudence
+    refuse tant que `tar-refus` existe) : `failed-install` avec `FAILED_STEP`, Zimbra arrêté par prudence
     (`zmcontrol stop`), `install.sh` jamais lancé, l'accès fermé ; le message nomme l'étape et dit qu'`install.sh`
     n'a pas tourné ; `upgrade`, puis `reopen`, refusent en redisant l'étape ;
   - le fichier de réponses de zmsetup impossible à écrire (un répertoire à sa place) : `upgrade` s'arrête, avant
-    tout paquet et avant `install.sh`, en `echec-install` avec l'étape « fichier de réponses de zmsetup » ; Zimbra
+    tout paquet et avant `install.sh`, en `failed-install` avec l'étape « fichier de réponses de zmsetup » ; Zimbra
     arrêté par prudence, l'accès fermé ; `upgrade` refuse en redisant l'étape ;
   - la garde « état sûr avant `install.sh` » : son texte dans l'installeur (somme d50ac4cd…), et ses lignes de code,
     celles de la garde 8c8b7015 traduite en anglais, les textes dits seuls changés (somme 84aa5bf2…, les lignes de commentaire mises à part) ; trois
     refus (un lien parmi les fichiers recopiés ; une apostrophe, puis une clé `PATH` hors de la forme des noms,
     dans le localconfig du faux `zmlocalconfig -s`) :
-    `echec-install` à l'étape de la garde, l'ancien `.saveconfig` tel quel, `install.sh` jamais
+    `failed-install` à l'étape de la garde, l'ancien `.saveconfig` tel quel, `install.sh` jamais
     lancé, `zimbra.service` toujours sautée, l'accès fermé, et la valeur jamais dite ; un passage, juste avant que
     `zimbra.service` soit rendue au démarrage : l'ancien `.saveconfig` mis de côté à root en 700, son contenu gardé.
     Le faux Zimbra a `/opt/zimbra` à root:root en 755, comme un serveur ;

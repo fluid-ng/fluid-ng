@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (C) 2026 Christophe BAILLON <cb@eyona.com> and <dev@fluid-ng.com>
 # Tests of the system's change of series (do-release-upgrade 22.04 to 24.04): prepare_release_upgrade,
 # release_holds_lift, release_lift_decide and held_check of fluid-ng-installer, the functions read from the script itself (all
 # before its dispatch), with fakes of dpkg-query, apt-mark, the free room and the system's series. What is checked:
@@ -47,8 +48,11 @@ run() {
       fail() { echo "FAIL $*" >> "$T/dit"; exit 3; }
       HOST_SERIES=24; FREE_MB=20000; BUSY=""; CORE=$V22
       ARCHIVE_HAS=""; ZCSPLUS=""; ZCSPLUS_ADDONS_REFUSED=""; ZCSPLUS_OFFICE=zimbra-onlyoffice; ZCSPLUS_DROP=""
+      # The folder prepare-release-upgrade is run from: the new version's, for Ubuntu 24. A scenario may change it.
+      FOLDER_MODE=1; ARCHIVE=""; INSTALLER_DIR=$T/kit; mkdir -p "$INSTALLER_DIR"; KIT=2448.UBUNTU24
       HELD="" INSTALLED="zimbra-core zimbra-store fluid-ng-front fluid-ng-admin zcs-ng-front zcs-ng-admin libssl3"
       eval "$sc"
+      if [ -n "$KIT" ]; then echo "zcs-10.1.21_GA_${KIT}_64.20261224180000.tgz" > "$INSTALLER_DIR/FLUID_NG_ARCHIVE"; else rm -f "$INSTALLER_DIR/FLUID_NG_ARCHIVE"; fi
       series_of_host() { printf '%s' "$HOST_SERIES"; }
       installed() { return 0; }
       pkg_version() { [ "$1" = zimbra-core ] && echo "$CORE"; }
@@ -105,6 +109,24 @@ vrai "serveur déjà sur la série du système : refusé, rien tenu" bash -c "[ 
 run 'HOST_SERIES=24; CORE=$V24' prepare_release_upgrade; rc=$?
 vrai "série sans pas (24 : aucun pas dans SERIES_STEPS) : refusé" bash -c "[ $rc = 3 ] && grep -q 'no system upgrade supported' '$T/dit'"
 
+echo "== 2b. l'archive donnée : sans numéro plus haut que celui installé, rien ne pourrait être posé après do-release-upgrade"
+C154="10.1.21.GA.2447.UBUNTU22.64+zcsng1"; C158="10.1.21.GA.2448.UBUNTU22.64+zcsng5"
+refuse() { bash -c "[ $rc = 3 ] && ! grep -q 'apt-mark hold' '$T/marks'"; }
+run "HOST_SERIES=22; CORE=$C154" prepare_release_upgrade; rc=$?
+vrai "une 154 en 22.04, dossier 24.04 de la 158 (2448 > 2447) : passe, tient les paquets" bash -c "[ $rc = 0 ] && grep -qx 'apt-mark hold zimbra-core' '$T/marks'"
+run "HOST_SERIES=22; CORE=$C158" prepare_release_upgrade; rc=$?
+vrai "une 158 en 22.04, dossier 24.04 de la 159 (même 2448) : refusé, rien tenu" refuse
+vrai "… la raison et quoi faire : le numéro, attendre une archive Zimbra neuve, rien changé" bash -c "grep -q '2448' '$T/dit' && grep -q 'new Zimbra archive' '$T/dit' && grep -q 'Nothing has been changed' '$T/dit'"
+run "HOST_SERIES=22; CORE=$C158; KIT=2449.UBUNTU24" prepare_release_upgrade; rc=$?
+vrai "une 158 en 22.04, archive 24.04 reconstruite (2449) : passe" test $rc = 0
+run "HOST_SERIES=22; CORE=$C154; KIT=2448.UBUNTU22" prepare_release_upgrade; rc=$?
+vrai "lancé depuis un dossier 22.04 (celui qui est installé) : refusé, rien tenu" refuse
+vrai "… il dit de le lancer depuis le dossier de la version pour 24.04" grep -q 'folder of the new version for Ubuntu 24' "$T/dit"
+run "HOST_SERIES=22; CORE=$C154; KIT=" prepare_release_upgrade; rc=$?
+vrai "une archive qui ne dit pas son numéro : refusé, rien tenu" refuse
+run "HOST_SERIES=22; CORE=$C154; FOLDER_MODE=; ARCHIVE=/opt/zcs-10.1.21_GA_2448.UBUNTU24_64.20261224180000.tgz" prepare_release_upgrade; rc=$?
+vrai "ARCHIVE du fichier de réponses, en 24.04, numéro plus haut : passe" test $rc = 0
+
 echo "== 3. la tenue levée"
 run 'HOST_SERIES=22; HELD=" zimbra-foreign"; INSTALLED="$INSTALLED zimbra-foreign"' suite3
 vrai "lève ce que prepare-release-upgrade a tenu" bash -c "grep -qx 'apt-mark unhold zimbra-core' '$T/marks' && grep -qx 'apt-mark unhold fluid-ng-front' '$T/marks'"
@@ -153,6 +175,10 @@ vrai "upgrade_checks : le même numéro de GA reste refusé (same_ga_refusal), s
 vrai "upgrade_checks : la décision (release_lift_decide) est prise avant la boucle des tenues (held_check)" bash -c "awk '/^upgrade_checks\\(\\)/ {f=1} f && /release_lift_decide/ {a=NR} f && /held_check \\|\\| ok=0/ {b=NR} END {exit !(a && b && a < b)}' '$INST'"
 vrai "prepare_upgrade lève les tenues si RELEASE_LIFT, après les vérifications, avant les simulations" bash -c "awk '/^prepare_upgrade\\(\\)/ {f=1} f && /upgrade_checks \\|\\| fail/ {a=NR} f && /\\[ -z \"\\\$RELEASE_LIFT\" \\] \\|\\| release_holds_lift/ {b=NR} f && /apt_simulation \"/ {c=NR} END {exit !(a && b && c && a < b && b < c)}' '$INST'"
 vrai "la commande est répartie (prepare-release-upgrade)" grep -q 'prepare-release-upgrade) prepare_release_upgrade ;;' "$INST"
+
+# Two numbers per GA: the 24.04 archive of the installed GA is one above, a newer version for dpkg, and not the same GA.
+vrai "22.04 n vers 24.04 n+1 : une montée pour dpkg" dpkg --compare-versions 10.1.21.GA.2450.UBUNTU24.64+zcsng1 gt 10.1.21.GA.2449.UBUNTU22.64+zcsng1
+vrai "… et un numéro que la garde du même numéro ne voit pas" bash -c "grep -q 'if \[ \"\$fn\" = \"\$tn\" \]; then' '$INST'"
 
 echo "release-upgrade-essai : $((nb - ko)) ok, $ko ÉCHEC"
 [ "$ko" = 0 ]

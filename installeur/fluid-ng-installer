@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (C) 2026 Christophe BAILLON <cb@eyona.com> and <dev@fluid-ng.com>
 # fluid-ng-installer: unattended installation of a single-server fluid-ng (Zimbra FOSS) host.
 #
 #   fluid-ng-installer init      [<answers file>] two questions: the answers file of a first installation (/root/fluid-ng.conf)
@@ -24,6 +25,7 @@ umask 077
 
 STATE=/root/fluid-ng-installer
 LOG=/var/log/fluid-ng-installer.log
+RUN_START=$(date +%s)
 # The directory of the installer's state (generated secrets, the upgrade's state, the GA's list, the lock) was
 # /root/fluid-ng-installer: a previous installer's is moved here, once, at the start of a command that changes something, when
 # nothing runs under the old name (its lock is free); the commands that only read (check, status, full-upgrade at the
@@ -471,8 +473,10 @@ ev_hint() {
 ev_fail() {
     [ -n "$EV_FILE" ] && [ -z "$EV_FAILED" ] || return 0
     EV_FAILED=1
-    ev fail step="$EV_STEP" reason="$1" reason_en="${EV_FAILEN:-$2}" hint_en="${3:-$(ev_hint "$1")}" detail="${4:-$(tail -n 12 "$LOG" 2>/dev/null | cut -c21-)}" resume=@true log="$STATE/install.log"
+    ev fail step="$EV_STEP" reason="$1" reason_en="${EV_FAILEN:-$2}" hint_en="${3:-$(ev_hint "$1")}" detail="${4:-$(tail -n 12 "$LOG" 2>/dev/null | cut -c21-)}" resume=@true log="$(ev_log)"
 }
+# The log to read after a failure: install.sh's once it exists, the installer's own before.
+ev_log() { if [ -s "$STATE/install.log" ] && [ "$(stat -c %Y "$STATE/install.log")" -ge "${RUN_START:-0}" ]; then echo "$STATE/install.log"; else echo "$LOG"; fi; }
 fail() {
     say "ERROR: $*"
     ev_fail "${EV_REASON:-error}" "$*"
@@ -1485,18 +1489,32 @@ hosts_repair_advice() {
     if [ -n "$(cloud_hosts_localhost)" ]; then
         say "$(cloud_hosts_note)"
     elif [ -n "$f" ] && [ -f "$CLOUD_TMPL" ] && ( IP=$a; cloud_tmpl_render ) > "$tmpl" && ! cmp -s "$CLOUD_TMPL" "$tmpl"; then
-        say "    cp -p $CLOUD_TMPL $CLOUD_TMPL.before-fluid-ng && cp $tmpl $CLOUD_TMPL"
+        say "    cp -p $CLOUD_TMPL $CLOUD_TMPL.before-fluid-ng-\$(date +%s) && cp $tmpl $CLOUD_TMPL"
+    elif [ -n "$f" ] && [ ! -f "$CLOUD_TMPL" ]; then
+        say "$(cloud_hosts_note)"
     fi
-    say "    cp -p $HOSTS_FILE $HOSTS_FILE.before-fluid-ng && cp $new $HOSTS_FILE"
+    say "    cp -p $HOSTS_FILE $HOSTS_FILE.before-fluid-ng-\$(date +%s) && cp $new $HOSTS_FILE"
     # Zimbra's daemons listen on the address the name led to when they started.
     say "    su - zimbra -c 'zmcontrol restart'"
     HOSTS_NEW=$new; while IFS= read -r l; do say "hosts file: $l"; done < <(hosts_changes); HOSTS_NEW=
     say "hosts file: then run this command again"
 }
+# A server that has Zimbra, its name right today, and a template of cloud-init that would bring it back to 127.x at the next
+# start (a line corrected by hand, never restarted since): said, with the line to paste; not a refusal.
+hosts_cloud_ahead() {
+    local f tmpl=$STATE/hosts.debian.tmpl.proposed
+    [ -n "$(cloud_hosts_localhost)" ] && { say "$(cloud_hosts_note)"; return 0; }
+    f=$(cloud_hosts_managed); [ -n "$f" ] && [ -f "$CLOUD_TMPL" ] || return 0
+    install -d -m 700 "$STATE" && cloud_tmpl_render > "$tmpl" || return 0
+    ! cmp -s "$CLOUD_TMPL" "$tmpl" || return 0
+    say "ALERT hosts file: cloud-init rewrites it at every start and its template would bring $HOSTNAME back to a loopback address: paste this line before the next restart (the file of before is kept beside it):"
+    say "    cp -p $CLOUD_TMPL $CLOUD_TMPL.before-fluid-ng-\$(date +%s) && cp $tmpl $CLOUD_TMPL"
+}
 # The name led elsewhere when Zimbra started: its directory listens there, and nothing answers where the name leads now.
 # Nothing is said when no directory listens at all (Zimbra stopped), or on every address.
 directory_listens_elsewhere() { # directory_listens_elsewhere <address>
     local at
+    [ -z "$(as_zimbra 'zmlocalconfig -m nokey ldap_bind_url' 2> /dev/null)" ] || return 1
     at=$(ss -ltnH 'sport = :389' 2> /dev/null | awk '{ sub(/:[0-9]+$/, "", $4); print $4 }')
     [ -n "$at" ] || return 1
     ! grep -qxE "$(sed 's/\./\\./g' <<<"$1")|0\.0\.0\.0|\*|\[::\]" <<<"$at"
@@ -1647,13 +1665,14 @@ check() {
     elif installed && [ -n "$(host_loopback)" ] && front_wanted; then
         say "$HOSTNAME also leads to $(host_loopback) ($HOSTS_FILE or DNS): the webmail, which calls Zimbra by this name, would arrive from that address, outside the proxy's trusted peers, and Zimbra would see it for all its users. Remove the name from that line of $HOSTS_FILE"; ok=0
     elif ! ip -o -4 addr show | awk '{print $4}' | cut -d/ -f1 | grep -qxF "$IP"; then
-        say "$IP (the address of $HOSTNAME) is not held by this machine"; ok=0; ev_reason hosts_refused
+        say "$IP (the address of $HOSTNAME) is not held by this machine$(installed || echo ". Write in $HOSTS_FILE the line '$(hosts_exact_line)', or fix the DNS")"; ok=0; ev_reason hosts_refused
     elif installed && directory_listens_elsewhere "$IP"; then
         say "$HOSTNAME leads to $IP, where Zimbra's directory does not listen: it started when the name led elsewhere. Restart Zimbra (su - zimbra -c 'zmcontrol restart'), then run this command again"; ok=0; ev_reason hosts_loopback
     else
         say "address: $IP"
         host_ip_note | while IFS= read -r l; do say "hosts file: $l"; done
         installed || hosts_report || { ok=0; ev_reason "${HOSTS_REASON:-hosts_refused}"; }
+        ! installed || hosts_cloud_ahead
         ! installed || [ -z "$(host_loopback)" ] || say "ALERT $HOSTNAME also leads to $(host_loopback) ($HOSTS_FILE or DNS): a module that calls Zimbra by this name would arrive from that address. Remove the name from that line of $HOSTS_FILE"
     fi
     local mem; mem=$(awk '/^MemTotal:/{print int($2/1024)}' /proc/meminfo)
@@ -1976,11 +1995,15 @@ apt_modules_step() { # apt_modules_step <packages...>
 apt_automatic() { [[ $1 == *unattended-upgrade* || $1 == *apt-daily* || $1 == *apt.systemd.daily* ]]; }
 # Ten minutes for whoever else holds apt. The automatic updates end by themselves, and their first run on a new server is
 # long: two hours for them (rounds of five seconds), said by name and once a minute, then the installer goes on alone.
-# wait_apt --dire (status) keeps ten minutes in all: it judges what it reads and does not wait for apt.
+# wait_apt --dire says and returns instead of failing: ten minutes in all at the end of configure and in the services route,
+# thirty seconds for the command « status », which only reads and says « not checked ».
 APT_AUTO_ROUNDS=1440
+APT_DIRE_ROUNDS=120
+APT_READ_ROUNDS=6
 wait_apt() {
     local busy other=0 auto=0 rounds=0 named=0 limit=$APT_AUTO_ROUNDS
-    [ "${1:-}" != --dire ] || limit=120
+    local most=120 span
+    [ "${1:-}" != --dire ] || { limit=$APT_DIRE_ROUNDS; most=$APT_DIRE_ROUNDS; }
     while :; do
         busy=$(apt_busy_line)
         if [ -z "$busy" ]; then
@@ -1991,7 +2014,7 @@ wait_apt() {
         if apt_automatic "$busy"; then
             if [ "$named" = 0 ]; then
                 named=1
-                say "apt: that is Ubuntu's automatic updates (unattended-upgrades): nothing to do, $([ "$limit" = 120 ] && echo "waiting ten minutes at most" || echo "the installer goes on by itself when they end")"
+                say "apt: that is Ubuntu's automatic updates (unattended-upgrades): nothing to do, $(if [ "${1:-}" != --dire ]; then echo "the installer goes on by itself when they end"; elif [ "$limit" -lt 12 ]; then echo "waiting $((limit * 5)) seconds at most"; else echo "waiting ten minutes at most"; fi)"
                 ev note note="Waiting for Ubuntu's automatic updates (unattended-upgrades) to end: nothing to do, the installer goes on by itself"
             fi
             auto=$((auto + 1))
@@ -1999,12 +2022,14 @@ wait_apt() {
             [ "$auto" -lt "$limit" ] || break
         else
             other=$((other + 1))
-            [ "$other" -lt 120 ] || break
+            [ "$other" -lt "$most" ] || break
         fi
         rounds=$((rounds + 1))
         sleep 5
     done
-    busy="after $(((auto + other) / 12)) minutes: $busy"
+    span="$(((auto + other) / 12)) minutes"
+    [ $((auto + other)) -ge 12 ] || span="$(((auto + other) * 5)) seconds"
+    busy="after $span: $busy"
     [ "${1:-}" = --dire ] || fail "apt is still busy $busy"
     say "apt is still busy $busy"
     return 1
@@ -3306,12 +3331,75 @@ kex_settings() {
     for k in $KEX_MTA_AUTO_KEYS; do
         v=$($pc -n "$k" 2>/dev/null)
         [ -z "$v" ] || continue
-        ( umask 022; $pc -e "$k=" ) || { say "ALERT TLS: postconf -e $k= failed; Postfix keeps Zimbra's OpenSSL list"; continue; }
+        mta_conf_set "$k=" || { say "ALERT TLS: postconf -e $k= failed; Postfix keeps Zimbra's OpenSSL list"; continue; }
         say "setting: Postfix: $k empty in main.cf (OpenSSL's lists)"
         reload_mta=1
     done
     [ $reload_mta = 0 ] || as_zimbra 'zmmtactl reload' >/dev/null 2>&1 \
         || say "ALERT TLS: zmmtactl reload failed; Postfix reads main.cf at its next reload"
+}
+
+# main.cf is also written by zmconfigd, through zmpostconf (libexec/zmpostconf): it takes the lock MTA_LOCK, copies main.cf,
+# changes the copy and renames it over main.cf. A « postconf -e » of ours run beside it, without the lock, is lost when the
+# rename lands after it (on a fresh install, the second of the two keys below was gone; 8 times in 10 when a writer
+# runs beside). Every write of main.cf by this script takes the same lock, for MTA_LOCK_WAIT seconds at most. The lock file
+# is root's, 600, as zmpostconf makes it.
+MTA_LOCK=${MTA_LOCK:-/run/zmpostconf.lock}
+MTA_LOCK_WAIT=${MTA_LOCK_WAIT:-60}
+# mta_conf_set <key>=<value>...: postconf -e under the lock; 0 when written, 1 when postconf failed, 99 when the lock was
+# not obtained in time (said).
+mta_conf_set() {
+    local pc="$ZIMBRA/common/sbin/postconf -c $ZIMBRA/common/conf" rc
+    [ -e "$MTA_LOCK" ] || ( umask 077; : >> "$MTA_LOCK" ) 2>/dev/null
+    flock -w "$MTA_LOCK_WAIT" -E 99 "$MTA_LOCK" sh -c 'umask 022; exec "$@"' sh $pc -e "$@"; rc=$?
+    [ $rc != 99 ] || say "ALERT TLS: the lock of main.cf ($MTA_LOCK) was not obtained in $MTA_LOCK_WAIT s;" \
+        "zmconfigd holds it; main.cf was not written"
+    return $rc
+}
+# The two keys, then the real answer of port 25 to the two groups of the TLS profile: what a client sees. Said by
+# kex_check; returns 0 when all is as set, 1 when a key is missing or a group is refused, 2 when it cannot be told
+# (no Postfix, the keys are the administrator's, port 25 does not answer).
+KEX_GROUPS="X25519 prime256v1"
+kex_check() {
+    local pc="$ZIMBRA/common/sbin/postconf -c $ZIMBRA/common/conf" k v miss="" g out ossl="$ZIMBRA/common/bin/openssl" refused=""
+    [ -x "$ZIMBRA/common/sbin/postconf" ] || return 2
+    for k in $KEX_MTA_AUTO_KEYS; do
+        v=$($pc -n "$k" 2>/dev/null)
+        [ -n "$v" ] || miss="$miss $k"
+    done
+    if [ -n "$miss" ]; then
+        say "ALERT TLS: main.cf lacks${miss}: port 25 may refuse X25519 and prime256v1; configure sets them again"
+        return 1
+    fi
+    for k in $KEX_MTA_AUTO_KEYS; do
+        [ -z "$($pc -h "$k" 2>/dev/null)" ] || { say "setting: Postfix: $k is the administrator's, port 25 not tried"; return 2; }
+    done
+    [ -x "$ossl" ] && command -v timeout >/dev/null 2>&1 || return 2
+    for g in $KEX_GROUPS; do
+        out=$(echo QUIT | timeout 20 "$ossl" s_client -connect 127.0.0.1:25 -starttls smtp -groups "$g" -brief 2>&1)
+        case $out in
+            *"CONNECTION ESTABLISHED"*) ;;
+            *"Connecting to"*"handshake failure"*|*"alert"*) refused="$refused $g" ;;
+            *) say "TLS: port 25 does not answer, the groups are not tried"; return 2 ;;
+        esac
+    done
+    if [ -n "$refused" ]; then
+        say "ALERT TLS: port 25 refuses${refused}"
+        return 1
+    fi
+    say "TLS: port 25 accepts $KEX_GROUPS"
+}
+# At the end of configure, after every restart: the two keys read again; one missing is written again (once, under the
+# lock) and Postfix reloaded, then the check is made again.
+kex_final_check() {
+    local rc=0
+    kex_check || rc=$?
+    [ $rc = 1 ] || return 0
+    # Written again only for a key that is missing (the other cause of the alert, port 25 refusing, writes nothing).
+    local k miss=0
+    for k in $KEX_MTA_AUTO_KEYS; do [ -n "$("$ZIMBRA/common/sbin/postconf" -c "$ZIMBRA/common/conf" -n "$k" 2>/dev/null)" ] || miss=1; done
+    [ $miss = 0 ] || { kex_settings; kex_check; return; }
+    return 1
 }
 
 # --- The address of the user, not sent to the recipients ----------------------------------------------------------
@@ -4061,6 +4149,32 @@ proxy_settle() { # proxy_settle <the proxy's master before the settings>
     say "proxy: not restarted by the configuration daemon, going on"
     ev note note="The proxy was not restarted, the installation goes on"
 }
+# The quarantine account is read by the mail filter's configuration: zmconfigd, on its next pass (about once a minute),
+# restarts antivirus, amavis and the MTA, about forty seconds. A status run meanwhile reports them stopped and configure
+# fails for nothing (seen on the rehearsal of the GA 158). Waited for, bounded; amavis's master tells the restart.
+FILTER_SETTLE_SECONDS=180
+filter_pid() { cat "$ZIMBRA/log/amavisd.pid" 2> /dev/null; }
+filter_settle() { # filter_settle <amavis's master right after the setting>
+    local old=$1 now t0=$SECONDS clean=0
+    [ -n "$QUARANTINE_CHANGED" ] || return 0
+    # No master and nothing stopped: no mail filter on this server.
+    [ -n "$old" ] || [ -n "$(services_down)" ] || return 0
+    say "mail filter: waiting for Zimbra's configuration daemon to restart the mail filter with the new account (three minutes at most)"
+    ev note note="Waiting for Zimbra to restart its mail filter with the new settings (three minutes at most)"
+    while [ $((SECONDS - t0)) -lt "$FILTER_SETTLE_SECONDS" ]; do
+        now=$(filter_pid)
+        if [ -n "$now" ] && [ "$now" != "$old" ] && [ -z "$(services_down)" ]; then
+            # The MTA is restarted last, after amavis: clean twice, ten seconds apart.
+            clean=$((clean + 1))
+            [ "$clean" -lt 2 ] || { say "mail filter: restarted with the new settings"; return 0; }
+            sleep 10; continue
+        fi
+        clean=0
+        sleep 2
+    done
+    if [ "$(filter_pid)" != "$old" ]; then say "ALERT mail filter: restarted by the configuration daemon, and not all services running since"
+    else say "mail filter: not restarted by the configuration daemon, going on"; fi
+}
 # A module's install, with the arguments office_args left. Default umask: its route must stay readable by nginx
 # (zimbra). fluid-ng-convert leaves mailboxd as it is: configure's restart loads its extension.
 module_run() { # module_run <module>
@@ -4089,7 +4203,7 @@ configure() {
     ! { gateway_wanted && ! tfa_present; } || fail "$GATEWAY_NEEDS_2FA. Nothing has been changed"
     local open_refused; open_refused=$(console_open_refusal) || fail "$open_refused. Nothing has been changed"
     office_configure_check
-    local restart_mailbox=0 reload_proxy=0 regen_proxy=0 proxy_before
+    local restart_mailbox=0 reload_proxy=0 regen_proxy=0 proxy_before filter_before
     # apt_repository runs apt-get update. configure run alone has apt's timers as the administrator set them; within
     # install and upgrade they are suspended, but apt may still be running by hand.
     [ "$APT_REPOSITORY" = no ] || wait_apt
@@ -4124,6 +4238,7 @@ configure() {
     set_attr s "$HOSTNAME" zimbraMailTrustedIP "$IP" 127.0.0.1 && { restart_mailbox=1; MAILBOXD_OWED=1; }
     jetty_forwarded_fix && { restart_mailbox=1; MAILBOXD_OWED=1; }
     train_accounts_repair
+    filter_before=$(filter_pid)
     # What Autodiscover and links announce: the proxy on 443, not mailboxd on 8443.
     set_attr d "$DOMAIN" zimbraPublicServiceHostname "$HOSTNAME" || true
     set_attr d "$DOMAIN" zimbraPublicServicePort 443 || true
@@ -4242,9 +4357,12 @@ configure() {
     # After the modules: fluid-ng-2fa installed. admin_policy waits for mailboxd itself, which its zmprov goes through.
     admin_policy
     console_release
+    filter_settle "$filter_before"
     ! convert_wanted || convert_extension || return
     # Last: every restart of mailboxd above is over.
     mail_queue_flush
+    # An alert, never a failure: the port may refuse for a reason that is not ours, and a failed configure may bring the return.
+    kex_final_check || true
     pins_old_drop
 }
 
@@ -4265,6 +4383,8 @@ mailboxd_restart() {
 # account that does not exist, a new one is made in the mail domain (DOMAIN) with zmsetup's own attributes and the setting is pointed at it.
 # The mail filter reads it at its next configuration pass.
 TRAIN_CHANGED=
+# Set when the quarantine account changed: zmconfigd then restarts antivirus, amavis and the MTA (filter_settle).
+QUARANTINE_CHANGED=
 # The accounts an upgrade's configure makes, by name, in the upgrade's state (TRAIN_MADE): its survey before had none of
 # them, and survey leaves exactly those out. Noted before the account is made: a run cut in between still knows it. A
 # configure outside an upgrade has no state, and notes nothing.
@@ -4298,6 +4418,7 @@ train_account_make() { # train_account_make <setting> <prefix> <description> [mo
     local was=${cur:-empty}; [ -z "$notaddr" ] || was="not an address"
     say "mail filter: $attr was $was${cur:+ (an account that does not exist)}: $acct made in $DOMAIN and set"
     TRAIN_CHANGED=1
+    [ "$attr" != zimbraAmavisQuarantineAccount ] || QUARANTINE_CHANGED=1
 }
 train_accounts_repair() {
     train_account_make zimbraSpamIsSpamAccount spam "System account for spam training."
@@ -4537,6 +4658,7 @@ status() {
     front_login_status
     jetty_forwarded_status || bad="$bad jetty"
     spell_service_status
+    kex_check || true   # said (ALERT), not counted: status does not fail for the TLS profile
     # fluid-ng-convert opens the webmail's socket only if the webmail's group exists, and the webmail takes it at its
     # install (FRONT_CONVERT=auto) only if it is there then. With both on the server, the socket must be open and the
     # webmail must preview: its status says preview=yes (apercu=oui before Fluid-NG's English states), or document_server when OnlyOffice previews. replay (a_rejouer): the
@@ -5422,12 +5544,24 @@ release_holds_lift() {
     say "system upgrade: $n package(s) held by prepare-release-upgrade, the hold is lifted"
     kv_set "$RELEASE_STATE" TENUS= LEVEES="$(date '+%F %T')"
 }
+# prepare-release-upgrade is run from the new version's folder for the next series: install.sh only upgrades in place when
+# the Zimbra number rises, so without a higher one nothing could be installed once Ubuntu is upgraded, Zimbra stopped.
+# Prints the refusal, nothing when the archive will do. release_archive_refusal <installed GA number> <next series>
+release_archive_refusal() {
+    local name
+    if [ -n "$FOLDER_MODE" ]; then name=$(head -n 1 "$INSTALLER_DIR/FLUID_NG_ARCHIVE" 2>/dev/null); else name=${ARCHIVE##*/}; fi
+    if ! [[ $name =~ _GA_([0-9]+)\.UBUNTU([0-9]+)_ ]] || [ "${BASH_REMATCH[2]}" != "$2" ]; then
+        echo "run it from the folder of the new version for Ubuntu $2: download and extract its archive, then <that folder>/fluid-ng-installer prepare-release-upgrade. Its Zimbra archive has to carry a higher number than the installed one (GA $1)"
+    elif [ "${BASH_REMATCH[1]}" -le "$1" ]; then
+        echo "the archive for Ubuntu $2 carries Zimbra GA ${BASH_REMATCH[1]}, the server has GA $1: after do-release-upgrade nothing could be installed, and Zimbra would stay stopped. Stay on this Ubuntu, and wait for the version that announces a new Zimbra archive; a newer version alone is not enough"
+    fi
+}
 # prepare-release-upgrade: before the administrator runs do-release-upgrade. Checks that the server is on its series, that
 # the next one is taken in charge and that there is room (RELEASE_NEED_MB), holds every zimbra-*, fluid-ng-* and zcs-ng-*
 # package installed (do-release-upgrade would otherwise remove them with the libraries they declare, which Ubuntu renames
 # in 24.04), keeps their list in RELEASE_STATE, and says the two gestures that follow. Changes nothing else.
 prepare_release_upgrade() {
-    local etat fs hs next p mine="" other="" held already busy
+    local etat fs hs next p mine="" other="" held already busy refusal
     etat=$(state_get STATE)
     [ -z "$etat" ] || fail "an upgrade is in state '$etat' ($UPG_STATE): run upgrade or reopen first"
     installed || fail "Zimbra is not installed: nothing to prepare"
@@ -5437,6 +5571,8 @@ prepare_release_upgrade() {
     [ "$fs" = "$hs" ] || fail "zimbra-core was installed for UBUNTU$fs and the system is on Ubuntu ${hs:-?}: nothing to prepare (the GA for the system's series is installed by full-upgrade)"
     next=$(series_next "$fs")
     [ -n "$next" ] || fail "Ubuntu $fs: no system upgrade supported (SERIES_STEPS: $SERIES_STEPS)"
+    ga_of "$FROM" || fail "zimbra-core version unreadable: $FROM"
+    refusal=$(release_archive_refusal "$GA_NUM" "$next"); [ -z "$refusal" ] || fail "$refusal. Nothing has been changed"
     need_space / "$RELEASE_NEED_MB" "do-release-upgrade downloads and installs more than 1 GB" \
         || fail "not enough space for the system upgrade: nothing has been changed"
     busy=$(apt_busy_line); [ -z "$busy" ] || fail "apt or dpkg is busy ($busy): nothing has been changed"
@@ -5454,7 +5590,7 @@ prepare_release_upgrade() {
     kv_set "$RELEASE_STATE" SERIE_POSE="$fs" SERIE_SUIVANTE="$next" TENUS="$mine" PREPARE="$(date '+%F %T')" LEVEES=
     say "system upgrade: $(wc -w <<<"$mine") zimbra-*, fluid-ng-* and zcs-ng-* package(s) held (apt-mark hold), list in $RELEASE_STATE"
     [ -z "$other" ] || say "system upgrade: already held otherwise, left held (full-upgrade will not lift them): $other"
-    say "next: 1) stop Zimbra ($ZIMBRA, zmcontrol stop, then systemctl stop zimbra), run do-release-upgrade and reboot the system when it asks; 2) full-upgrade with the kit of a GA whose archive has a new number for Ubuntu $next: extract that archive, and run the installer of ITS folder, not this one ($(dirname "$(readlink -f "$0")")): <the new archive's folder>/fluid-ng-installer full-upgrade $(readlink -f "$conf"). It lifts these holds and installs the series' packages (the same GA number is still refused: install.sh would purge zimbra-* and the modules)"
+    say "next: 1) stop Zimbra ($ZIMBRA, zmcontrol stop, then systemctl stop zimbra), run do-release-upgrade and reboot the system when it asks; 2) full-upgrade from this same folder: $(dirname "$(readlink -f "$0")")/fluid-ng-installer full-upgrade $(readlink -f "$conf"). It lifts these holds and installs the series' packages"
 }
 
 # archive_newer_than_installer <the archive's GA number>: 0, and what to do, when the archive is of a GA newer than this
@@ -5465,6 +5601,8 @@ prepare_release_upgrade() {
 # number is raised with each GA (the kit's archive; faire-kit compares them); it is read here, in the function, and not
 # in a variable of the script: configure's generation (CONFIGURE_GENS) does not move with it.
 archive_newer_than_installer() {
+    # The highest number of the GA this tree is for: from the next rebuilt Zimbra archive on, the 24.04 one is numbered one
+    # above the 22.04 one (two numbers, so that 22.04 to 24.04 is an upgrade), and this is the 24.04 one.
     local newest=2448
     [ "${1:-0}" -gt "$newest" ] || return 1
     say "the Zimbra archive is of GA $1; this installer knows archives only up to GA $newest. Take the installer tree of the target GA (the one in its kit), then rerun from that tree: installeur/fluid-ng-installer full-upgrade <the answers file>"
@@ -9037,6 +9175,26 @@ safe_state_guard() {
     [ "$rc" = 0 ] || fail "$UPG_STEP: refused (code $rc); install.sh is not run"
 }
 
+# The archive of a resumption. Up to install.sh, the one of prepare-upgrade and no other. Once install.sh has run it is not
+# run again, and the archive only names the installer's tree: a server stopped by a defect of the installer takes a
+# corrected one, of the same Zimbra GA or a later one, for the same system.
+resume_archive_check() { # resume_archive_check <state>
+    local was name n s
+    was=$(state_get ARCHIVE_SHA256)
+    [ "$was" != "$ARCHIVE_SHA256" ] || return 0
+    case $1 in failed-check | failed-packages | failed-configure | failed-2fa) ;; *) fail "ARCHIVE_SHA256 is not the one from prepare-upgrade" ;; esac
+    if [ -n "$FOLDER_MODE" ]; then name=$(head -n 1 "$INSTALLER_DIR/FLUID_NG_ARCHIVE" 2>/dev/null); else name=${ARCHIVE##*/}; fi
+    [[ $name =~ _GA_([0-9]+)\.UBUNTU([0-9]+)_ ]] \
+        || fail "ARCHIVE_SHA256 is not the one from prepare-upgrade, and the other archive does not say its GA in its name (${name:-none}): nothing is run"
+    n=${BASH_REMATCH[1]}; s=${BASH_REMATCH[2]}
+    ga_of "$(state_get TO)" || fail "ARCHIVE_SHA256 is not the one from prepare-upgrade, and the version this upgrade installed cannot be read"
+    [[ $name == *"-${GA_BASE}_GA_"* ]] || fail "the other archive is of another version of Zimbra than the one this upgrade installed ($GA_BASE): $name: nothing is run"
+    [ "$s" = "$(series_of_version "$(state_get TO)")" ] || fail "the other archive is for Ubuntu $s, this upgrade installed $(state_get TO): nothing is run"
+    [ "$n" -ge "$GA_NUM" ] || fail "the other archive is of GA $n, older than the one this upgrade installed (GA $GA_NUM): nothing is run"
+    local archive_bad; archive_bad=$(archive_problem); [ -z "$archive_bad" ] || fail "$archive_bad"
+    say "ALERT archive: not the one of prepare-upgrade (GA $n, installed GA $GA_NUM): install.sh has run and is not run again, this one is taken to finish the upgrade"
+    state_set ARCHIVE_SHA256="$ARCHIVE_SHA256"
+}
 upgrade() {
     local etat d answers rc now n f
     CHECKS=()
@@ -9057,7 +9215,7 @@ upgrade() {
     orphan_zimlets_upgrade_note
     zcsplus_addons_upgrade_note
     d=$(state_get DIR)
-    [ "$(state_get ARCHIVE_SHA256)" = "$ARCHIVE_SHA256" ] || fail "ARCHIVE_SHA256 is not the one from prepare-upgrade"
+    resume_archive_check "$etat"
     maint_loaded || fail "the closure is not in place: nothing is run"
     if [ "$etat" = prepared ]; then
         # Zimbra must still be down. zimbra_daemons also matches the brief java a zimbra crontab job spawns, so a
@@ -9855,6 +10013,8 @@ CONFIGURE_GENS='
 18 d443e827c2e1753b5322fdc9534c782f7c6db30191db6be95d81dcc953eaf078
 19 37bc0eb6a99add3a393469b24f226e5fa625566fd159512683d7709aa5f8a923
 20 b83c84b017485b902451220532f9eaf842a3e18d40401438d457a4fd1362a8f7
+21 88ae521bfddd4a818f9b62cb9de88eb5349589f86da4d62ba5a6c13dad6cf9ac
+22 51baa3740084c708326df278d5a8381c0b5d822fb68265d8383483a58d127f92
 '
 configure_gen() { local g s last=""; while read -r g s; do [ -z "$g" ] || last=$g; done <<<"$CONFIGURE_GENS"; echo "$last"; }
 
@@ -11052,7 +11212,7 @@ case $cmd in
     apt-modules) no_upgrade_window && apt_modules_command "${@:3}" ;;
     install)   no_upgrade_window && check && install_zimbra && configure_ev && configure_gen_write && install_done && limites_mark && BILAN_FIN=1 status_ev ;;
     configure) no_upgrade_window && limites_begin && configure_window && { configure_ev || window_left; } && limites_consume && configure_gen_write && configure_done && { status_ev || screens_window_end; } ;;
-    status)    status_ev; screens_window_end ;;
+    status)    APT_DIRE_ROUNDS=$APT_READ_ROUNDS; status_ev; screens_window_end ;;
     prepare-release-upgrade) prepare_release_upgrade ;;
     prepare-upgrade) prepare_upgrade ;;
     upgrade)   upgrade ;;

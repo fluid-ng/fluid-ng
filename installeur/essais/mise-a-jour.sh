@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (C) 2026 Christophe BAILLON <cb@eyona.com> and <dev@fluid-ng.com>
 # Tests of fluid-ng-installer's upgrade (docs/installeur.md, 'Upgrading an installation'):
 #   installeur/essais/mise-a-jour.sh <travail>
 # In a throwaway jammy container, as root, against a fake Zimbra and fake packages that dpkg installs for real:
@@ -39,7 +40,7 @@ fi
 echo "ok    copies de firewall_closes_7073 : celle de l'essai et le programme de nft_drops_7073 conformes à $G"
 # The keywords of the answers file and the state of an update, in English, apt's timers across the screens' commands
 # and configure's generation: bash only, before the containers.
-for e in mots-cles-essai.sh etat-anglais-essai.sh minuteries-essai.sh configure-gen-essai.sh messages-anglais-essai.sh services-essai.sh origip-essai.sh proxy-essai.sh releve-comptes-essai.sh comptes-filtre-essai.sh; do
+for e in mots-cles-essai.sh etat-anglais-essai.sh minuteries-essai.sh configure-gen-essai.sh messages-anglais-essai.sh services-essai.sh origip-essai.sh proxy-essai.sh filtre-relance-essai.sh releve-comptes-essai.sh comptes-filtre-essai.sh reprise-archive-essai.sh; do
   bash "$E/$e" > "$W/$e.log" 2>&1; r=$?
   tail -n 1 "$W/$e.log"
   [ $r = 0 ] || { grep -E '^(FAIL|ÉCHEC)' "$W/$e.log"; echo "ÉCHEC $e (le journal : $W/$e.log)"; exit 1; }

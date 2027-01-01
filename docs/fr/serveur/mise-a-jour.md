@@ -4,7 +4,7 @@ Pour passer à une nouvelle version (une « GA »), une seule commande : `full-u
 
 Pendant la mise à jour, personne ne se connecte. Le courrier qui arrive n'est pas perdu : les serveurs qui l'envoient le gardent et réessaient.
 
-> **En GA 154 sous Ubuntu 22.04, et vous voulez passer à 24.04 ?** Ne posez pas la 158 d'abord : suivez [la page dédiée](ubuntu-2404.md), qui fait les deux. **Déjà en GA 158 ?** Restez sous 22.04 : attendez la GA qui annoncera une archive Zimbra neuve ; la prochaine GA ne suffit pas.
+> **En GA 154 sous Ubuntu 22.04, et vous voulez passer à 24.04 ?** Ne posez ni la 158 ni la 159 d'abord : suivez [la page dédiée](ubuntu-2404.md), qui fait les deux. **Déjà en GA 158 sous 22.04 ? Ne montez pas Ubuntu maintenant** : ce sera possible à partir de la prochaine archive Zimbra reconstruite, annoncée sur cette page dédiée.
 
 ## 1. Télécharger la nouvelle version
 
@@ -12,7 +12,7 @@ En `root`. Dans la deuxième ligne, mettez le numéro de la nouvelle version, et
 
 ```sh
 cd /opt
-A=fluid-ng-ga158-ubuntu24-amd64
+A=fluid-ng-ga159-ubuntu24-amd64
 wget https://apt.eyona.com/archives/$A.tgz
 wget -qO- https://apt.eyona.com/SHA256SUMS | grep "archives/$A.tgz$" | sed "s#archives/##" | sha256sum -c
 ```
@@ -56,6 +56,8 @@ Votre connexion tombe ? La mise à jour continue. Reconnectez-vous, revenez dans
 ```
 
 Il s'arrête en route ? Il dit pourquoi, et quoi taper. Le plus souvent, on corrige et on relance la même commande.
+
+S'il répond `services route refused … configure … then … full-upgrade` : rien n'a changé. Tapez les deux commandes qu'il affiche, dans l'ordre ; `configure` redémarre au besoin quelques services, sans fermer l'accès.
 
 ## 5. Vérifier, puis rouvrir
 

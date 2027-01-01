@@ -6,10 +6,10 @@ On monte d'abord Ubuntu, avec Fluid-NG en place, puis on pose la version de Flui
 
 | Votre serveur, sous Ubuntu 22.04 | Quand monter |
 |---|---|
-| GA 154 ou plus ancienne | maintenant : Ubuntu 24.04, puis la GA 158 |
-| GA 158 | pas encore : attendre la GA qui annoncera une archive Zimbra neuve ; la prochaine GA ne suffit pas |
+| GA 154 ou plus ancienne | maintenant : Ubuntu 24.04, puis la GA 159 |
+| GA 158 ou plus récente | pas encore : à partir de la prochaine archive Zimbra reconstruite, annoncée ici |
 
-> **Déjà en GA 158 sous 22.04 ? Restez sous 22.04, et ne forcez rien.** Attendez la GA qui annoncera une archive Zimbra neuve ; la prochaine GA ne suffit pas. Une fois Ubuntu monté, l'installeur refuserait de poser la même archive par-dessus elle-même, et forcer ferait perdre le courrier.
+> **Déjà en GA 158 sous 22.04 ? N'essayez pas maintenant : restez sous 22.04.** Attendez la prochaine archive Zimbra reconstruite, annoncée ici. Une nouvelle GA ne suffit pas : elle peut garder la même archive. Une fois Ubuntu monté, l'installeur refuserait de poser cette archive par-dessus elle-même, et forcer ferait perdre le courrier.
 
 Tout se tape en `root`.
 
@@ -65,11 +65,11 @@ Tout se tape en `root`.
   systemctl reboot
   ```
 
-- Téléchargez la GA 158 pour 24.04. La dernière commande doit afficher `OK` :
+- Téléchargez la GA 159 pour 24.04. La dernière commande doit afficher `OK` :
 
   ```sh
   cd /opt
-  A=fluid-ng-ga158-ubuntu24-amd64
+  A=fluid-ng-ga159-ubuntu24-amd64
   wget https://apt.eyona.com/archives/$A.tgz
   wget -qO- https://apt.eyona.com/SHA256SUMS | grep "archives/$A.tgz$" | sed "s#archives/##" | sha256sum -c
   ```
@@ -83,14 +83,16 @@ Tout se tape en `root`.
 
 ## 2. Geler les paquets de Fluid-NG
 
-Sans cela, Ubuntu proposerait de les retirer. Allez dans le dossier de l'installeur de votre version **actuelle** (ici la GA 154), puis lancez la préparation. Elle prend une minute, sans rien afficher d'abord :
+Sans cela, Ubuntu proposerait de les retirer. Lancez la préparation depuis le dossier de la **nouvelle** version, celui pour 24.04, extrait à l'étape 1. Elle prend une minute, sans rien afficher d'abord :
 
 ```sh
-cd /opt/fluid-ng-ga154-ubuntu22-amd64
+cd /opt/fluid-ng-ga159-ubuntu24-amd64
 ./fluid-ng-installer prepare-release-upgrade
 ```
 
-Il annonce le nombre de paquets gelés (`held`).
+Ne la lancez pas depuis le dossier de votre version actuelle : il ne vérifie pas si la montée est possible.
+
+Elle annonce le nombre de paquets gelés (`held`). Si elle affiche `ERROR`, arrêtez-vous et lisez la ligne. `Stay on this Ubuntu` : la montée n'est pas encore possible pour votre serveur. Rien n'a changé, restez sous 22.04.
 
 ## 3. Arrêter la messagerie, prendre l'instantané
 
@@ -153,7 +155,7 @@ Fluid-NG tourne déjà sur 24.04 et reçoit le courrier. Enchaînez sans attendr
 L'archive est déjà téléchargée :
 
 ```sh
-cd /opt/fluid-ng-ga158-ubuntu24-amd64
+cd /opt/fluid-ng-ga159-ubuntu24-amd64
 ./fluid-ng-installer full-upgrade
 ```
 

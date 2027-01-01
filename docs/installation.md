@@ -7,6 +7,18 @@ From a fresh Ubuntu to the first login. The installation takes about 40 minutes.
 The DNS and the ports to open in front of the server are in [Before you install](serveur/avant.md).
 
 - An **Ubuntu 24.04** server, amd64, with at least **8 GB of memory**. Ubuntu 22.04 works too, but for a new installation, take 24.04: you will not have to [upgrade Ubuntu](serveur/ubuntu-2404.md) later.
+- An **up to date** Ubuntu. Otherwise, Ubuntu starts its own updates right after the installation, and they can take half an hour:
+
+  ```sh
+  apt update
+  apt upgrade
+  ```
+
+  If a window opens, keep what it suggests. Then restart, and connect again:
+
+  ```sh
+  reboot
+  ```
 - A **full name** for it, for example `mail.example.org`, that leads to the server's own address. Set it like this, with your name:
 
   ```sh
@@ -23,14 +35,14 @@ To become `root` from an ordinary account: `sudo -i`.
 On Ubuntu 22.04, write `ubuntu22` instead of `ubuntu24`. Stay in `/opt`.
 
 ```sh
-cd /opt && wget https://apt.eyona.com/archives/fluid-ng-ga158-ubuntu24-amd64.tgz
-wget -qO- https://apt.eyona.com/SHA256SUMS | grep "archives/fluid-ng-ga158-ubuntu24-amd64.tgz$" | sed "s#archives/##" | sha256sum -c
+cd /opt && wget https://apt.eyona.com/archives/fluid-ng-ga159-ubuntu24-amd64.tgz
+wget -qO- https://apt.eyona.com/SHA256SUMS | grep "archives/fluid-ng-ga159-ubuntu24-amd64.tgz$" | sed "s#archives/##" | sha256sum -c
 ```
 
 The second command must print `OK`. If it prints anything else, go no further. The sum checks that the download is intact, not where it comes from.
 
 ```sh
-tar xzf fluid-ng-ga158-ubuntu24-amd64.tgz && cd fluid-ng-ga158-ubuntu24-amd64
+tar xzf fluid-ng-ga159-ubuntu24-amd64.tgz && cd fluid-ng-ga159-ubuntu24-amd64
 ```
 
 ## 3. Run the installer
